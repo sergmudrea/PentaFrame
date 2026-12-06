@@ -7,4 +7,5 @@
 | `pf-registry.service`, `pf-agent.service`, `k3s.service`, `k3s-agent.service` | systemd-юниты |
 | `catalog/` | пример своего сервиса для `/etc/pf/catalog/` |
 | `setup-nfs-storage.sh` | узел фермы как общее хранилище NFS (внешний NAS подключается из панели) |
+| `setup-remote.sh` | вход в ферму из интернета: WireGuard `pf-remote`, доступ только к сети фермы ([remote-access.md](../docs/remote-access.md)) |
 | `make-deb.sh` | сборка .deb-пакетов (делает CI) |
