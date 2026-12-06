@@ -39,6 +39,37 @@ pub struct Settings {
     pub usb_shares: Vec<UsbShare>,
     #[serde(default)]
     pub app_secrets: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
+    /// Keys for chat apps that talk to the brain over the OpenAI-compatible API.
+    #[serde(default)]
+    pub chat_keys: Vec<ChatKey>,
+    /// Telegram bot as one more chat window to the brain.
+    #[serde(default)]
+    pub telegram: Option<Telegram>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ChatKey {
+    pub name: String,
+    /// sha256 of the key; the key itself is shown once.
+    pub hash: String,
+    pub created_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct Telegram {
+    pub token: String,
+    /// Chats allowed to command the brain (paired with the code).
+    #[serde(default)]
+    pub chats: Vec<i64>,
+    /// Send this code to the bot to pair a chat.
+    #[serde(default)]
+    pub pair_code: String,
+    /// Current conversation per chat: chat id -> task id.
+    #[serde(default)]
+    pub active: std::collections::BTreeMap<String, String>,
+    /// For tests: another Bot API address.
+    #[serde(default)]
+    pub api_base: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

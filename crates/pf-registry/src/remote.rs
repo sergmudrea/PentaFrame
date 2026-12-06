@@ -89,19 +89,17 @@ pub fn valid_name(n: &str) -> bool {
 
 /// "home.example.org:51820" or "203.0.113.7:51820".
 pub fn valid_endpoint(e: &str) -> bool {
-    let Some((host, port)) = e.rsplit_once(':') else { return false };
-    !host.is_empty()
-        && host.len() <= 253
-        && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
-        && port.parse::<u16>().map_or(false, |p| p > 0)
+    let Some((host, port)) = e.rsplit_once(':') else {
+        return false;
+    };
+    !host.is_empty() && host.len() <= 253 && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') && port.parse::<u16>().is_ok_and(|p| p > 0)
 }
 
 pub fn valid_email(e: &str) -> bool {
-    let Some((user, domain)) = e.split_once('@') else { return false };
-    !user.is_empty()
-        && domain.contains('.')
-        && e.len() <= 254
-        && !e.chars().any(|c| c.is_whitespace() || c == '<' || c == '>' || c == ',' || c == ';')
+    let Some((user, domain)) = e.split_once('@') else {
+        return false;
+    };
+    !user.is_empty() && domain.contains('.') && e.len() <= 254 && !e.chars().any(|c| c.is_whitespace() || c == '<' || c == '>' || c == ',' || c == ';')
 }
 
 pub fn valid_host(h: &str) -> bool {
@@ -173,8 +171,8 @@ pub fn server_public(cfg: &RemoteConfig) -> Option<String> {
 
 /// Writes the peer list and loads it into the running interface.
 pub async fn apply(cfg: &RemoteConfig, peers: &[VpnPeer]) -> Result<()> {
-    let private = std::fs::read_to_string(key_path(cfg))
-        .with_context(|| format!("{} missing: run deploy/setup-remote.sh on this control node", key_path(cfg)))?;
+    let private =
+        std::fs::read_to_string(key_path(cfg)).with_context(|| format!("{} missing: run deploy/setup-remote.sh on this control node", key_path(cfg)))?;
     let file = format!("{}/{}.wg", cfg.dir, cfg.interface);
     let tmp = format!("{file}.new");
     std::fs::write(&tmp, server_conf(cfg, &private, peers))?;
@@ -185,12 +183,7 @@ pub async fn apply(cfg: &RemoteConfig, peers: &[VpnPeer]) -> Result<()> {
     }
     std::fs::rename(&tmp, &file)?;
     let (cmd, pre) = cfg.wg.split_first().context("remote.wg is empty")?;
-    let st = tokio::process::Command::new(cmd)
-        .args(pre)
-        .args(["syncconf", &cfg.interface, &file])
-        .status()
-        .await
-        .with_context(|| format!("running {cmd}"))?;
+    let st = tokio::process::Command::new(cmd).args(pre).args(["syncconf", &cfg.interface, &file]).status().await.with_context(|| format!("running {cmd}"))?;
     if !st.success() {
         bail!("wg syncconf failed: {st}");
     }

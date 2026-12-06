@@ -6,6 +6,7 @@
 
 mod auth;
 mod brain;
+mod chat;
 mod config;
 mod db;
 mod leader;
@@ -15,6 +16,7 @@ mod pxe;
 mod remote;
 mod rules;
 mod settings;
+mod telegram;
 mod tls;
 
 use anyhow::Context;
@@ -150,11 +152,7 @@ fn secret_eq(a: &str, b: &str) -> bool {
 }
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {
-    headers
-        .get("authorization")?
-        .to_str()
-        .ok()?
-        .strip_prefix("Bearer ")
+    headers.get("authorization")?.to_str().ok()?.strip_prefix("Bearer ")
 }
 
 fn require_admin(st: &AppState, headers: &HeaderMap) -> Result<(), AppError> {
@@ -190,31 +188,26 @@ struct LoginReply {
 struct AuthInfo {
     totp: bool,
     pairing_code: bool,
+    /// A personal computer without a farm: the panel shows only the brain and remote access.
+    standalone: bool,
 }
 
 async fn auth_info(State(st): State<Shared>) -> Json<AuthInfo> {
-    Json(AuthInfo { totp: st.totp.is_some(), pairing_code: st.cfg.admin.require_pairing_code })
+    Json(AuthInfo { totp: st.totp.is_some(), pairing_code: st.cfg.admin.require_pairing_code, standalone: st.cfg.standalone })
 }
 
 async fn login(State(st): State<Shared>, Json(req): Json<LoginRequest>) -> ApiResult<LoginReply> {
     let token_ok = secret_eq(&req.token, &st.cfg.admin_token);
     let Some(secret) = &st.totp else {
         // No 2FA configured: the token itself is the credential.
-        return if token_ok {
-            Ok(Json(LoginReply { session: req.token, expires_at: 0 }))
-        } else {
-            Err(err(StatusCode::UNAUTHORIZED, "wrong admin token"))
-        };
+        return if token_ok { Ok(Json(LoginReply { session: req.token, expires_at: 0 })) } else { Err(err(StatusCode::UNAUTHORIZED, "wrong admin token")) };
     };
     match st.sessions.login(secret, &req.code, token_ok, now()) {
         Ok((session, expires_at)) => {
             tracing::info!("admin logged in with 2FA");
             Ok(Json(LoginReply { session, expires_at }))
         }
-        Err(auth::LoginError::Locked(s)) => Err(AppError(
-            StatusCode::TOO_MANY_REQUESTS,
-            format!("too many failed attempts, wait {s} s"),
-        )),
+        Err(auth::LoginError::Locked(s)) => Err(AppError(StatusCode::TOO_MANY_REQUESTS, format!("too many failed attempts, wait {s} s"))),
         Err(auth::LoginError::Bad) => {
             tracing::warn!("failed admin login");
             Err(err(StatusCode::UNAUTHORIZED, "wrong admin token or 2FA code"))
@@ -232,11 +225,15 @@ async fn logout(State(st): State<Shared>, headers: HeaderMap) -> StatusCode {
 /// Verifies an Ed25519 signature (hex) of `msg` by `pubkey_hex`.
 fn verify_sig(pubkey_hex: &str, msg: &str, sig_hex: &str) -> bool {
     use ed25519_dalek::{Signature, Verifier, VerifyingKey};
-    let (Ok(pk), Ok(sig)) = (hex::decode(pubkey_hex), hex::decode(sig_hex)) else { return false };
+    let (Ok(pk), Ok(sig)) = (hex::decode(pubkey_hex), hex::decode(sig_hex)) else {
+        return false;
+    };
     let (Ok(pk), Ok(sig)) = (<[u8; 32]>::try_from(pk.as_slice()), <[u8; 64]>::try_from(sig.as_slice())) else {
         return false;
     };
-    let Ok(vk) = VerifyingKey::from_bytes(&pk) else { return false };
+    let Ok(vk) = VerifyingKey::from_bytes(&pk) else {
+        return false;
+    };
     vk.verify(msg.as_bytes(), &Signature::from_bytes(&sig)).is_ok()
 }
 
@@ -247,7 +244,7 @@ fn valid_passport(p: &Passport) -> Result<(), AppError> {
         && p.cpu_model.len() <= 256
         && p.disks.len() <= 64
         && p.nics.len() <= 64
-        && p.public_key.as_ref().map_or(true, |k| k.len() == 64 && k.chars().all(|c| c.is_ascii_hexdigit()));
+        && p.public_key.as_ref().is_none_or(|k| k.len() == 64 && k.chars().all(|c| c.is_ascii_hexdigit()));
     if ok {
         Ok(())
     } else {
@@ -291,7 +288,7 @@ fn link_vm_node(db: &db::Db, node_id: &str, p: &Passport) -> anyhow::Result<()> 
             db.set_parent(node_id, &h.node_id)?;
             tracing::info!(host = %h.name, "farm VM of a host registered");
         }
-        if hs.role == HostRole::Control && !me.map_or(false, |m| m.control_desired) {
+        if hs.role == HostRole::Control && !me.is_some_and(|m| m.control_desired) {
             db.set_control_desired(node_id, true)?;
         }
     }
@@ -313,31 +310,15 @@ async fn register(State(st): State<Shared>, Json(p): Json<Passport>) -> ApiResul
         }
         if existing.status == NodeStatus::Pending && st.approval() == ApprovalMode::Trusted {
             db.set_status(&existing.node_id, NodeStatus::Approved)?;
-            return Ok(Json(RegisterResponse {
-                node_id: existing.node_id,
-                name: existing.name,
-                status: NodeStatus::Approved,
-            }));
+            return Ok(Json(RegisterResponse { node_id: existing.node_id, name: existing.name, status: NodeStatus::Approved }));
         }
-        if old_key.is_some()
-            && old_key != p.public_key
-            && existing.status != NodeStatus::Retired
-            && st.approval() == ApprovalMode::Strict
-        {
+        if old_key.is_some() && old_key != p.public_key && existing.status != NodeStatus::Retired && st.approval() == ApprovalMode::Strict {
             db.set_status(&existing.node_id, NodeStatus::Pending)?;
             tracing::warn!(node = %existing.name, "identity key changed: node needs approval again");
-            return Ok(Json(RegisterResponse {
-                node_id: existing.node_id,
-                name: existing.name,
-                status: NodeStatus::Pending,
-            }));
+            return Ok(Json(RegisterResponse { node_id: existing.node_id, name: existing.name, status: NodeStatus::Pending }));
         }
         tracing::info!(node = %existing.name, status = existing.status.as_str(), "node re-registered");
-        return Ok(Json(RegisterResponse {
-            node_id: existing.node_id,
-            name: existing.name,
-            status: existing.status,
-        }));
+        return Ok(Json(RegisterResponse { node_id: existing.node_id, name: existing.name, status: existing.status }));
     }
     let node_id = random_hex(8);
     let name = rules::hostname_for(&st.cfg.hostname_prefix, &p, &node_id);
@@ -388,16 +369,9 @@ struct TicketQuery {
 /// How far a signed timestamp may be from the registry clock.
 const SIG_WINDOW_SECS: u64 = 300;
 
-async fn ticket(
-    State(st): State<Shared>,
-    Path(node_id): Path<String>,
-    Query(q): Query<TicketQuery>,
-) -> ApiResult<TicketResponse> {
+async fn ticket(State(st): State<Shared>, Path(node_id): Path<String>, Query(q): Query<TicketQuery>) -> ApiResult<TicketResponse> {
     let db = st.db.lock().unwrap();
-    let node = db
-        .by_id(&node_id)?
-        .filter(|n| n.machine_id == q.machine_id)
-        .ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
+    let node = db.by_id(&node_id)?.filter(|n| n.machine_id == q.machine_id).ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
     // Knowing the node id and machine id is not enough: prove possession of the node's key.
     let Some(pk) = node.passport.public_key.as_deref() else {
         return Err(err(StatusCode::FORBIDDEN, "node has no identity key: update pf-agent"));
@@ -417,19 +391,13 @@ async fn ticket(
 async fn redeem(State(st): State<Shared>, Json(req): Json<RedeemRequest>) -> ApiResult<JoinConfig> {
     let db = st.db.lock().unwrap();
     let t = now();
-    let node = db
-        .by_id(&req.node_id)?
-        .ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
+    let node = db.by_id(&req.node_id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
     if !node.status.may_join() {
         return Err(err(StatusCode::FORBIDDEN, "node may not join"));
     }
     // Check the signature before touching the ticket, so a sniffed ticket
     // cannot even be burned by someone without the node's key.
-    let signed = node
-        .passport
-        .public_key
-        .as_deref()
-        .map_or(false, |pk| verify_sig(pk, &redeem_message(&req.node_id, &req.ticket), &req.signature));
+    let signed = node.passport.public_key.as_deref().is_some_and(|pk| verify_sig(pk, &redeem_message(&req.node_id, &req.ticket), &req.signature));
     if !signed {
         return Err(err(StatusCode::FORBIDDEN, "redeem must be signed by the node's identity key"));
     }
@@ -462,11 +430,7 @@ async fn redeem(State(st): State<Shared>, Json(req): Json<RedeemRequest>) -> Api
         // Keep the address the node already had.
         Some(a) => {
             let pool = st.cfg.address_pool.as_ref();
-            pool.map(|p| AddressAssignment {
-                address_cidr: a.clone(),
-                gateway: p.gateway.to_string(),
-                dns: p.dns.iter().map(|d| d.to_string()).collect(),
-            })
+            pool.map(|p| AddressAssignment { address_cidr: a.clone(), gateway: p.gateway.to_string(), dns: p.dns.iter().map(|d| d.to_string()).collect() })
         }
         None => allocate_address(&st.cfg, &db.used_addresses()?)?,
     };
@@ -477,13 +441,7 @@ async fn redeem(State(st): State<Shared>, Json(req): Json<RedeemRequest>) -> Api
     }
     let registries = registry_urls(&st, &db.list()?);
     let node_key = random_hex(32);
-    db.activate(
-        &node.node_id,
-        &role,
-        address.as_ref().map(|a| a.address_cidr.as_str()),
-        &sha256_hex(&node_key),
-        t,
-    )?;
+    db.activate(&node.node_id, &role, address.as_ref().map(|a| a.address_cidr.as_str()), &sha256_hex(&node_key), t)?;
     tracing::info!(node = %node.name, role = %role, "node joined");
     Ok(Json(JoinConfig {
         node_id: node.node_id,
@@ -499,13 +457,7 @@ async fn redeem(State(st): State<Shared>, Json(req): Json<RedeemRequest>) -> Api
 }
 
 /// What a host computer should do with its farm VM.
-fn host_directive(
-    st: &AppState,
-    db: &db::Db,
-    node: &NodeRow,
-    hs: &db::HostState,
-    vm: Option<&VmReport>,
-) -> anyhow::Result<Option<Directive>> {
+fn host_directive(st: &AppState, db: &db::Db, node: &NodeRow, hs: &db::HostState, vm: Option<&VmReport>) -> anyhow::Result<Option<Directive>> {
     let state = vm.map(|v| v.state);
     match hs.role {
         HostRole::Worker | HostRole::Control => {
@@ -517,13 +469,11 @@ fn host_directive(
             };
             let join_url = st.cfg.pxe.as_ref().map(|p| format!("{}/install-node.sh", p.image_url.trim_end_matches('/')));
             tracing::info!(node = %node.name, cpus, mem_mb, "sending: start the farm VM");
-            Ok(Some(Directive::EnsureVm {
-                spec: VmSpec { name: "pf-node".into(), cpus, mem_mb, disk_gb: 64, mac: hs.vm_mac.clone(), join_url },
-            }))
+            Ok(Some(Directive::EnsureVm { spec: VmSpec { name: "pf-node".into(), cpus, mem_mb, disk_gb: 64, mac: hs.vm_mac.clone(), join_url } }))
         }
         HostRole::None => {
             // A control VM steps down first (quorum), then stops.
-            let child_control = db.child_of(&node.node_id)?.map_or(false, |c| c.control_actual);
+            let child_control = db.child_of(&node.node_id)?.is_some_and(|c| c.control_actual);
             if state == Some(VmState::Running) && !child_control {
                 tracing::info!(node = %node.name, "sending: stop the farm VM");
                 return Ok(Some(Directive::StopVm { name: "pf-node".into() }));
@@ -627,9 +577,8 @@ async fn heartbeat(
             }
         });
     }
-    let usb_share = node.host.is_none().then(|| {
-        st.settings.read().unwrap().usb_shares.iter().filter(|u| u.node_id == node_id).map(|u| u.busid.clone()).collect()
-    });
+    let usb_share =
+        node.host.is_none().then(|| st.settings.read().unwrap().usb_shares.iter().filter(|u| u.node_id == node_id).map(|u| u.busid.clone()).collect());
     Ok(Json(HeartbeatReply { directive, registries, usb_share }))
 }
 
@@ -667,19 +616,9 @@ async fn get_settings(State(st): State<Shared>, headers: HeaderMap) -> ApiResult
         storage,
         custom_apps: s.custom_apps,
         ca_fingerprint: std::fs::read(&st.cfg.tls.ca_cert).ok().map(|b| hex::encode(Sha256::digest(&b))[..16].to_string()),
-        join_command: st
-            .cfg
-            .pxe
-            .as_ref()
-            .map(|p| format!("curl -sfL {}/install-node.sh | sudo sh", p.image_url.trim_end_matches('/'))),
-        host_join_windows: st.cfg.pxe.as_ref().map(|p| {
-            format!("irm {}/install-host.ps1 | iex", p.image_url.trim_end_matches('/'))
-        }),
-        host_join_unix: st
-            .cfg
-            .pxe
-            .as_ref()
-            .map(|p| format!("curl -sfL {}/install-host.sh | sudo sh", p.image_url.trim_end_matches('/'))),
+        join_command: st.cfg.pxe.as_ref().map(|p| format!("curl -sfL {}/install-node.sh | sudo sh", p.image_url.trim_end_matches('/'))),
+        host_join_windows: st.cfg.pxe.as_ref().map(|p| format!("irm {}/install-host.ps1 | iex", p.image_url.trim_end_matches('/'))),
+        host_join_unix: st.cfg.pxe.as_ref().map(|p| format!("curl -sfL {}/install-host.sh | sudo sh", p.image_url.trim_end_matches('/'))),
     }))
 }
 
@@ -765,7 +704,9 @@ async fn add_custom_app(State(st): State<Shared>, headers: HeaderMap, Json(a): J
 async fn remove_custom_app(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
     let app = st.settings.read().unwrap().custom_apps.iter().find(|a| a.name == name).cloned();
-    let Some(app) = app else { return Err(err(StatusCode::NOT_FOUND, "no such own app")) };
+    let Some(app) = app else {
+        return Err(err(StatusCode::NOT_FOUND, "no such own app"));
+    };
     st.kube.remove_app(&app).await.map_err(kube_error)?;
     let mut s = st.settings.read().unwrap().clone();
     s.custom_apps.retain(|x| x.name != name);
@@ -787,12 +728,9 @@ async fn pxe_boot(State(st): State<Shared>, Path(mac): Path<String>) -> (StatusC
     }
     let decision = (|| -> anyhow::Result<bool> {
         let db = st.db.lock().unwrap();
-        let node = db
-            .list()?
-            .into_iter()
-            .find(|n| n.status != NodeStatus::Retired && n.passport.nics.iter().any(|x| x.mac.eq_ignore_ascii_case(&mac)));
-        let installed = db.is_mac_installed(&mac)? || node.as_ref().map_or(false, |n| n.passport.installed);
-        let reinstall = node.as_ref().map_or(false, |n| n.reinstall_requested);
+        let node = db.list()?.into_iter().find(|n| n.status != NodeStatus::Retired && n.passport.nics.iter().any(|x| x.mac.eq_ignore_ascii_case(&mac)));
+        let installed = db.is_mac_installed(&mac)? || node.as_ref().is_some_and(|n| n.passport.installed);
+        let reinstall = node.as_ref().is_some_and(|n| n.reinstall_requested);
         Ok(!installed || reinstall)
     })();
     match decision {
@@ -918,13 +856,7 @@ async fn wake_node(State(st): State<Shared>, Path(id): Path<String>, headers: He
 // ---------- Prometheus metrics ----------
 
 async fn metrics(State(st): State<Shared>, headers: HeaderMap) -> Result<String, AppError> {
-    let metrics_ok = st
-        .cfg
-        .admin
-        .metrics_token
-        .as_deref()
-        .zip(bearer(&headers))
-        .map_or(false, |(want, got)| secret_eq(got, want));
+    let metrics_ok = st.cfg.admin.metrics_token.as_deref().zip(bearer(&headers)).is_some_and(|(want, got)| secret_eq(got, want));
     if !metrics_ok {
         require_admin(&st, &headers)?;
     }
@@ -965,12 +897,7 @@ async fn list_nodes(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<V
     Ok(Json(db::infos(&db.list()?, &usb)))
 }
 
-async fn set_status(
-    st: &AppState,
-    headers: &HeaderMap,
-    node_id: &str,
-    status: NodeStatus,
-) -> Result<StatusCode, AppError> {
+async fn set_status(st: &AppState, headers: &HeaderMap, node_id: &str, status: NodeStatus) -> Result<StatusCode, AppError> {
     require_admin(st, headers)?;
     let db = st.db.lock().unwrap();
     if db.set_status(node_id, status)? {
@@ -987,12 +914,7 @@ struct ApproveQuery {
     code: String,
 }
 
-async fn approve(
-    State(st): State<Shared>,
-    Path(id): Path<String>,
-    Query(q): Query<ApproveQuery>,
-    headers: HeaderMap,
-) -> Result<StatusCode, AppError> {
+async fn approve(State(st): State<Shared>, Path(id): Path<String>, Query(q): Query<ApproveQuery>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
     if st.cfg.admin.require_pairing_code {
         // Second factor for nodes: the code shown on the node itself.
@@ -1139,12 +1061,7 @@ fn default_lines() -> u32 {
     200
 }
 
-async fn app_logs(
-    State(st): State<Shared>,
-    Path(name): Path<String>,
-    Query(q): Query<LogsQuery>,
-    headers: HeaderMap,
-) -> Result<String, AppError> {
+async fn app_logs(State(st): State<Shared>, Path(name): Path<String>, Query(q): Query<LogsQuery>, headers: HeaderMap) -> Result<String, AppError> {
     require_admin(&st, &headers)?;
     let app = st.find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
     st.kube.app_logs(&app, q.lines).await.map_err(kube_error)
@@ -1155,11 +1072,7 @@ async fn list_jobs(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Ve
     Ok(Json(st.kube.job_statuses().await.map_err(kube_error)?))
 }
 
-async fn create_job(
-    State(st): State<Shared>,
-    headers: HeaderMap,
-    Json(j): Json<orchestrator::JobRequest>,
-) -> Result<StatusCode, AppError> {
+async fn create_job(State(st): State<Shared>, headers: HeaderMap, Json(j): Json<orchestrator::JobRequest>) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
     orchestrator::validate_job(&j).map_err(bad_request)?;
     st.kube.run_job(&j).await.map_err(kube_error)?;
@@ -1185,7 +1098,7 @@ async fn promote(State(st): State<Shared>, Path(id): Path<String>, headers: Head
 
 fn do_promote(st: &AppState, id: &str) -> Result<StatusCode, AppError> {
     let db = st.db.lock().unwrap();
-    let node = db.by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
+    let node = db.by_id(id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
     if node.status != NodeStatus::Active {
         return Err(err(StatusCode::CONFLICT, "only an active node can become a control node"));
     }
@@ -1210,11 +1123,7 @@ async fn do_demote(st: &AppState, id: &str) -> Result<StatusCode, AppError> {
     let name = {
         let db = st.db.lock().unwrap();
         let node = db.by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
-        let others = db
-            .list()?
-            .iter()
-            .filter(|n| n.control_desired && n.node_id != id && n.status != NodeStatus::Retired)
-            .count();
+        let others = db.list()?.iter().filter(|n| n.control_desired && n.node_id != id && n.status != NodeStatus::Retired).count();
         if node.control_desired && others == 0 {
             return Err(err(StatusCode::CONFLICT, "this is the last control node: promote another one first"));
         }
@@ -1235,12 +1144,7 @@ struct RoleReq {
 
 /// Role of a Windows/macOS/FreeBSD computer: none, worker (its VM obeys the
 /// control nodes) or control (its VM becomes one). On a Linux node: control/worker.
-async fn set_role(
-    State(st): State<Shared>,
-    Path(id): Path<String>,
-    headers: HeaderMap,
-    Json(r): Json<RoleReq>,
-) -> Result<StatusCode, AppError> {
+async fn set_role(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap, Json(r): Json<RoleReq>) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
     let role = HostRole::parse(&r.role).ok_or_else(|| err(StatusCode::BAD_REQUEST, "role: none, worker or control"))?;
     let (node, child) = {
@@ -1297,12 +1201,7 @@ struct UsbReq {
 }
 
 /// Share (or stop sharing) a node's USB device over the network (USB/IP).
-async fn share_usb(
-    State(st): State<Shared>,
-    Path(id): Path<String>,
-    headers: HeaderMap,
-    Json(r): Json<UsbReq>,
-) -> Result<StatusCode, AppError> {
+async fn share_usb(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap, Json(r): Json<UsbReq>) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
     if !valid_busid(&r.busid) {
         return Err(err(StatusCode::BAD_REQUEST, "bad USB bus id"));
@@ -1347,6 +1246,7 @@ struct BrainTaskBrief {
     tokens_out: u64,
     pending: Option<String>,
     planner: String,
+    origin: String,
 }
 
 fn brain_settings(st: &AppState) -> brain::BrainSettings {
@@ -1358,6 +1258,12 @@ async fn get_brain(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Br
     let mut s = brain_settings(&st);
     let key_set = !s.api_key.is_empty();
     s.api_key = String::new(); // never leaves the registry
+    for p in &mut s.providers {
+        p.api_key = if p.api_key.is_empty() { String::new() } else { "•".into() };
+    }
+    for f in &mut s.farms {
+        f.token = if f.token.is_empty() { String::new() } else { "•".into() };
+    }
     let tasks = st
         .db
         .lock()
@@ -1375,9 +1281,11 @@ async fn get_brain(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Br
             tokens_in: t.tokens_in,
             tokens_out: t.tokens_out,
             planner: t.planner,
+            origin: t.origin,
         })
         .collect();
-    Ok(Json(BrainView { configured: key_set || s.local_only, key_set, settings: s, tasks }))
+    let configured = key_set || s.local_only || !s.planner_chain.is_empty();
+    Ok(Json(BrainView { configured, key_set, settings: s, tasks }))
 }
 
 async fn set_brain(State(st): State<Shared>, headers: HeaderMap, Json(mut b): Json<brain::BrainSettings>) -> Result<StatusCode, AppError> {
@@ -1391,9 +1299,37 @@ async fn set_brain(State(st): State<Shared>, headers: HeaderMap, Json(mut b): Js
         return Err(err(StatusCode::BAD_REQUEST, "verifier: external|local|off; policy: safe_auto|ask_all|auto_all"));
     }
     b.max_steps = b.max_steps.clamp(5, 200);
+    let ident_ok = |n: &str| !n.is_empty() && n.len() <= 40 && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    for p in &b.providers {
+        if !ident_ok(&p.name) || p.name == "main" || p.name == "local" || !url_ok(&p.base_url) {
+            return Err(err(StatusCode::BAD_REQUEST, "check the extra AI providers: name (letters, digits, - _; not main/local) and API address"));
+        }
+    }
+    for f in &b.farms {
+        if !ident_ok(&f.name) || !url_ok(&f.url) {
+            return Err(err(StatusCode::BAD_REQUEST, "check the farms: name (letters, digits, - _) and panel address"));
+        }
+    }
+    for c in b.planner_chain.iter().chain(&b.verifier_chain) {
+        if brain::resolve(&b, c).is_none() {
+            return Err(err(StatusCode::BAD_REQUEST, &format!("unknown provider or model in the chain: {c} (use provider/model)")));
+        }
+    }
     let mut s = st.settings.read().unwrap().clone();
+    let old = s.brain.clone().unwrap_or_default();
     if b.api_key.is_empty() {
-        b.api_key = s.brain.as_ref().map(|o| o.api_key.clone()).unwrap_or_default(); // empty keeps the key
+        b.api_key = old.api_key.clone(); // empty keeps the key
+    }
+    // "•" or empty keeps the stored secret of the same name.
+    for p in &mut b.providers {
+        if p.api_key.is_empty() || p.api_key == "•" {
+            p.api_key = old.providers.iter().find(|o| o.name == p.name).map(|o| o.api_key.clone()).unwrap_or_default();
+        }
+    }
+    for f in &mut b.farms {
+        if f.token.is_empty() || f.token == "•" {
+            f.token = old.farms.iter().find(|o| o.name == f.name).map(|o| o.token.clone()).unwrap_or_default();
+        }
     }
     s.brain = Some(b);
     st.save_settings(s)?;
@@ -1410,22 +1346,32 @@ struct NewTaskReq {
 
 async fn new_brain_task(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<NewTaskReq>) -> ApiResult<serde_json::Value> {
     require_admin(&st, &headers)?;
-    let s = brain_settings(&st);
-    if s.api_key.is_empty() && !s.local_only {
+    let id = brain_start(&st, &r.goal, &r.lang, "panel", "", false)?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+/// Starts a conversation with the brain; every chat window comes through here.
+fn brain_start(st: &Shared, goal: &str, lang: &str, origin: &str, conv: &str, local: bool) -> Result<String, AppError> {
+    let s = brain_settings(st);
+    let local = local || s.local_only;
+    if s.api_key.is_empty() && s.planner_chain.is_empty() && !local {
         return Err(err(StatusCode::CONFLICT, "set the DeepSeek API key first (or switch to local only)"));
     }
-    let lang = if r.lang == "ru" { "ru".to_string() } else { "en".to_string() };
-    let goal = r.goal.trim();
+    let lang = if lang == "ru" { "ru".to_string() } else { "en".to_string() };
+    let goal = goal.trim();
     if goal.is_empty() || goal.len() > 8000 {
         return Err(err(StatusCode::BAD_REQUEST, "describe the task (up to 8000 characters)"));
     }
-    let t = brain::Task {
+    let mut t = brain::Task {
         id: random_hex(6),
         goal: goal.into(),
         status: brain::Status::Running,
         created_at: now(),
         updated_at: now(),
-        messages: vec![brain::system_message(&lang), serde_json::json!({"role": "user", "content": format!("{goal}\n\n{}", farm_inventory(&st))})],
+        messages: vec![
+            brain::system_message(&lang, st.cfg.standalone),
+            serde_json::json!({"role": "user", "content": format!("{goal}\n\n{}", farm_inventory(st))}),
+        ],
         steps: vec![],
         pending: None,
         summary: String::new(),
@@ -1433,17 +1379,125 @@ async fn new_brain_task(State(st): State<Shared>, headers: HeaderMap, Json(r): J
         rounds: 0,
         tokens_in: 0,
         tokens_out: 0,
-        planner: if s.local_only { "local".into() } else { "external".into() },
+        planner: if local { "local".into() } else { "external".into() },
         queue: vec![],
         approved: vec![],
         turns: 0,
         nudges: 0,
         lang,
+        origin: origin.into(),
+        conv: conv.into(),
     };
+    brain_step(&mut t, "user", goal, "", None, "", false);
     st.db.lock().unwrap().brain_save(&t)?;
-    tracing::info!(task = %t.id, "AI task started");
+    tracing::info!(task = %t.id, origin, "AI task started");
     tokio::spawn(brain_drive(st.clone(), t.id.clone()));
-    Ok(Json(serde_json::json!({ "id": t.id })))
+    Ok(t.id)
+}
+
+#[derive(Deserialize)]
+struct MessageReq {
+    text: String,
+}
+
+/// The owner writes again in a conversation: a follow-up, or yes/no to a pending approval.
+async fn brain_message(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap, Json(r): Json<MessageReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    brain_say(&st, &id, &r.text)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Continues a conversation. Waiting for approval: yes/no decides. Finished: a new turn.
+fn brain_say(st: &Shared, id: &str, text: &str) -> Result<(), AppError> {
+    let text = text.trim();
+    if text.is_empty() || text.len() > 8000 {
+        return Err(err(StatusCode::BAD_REQUEST, "write a message (up to 8000 characters)"));
+    }
+    {
+        let db = st.db.lock().unwrap();
+        let mut t = db.brain_get(id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "no such task"))?;
+        match t.status {
+            brain::Status::WaitingApproval => {
+                let Some(allow) = brain::yes_no(text) else {
+                    return Err(err(StatusCode::CONFLICT, "the AI waits for your decision: answer yes or no"));
+                };
+                drop(db);
+                return brain_decide(st, id, allow);
+            }
+            brain::Status::Running | brain::Status::Verifying => {
+                return Err(err(StatusCode::CONFLICT, "the AI is still working on this; wait for its answer"));
+            }
+            _ => {}
+        }
+        brain_step(&mut t, "user", text, "", None, "", false);
+        t.messages.push(serde_json::json!({"role": "user", "content": text}));
+        t.status = brain::Status::Running;
+        t.summary.clear();
+        t.verdict.clear();
+        t.rounds = 0;
+        t.turns = 0;
+        t.nudges = 0;
+        t.updated_at = now();
+        db.brain_save(&t)?;
+    }
+    tokio::spawn(brain_drive(st.clone(), id.to_string()));
+    Ok(())
+}
+
+/// Waits until the brain answers, asks for approval, or the time is up.
+async fn brain_wait(st: &AppState, id: &str, secs: u64) -> Option<brain::Task> {
+    let end = now() + secs;
+    loop {
+        let t = st.db.lock().unwrap().brain_get(id).ok().flatten()?;
+        if t.status.finished() || t.status == brain::Status::WaitingApproval || now() >= end {
+            return Some(t);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    }
+}
+
+/// The brain's reply for a chat window, in the conversation's language.
+fn brain_reply(t: &brain::Task) -> String {
+    let ru = t.lang == "ru";
+    match t.status {
+        brain::Status::Done => {
+            let a = t.steps.iter().rev().take_while(|s| s.kind != "user").find(|s| s.kind == "answer").map(|s| s.detail.clone());
+            a.unwrap_or_else(|| t.summary.clone())
+        }
+        brain::Status::Failed => {
+            format!("{} {}\n\n{}", if ru { "⚠️ Не получилось:" } else { "⚠️ It did not work out:" }, t.verdict, t.summary).trim().to_string()
+        }
+        brain::Status::Cancelled => (if ru { "⏹ Остановлено." } else { "⏹ Stopped." }).into(),
+        brain::Status::WaitingApproval => {
+            let (what, why) = t.pending.as_ref().map(|p| (brain_call_text(&p.call), p.reason.clone())).unwrap_or_default();
+            if ru {
+                format!("✋ Нужно твоё разрешение ({why}):\n{what}\n\nОтветь «да» или «нет».")
+            } else {
+                format!("✋ I need your approval ({why}):\n{what}\n\nAnswer yes or no.")
+            }
+        }
+        _ => {
+            if ru {
+                format!("⏳ Ещё работаю (задача {}). Спроси ещё раз чуть позже.", t.id)
+            } else {
+                format!("⏳ Still working (task {}). Ask again a bit later.", t.id)
+            }
+        }
+    }
+}
+
+/// A tool call as the owner sees it.
+fn brain_call_text(call: &serde_json::Value) -> String {
+    let name = call["function"]["name"].as_str().unwrap_or("");
+    let args: serde_json::Value = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or("{}")).unwrap_or_default();
+    let at = args["node"].as_str().map(|n| format!("[{n}] ")).unwrap_or_default();
+    match name {
+        "run_shell" => format!("{at}$ {}", args["command"].as_str().unwrap_or("")),
+        "write_file" => format!("{at}write {}", args["path"].as_str().unwrap_or("")),
+        "read_file" => format!("{at}read {}", args["path"].as_str().unwrap_or("")),
+        "farm_task" => format!("{}: {}", args["farm"].as_str().unwrap_or(""), args["task"].as_str().unwrap_or("")),
+        _ => format!("{name} {args}"),
+    }
 }
 
 async fn get_brain_task(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
@@ -1460,30 +1514,42 @@ struct ApproveReq {
 
 async fn approve_brain_task(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap, Json(r): Json<ApproveReq>) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
+    brain_decide(&st, &id, r.allow)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn brain_decide(st: &Shared, id: &str, allow: bool) -> Result<(), AppError> {
     {
         let db = st.db.lock().unwrap();
-        let mut t = db.brain_get(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "no such task"))?;
+        let mut t = db.brain_get(id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "no such task"))?;
         let p = match (&t.status, t.pending.take()) {
             (brain::Status::WaitingApproval, Some(p)) => p,
             _ => return Err(err(StatusCode::CONFLICT, "nothing waits for approval")),
         };
         let call_id = p.call["id"].as_str().unwrap_or("").to_string();
-        if r.allow {
+        if allow {
             t.approved.push(call_id);
             t.queue = std::iter::once(p.call).chain(p.rest).collect();
         } else {
             t.messages.push(serde_json::json!({"role": "tool", "tool_call_id": call_id,
                 "content": "DENIED by the owner. Do not try this again; find another way or finish and explain."}));
-            t.steps.push(brain::Step { at: now(), kind: "note".into(), detail: "denied by the owner".into(),
-                purpose: p.reason, exit: None, output: String::new(), risky: true });
+            t.steps.push(brain::Step {
+                at: now(),
+                kind: "note".into(),
+                detail: "denied by the owner".into(),
+                purpose: p.reason,
+                exit: None,
+                output: String::new(),
+                risky: true,
+            });
             t.queue = p.rest;
         }
         t.status = brain::Status::Running;
         t.updated_at = now();
         db.brain_save(&t)?;
     }
-    tokio::spawn(brain_drive(st.clone(), id));
-    Ok(StatusCode::NO_CONTENT)
+    tokio::spawn(brain_drive(st.clone(), id.to_string()));
+    Ok(())
 }
 
 async fn cancel_brain_task(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
@@ -1521,8 +1587,25 @@ async fn brain_drive(st: Shared, id: String) {
 
 /// Node list for the planner: where it may run things.
 fn farm_inventory(st: &AppState) -> String {
+    let farms = brain_settings(st).farms;
+    let farms_line = if farms.is_empty() {
+        String::new()
+    } else {
+        format!("Other farms you can hand work to (farm_task): {}\n", farms.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", "))
+    };
+    if st.cfg.standalone {
+        let host = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
+        let mut s = format!("You run on the owner's computer \"{}\" ({}).\n{farms_line}", host.trim(), std::env::consts::OS);
+        if !st.cfg.brain.mcp.is_empty() {
+            s.push_str(&format!(
+                "External tool servers (mcp_list/mcp_call): {}\n",
+                st.cfg.brain.mcp.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ")
+            ));
+        }
+        return s;
+    }
     let rows = st.db.lock().unwrap().list().unwrap_or_default();
-    let mut s = String::from("Farm nodes (name, role, threads, RAM GB, notes):\n");
+    let mut s = farms_line + "Farm nodes (name, role, threads, RAM GB, notes):\n";
     for n in rows.iter().filter(|n| n.status == NodeStatus::Active) {
         let note = if n.host.is_some() {
             format!("{} computer, not runnable (its VM is a separate node)", n.passport.os)
@@ -1536,7 +1619,10 @@ fn farm_inventory(st: &AppState) -> String {
         s.push_str(&format!("- {} | {} | {} | {} | {}\n", n.name, n.role.as_deref().unwrap_or("-"), n.passport.cpu_threads, n.passport.ram_gb(), note));
     }
     if !st.cfg.brain.mcp.is_empty() {
-        s.push_str(&format!("External tool servers (mcp_list/mcp_call): {}\n", st.cfg.brain.mcp.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ")));
+        s.push_str(&format!(
+            "External tool servers (mcp_list/mcp_call): {}\n",
+            st.cfg.brain.mcp.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ")
+        ));
     }
     s
 }
@@ -1546,20 +1632,64 @@ async fn brain_exec(st: &AppState, node: Option<&str>, script: &str, stdin: Opti
     let Some(n) = node else {
         return brain::run(&st.cfg.brain, script, stdin).await.unwrap_or_else(|e| (-1, format!("could not run: {e:#}")));
     };
-    let ok = st
-        .db
-        .lock()
-        .unwrap()
-        .list()
-        .map(|l| l.iter().any(|x| x.name == n && x.status == NodeStatus::Active && x.host.is_none()))
-        .unwrap_or(false);
+    let ok = st.db.lock().unwrap().list().map(|l| l.iter().any(|x| x.name == n && x.status == NodeStatus::Active && x.host.is_none())).unwrap_or(false);
     if !ok {
         return (-1, format!("no active Linux node named {n}; see the node list"));
     }
-    st.kube
-        .exec_on_node(n, script, stdin, st.cfg.brain.command_timeout_secs)
-        .await
-        .unwrap_or_else(|e| (-1, format!("could not run on {n}: {e:#}")))
+    st.kube.exec_on_node(n, script, stdin, st.cfg.brain.command_timeout_secs).await.unwrap_or_else(|e| (-1, format!("could not run on {n}: {e:#}")))
+}
+
+/// Hands a task to another farm's brain and waits for its report ("spider" mode).
+async fn farm_delegate(f: &brain::Farm, task: &str, lang: &str, timeout_secs: u64) -> anyhow::Result<String> {
+    let mut b = reqwest::Client::builder().timeout(std::time::Duration::from_secs(60));
+    if !f.ca_pem.trim().is_empty() {
+        b = b.add_root_certificate(reqwest::Certificate::from_pem(f.ca_pem.as_bytes()).context("the farm's CA certificate")?);
+    }
+    let http = b.build()?;
+    let base = f.url.trim_end_matches('/');
+    let r: serde_json::Value = http
+        .post(format!("{base}/api/v1/brain/tasks"))
+        .bearer_auth(&f.token)
+        .json(&serde_json::json!({"goal": task, "lang": lang}))
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    let id = r["id"].as_str().context("no task id in the answer")?.to_string();
+    let end = now() + timeout_secs.max(300) * 2;
+    loop {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        let t: serde_json::Value = http.get(format!("{base}/api/v1/brain/tasks/{id}")).bearer_auth(&f.token).send().await?.error_for_status()?.json().await?;
+        let status = t["status"].as_str().unwrap_or("");
+        match status {
+            "done" | "failed" | "cancelled" => {
+                return Ok(format!(
+                    "{} task {id}: {status}\n{}\nverifier: {}",
+                    f.name,
+                    t["summary"].as_str().unwrap_or(""),
+                    t["verdict"].as_str().unwrap_or("")
+                ));
+            }
+            "waiting_approval" => {
+                return Ok(format!(
+                    "{} task {id} waits for its owner's approval in that farm's panel ({}). Tell the owner.",
+                    f.name,
+                    t["pending"]["reason"].as_str().unwrap_or("")
+                ));
+            }
+            _ if now() > end => return Ok(format!("{} task {id} is still running; its report will be in that farm's panel.", f.name)),
+            _ => {}
+        }
+    }
+}
+
+/// The worker's summary becomes the answer in the conversation.
+fn brain_answer(t: &mut brain::Task) {
+    if !t.summary.is_empty() {
+        let s = t.summary.clone();
+        brain_step(t, "answer", &s, "", None, "", false);
+    }
 }
 
 fn brain_load(st: &AppState, id: &str) -> anyhow::Result<brain::Task> {
@@ -1569,7 +1699,7 @@ fn brain_load(st: &AppState, id: &str) -> anyhow::Result<brain::Task> {
 /// Saves unless the owner cancelled meanwhile; returns false then.
 fn brain_store(st: &AppState, t: &mut brain::Task) -> anyhow::Result<bool> {
     let db = st.db.lock().unwrap();
-    if db.brain_get(&t.id)?.map_or(false, |cur| cur.status == brain::Status::Cancelled) {
+    if db.brain_get(&t.id)?.is_some_and(|cur| cur.status == brain::Status::Cancelled) {
         return Ok(false);
     }
     t.updated_at = now();
@@ -1591,7 +1721,7 @@ fn brain_step(t: &mut brain::Task, kind: &str, detail: &str, purpose: &str, exit
 
 async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
     let s = brain_settings(st);
-    let tools = brain::tools(&st.cfg.brain.mcp);
+    let tools = brain::tools(&st.cfg.brain.mcp, &s.farms);
     loop {
         let mut t = brain_load(st, id)?;
         if t.status != brain::Status::Running {
@@ -1660,6 +1790,19 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
                         }
                     }
                 }
+                "farm_task" => {
+                    let farm = args["farm"].as_str().unwrap_or("");
+                    let task = args["task"].as_str().unwrap_or("");
+                    let (code, out) = match s.farms.iter().find(|f| f.name == farm) {
+                        None => (-1, format!("no farm named {farm}")),
+                        Some(f) => match farm_delegate(f, task, &t.lang, st.cfg.brain.command_timeout_secs).await {
+                            Ok(r) => (0, r),
+                            Err(e) => (-1, format!("farm {farm} failed: {e:#}")),
+                        },
+                    };
+                    brain_step(&mut t, "farm", &format!("{farm}: {task}"), "", Some(code), &out, risky);
+                    brain::tail(&out, 6000)
+                }
                 "finish" => {
                     t.summary = args["summary"].as_str().unwrap_or("").to_string();
                     // Every call of the turn needs an answer before the next request.
@@ -1695,12 +1838,9 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
             brain_store(st, &mut t)?;
             return Ok(());
         }
-        let model = if t.planner == "local" {
-            brain::Model { url: s.local_url.clone(), key: String::new(), model: s.local_model.clone() }
-        } else {
-            brain::planner(&s)
-        };
-        let (msg, tin, tout) = brain::chat(&st.web, &model, &t.messages, Some(&tools)).await?;
+        let models = brain::planner_models(&s, t.planner == "local");
+        let (msg, tin, tout, who) = brain::chat_any(&st.web, &models, &t.messages, Some(&tools)).await?;
+        tracing::debug!(task = %t.id, %who, "planner answered");
         let mut t2 = brain_load(st, id)?;
         if t2.status != brain::Status::Running {
             return Ok(()); // cancelled while the model was thinking
@@ -1713,7 +1853,7 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
         t2.messages.push(msg);
         if calls.is_empty() {
             t2.nudges += 1;
-            if t2.nudges > 2 {
+            if !text.trim().is_empty() || t2.nudges > 2 {
                 // It keeps talking instead of acting: take the text as its summary.
                 t2.summary = text;
                 t2.status = brain::Status::Verifying;
@@ -1735,15 +1875,17 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
 }
 
 async fn brain_verify(st: &AppState, s: &brain::BrainSettings, t: &mut brain::Task) -> anyhow::Result<()> {
-    let Some(m) = (if t.planner == "local" && s.verifier != "off" {
-        Some(brain::Model { url: s.local_url.clone(), key: String::new(), model: s.local_model.clone() })
-    } else {
-        brain::verifier(s)
-    }) else {
+    let models = brain::verifier_models(s, t.planner == "local");
+    // A plain answer with no action since the owner's last message: nothing to verify.
+    let acted = t.steps.iter().rev().take_while(|x| x.kind != "user").any(|x| matches!(x.kind.as_str(), "shell" | "write" | "mcp" | "farm"));
+    if models.is_empty() || !acted {
         t.status = brain::Status::Done;
+        brain_answer(t);
         return Ok(());
-    };
-    let (msg, tin, tout) = brain::chat(&st.web, &m, &brain::verify_prompt(t), None).await?;
+    }
+    let (msg, tin, tout, who) = brain::chat_any(&st.web, &models, &brain::verify_prompt(t), None).await?;
+    let m = brain::Model { url: String::new(), key: String::new(), model: who };
+
     t.tokens_in += tin;
     t.tokens_out += tout;
     let (pass, reasons, fix) = brain::parse_verdict(msg["content"].as_str().unwrap_or(""));
@@ -1751,6 +1893,7 @@ async fn brain_verify(st: &AppState, s: &brain::BrainSettings, t: &mut brain::Ta
     t.verdict = reasons.clone();
     if pass {
         t.status = brain::Status::Done;
+        brain_answer(t);
     } else if t.rounds < 2 {
         t.rounds += 1;
         t.status = brain::Status::Running;
@@ -1797,7 +1940,7 @@ struct NotifyView {
 async fn get_remote(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<RemoteView> {
     require_admin(&st, &headers)?;
     let s = st.settings.read().unwrap().clone();
-    let enabled = st.cfg.remote.as_ref().map_or(false, |c| remote::server_public(c).is_some());
+    let enabled = st.cfg.remote.as_ref().is_some_and(|c| remote::server_public(c).is_some());
     Ok(Json(RemoteView {
         enabled,
         endpoint: s.remote_endpoint,
@@ -1849,8 +1992,13 @@ struct NewPeer {
 
 async fn add_vpn_peer(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<PeerReq>) -> ApiResult<NewPeer> {
     require_admin(&st, &headers)?;
-    let cfg = st.cfg.remote.as_ref().ok_or_else(|| err(StatusCode::CONFLICT, "remote access is off: run deploy/setup-remote.sh and add [remote] to registry.toml"))?;
-    let server_pub = remote::server_public(cfg).ok_or_else(|| err(StatusCode::CONFLICT, "no WireGuard key on this control node: run deploy/setup-remote.sh"))?;
+    let cfg = st
+        .cfg
+        .remote
+        .as_ref()
+        .ok_or_else(|| err(StatusCode::CONFLICT, "remote access is off: run deploy/setup-remote.sh and add [remote] to registry.toml"))?;
+    let server_pub =
+        remote::server_public(cfg).ok_or_else(|| err(StatusCode::CONFLICT, "no WireGuard key on this control node: run deploy/setup-remote.sh"))?;
     if !remote::valid_name(&r.name) {
         return Err(err(StatusCode::BAD_REQUEST, "device name: lowercase letters, digits and '-'"));
     }
@@ -1919,11 +2067,7 @@ async fn set_notify(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<
     if !remote::valid_email(r.email.trim()) || !remote::valid_host(r.smtp_host.trim()) || !from_ok || r.smtp_user.trim().is_empty() {
         return Err(err(StatusCode::BAD_REQUEST, "check the email, SMTP server and login"));
     }
-    let password = if r.smtp_password.is_empty() {
-        s.notify.as_ref().map(|n| n.smtp_password.clone()).unwrap_or_default()
-    } else {
-        r.smtp_password
-    };
+    let password = if r.smtp_password.is_empty() { s.notify.as_ref().map(|n| n.smtp_password.clone()).unwrap_or_default() } else { r.smtp_password };
     s.notify = Some(remote::Notify {
         email: r.email.trim().into(),
         smtp_host: r.smtp_host.trim().into(),
@@ -1990,6 +2134,22 @@ async fn status_mail(st: &AppState, reason: (&str, &str)) -> (String, String) {
 }
 
 /// Leader only: one email after start, then once a day if asked.
+/// A short alert to every paired Telegram chat and to the status email.
+async fn alert(st: Shared, text: String) {
+    let (tg, mail) = {
+        let s = st.settings.read().unwrap();
+        (s.telegram.clone(), s.notify.clone())
+    };
+    if let Some(t) = tg.filter(|t| !t.token.is_empty()) {
+        telegram::broadcast(&st, &t, &text).await;
+    }
+    if let Some(n) = mail {
+        if let Err(e) = remote::send_mail(&n, &text, &format!("{text}\n\n{}", now())).await {
+            tracing::warn!("alert email failed: {e:#}");
+        }
+    }
+}
+
 async fn notify_loop(st: Shared) {
     tokio::time::sleep(std::time::Duration::from_secs(60)).await;
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(300));
@@ -1998,7 +2158,9 @@ async fn notify_loop(st: Shared) {
         if !st.election.is_leader() {
             continue;
         }
-        let Some(n) = st.settings.read().unwrap().notify.clone() else { continue };
+        let Some(n) = st.settings.read().unwrap().notify.clone() else {
+            continue;
+        };
         let last = *st.last_notify.lock().unwrap();
         let reason = match last {
             None => ("the farm started or the control node changed", "ферма включилась или сменился главный узел"),
@@ -2018,13 +2180,7 @@ async fn notify_loop(st: Shared) {
 
 async fn leader_info(State(st): State<Shared>) -> Json<LeaderInfo> {
     let s = st.election.snapshot();
-    Json(LeaderInfo {
-        ha: st.election.ha,
-        self_id: st.election.id.clone(),
-        is_leader: s.is_leader,
-        leader_id: s.leader_id,
-        leader_url: s.leader_url,
-    })
+    Json(LeaderInfo { ha: st.election.ha, self_id: st.election.id.clone(), is_leader: s.is_leader, leader_id: s.leader_id, leader_url: s.leader_url })
 }
 
 const FWD_AUTH: &str = "x-pf-forward-auth";
@@ -2038,10 +2194,7 @@ fn forward_proof(st: &AppState) -> String {
 
 /// Real client IP: the forwarding replica's header if the forward is authentic.
 fn client_ip(st: &AppState, headers: &HeaderMap, peer: SocketAddr) -> String {
-    let authentic = headers
-        .get(FWD_AUTH)
-        .and_then(|v| v.to_str().ok())
-        .map_or(false, |v| secret_eq(v, &forward_proof(st)));
+    let authentic = headers.get(FWD_AUTH).and_then(|v| v.to_str().ok()).is_some_and(|v| secret_eq(v, &forward_proof(st)));
     if authentic {
         if let Some(ip) = headers.get(FWD_CLIENT).and_then(|v| v.to_str().ok()) {
             if ip.parse::<std::net::IpAddr>().is_ok() {
@@ -2055,12 +2208,7 @@ fn client_ip(st: &AppState, headers: &HeaderMap, peer: SocketAddr) -> String {
 /// Followers transparently proxy every request to the leader. A redirect would
 /// not do: browsers and HTTP clients drop the Authorization header when a
 /// redirect goes to another host or port.
-async fn follow_leader(
-    State(st): State<Shared>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    req: Request,
-    next: Next,
-) -> Response {
+async fn follow_leader(State(st): State<Shared>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
     let path = req.uri().path().to_string();
     if !st.election.ha || st.election.is_leader() || path == "/healthz" || path == "/api/v1/leader" || path == "/" {
         return next.run(req).await;
@@ -2143,6 +2291,13 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/brain/tasks/{id}", get(get_brain_task))
         .route("/api/v1/brain/tasks/{id}/approve", post(approve_brain_task))
         .route("/api/v1/brain/tasks/{id}/cancel", post(cancel_brain_task))
+        .route("/api/v1/brain/tasks/{id}/message", post(brain_message))
+        .route("/api/v1/chat/keys", get(chat::list_keys).post(chat::new_key))
+        .route("/api/v1/chat/keys/{name}", axum::routing::delete(chat::delete_key))
+        .route("/api/v1/telegram", get(telegram::get_view).put(telegram::set_token))
+        .route("/api/v1/telegram/chats/{id}", axum::routing::delete(telegram::unpair))
+        .route("/v1/models", get(chat::models))
+        .route("/v1/chat/completions", post(chat::completions))
         .route("/api/v1/remote", get(get_remote))
         .route("/api/v1/remote/endpoint", axum::routing::put(set_remote_endpoint))
         .route("/api/v1/remote/peers", post(add_vpn_peer))
@@ -2173,11 +2328,7 @@ fn app(state: Shared) -> Router {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
-        )
-        .init();
+    tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into())).init();
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let cli = Cli::parse();
@@ -2218,7 +2369,9 @@ async fn main() -> anyhow::Result<()> {
             .with_context(|| format!("{} missing: run `pf-registry --init-ca` once on the first control node", cfg.tls.ca_cert))?;
         let ca_key = std::fs::read_to_string(&cfg.tls.ca_key).with_context(|| format!("reading {}", cfg.tls.ca_key))?;
         let mut names = vec![id.clone(), "localhost".to_string(), "127.0.0.1".to_string()];
-        if let Some(host) = url.as_deref().and_then(|u| u.split("://").nth(1)).and_then(|h| h.rsplit_once(':').map(|(h, _)| h.to_string()).or(Some(h.to_string()))) {
+        if let Some(host) =
+            url.as_deref().and_then(|u| u.split("://").nth(1)).and_then(|h| h.rsplit_once(':').map(|(h, _)| h.to_string()).or(Some(h.to_string())))
+        {
             names.push(host);
         }
         if let Some((host, _)) = listen.rsplit_once(':') {
@@ -2236,9 +2389,7 @@ async fn main() -> anyhow::Result<()> {
         None
     };
     let election = leader::Election::new(cfg.ha.enabled, id, url, cfg.ha.lease_secs);
-    let mut http = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(20))
-        .redirect(reqwest::redirect::Policy::none());
+    let mut http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).redirect(reqwest::redirect::Policy::none());
     if let Some((_, ca)) = &server_tls {
         http = http.tls_built_in_root_certs(false).add_root_certificate(reqwest::Certificate::from_pem(ca.as_bytes())?);
     }
@@ -2247,10 +2398,7 @@ async fn main() -> anyhow::Result<()> {
     if totp.is_none() {
         tracing::warn!("two-factor admin login is off: set admin.totp_secret (pf-registry --init-totp)");
     }
-    let initial_settings: settings::Settings = db
-        .get_setting("settings")?
-        .and_then(|v| serde_json::from_str(&v).ok())
-        .unwrap_or_default();
+    let initial_settings: settings::Settings = db.get_setting("settings")?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
     let state = Arc::new(AppState {
         settings: std::sync::RwLock::new(initial_settings),
         cfg,
@@ -2277,6 +2425,7 @@ async fn main() -> anyhow::Result<()> {
         }
     }
     tokio::spawn(notify_loop(state.clone()));
+    tokio::spawn(telegram::bot_loop(state.clone()));
 
     if state.election.ha {
         tokio::spawn(ha_loop(state.clone()));
@@ -2292,8 +2441,27 @@ async fn main() -> anyhow::Result<()> {
             if !watcher.election.is_leader() {
                 continue;
             }
-            match watcher.db.lock().unwrap().mark_offline(cutoff) {
-                Ok(n) if n > 0 => tracing::warn!(count = n, "nodes went offline"),
+            let before: std::collections::HashSet<String> =
+                watcher.db.lock().unwrap().list().unwrap_or_default().into_iter().filter(|n| n.status == NodeStatus::Active).map(|n| n.name).collect();
+            let res = watcher.db.lock().unwrap().mark_offline(cutoff);
+            match res {
+                Ok(n) if n > 0 => {
+                    tracing::warn!(count = n, "nodes went offline");
+                    let gone: Vec<String> = watcher
+                        .db
+                        .lock()
+                        .unwrap()
+                        .list()
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|r| r.status == NodeStatus::Offline && before.contains(&r.name))
+                        .map(|r| r.name)
+                        .collect();
+                    if !gone.is_empty() {
+                        let list = gone.join(", ");
+                        tokio::spawn(alert(watcher.clone(), format!("⚠️ PENTAFRAME: node offline / узел без связи: {list}")));
+                    }
+                }
                 Ok(_) => {}
                 Err(e) => tracing::error!("offline watcher: {e:#}"),
             }

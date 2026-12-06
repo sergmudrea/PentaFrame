@@ -8,13 +8,11 @@ pub const DEFAULT_ROLE: &str = "compute";
 pub fn role_for(passport: &Passport, rules: &[Rule]) -> String {
     for r in rules {
         let m = &r.matcher;
-        let ok = m.min_ram_gb.map_or(true, |v| passport.ram_gb() >= v)
-            && m.min_disk_gb.map_or(true, |v| passport.disk_total_gb() >= v)
-            && m.min_cpu_threads.map_or(true, |v| passport.cpu_threads >= v)
-            && m.model_contains.as_ref().map_or(true, |s| {
-                passport.model.to_lowercase().contains(&s.to_lowercase())
-            })
-            && m.has_hdd.map_or(true, |want| passport.disks.iter().any(|d| d.rotational) == want);
+        let ok = m.min_ram_gb.is_none_or(|v| passport.ram_gb() >= v)
+            && m.min_disk_gb.is_none_or(|v| passport.disk_total_gb() >= v)
+            && m.min_cpu_threads.is_none_or(|v| passport.cpu_threads >= v)
+            && m.model_contains.as_ref().is_none_or(|s| passport.model.to_lowercase().contains(&s.to_lowercase()))
+            && m.has_hdd.is_none_or(|want| passport.disks.iter().any(|d| d.rotational) == want);
         if ok {
             tracing::debug!(rule = %r.name, role = %r.role, "rule matched");
             return r.role.clone();
@@ -25,10 +23,7 @@ pub fn role_for(passport: &Passport, rules: &[Rule]) -> String {
 
 /// Kubernetes label values: max 63 chars of [A-Za-z0-9._-], alphanumeric at both ends.
 pub fn label_value(s: &str) -> String {
-    let v: String = s
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-' { c } else { '-' })
-        .collect();
+    let v: String = s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-' { c } else { '-' }).collect();
     let v: String = v.chars().take(63).collect();
     v.trim_matches(|c: char| !c.is_ascii_alphanumeric()).to_string()
 }
@@ -48,23 +43,10 @@ pub fn labels_for(passport: &Passport, role: &str) -> BTreeMap<String, String> {
 
 /// Hostname: "<prefix>-<model>-<short id>", RFC 1123, max 63 chars.
 pub fn hostname_for(prefix: &str, passport: &Passport, node_id: &str) -> String {
-    let model: String = passport
-        .model
-        .to_lowercase()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect();
-    let model = model
-        .split('-')
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join("-");
+    let model: String = passport.model.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let model = model.split('-').filter(|s| !s.is_empty()).collect::<Vec<_>>().join("-");
     let short = &node_id[..node_id.len().min(6)];
-    let mut h = if model.is_empty() || model == "unknown" {
-        format!("{prefix}-{short}")
-    } else {
-        format!("{prefix}-{model}-{short}")
-    };
+    let mut h = if model.is_empty() || model == "unknown" { format!("{prefix}-{short}") } else { format!("{prefix}-{model}-{short}") };
     if h.len() > 63 {
         let keep = 63 - short.len() - 1;
         h = format!("{}-{short}", h[..keep].trim_end_matches('-'));
@@ -106,16 +88,8 @@ mod tests {
     #[test]
     fn first_rule_wins_else_default() {
         let rules = vec![
-            Rule {
-                name: "storage".into(),
-                role: "storage".into(),
-                matcher: Match { min_disk_gb: Some(1000), ..Default::default() },
-            },
-            Rule {
-                name: "m600".into(),
-                role: "edge".into(),
-                matcher: Match { model_contains: Some("m600".into()), ..Default::default() },
-            },
+            Rule { name: "storage".into(), role: "storage".into(), matcher: Match { min_disk_gb: Some(1000), ..Default::default() } },
+            Rule { name: "m600".into(), role: "edge".into(), matcher: Match { model_contains: Some("m600".into()), ..Default::default() } },
         ];
         assert_eq!(role_for(&m600(), &rules), "edge");
         assert_eq!(role_for(&m600(), &[]), DEFAULT_ROLE);

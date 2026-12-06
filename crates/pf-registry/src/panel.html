@@ -67,6 +67,10 @@
   .step { border-left: 3px solid var(--line); padding: 4px 10px; margin: 8px 0; }
   .step.risky { border-color: var(--accent); }
   .step.bad { border-color: var(--bad); }
+  .bubble { padding: 8px 12px; border-radius: 12px; margin: 10px 0; max-width: 85%; white-space: pre-wrap; }
+  .bubble.me { background: var(--line); margin-left: auto; }
+  .bubble.ai { border: 1px solid var(--line); }
+  body.standalone [data-farm] { display: none !important; }
   .step pre { margin: 4px 0 0; white-space: pre-wrap; font: 12px/1.45 var(--mono); color: var(--muted); max-height: 240px; overflow: auto; }
   .secret { filter: blur(5px); cursor: pointer; transition: filter .15s; }
   .secret:hover, .secret:active { filter: none; }
@@ -135,10 +139,10 @@
     <div><span class="sub" id="updated"></span> <button class="lang" data-lang-toggle>EN / RU</button> <button id="logout">Выйти</button></div>
   </header>
   <main>
-    <div class="tiles" id="tiles"></div>
+    <div class="tiles" id="tiles" data-farm></div>
     <div class="hint" id="quorum" hidden></div>
 
-    <h2>Мозг фермы</h2>
+    <h2 id="brainTitle">Мозг фермы</h2>
     <form class="job" id="brainTask">
       <label class="wide" style="flex:1 1 100%">Задача для ИИ<textarea name="goal" rows="2" placeholder="Например: поставь Nextcloud и настрой его на данные в /srv/cloud; или: собери из файлов в /srv/reports один отчёт в docx" required style="width:100%;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
       <label style="justify-content:flex-end"><button class="primary" type="submit">Выполнить</button></label>
@@ -159,9 +163,30 @@
       <label>Только внутренний ИИ<select name="local_only"><option value="0">нет</option><option value="1">да, ничего не отправлять наружу</option></select></label>
       <label>Одобрение шагов<select name="policy"><option value="safe_auto">спрашивать только опасные</option><option value="ask_all">спрашивать всё</option><option value="auto_all">ничего не спрашивать</option></select></label>
       <label>Лимит шагов<input name="max_steps" type="number" value="40"></label>
+      <label class="full">Другие ИИ: по строке «имя адрес ключ» (OpenAI, OpenRouter, Groq, ещё один DeepSeek…)
+        <textarea name="providers" rows="2" placeholder="openrouter https://openrouter.ai/api/v1 sk-or-…" style="width:100%;font:12px var(--mono);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
+      <label class="wide">Цепочка исполнителей<input name="planner_chain" placeholder="main/deepseek-flash, openrouter/qwen/qwen3-coder, local/qwen3:4b"></label>
+      <label class="wide">Цепочка проверяющих<input name="verifier_chain" placeholder="main/deepseek-v4-pro, openrouter/anthropic/claude-sonnet-4.5"></label>
+      <label class="full">Другие фермы для поручений: по строке «имя адрес токен»
+        <textarea name="farms" rows="2" placeholder="home https://192.168.1.10:8443 admin-token" style="width:100%;font:12px var(--mono);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
+      <label class="full">Сертификат этих ферм (PEM из /etc/pf/ca.crt), если они на своём центре сертификатов
+        <textarea name="farm_ca" rows="2" placeholder="-----BEGIN CERTIFICATE-----" style="width:100%;font:12px var(--mono);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
       <label style="justify-content:flex-end"><button class="primary" type="submit">Сохранить</button></label>
     </form></details>
+    <details style="margin-top:12px"><summary class="sub">Окна чата: Open WebUI, LibreChat, Chatbox, Telegram</summary>
+      <div class="apps" id="chat" style="margin-top:8px"></div>
+      <form class="job" id="keyForm" style="margin-top:8px">
+        <label>Имя ключа<input name="name" placeholder="webui" pattern="[A-Za-z0-9_-]{1,40}" required></label>
+        <label style="justify-content:flex-end"><button class="primary" type="submit">Создать ключ для чата</button></label>
+      </form>
+      <div id="keyNew" hidden class="card" style="margin-top:8px"></div>
+      <form class="job" id="tgForm" style="margin-top:8px">
+        <label class="wide">Токен бота Telegram (от @BotFather)<input name="token" type="password" placeholder="123456:ABC…"></label>
+        <label style="justify-content:flex-end"><button class="primary" type="submit">Подключить бота</button></label>
+      </form>
+    </details>
 
+    <div data-farm>
     <h2>Узлы</h2>
     <div class="scroll"><table>
       <thead><tr>
@@ -205,6 +230,7 @@
     <h2>Настройки фермы</h2>
     <div class="apps" id="settings"></div>
 
+    </div>
     <h2>Удалённый доступ</h2>
     <div class="apps" id="remote"></div>
     <form class="job" id="peerForm" style="margin-top:12px">
@@ -212,12 +238,14 @@
       <label style="justify-content:flex-end"><button class="primary" type="submit">Добавить устройство в VPN</button></label>
     </form>
     <div id="peerNew" hidden class="card" style="margin-top:12px"></div>
+    <div data-farm>
     <h3 style="margin-top:18px">USB по сети</h3>
     <p class="sub">USB-устройства узлов (флешки, ключи, программаторы, адаптеры). Раздайте устройство, и на ноутбуке в сети фермы или по VPN оно подключится как вставленное в него (USB/IP).</p>
     <div class="scroll"><table>
       <thead><tr><th>Устройство</th><th>Узел</th><th>Как подключить</th><th></th></tr></thead>
       <tbody id="usb"></tbody>
     </table></div>
+    </div>
     <form class="job" id="notifyForm" style="margin-top:12px">
       <label>Куда писать<input name="email" type="email" placeholder="me@example.org"></label>
       <label>SMTP-сервер<input name="smtp_host" placeholder="smtp.gmail.com"></label>
@@ -228,6 +256,7 @@
       <label style="justify-content:flex-end"><button class="primary" type="submit">Сохранить почту</button></label>
     </form>
 
+    <div data-farm>
     <h2>Задачи</h2>
     <form class="job" id="jobForm">
       <label class="wide">Название<input name="name" placeholder="render-1" required pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?" maxlength="50"></label>
@@ -246,6 +275,7 @@
       <thead><tr><th>Задача</th><th>Образ</th><th>Прогресс</th><th>Идут</th><th>Ошибки</th><th></th></tr></thead>
       <tbody id="jobs"></tbody>
     </table></div>
+    </div>
   </main>
 </div>
 
@@ -256,6 +286,10 @@
 <div id="task" hidden>
   <header><span class="brand" id="taskTitle"></span><span><span id="taskActs"></span> <button id="taskClose">Закрыть</button></span></header>
   <div id="taskBody" style="overflow:auto;flex:1;padding:14px"></div>
+  <form id="taskReply" style="display:flex;padding:10px 14px;border-top:1px solid var(--line);gap:8px;align-items:center">
+    <input name="text" placeholder="Ответить или уточнить…" autocomplete="off" style="flex:1;min-width:0;width:auto">
+    <button class="primary" type="submit">Отправить</button>
+  </form>
 </div>
 <div id="toast"></div>
 
@@ -321,6 +355,20 @@ const EN = {
   "ключ задан; пусто = не менять": "key is set; empty = keep", "Разрешить": "Allow", "Запретить": "Deny", "Остановить": "Stop",
   "читает": "reads", "пишет": "writes", "проверка:": "check:", "Ждёт одобрения ({r}):": "Waits for approval ({r}):", "Итог": "Summary", "Проверяющий: {v}": "Verifier: {v}",
   "Задача запущена": "Task started", "Настройки мозга сохранены": "Brain settings saved",
+  "Другие ИИ: по строке «имя адрес ключ» (OpenAI, OpenRouter, Groq, ещё один DeepSeek…)": "More AIs: one per line \"name address key\" (OpenAI, OpenRouter, Groq, another DeepSeek…)",
+  "Цепочка исполнителей": "Worker chain", "Цепочка проверяющих": "Verifier chain",
+  "Другие фермы для поручений: по строке «имя адрес токен»": "Other farms to hand work to: one per line \"name address token\"",
+  "Сертификат этих ферм (PEM из /etc/pf/ca.crt), если они на своём центре сертификатов": "Those farms' certificate (PEM from /etc/pf/ca.crt) if they use their own CA",
+  "Окна чата: Open WebUI, LibreChat, Chatbox, Telegram": "Chat windows: Open WebUI, LibreChat, Chatbox, Telegram",
+  "Имя ключа": "Key name", "Создать ключ для чата": "Create a chat key", "Токен бота Telegram (от @BotFather)": "Telegram bot token (from @BotFather)", "Подключить бота": "Connect the bot",
+  "Ответить или уточнить…": "Reply or add details…", "Отправить": "Send", "Отправлено": "Sent", "ИИ-агент": "AI agent", "вы": "you",
+  "Чат-приложения (OpenAI-совместимый API)": "Chat apps (OpenAI-compatible API)",
+  "В приложении выберите «OpenAI-совместимый» сервер: адрес {u}, модель {m}, ключ — создайте ниже. Каждый разговор в приложении — одна задача здесь.": "In the app pick an \"OpenAI-compatible\" server: address {u}, model {m}, key — create one below. Each conversation there is one task here.",
+  "Ключей пока нет.": "No keys yet.", "Отозвать": "Revoke",
+  "Ключ «{n}» — скопируйте сейчас, он больше не покажется:": "Key \"{n}\" — copy it now, it will not be shown again:",
+  "Бот подключён. Чтобы привязать чат, отправьте боту код: {c}": "The bot is connected. To pair a chat, send the bot this code: {c}",
+  "Выключен. Создайте бота у @BotFather и вставьте токен ниже.": "Off. Create a bot with @BotFather and paste its token below.",
+  "Привязанные чаты:": "Paired chats:", "Отвязать": "Unpair", "Бот подключён: @{b}": "Bot connected: @{b}", "Бот отключён": "Bot disconnected",
   // remote
   "Отключить": "Disconnect", "Устройств пока нет.": "No devices yet.",
   "Вход в ферму из интернета. Каждое устройство получает свой ключ (QR-код для приложения WireGuard); отключённое устройство больше не войдёт.": "The way into the farm from the internet. Each device gets its own key (a QR code for the WireGuard app); a disconnected device can never get in again.",
@@ -594,6 +642,11 @@ function renderBrain(b) {
     const f = $("brainForm"), s = b.settings;
     for (const k of ["base_url", "planner_model", "verifier", "verifier_model", "local_url", "local_model", "policy", "max_steps"]) f.elements[k].value = s[k];
     f.elements.local_only.value = s.local_only ? "1" : "0";
+    f.elements.providers.value = (s.providers || []).map(p => [p.name, p.base_url, p.api_key].filter(Boolean).join(" ")).join("\n");
+    f.elements.planner_chain.value = (s.planner_chain || []).join(", ");
+    f.elements.verifier_chain.value = (s.verifier_chain || []).join(", ");
+    f.elements.farms.value = (s.farms || []).map(x => [x.name, x.url, x.token].filter(Boolean).join(" ")).join("\n");
+    f.elements.farm_ca.value = ((s.farms || []).find(x => x.ca_pem) || {}).ca_pem || "";
     f.elements.api_key.__ru_placeholder = b.key_set ? "ключ задан; пусто = не менять" : "sk-…";
     f.elements.api_key.placeholder = t(f.elements.api_key.__ru_placeholder);
     brainFilled = true;
@@ -607,18 +660,56 @@ async function showTask(id, quiet) {
     $("taskActs").innerHTML = t.status === "waiting_approval"
       ? `<button class="primary" data-act="tapprove" data-task="${esc(id)}">Разрешить</button> <button class="danger" data-act="tdeny" data-task="${esc(id)}">Запретить</button>`
       : (["running", "verifying"].includes(t.status) ? `<button class="danger" data-act="tcancel" data-task="${esc(id)}">Остановить</button>` : "");
-    const KIND = { shell: "$", read: t_("читает"), write: t_("пишет"), note: "•", verdict: t_("проверка:"), mcp: "MCP" };
-    $("taskBody").innerHTML = `<p>${esc(t.goal)}</p>` + t.steps.map(s => `<div class="step ${s.risky ? "risky" : ""} ${s.exit && s.exit !== 0 ? "bad" : ""}">
+    const KIND = { shell: "$", read: t_("читает"), write: t_("пишет"), note: "•", verdict: t_("проверка:"), mcp: "MCP", farm: "🕸" };
+    const hasUser = t.steps.some(s => s.kind === "user");
+    $("taskBody").innerHTML = (hasUser ? "" : `<p>${esc(t.goal)}</p>`) + t.steps.map(s => s.kind === "user" ? `<div class="bubble me">${esc(s.detail)}</div>`
+      : s.kind === "answer" ? `<div class="bubble ai">${esc(s.detail)}</div>`
+      : `<div class="step ${s.risky ? "risky" : ""} ${s.exit && s.exit !== 0 ? "bad" : ""}">
         <div class="mono">${esc(KIND[s.kind] || s.kind)} ${esc(sv(s.detail))}${s.exit != null ? ` <span class="sub">→ ${s.exit}</span>` : ""}</div>
         ${s.purpose ? `<div class="sub">${esc(sv(s.purpose))}</div>` : ""}${s.output ? `<pre>${esc(s.output)}</pre>` : ""}</div>`).join("")
       + (t.pending ? `<div class="hint">${t_("Ждёт одобрения ({r}):").replace("{r}", esc(sv(t.pending.reason)))} <code>${esc(JSON.parse(t.pending.call.function.arguments || "{}").command || JSON.parse(t.pending.call.function.arguments || "{}").path || "")}</code></div>` : "")
-      + (t.summary ? `<h3>${t_("Итог")}</h3><p>${esc(t.summary)}</p>` : "")
+      + (t.summary && !t.steps.some(s => s.kind === "answer") ? `<h3>${t_("Итог")}</h3><p>${esc(t.summary)}</p>` : "")
       + (t.verdict ? `<p class="sub">${t_("Проверяющий: {v}").replace("{v}", esc(sv(t.verdict)))}</p>` : "");
     translateStatic($("task"));
+    $("taskReply").hidden = ["running", "verifying"].includes(t.status);
+    const wasHidden = $("task").hidden;
     $("task").hidden = false;
+    if (wasHidden || !quiet) $("taskBody").scrollTop = $("taskBody").scrollHeight;
   } catch (e) { if (!quiet) toast(e.message, true); }
 }
 $("taskClose").addEventListener("click", () => { $("task").hidden = true; openTask = null; });
+$("taskReply").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const text = ev.target.elements.text.value.trim(); if (!text || !openTask) return;
+  try { await api(`/brain/tasks/${openTask}/message`, { method: "POST", body: JSON.stringify({ text }) }); ev.target.reset(); showTask(openTask); }
+  catch (e) { toast(e.message, true); }
+});
+function renderChat(k, tg) {
+  const url = location.origin + "/v1";
+  const keys = k.keys.length ? k.keys.map(x => `<div class="row"><span class="mono">${esc(x.name)} · ${ago(x.created_at)}</span><button class="danger" data-act="delkey" data-key="${esc(x.name)}">Отозвать</button></div>`).join("") : `<p class="sub">Ключей пока нет.</p>`;
+  const chats = (tg.chats || []).map(c => `<div class="row"><span class="mono">${esc(String(c))}</span><button class="danger" data-act="unpair" data-chat="${esc(String(c))}">Отвязать</button></div>`).join("");
+  $("chat").innerHTML = `
+    <div class="card"><h3>Чат-приложения (OpenAI-совместимый API)</h3>
+      <p>${t("В приложении выберите «OpenAI-совместимый» сервер: адрес {u}, модель {m}, ключ — создайте ниже. Каждый разговор в приложении — одна задача здесь.", { u: `<code>${esc(url)}</code>`, m: `<code>${esc(k.models[0])}</code>` })}</p>${keys}</div>
+    <div class="card"><h3>Telegram</h3>
+      <p>${tg.configured ? t("Бот подключён. Чтобы привязать чат, отправьте боту код: {c}", { c: `<b class="mono">${esc(tg.pair_code)}</b>` }) : t("Выключен. Создайте бота у @BotFather и вставьте токен ниже.")}</p>
+      ${chats ? `<p class="sub">${t("Привязанные чаты:")}</p>${chats}` : ""}</div>`;
+}
+$("keyForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  try {
+    const r = await api("/chat/keys", { method: "POST", body: JSON.stringify({ name: new FormData(ev.target).get("name").trim() }) });
+    $("keyNew").innerHTML = `<p>${t("Ключ «{n}» — скопируйте сейчас, он больше не покажется:", { n: esc(r.name) })}</p><code class="cmd">${esc(r.key)}</code>`;
+    $("keyNew").hidden = false; ev.target.reset(); refresh();
+  } catch (e) { toast(e.message, true); }
+});
+$("tgForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  try {
+    const r = await api("/telegram", { method: "PUT", body: JSON.stringify({ token: new FormData(ev.target).get("token").trim() }) });
+    ev.target.reset(); toast(r.bot ? t("Бот подключён: @{b}", { b: r.bot }) : t("Бот отключён")); refresh();
+  } catch (e) { toast(e.message, true); }
+});
 $("brainTask").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   try {
@@ -632,6 +723,12 @@ $("brainForm").addEventListener("submit", async (ev) => {
   const f = new FormData(ev.target);
   const body = Object.fromEntries(["api_key", "base_url", "planner_model", "verifier", "verifier_model", "local_url", "local_model", "policy"].map(k => [k, (f.get(k) || "").trim()]));
   body.local_only = f.get("local_only") === "1"; body.max_steps = parseInt(f.get("max_steps"), 10) || 40;
+  const lines = k => (f.get(k) || "").split("\n").map(l => l.trim().split(/\s+/)).filter(w => w[0]);
+  const list = k => (f.get(k) || "").split(",").map(x => x.trim()).filter(Boolean);
+  body.providers = lines("providers").map(w => ({ name: w[0], base_url: w[1] || "", api_key: w[2] || "" }));
+  const ca = (f.get("farm_ca") || "").trim();
+  body.farms = lines("farms").map(w => ({ name: w[0], url: w[1] || "", token: w[2] || "", ca_pem: ca }));
+  body.planner_chain = list("planner_chain"); body.verifier_chain = list("verifier_chain");
   try { await api("/brain/settings", { method: "PUT", body: JSON.stringify(body) }); ev.target.elements.api_key.value = ""; brainFilled = false; toast("Настройки мозга сохранены"); }
   catch (e) { toast(e.message, true); }
   refresh();
@@ -705,9 +802,15 @@ function renderJobs(jobs) {
 
 async function refresh() {
   try {
-    const [c, n, a, j, l, st, rm, br] = await Promise.all([api("/cluster"), api("/nodes"), api("/apps"), api("/jobs"), api("/leader"), api("/settings"), api("/remote"), api("/brain")]);
-    renderBrain(br); if (openTask) showTask(openTask, true);
-    renderTiles(c); renderNodes(n); renderUsb(n); renderApps(a); renderJobs(j); renderSettings(st); renderRemote(rm);
+    const [br, rm, ck, tg] = await Promise.all([api("/brain"), api("/remote"), api("/chat/keys"), api("/telegram")]);
+    renderBrain(br); if (openTask) showTask(openTask, true); renderRemote(rm); renderChat(ck, tg);
+    if (standalone) {
+      $("mode").textContent = t("ИИ-агент"); $("leader").textContent = "";
+      $("updated").textContent = t("обновлено {t}", { t: new Date().toLocaleTimeString(lang === "ru" ? "ru-RU" : "en-GB") });
+      translateStatic($("app")); return;
+    }
+    const [c, n, a, j, l, st] = await Promise.all([api("/cluster"), api("/nodes"), api("/apps"), api("/jobs"), api("/leader"), api("/settings")]);
+    renderTiles(c); renderNodes(n); renderUsb(n); renderApps(a); renderJobs(j); renderSettings(st);
     const controls = renderControl(n);
     $("leader").textContent = l.ha ? t("главных: {n}, решает {l}", { n: controls, l: l.leader_id || "—" }) : t("один управляющий узел");
     $("updated").textContent = t("обновлено {t}", { t: new Date().toLocaleTimeString(lang === "ru" ? "ru-RU" : "en-GB") });
@@ -737,6 +840,8 @@ document.addEventListener("click", async (ev) => {
     if (act === "task") { await showTask(b.dataset.task); }
     if (act === "tapprove") { await api(`/brain/tasks/${b.dataset.task}/approve`, { method: "POST", body: JSON.stringify({ allow: true }) }); toast("Разрешено — задача продолжается"); }
     if (act === "tdeny") { await api(`/brain/tasks/${b.dataset.task}/approve`, { method: "POST", body: JSON.stringify({ allow: false }) }); toast("Запрещено — ИИ поищет другой путь"); }
+    if (act === "delkey") { await api(`/chat/keys/${encodeURIComponent(b.dataset.key)}`, { method: "DELETE" }); $("keyNew").hidden = true; }
+    if (act === "unpair") { await api(`/telegram/chats/${encodeURIComponent(b.dataset.chat)}`, { method: "DELETE" }); }
     if (act === "tcancel") { await api(`/brain/tasks/${b.dataset.task}/cancel`, { method: "POST" }); toast("Задача остановлена"); }
     if (act === "usb") {
       await api(`/nodes/${b.dataset.id}/usb`, { method: "POST", body: JSON.stringify({ busid: b.dataset.busid, share: b.dataset.share === "1" }) });
@@ -847,7 +952,11 @@ function logout() {
   token = null; try { sessionStorage.removeItem("pf_token"); } catch (e) {}
   $("app").hidden = true; $("login").hidden = false;
 }
-fetch("/api/v1/auth").then(r => r.json()).then(a => { if (a.totp) $("otp").hidden = false; }).catch(() => {});
+let standalone = false;
+fetch("/api/v1/auth").then(r => r.json()).then(a => {
+  if (a.totp) $("otp").hidden = false;
+  if (a.standalone) { standalone = true; document.body.classList.add("standalone"); $("brainTitle").textContent = "ИИ-агент"; translateStatic($("brainTitle").parentNode); }
+}).catch(() => {});
 $("loginBtn").onclick = async () => {
   try {
     const r = await fetch("/api/v1/login", { method: "POST", headers: { "Content-Type": "application/json" },

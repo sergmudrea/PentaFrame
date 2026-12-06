@@ -35,6 +35,7 @@ Used office mini PCs — Lenovo ThinkCentre Tiny, Dell OptiPlex Micro, HP EliteD
 3. **Any computer.** Tiny PCs, big desktops, servers; Windows, macOS and FreeBSD computers join through a plugin and lend the farm a VM.
 4. **Reachable from anywhere.** VPN with a QR code, a daily "farm is online" email, a desktop in the browser, RustDesk, USB over the network.
 5. **A brain.** An AI orchestrator (DeepSeek by default) carries out tasks on the farm — installs, configures, builds documents — while a second AI checks the result and risky steps wait for your approval.
+6. **Talk to it from anywhere, through anything.** The panel chat, any OpenAI-compatible chat app (Open WebUI, LibreChat, Chatbox) and a Telegram bot, all at once; several AI providers with automatic fallback. The same brain also runs **on one ordinary computer** as a personal AI agent (an OpenClaw alternative) that hands work to the farm.
 
 > The farm is not "one big computer": an ordinary program does not run on the cores of other machines. Work is shared at the level of services and jobs.
 
@@ -45,6 +46,7 @@ Used office mini PCs — Lenovo ThinkCentre Tiny, Dell OptiPlex Micro, HP EliteD
 | **Your own cloud and media library** instead of paid services | **Files** and **Media server** from the catalog; data on a NAS or on node disks |
 | **A remote workstation** | VPN + **Desktop**: open it from a café, everything runs at home |
 | **Reach home computers and hardware from anywhere** | VPN + own **RustDesk** (screen, files) + **USB over the network** (dongles, programmers, PLC adapters) + RDP to Windows |
+| **A personal AI agent on your PC** that does things, like OpenClaw | `deploy/install-standalone.sh` on any Linux PC; chat from the browser, Open WebUI or Telegram |
 | **Delegate work in plain words** | **Farm brain**: "install X", "configure a backup", "build a report from these files"; one AI works, another verifies |
 | **Your own AI without subscriptions** | **Local AI** (Ollama) lands on the strongest node |
 | **A home lab**: test benches, CI, a pentest range, an OT/ICS stand | your own Docker images from the panel, HexStrike tools for the brain, jobs across N nodes |
@@ -152,6 +154,14 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 - **External tools over MCP**, e.g. **HexStrike** (150+ pentest tools) for your own lab; each call waits for approval.
 - **Why not OpenClaw:** it is a messenger assistant with a long vulnerability record, not a server orchestrator; HexStrike is a toolset, not a brain.
 
+### Personal agent and "spider" mode → [docs/personal-agent.md](docs/personal-agent.md)
+- **Chat, not just tasks:** every task is a conversation — follow-ups, corrections, "yes/no" to approvals.
+- **Several chat windows at once:** the panel (also over RustDesk), an **OpenAI-compatible API** (`/v1/chat/completions`, per-app keys) for Open WebUI, LibreChat, Chatbox, phone apps and editors, and a **Telegram bot** with Allow/Deny buttons. Streaming shows the steps as they happen.
+- **Several AI providers at once:** DeepSeek, OpenRouter, OpenAI, Groq, Mistral, a local model — a chain per role (worker, verifier); if one fails, the next takes over.
+- **On one computer:** `sudo sh deploy/install-standalone.sh` — the brain without a farm (no k3s, no PXE) as a personal agent for that PC.
+- **Spider:** the personal agent hands tasks to the farm's brain (`farm_task`) and gets the report back in the same chat.
+- **Alerts:** "node offline" to Telegram and email.
+
 > The panel speaks **English and Russian** — the **EN / RU** button in its header switches, and the choice is remembered. The farm brain answers in the panel's language; the "farm is online" email comes in both.
 
 ## Getting started
@@ -163,6 +173,9 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 5. **Services:** install from the panel; add a NAS under **External devices**.
 6. **From outside:** `deploy/setup-remote.sh`, VPN QR code, the email ([remote-access.md](docs/remote-access.md)).
 7. **Brain:** paste a DeepSeek key into **Brain settings** and write your first task ([brain.md](docs/brain.md)).
+8. **Chat windows and your PC:** chat keys for Open WebUI & co, a Telegram bot, the personal agent on your computer ([personal-agent.md](docs/personal-agent.md)).
+
+**Only want the AI agent on one computer, no farm?** `sudo sh deploy/install-standalone.sh` — see [personal-agent.md](docs/personal-agent.md).
 
 Binaries and packages: the latest green run on the [Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions) page — `pentaframe-binaries` (Linux agent, registry, .deb), `pentaframe-plugins` (Windows, macOS, FreeBSD, arm64), `node-image`.
 
@@ -175,6 +188,7 @@ Binaries and packages: the latest green run on the [Actions](https://github.com/
 | [docs/other-os.md](docs/other-os.md) | Windows, macOS, FreeBSD: plugin, roles, VMs |
 | [docs/remote-access.md](docs/remote-access.md) | VPN, "farm is online" email, desktop, RustDesk, USB over IP, RDP |
 | [docs/brain.md](docs/brain.md) | the farm brain: settings, risk rules, nodes, MCP/HexStrike, costs, examples |
+| [docs/personal-agent.md](docs/personal-agent.md) | personal AI agent on one PC; chat windows (Open WebUI, LibreChat, Chatbox, Telegram); several AI providers; handing work to a farm |
 | [docs/architecture.md](docs/architecture.md) | architecture overview |
 | [docs/roadmap.md](docs/roadmap.md) | what is done and what is next |
 | [docs/stage2-autojoin.md](docs/stage2-autojoin.md) · [stage3](docs/stage3-orchestrator-panel.md) · [stage4](docs/stage4-control-nodes.md) | design notes |
@@ -207,11 +221,12 @@ Every push is checked in [GitHub Actions](https://github.com/sergmudrea/pentafra
 - **Windows/macOS/FreeBSD hosts:** the whole role flow with a simulated hypervisor, on Linux and on a real Mac;
 - **remote access:** VPN devices, QR, email settings, service passwords, USB sharing;
 - **farm brain:** a scripted fake AI and a fake MCP server — steps, approval, denial, verifier rejection and fix;
+- **spider mode:** provider fallback, panel chat, the OpenAI-compatible API (keys, conversations, streaming, approval by "yes"), Telegram with a fake Bot API, a standalone agent delegating to a farm;
 - plugin builds on real Windows, macOS, FreeBSD and arm64 Linux; static binaries and .deb packages.
 
-**Not yet run on real hardware** — including Hyper-V/Lima/bhyve, a real router with WireGuard, a real mailbox, USB devices, and the real DeepSeek. The first step is a Lenovo M600 following [first-unit.md](docs/first-unit.md).
+**Not yet run on real hardware** — including Hyper-V/Lima/bhyve, a real router with WireGuard, a real mailbox, USB devices, the real DeepSeek and Telegram, and real chat apps. The first step is a Lenovo M600 following [first-unit.md](docs/first-unit.md).
 
-License: Apache-2.0.
+License: [Apache-2.0](LICENSE).
 
 ## Relation to PENTAFRAME
 

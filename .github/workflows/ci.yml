@@ -12,6 +12,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace -- -D warnings
       - run: cargo test --workspace
       - run: cargo build --release --workspace
       - name: Windows/macOS/FreeBSD hosts (fake hypervisor)
@@ -20,6 +22,8 @@ jobs:
         run: B=target/release bash lab/e2e/brain-e2e.sh
       - name: Remote access (VPN devices, email, app passwords)
         run: B=target/release bash lab/e2e/remote-e2e.sh
+      - name: Spider mode (providers, chat API, Telegram, standalone agent)
+        run: B=target/release bash lab/e2e/spider-e2e.sh
 
   e2e-k3s:
     # Real single-node k3s: orchestrator, scheduling rules and leader election on a real Lease.

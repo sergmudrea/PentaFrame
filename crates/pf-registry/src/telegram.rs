@@ -1,0 +1,265 @@
+//! Telegram bot: one more chat window to the brain. A chat pairs once with a
+//! code from the panel; then every message is a task or a follow-up, and
+//! approvals come as Allow / Deny buttons.
+
+use crate::*;
+
+const MAX_TEXT: usize = 4000;
+
+fn api(t: &settings::Telegram, method: &str) -> String {
+    let base = if t.api_base.is_empty() { "https://api.telegram.org" } else { t.api_base.trim_end_matches('/') };
+    format!("{base}/bot{}/{method}", t.token)
+}
+
+fn cut(s: &str) -> String {
+    if s.chars().count() <= MAX_TEXT {
+        s.to_string()
+    } else {
+        format!("…{}", s.chars().rev().take(MAX_TEXT).collect::<Vec<_>>().into_iter().rev().collect::<String>())
+    }
+}
+
+async fn call(st: &AppState, t: &settings::Telegram, method: &str, body: serde_json::Value) -> anyhow::Result<serde_json::Value> {
+    let r: serde_json::Value = st.web.post(api(t, method)).timeout(std::time::Duration::from_secs(70)).json(&body).send().await?.json().await?;
+    if r["ok"] != true {
+        anyhow::bail!("telegram {method}: {}", r["description"].as_str().unwrap_or("error"));
+    }
+    Ok(r["result"].clone())
+}
+
+async fn send(st: &AppState, t: &settings::Telegram, chat: i64, text: &str, approve_id: Option<&str>) {
+    let mut body = serde_json::json!({"chat_id": chat, "text": cut(text)});
+    if let Some(id) = approve_id {
+        body["reply_markup"] = serde_json::json!({"inline_keyboard": [[
+            {"text": "✅ Allow / Разрешить", "callback_data": format!("y:{id}")},
+            {"text": "⛔ Deny / Запретить", "callback_data": format!("n:{id}")}
+        ]]});
+    }
+    if let Err(e) = call(st, t, "sendMessage", body).await {
+        tracing::warn!("telegram send failed: {e:#}");
+    }
+}
+
+/// Sends a text to every paired chat (alerts).
+pub async fn broadcast(st: &AppState, t: &settings::Telegram, text: &str) {
+    for c in &t.chats {
+        send(st, t, *c, text, None).await;
+    }
+}
+
+/// Waits for the brain's answer to a chat and sends it there.
+fn answer_later(st: Shared, chat: i64, id: String) {
+    tokio::spawn(async move {
+        let Some(task) = brain_wait(&st, &id, 3600).await else {
+            return;
+        };
+        let Some(t) = st.settings.read().unwrap().telegram.clone() else {
+            return;
+        };
+        let approve = (task.status == brain::Status::WaitingApproval).then_some(id.as_str());
+        send(&st, &t, chat, &brain_reply(&task), approve).await;
+    });
+}
+
+fn paired(st: &AppState, chat: i64) -> bool {
+    st.settings.read().unwrap().telegram.as_ref().is_some_and(|t| t.chats.contains(&chat))
+}
+
+fn set_active(st: &AppState, chat: i64, id: Option<&str>) {
+    let mut s = st.settings.read().unwrap().clone();
+    if let Some(t) = s.telegram.as_mut() {
+        match id {
+            Some(id) => t.active.insert(chat.to_string(), id.to_string()),
+            None => t.active.remove(&chat.to_string()),
+        };
+        let _ = st.save_settings(s);
+    }
+}
+
+async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, text: &str) {
+    let text = text.trim();
+    let ru = chat::lang_of(text) == "ru";
+    if !t.chats.contains(&chat) {
+        let code = text.trim_start_matches("/start").trim();
+        if !t.pair_code.is_empty() && secret_eq(code, &t.pair_code) {
+            let mut s = st.settings.read().unwrap().clone();
+            if let Some(tg) = s.telegram.as_mut() {
+                tg.chats.push(chat);
+                tg.pair_code = format!("{:06}", rand::random::<u32>() % 1_000_000);
+                // one code, one chat
+            }
+            let _ = st.save_settings(s);
+            tracing::info!(chat, "telegram chat paired");
+            send(st, t, chat, "✅ Paired. Write what to do; /new starts a new conversation, /stop stops the current one.\n✅ Подключено. Пиши задачу; /new — новый разговор, /stop — остановить текущий.", None).await;
+        } else {
+            send(st, t, chat, "🔒 Send the pairing code from the PENTAFRAME panel (Farm brain → Telegram).\n🔒 Отправь код подключения из панели PENTAFRAME (Мозг фермы → Telegram).", None).await;
+        }
+        return;
+    }
+    let active = t.active.get(&chat.to_string()).cloned();
+    match text {
+        "/start" | "/help" => {
+            send(
+                st,
+                t,
+                chat,
+                "Write a task or a question. /new — new conversation, /stop — stop.\nПиши задачу или вопрос. /new — новый разговор, /stop — остановить.",
+                None,
+            )
+            .await;
+            return;
+        }
+        "/new" => {
+            set_active(st, chat, None);
+            send(st, t, chat, if ru { "🆕 Новый разговор." } else { "🆕 New conversation." }, None).await;
+            return;
+        }
+        "/stop" => {
+            if let Some(id) = active {
+                if let Ok(Some(mut task)) = st.db.lock().unwrap().brain_get(&id) {
+                    if !task.status.finished() {
+                        task.status = brain::Status::Cancelled;
+                        task.pending = None;
+                        task.updated_at = now();
+                        let _ = st.db.lock().unwrap().brain_save(&task);
+                    }
+                }
+            }
+            send(st, t, chat, "⏹", None).await;
+            return;
+        }
+        _ => {}
+    }
+    let cur = active.and_then(|id| st.db.lock().unwrap().brain_get(&id).ok().flatten());
+    let result = match cur {
+        Some(task) if matches!(task.status, brain::Status::Running | brain::Status::Verifying) => {
+            let msg = if task.lang == "ru" {
+                "⏳ Ещё работаю над прошлым. /stop — остановить, /new — начать новое."
+            } else {
+                "⏳ Still working on the last one. /stop to stop, /new to start something else."
+            };
+            send(st, t, chat, msg, None).await;
+            return;
+        }
+        Some(task) => brain_say(st, &task.id, text).map(|_| task.id),
+        None => brain_start(st, text, chat::lang_of(text), &format!("telegram:{chat}"), "", false),
+    };
+    match result {
+        Ok(id) => {
+            set_active(st, chat, Some(&id));
+            let _ = call(st, t, "sendChatAction", serde_json::json!({"chat_id": chat, "action": "typing"})).await;
+            answer_later(st.clone(), chat, id);
+        }
+        Err(AppError(_, e)) => send(st, t, chat, &format!("⚠️ {e}"), None).await,
+    }
+}
+
+async fn on_button(st: &Shared, t: &settings::Telegram, q: &serde_json::Value) {
+    let chat = q["message"]["chat"]["id"].as_i64().unwrap_or(0);
+    let data = q["data"].as_str().unwrap_or("");
+    let _ = call(st, t, "answerCallbackQuery", serde_json::json!({"callback_query_id": q["id"]})).await;
+    if !paired(st, chat) {
+        return;
+    }
+    let (allow, id) = match data.split_once(':') {
+        Some(("y", id)) => (true, id),
+        Some(("n", id)) => (false, id),
+        _ => return,
+    };
+    match brain_decide(st, id, allow) {
+        Ok(()) => {
+            send(st, t, chat, if allow { "✅" } else { "⛔" }, None).await;
+            answer_later(st.clone(), chat, id.to_string());
+        }
+        Err(AppError(_, e)) => send(st, t, chat, &format!("⚠️ {e}"), None).await,
+    }
+}
+
+/// Long-polls the Bot API on the leader. No webhook: works behind home NAT.
+pub async fn bot_loop(st: Shared) {
+    let mut offset: i64 = 0;
+    loop {
+        let t = st.settings.read().unwrap().telegram.clone();
+        let Some(t) = t.filter(|t| !t.token.is_empty() && st.election.is_leader()) else {
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            continue;
+        };
+        let updates =
+            match call(&st, &t, "getUpdates", serde_json::json!({"offset": offset, "timeout": 25, "allowed_updates": ["message", "callback_query"]})).await {
+                Ok(u) => u,
+                Err(e) => {
+                    tracing::warn!("telegram: {e:#}");
+                    tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+                    continue;
+                }
+            };
+        for u in updates.as_array().cloned().unwrap_or_default() {
+            offset = offset.max(u["update_id"].as_i64().unwrap_or(0) + 1);
+            if let Some(text) = u["message"]["text"].as_str() {
+                let chat = u["message"]["chat"]["id"].as_i64().unwrap_or(0);
+                on_message(&st, &t, chat, text).await;
+            } else if u["callback_query"].is_object() {
+                on_button(&st, &t, &u["callback_query"]).await;
+            }
+        }
+    }
+}
+
+// ---------- panel ----------
+
+#[derive(serde::Serialize)]
+pub struct View {
+    configured: bool,
+    chats: Vec<i64>,
+    pair_code: String,
+}
+
+pub async fn get_view(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<View> {
+    require_admin(&st, &headers)?;
+    let t = st.settings.read().unwrap().telegram.clone().unwrap_or_default();
+    Ok(Json(View { configured: !t.token.is_empty(), chats: t.chats, pair_code: t.pair_code }))
+}
+
+#[derive(Deserialize)]
+pub struct TokenReq {
+    token: String,
+    #[serde(default)]
+    api_base: String,
+}
+
+/// Sets the bot token (checked with getMe); an empty token turns the bot off.
+pub async fn set_token(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<TokenReq>) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let token = r.token.trim().to_string();
+    let mut s = st.settings.read().unwrap().clone();
+    if token.is_empty() {
+        s.telegram = None;
+        st.save_settings(s)?;
+        return Ok(Json(serde_json::json!({})));
+    }
+    if token.len() > 100 || !token.contains(':') || token.chars().any(char::is_whitespace) {
+        return Err(err(StatusCode::BAD_REQUEST, "this does not look like a bot token from @BotFather"));
+    }
+    let mut t = s.telegram.clone().unwrap_or_default();
+    t.token = token;
+    t.api_base = r.api_base.trim().to_string();
+    let me =
+        call(&st, &t, "getMe", serde_json::json!({})).await.map_err(|e| err(StatusCode::BAD_GATEWAY, &format!("Telegram did not accept the token: {e}")))?;
+    if t.pair_code.is_empty() {
+        t.pair_code = format!("{:06}", rand::random::<u32>() % 1_000_000);
+    }
+    s.telegram = Some(t);
+    st.save_settings(s)?;
+    Ok(Json(serde_json::json!({ "bot": me["username"] })))
+}
+
+pub async fn unpair(State(st): State<Shared>, Path(id): Path<i64>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let mut s = st.settings.read().unwrap().clone();
+    if let Some(t) = s.telegram.as_mut() {
+        t.chats.retain(|c| *c != id);
+        t.active.remove(&id.to_string());
+    }
+    st.save_settings(s)?;
+    Ok(StatusCode::NO_CONTENT)
+}

@@ -26,6 +26,31 @@ class H(BaseHTTPRequestHandler):
             return self.reply(401, {"error": {"message": "bad key"}})
         msgs = body["messages"]
         first_user = next(m["content"] for m in msgs if m["role"] == "user")
+        li = max(i for i, m in enumerate(msgs) if m["role"] == "user")
+        last_user = msgs[li]["content"]
+        k = sum(1 for m in msgs[li:] if m["role"] == "assistant")
+        def answer(text):
+            return self.reply(200, {"choices": [{"message": {"role": "assistant", "content": text, "reasoning_content": "hm"}}], "usage": {"prompt_tokens": 7, "completion_tokens": 3}})
+        def act(calls):
+            return self.reply(200, {"choices": [{"message": {"role": "assistant", "content": "", "reasoning_content": "hm", "tool_calls": calls}}], "usage": {"prompt_tokens": 9, "completion_tokens": 4}})
+        if last_user.startswith("### Task:"):
+            return answer("Spider title")
+        spider = any(x in json.dumps(msgs) for x in ("CHAT:", "FOLLOW:", "RISKY:", "DELEGATE:"))
+        if spider and "tools" not in body:
+            return answer(json.dumps({"pass": True, "reasons": "ok", "fix": ""}))
+        if "tools" in body and "CHAT:" in last_user:
+            return answer("Answer: 4")
+        if "tools" in body and "FOLLOW:" in last_user:
+            return act([call(21, "write_file", {"path": f"{W}/work/follow.txt", "content": "follow\n"})] if k == 0 else [call(22, "finish", {"summary": "follow done"})])
+        if "tools" in body and "RISKY:" in last_user:
+            return act([call(31, "run_shell", {"command": "rm -rf /tmp/pf-spider-nothing", "purpose": "cleanup"})] if k == 0 else [call(32, "finish", {"summary": "risky done"})])
+        if "tools" in body and "DELEGATE:" in last_user:
+            if k == 0:
+                names = [t["function"]["name"] for t in body["tools"]]
+                assert "farm_task" in names, names
+                return act([call(41, "farm_task", {"farm": "home", "task": "CHAT: from the spider"})])
+            got = [m["content"] for m in msgs if m["role"] == "tool"][-1]
+            return act([call(42, "finish", {"summary": "delegated: " + got.replace(chr(10), " ")})])
         mcp = "MCP" in first_user
         if "tools" not in body:  # verifier
             state["verifies"] += 1

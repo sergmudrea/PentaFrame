@@ -26,12 +26,10 @@ pub fn list_in(root: &Path) -> Vec<UsbDevice> {
         if read(&p.join("bDeviceClass")).as_deref() == Some("09") {
             continue; // hub
         }
-        let (Some(vid), Some(pid)) = (read(&p.join("idVendor")), read(&p.join("idProduct"))) else { continue };
-        let name = [read(&p.join("manufacturer")), read(&p.join("product"))]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" ");
+        let (Some(vid), Some(pid)) = (read(&p.join("idVendor")), read(&p.join("idProduct"))) else {
+            continue;
+        };
+        let name = [read(&p.join("manufacturer")), read(&p.join("product"))].into_iter().flatten().collect::<Vec<_>>().join(" ");
         v.push(UsbDevice { busid, id: format!("{vid}:{pid}"), name: if name.is_empty() { "USB device".into() } else { name } });
     }
     v.sort_by(|a, b| a.busid.cmp(&b.busid));
@@ -47,12 +45,7 @@ pub fn list() -> Vec<UsbDevice> {
 /// Bus ids currently bound to usbip-host (shared).
 fn bound() -> Vec<String> {
     fs::read_dir("/sys/bus/usb/drivers/usbip-host")
-        .map(|rd| {
-            rd.flatten()
-                .map(|e| e.file_name().to_string_lossy().to_string())
-                .filter(|n| valid_busid(n) && !n.starts_with("usb"))
-                .collect()
-        })
+        .map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| valid_busid(n) && !n.starts_with("usb")).collect())
         .unwrap_or_default()
 }
 

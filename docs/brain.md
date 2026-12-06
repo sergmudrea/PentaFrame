@@ -36,6 +36,11 @@ you: "Install Nextcloud with data in /srv/cloud"
 | Local AI | `http://127.0.0.1:31434/v1`, `qwen3:4b` | the **Local AI** service (Ollama) from the catalog |
 | Local AI only | no | the local model does everything; nothing leaves home (slower and weaker) |
 | Step approval | ask for risky steps only | or "ask for everything", or "never ask" |
+| More AIs | — | extra OpenAI-compatible providers, one per line: `name address key` |
+| Worker / verifier chain | — | `provider/model` in order, e.g. `main/deepseek-flash, openrouter/qwen/qwen3-coder`; the next one takes over if one fails |
+| Other farms | — | farms this brain can hand tasks to (`farm_task`), one per line: `name address token` |
+
+Chat with the brain from the panel (every task is a conversation), from Open WebUI / LibreChat / Chatbox over the OpenAI-compatible API, or from Telegram — see [personal-agent.md](personal-agent.md). The same page explains running the brain on one ordinary computer.
 
 The local verifier needs a model: install **Local AI** and give the brain the task "pull the qwen3:4b model into Ollama". On a Tiny with an i5, 3–4B models are usable; bigger ones are very slow.
 

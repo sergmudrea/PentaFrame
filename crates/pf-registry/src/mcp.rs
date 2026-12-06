@@ -74,7 +74,9 @@ impl Session {
             loop {
                 let Some(line) = self.lines.next_line().await? else { bail!("MCP server closed the connection") };
                 // Servers may print logs or send notifications: skip anything that is not our answer.
-                let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+                let Ok(v) = serde_json::from_str::<Value>(&line) else {
+                    continue;
+                };
                 if v["id"].as_u64() != Some(id) {
                     continue;
                 }
@@ -125,9 +127,7 @@ pub async fn list(s: &McpServer, filter: &str) -> Result<String> {
 /// Calls one tool; returns its text output and whether it reported an error.
 pub async fn call(s: &McpServer, tool: &str, args: &Value, timeout_secs: u64) -> Result<(bool, String)> {
     let mut sess = Session::start(s).await?;
-    let r = sess
-        .request("tools/call", json!({"name": tool, "arguments": args}), Duration::from_secs(timeout_secs))
-        .await;
+    let r = sess.request("tools/call", json!({"name": tool, "arguments": args}), Duration::from_secs(timeout_secs)).await;
     sess.stop().await;
     let r = r?;
     let mut text = String::new();

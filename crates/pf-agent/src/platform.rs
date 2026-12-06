@@ -60,11 +60,9 @@ fn identity() -> (Option<String>, Option<String>, Option<String>) {
             let uuid = output("ioreg", &["-rd1", "-c", "IOPlatformExpertDevice"]).and_then(|s| parse_ioreg_uuid(&s));
             (uuid, Some("Apple".into()), output("sysctl", &["-n", "hw.model"]))
         }
-        "freebsd" => (
-            output("kenv", &["-q", "smbios.system.uuid"]),
-            output("kenv", &["-q", "smbios.system.maker"]),
-            output("kenv", &["-q", "smbios.system.product"]),
-        ),
+        "freebsd" => {
+            (output("kenv", &["-q", "smbios.system.uuid"]), output("kenv", &["-q", "smbios.system.maker"]), output("kenv", &["-q", "smbios.system.product"]))
+        }
         _ => (None, None, None),
     }
 }

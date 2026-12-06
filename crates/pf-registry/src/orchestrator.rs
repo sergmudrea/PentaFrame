@@ -44,13 +44,7 @@ pub enum Storage {
 
 impl Default for OrchestratorConfig {
     fn default() -> Self {
-        Self {
-            kubectl: default_kubectl(),
-            dry_run_dir: None,
-            data_root: default_data_root(),
-            catalog_dir: default_catalog_dir(),
-            storage: Storage::Local,
-        }
+        Self { kubectl: default_kubectl(), dry_run_dir: None, data_root: default_data_root(), catalog_dir: default_catalog_dir(), storage: Storage::Local }
     }
 }
 
@@ -135,12 +129,10 @@ pub fn validate_app(a: &App) -> Result<()> {
 
 /// Built-in catalog plus *.toml files from `dir`; same name replaces built-in.
 pub fn load_catalog(dir: Option<&std::path::Path>) -> Result<Vec<App>> {
-    let mut apps: Vec<App> = toml::from_str::<CatalogFile>(include_str!("../catalog/builtin.toml"))
-        .context("built-in catalog")?
-        .app;
+    let mut apps: Vec<App> = toml::from_str::<CatalogFile>(include_str!("../catalog/builtin.toml")).context("built-in catalog")?.app;
     if let Some(dir) = dir {
         if let Ok(rd) = std::fs::read_dir(dir) {
-            let mut files: Vec<_> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().map_or(false, |x| x == "toml")).collect();
+            let mut files: Vec<_> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect();
             files.sort();
             for f in files {
                 let text = std::fs::read_to_string(&f)?;
@@ -339,11 +331,7 @@ fn default_job_mem() -> u32 {
 
 /// RFC 1123 label: lowercase alphanumerics and '-', 1..=50 chars (room for suffixes).
 pub fn valid_k8s_name(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() <= 50
-        && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-        && !s.starts_with('-')
-        && !s.ends_with('-')
+    !s.is_empty() && s.len() <= 50 && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') && !s.starts_with('-') && !s.ends_with('-')
 }
 
 pub fn validate_job(j: &JobRequest) -> Result<()> {
@@ -530,9 +518,7 @@ impl Kube {
             si.write_all(data.as_bytes()).await?;
             drop(si);
         }
-        let out = tokio::time::timeout(std::time::Duration::from_secs(timeout_secs), child.wait_with_output())
-            .await
-            .context("command timed out")??;
+        let out = tokio::time::timeout(std::time::Duration::from_secs(timeout_secs), child.wait_with_output()).await.context("command timed out")??;
         let mut text = String::from_utf8_lossy(&out.stdout).to_string();
         text.push_str(&String::from_utf8_lossy(&out.stderr));
         Ok((out.status.code().unwrap_or(-1), text))
@@ -543,9 +529,11 @@ impl Kube {
         for _ in 0..30 {
             let out = self.kubectl(&["-n", EXEC_NS, "get", "pods", "-l", "app=pf-brain-exec", "-o", "json"], None).await?;
             let v: Value = serde_json::from_str(&out)?;
-            let pod = v["items"].as_array().into_iter().flatten().find(|p| {
-                p["spec"]["nodeName"].as_str() == Some(node) && p["status"]["phase"].as_str() == Some("Running")
-            });
+            let pod = v["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|p| p["spec"]["nodeName"].as_str() == Some(node) && p["status"]["phase"].as_str() == Some("Running"));
             if let Some(name) = pod.and_then(|p| p["metadata"]["name"].as_str()) {
                 return Ok(name.to_string());
             }
@@ -599,11 +587,7 @@ impl Kube {
             return Ok(());
         }
         // Data on the node's disk is kept on purpose.
-        self.kubectl(
-            &["delete", "-n", APPS_NS, "deployment,service", &app.name, "--ignore-not-found"],
-            None,
-        )
-        .await?;
+        self.kubectl(&["delete", "-n", APPS_NS, "deployment,service", &app.name, "--ignore-not-found"], None).await?;
         Ok(())
     }
 
@@ -616,11 +600,7 @@ impl Kube {
             let _ = std::fs::remove_file(path);
             return Ok(());
         }
-        self.kubectl(
-            &["delete", "-n", JOBS_NS, "job", name, "--ignore-not-found", "--cascade=foreground"],
-            None,
-        )
-        .await?;
+        self.kubectl(&["delete", "-n", JOBS_NS, "job", name, "--ignore-not-found", "--cascade=foreground"], None).await?;
         Ok(())
     }
 
@@ -628,24 +608,22 @@ impl Kube {
         let mut out = Vec::new();
         if self.cfg.dry_run_dir.is_some() {
             for app in catalog {
-                let installed = self.dry_file("app", &app.name).map_or(false, |p| p.exists());
+                let installed = self.dry_file("app", &app.name).is_some_and(|p| p.exists());
                 out.push(AppStatus { app: app.clone(), installed, ready: installed, node: None, secrets: Default::default() });
             }
             return Ok(out);
         }
-        let deps: Value = serde_json::from_str(
-            &self.kubectl(&["get", "deployments", "-n", APPS_NS, "-o", "json"], None).await
-                .unwrap_or_else(|_| "{\"items\":[]}".into()),
-        )?;
-        let pods: Value = serde_json::from_str(
-            &self.kubectl(&["get", "pods", "-n", APPS_NS, "-o", "json"], None).await
-                .unwrap_or_else(|_| "{\"items\":[]}".into()),
-        )?;
+        let deps: Value =
+            serde_json::from_str(&self.kubectl(&["get", "deployments", "-n", APPS_NS, "-o", "json"], None).await.unwrap_or_else(|_| "{\"items\":[]}".into()))?;
+        let pods: Value =
+            serde_json::from_str(&self.kubectl(&["get", "pods", "-n", APPS_NS, "-o", "json"], None).await.unwrap_or_else(|_| "{\"items\":[]}".into()))?;
         for app in catalog {
-            let dep = deps["items"].as_array().into_iter().flatten()
-                .find(|d| d["metadata"]["name"] == app.name.as_str());
-            let ready = dep.map_or(false, |d| d["status"]["readyReplicas"].as_u64().unwrap_or(0) > 0);
-            let node = pods["items"].as_array().into_iter().flatten()
+            let dep = deps["items"].as_array().into_iter().flatten().find(|d| d["metadata"]["name"] == app.name.as_str());
+            let ready = dep.is_some_and(|d| d["status"]["readyReplicas"].as_u64().unwrap_or(0) > 0);
+            let node = pods["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
                 .find(|p| p["metadata"]["labels"]["app.kubernetes.io/name"] == app.name.as_str())
                 .and_then(|p| p["spec"]["nodeName"].as_str().map(str::to_string));
             out.push(AppStatus { app: app.clone(), installed: dep.is_some(), ready, node, secrets: Default::default() });
@@ -669,11 +647,7 @@ impl Kube {
             tracing::info!(node = name, "[dry-run] would drain node");
             return Ok(());
         }
-        self.kubectl(
-            &["drain", name, "--ignore-daemonsets", "--delete-emptydir-data", "--force", "--timeout=120s"],
-            None,
-        )
-        .await?;
+        self.kubectl(&["drain", name, "--ignore-daemonsets", "--delete-emptydir-data", "--force", "--timeout=120s"], None).await?;
         Ok(())
     }
 
@@ -699,17 +673,17 @@ impl Kube {
                             name: name.into(),
                             image: spec["template"]["spec"]["containers"][0]["image"].as_str().unwrap_or("").into(),
                             completions: spec["completions"].as_u64().unwrap_or(1),
-                            succeeded: 0, failed: 0, active: 0,
+                            succeeded: 0,
+                            failed: 0,
+                            active: 0,
                         });
                     }
                 }
             }
             return Ok(out);
         }
-        let jobs: Value = serde_json::from_str(
-            &self.kubectl(&["get", "jobs", "-n", JOBS_NS, "-o", "json"], None).await
-                .unwrap_or_else(|_| "{\"items\":[]}".into()),
-        )?;
+        let jobs: Value =
+            serde_json::from_str(&self.kubectl(&["get", "jobs", "-n", JOBS_NS, "-o", "json"], None).await.unwrap_or_else(|_| "{\"items\":[]}".into()))?;
         for j in jobs["items"].as_array().into_iter().flatten() {
             out.push(JobStatus {
                 name: j["metadata"]["name"].as_str().unwrap_or("").into(),
@@ -733,14 +707,8 @@ mod tests {
         let cat = load_catalog(None).unwrap();
         let m = app_manifests(cat.iter().find(|a| a.name == "ai").unwrap(), "/var/lib/pf-data", &Storage::Local);
         let aff = &m[1]["spec"]["template"]["spec"]["affinity"]["nodeAffinity"];
-        assert_eq!(
-            aff["requiredDuringSchedulingIgnoredDuringExecution"]["nodeSelectorTerms"][0]["matchExpressions"][0]["values"][0],
-            "7"
-        );
-        assert_eq!(
-            aff["preferredDuringSchedulingIgnoredDuringExecution"][0]["preference"]["matchExpressions"][0]["values"][0],
-            "heavy"
-        );
+        assert_eq!(aff["requiredDuringSchedulingIgnoredDuringExecution"]["nodeSelectorTerms"][0]["matchExpressions"][0]["values"][0], "7");
+        assert_eq!(aff["preferredDuringSchedulingIgnoredDuringExecution"][0]["preference"]["matchExpressions"][0]["values"][0], "heavy");
         assert_eq!(m[1]["spec"]["template"]["spec"]["volumes"][0]["hostPath"]["path"], "/var/lib/pf-data/ai");
         assert_eq!(m[2]["spec"]["ports"][0]["nodePort"], 31434);
     }
@@ -759,7 +727,11 @@ mod tests {
     fn user_catalog_overrides_and_validates() {
         let dir = std::env::temp_dir().join(format!("pf-cat-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("a.toml"), "[[app]]\nname = \"files\"\ntitle = \"Мои файлы\"\nimage = \"x:1\"\ncontainer_port = 80\nnode_port = 30080\n[app.env]\nTZ = \"UTC\"\n").unwrap();
+        std::fs::write(
+            dir.join("a.toml"),
+            "[[app]]\nname = \"files\"\ntitle = \"Мои файлы\"\nimage = \"x:1\"\ncontainer_port = 80\nnode_port = 30080\n[app.env]\nTZ = \"UTC\"\n",
+        )
+        .unwrap();
         let cat = load_catalog(Some(&dir)).unwrap();
         assert_eq!(cat.iter().find(|a| a.name == "files").unwrap().title, "Мои файлы");
         std::fs::write(dir.join("b.toml"), "[[app]]\nname = \"Bad Name\"\ntitle = \"x\"\nimage = \"x\"\ncontainer_port = 1\nnode_port = 30999\n").unwrap();
@@ -770,9 +742,15 @@ mod tests {
     #[test]
     fn job_validation() {
         let mut j = JobRequest {
-            name: "render-1".into(), image: "alpine:3".into(), command: vec!["sh".into()],
-            completions: 4, parallelism: 2, cpu_millis: 500, mem_mb: 256,
-            min_node_ram_gb: 0, prefer_role: None,
+            name: "render-1".into(),
+            image: "alpine:3".into(),
+            command: vec!["sh".into()],
+            completions: 4,
+            parallelism: 2,
+            cpu_millis: 500,
+            mem_mb: 256,
+            min_node_ram_gb: 0,
+            prefer_role: None,
         };
         assert!(validate_job(&j).is_ok());
         j.name = "Bad Name".into();
@@ -785,9 +763,15 @@ mod tests {
     #[test]
     fn job_manifest_is_indexed_and_spread() {
         let j = JobRequest {
-            name: "calc".into(), image: "alpine:3".into(), command: vec![],
-            completions: 8, parallelism: 4, cpu_millis: 500, mem_mb: 256,
-            min_node_ram_gb: 0, prefer_role: Some("compute".into()),
+            name: "calc".into(),
+            image: "alpine:3".into(),
+            command: vec![],
+            completions: 8,
+            parallelism: 4,
+            cpu_millis: 500,
+            mem_mb: 256,
+            min_node_ram_gb: 0,
+            prefer_role: Some("compute".into()),
         };
         let m = job_manifests(&j);
         assert_eq!(m[1]["spec"]["completionMode"], "Indexed");

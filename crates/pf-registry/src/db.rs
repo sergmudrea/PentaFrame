@@ -75,12 +75,7 @@ impl NodeRow {
             temp_c: self.temp_c,
             asleep: self.asleep,
             passport: self.passport.clone(),
-            host: self.host.as_ref().map(|h| HostView {
-                role: h.role,
-                vm: h.vm.clone(),
-                vm_mac: h.vm_mac.clone(),
-                vm_node: None,
-            }),
+            host: self.host.as_ref().map(|h| HostView { role: h.role, vm: h.vm.clone(), vm_mac: h.vm_mac.clone(), vm_node: None }),
             parent: None,
             ip: self.last_ip.clone(),
             usb_shared: vec![],
@@ -97,10 +92,7 @@ pub fn infos(rows: &[NodeRow], usb: &[crate::settings::UsbShare]) -> Vec<NodeInf
             i.usb_shared = usb.iter().filter(|u| u.node_id == n.node_id).map(|u| u.busid.clone()).collect();
             i.parent = n.parent.as_deref().and_then(name_of);
             if let Some(h) = i.host.as_mut() {
-                h.vm_node = rows
-                    .iter()
-                    .find(|c| c.parent.as_deref() == Some(&n.node_id) && c.status != NodeStatus::Retired)
-                    .map(|c| c.name.clone());
+                h.vm_node = rows.iter().find(|c| c.parent.as_deref() == Some(&n.node_id) && c.status != NodeStatus::Retired).map(|c| c.name.clone());
             }
             i
         })
@@ -129,9 +121,7 @@ fn row_to_node(r: &rusqlite::Row) -> rusqlite::Result<NodeRow> {
         address: r.get(5)?,
         node_key_hash: r.get(6)?,
         last_seen: r.get::<_, Option<i64>>(7)?.map(|v| v as u64),
-        passport: serde_json::from_str(&passport).map_err(|e| {
-            rusqlite::Error::FromSqlConversionFailure(8, rusqlite::types::Type::Text, Box::new(e))
-        })?,
+        passport: serde_json::from_str(&passport).map_err(|e| rusqlite::Error::FromSqlConversionFailure(8, rusqlite::types::Type::Text, Box::new(e)))?,
         load1: r.get(9)?,
         mem_available_mb: r.get::<_, Option<i64>>(10)?.map(|v| v as u64),
         control_desired: r.get::<_, i64>(11)? != 0,
@@ -170,7 +160,7 @@ fn insert_row(conn: &Connection, n: &NodeRow) -> Result<()> {
             n.power_off_requested as i64,
             n.asleep as i64,
             n.reinstall_requested as i64,
-            n.host.as_ref().map(|h| serde_json::to_string(h)).transpose()?,
+            n.host.as_ref().map(serde_json::to_string).transpose()?,
             n.parent
         ],
     )?;
@@ -240,17 +230,11 @@ impl Db {
     }
 
     pub fn by_machine(&self, machine_id: &str) -> Result<Option<NodeRow>> {
-        Ok(self
-            .conn
-            .query_row(&format!("SELECT {COLS} FROM nodes WHERE machine_id = ?1"), params![machine_id], row_to_node)
-            .optional()?)
+        Ok(self.conn.query_row(&format!("SELECT {COLS} FROM nodes WHERE machine_id = ?1"), params![machine_id], row_to_node).optional()?)
     }
 
     pub fn by_id(&self, node_id: &str) -> Result<Option<NodeRow>> {
-        Ok(self
-            .conn
-            .query_row(&format!("SELECT {COLS} FROM nodes WHERE node_id = ?1"), params![node_id], row_to_node)
-            .optional()?)
+        Ok(self.conn.query_row(&format!("SELECT {COLS} FROM nodes WHERE node_id = ?1"), params![node_id], row_to_node).optional()?)
     }
 
     pub fn list(&self) -> Result<Vec<NodeRow>> {
@@ -277,18 +261,12 @@ impl Db {
     }
 
     pub fn update_passport(&self, node_id: &str, p: &Passport) -> Result<()> {
-        self.conn.execute(
-            "UPDATE nodes SET passport = ?2 WHERE node_id = ?1",
-            params![node_id, serde_json::to_string(p)?],
-        )?;
+        self.conn.execute("UPDATE nodes SET passport = ?2 WHERE node_id = ?1", params![node_id, serde_json::to_string(p)?])?;
         Ok(())
     }
 
     pub fn set_host(&self, node_id: &str, h: &HostState) -> Result<()> {
-        self.conn.execute(
-            "UPDATE nodes SET host = ?2 WHERE node_id = ?1",
-            params![node_id, serde_json::to_string(h)?],
-        )?;
+        self.conn.execute("UPDATE nodes SET host = ?2 WHERE node_id = ?1", params![node_id, serde_json::to_string(h)?])?;
         Ok(())
     }
 
@@ -320,10 +298,7 @@ impl Db {
     }
 
     pub fn set_control_desired(&self, node_id: &str, want: bool) -> Result<bool> {
-        Ok(self.conn.execute(
-            "UPDATE nodes SET control_desired = ?2 WHERE node_id = ?1",
-            params![node_id, want as i64],
-        )? > 0)
+        Ok(self.conn.execute("UPDATE nodes SET control_desired = ?2 WHERE node_id = ?1", params![node_id, want as i64])? > 0)
     }
 
     pub fn activate(&self, node_id: &str, role: &str, address: Option<&str>, key_hash: &str, now: u64) -> Result<()> {
@@ -336,16 +311,7 @@ impl Db {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn touch(
-        &self,
-        node_id: &str,
-        now: u64,
-        load1: f64,
-        mem_mb: u64,
-        control: bool,
-        ip: &str,
-        temp_c: Option<f64>,
-    ) -> Result<()> {
+    pub fn touch(&self, node_id: &str, now: u64, load1: f64, mem_mb: u64, control: bool, ip: &str, temp_c: Option<f64>) -> Result<()> {
         self.conn.execute(
             "UPDATE nodes SET last_seen = ?2, load1 = ?3, mem_available_mb = ?4,
                     control_actual = ?5, last_ip = ?6, temp_c = ?7, asleep = 0,
@@ -366,10 +332,7 @@ impl Db {
     }
 
     pub fn brain_get(&self, id: &str) -> Result<Option<crate::brain::Task>> {
-        let d: Option<String> = self
-            .conn
-            .query_row("SELECT data FROM brain_tasks WHERE id = ?1", params![id], |r| r.get(0))
-            .optional()?;
+        let d: Option<String> = self.conn.query_row("SELECT data FROM brain_tasks WHERE id = ?1", params![id], |r| r.get(0)).optional()?;
         Ok(d.and_then(|d| serde_json::from_str(&d).ok()))
     }
 
@@ -380,35 +343,22 @@ impl Db {
     }
 
     pub fn get_setting(&self, key: &str) -> Result<Option<String>> {
-        Ok(self
-            .conn
-            .query_row("SELECT value FROM settings WHERE key = ?1", params![key], |r| r.get(0))
-            .optional()?)
+        Ok(self.conn.query_row("SELECT value FROM settings WHERE key = ?1", params![key], |r| r.get(0)).optional()?)
     }
 
     pub fn put_setting(&self, key: &str, value: &str) -> Result<()> {
-        self.conn.execute(
-            "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2",
-            params![key, value],
-        )?;
+        self.conn.execute("INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2", params![key, value])?;
         Ok(())
     }
 
     /// Bridges the gap between "installed to disk" and the node's first heartbeat from disk.
     pub fn mark_installed(&self, mac: &str, now: u64) -> Result<()> {
-        self.conn.execute(
-            "INSERT OR REPLACE INTO pxe_installed (mac, installed_at) VALUES (?1, ?2)",
-            params![mac, now as i64],
-        )?;
+        self.conn.execute("INSERT OR REPLACE INTO pxe_installed (mac, installed_at) VALUES (?1, ?2)", params![mac, now as i64])?;
         Ok(())
     }
 
     pub fn is_mac_installed(&self, mac: &str) -> Result<bool> {
-        Ok(self
-            .conn
-            .query_row("SELECT 1 FROM pxe_installed WHERE mac = ?1", params![mac], |_| Ok(()))
-            .optional()?
-            .is_some())
+        Ok(self.conn.query_row("SELECT 1 FROM pxe_installed WHERE mac = ?1", params![mac], |_| Ok(())).optional()?.is_some())
     }
 
     pub fn forget_installed(&self, macs: &[String]) -> Result<()> {
@@ -419,10 +369,7 @@ impl Db {
     }
 
     pub fn set_reinstall(&self, node_id: &str, want: bool) -> Result<()> {
-        self.conn.execute(
-            "UPDATE nodes SET reinstall_requested = ?2 WHERE node_id = ?1",
-            params![node_id, want as i64],
-        )?;
+        self.conn.execute("UPDATE nodes SET reinstall_requested = ?2 WHERE node_id = ?1", params![node_id, want as i64])?;
         Ok(())
     }
 
@@ -432,10 +379,7 @@ impl Db {
 
     /// Power-off was handed to the node: it is now going to sleep.
     pub fn power_off_sent(&self, node_id: &str) -> Result<()> {
-        self.conn.execute(
-            "UPDATE nodes SET power_off_requested = 0, asleep = 1 WHERE node_id = ?1",
-            params![node_id],
-        )?;
+        self.conn.execute("UPDATE nodes SET power_off_requested = 0, asleep = 1 WHERE node_id = ?1", params![node_id])?;
         Ok(())
     }
 
@@ -449,9 +393,7 @@ impl Db {
     }
 
     pub fn used_addresses(&self) -> Result<Vec<String>> {
-        let mut st = self
-            .conn
-            .prepare("SELECT address FROM nodes WHERE address IS NOT NULL AND status != 'retired'")?;
+        let mut st = self.conn.prepare("SELECT address FROM nodes WHERE address IS NOT NULL AND status != 'retired'")?;
         let v = st.query_map([], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<_>>()?;
         Ok(v)
     }
@@ -459,10 +401,7 @@ impl Db {
     pub fn add_ticket(&self, hash: &str, node_id: &str, expires_at: u64) -> Result<()> {
         // One live ticket per node: drop older unused ones.
         self.conn.execute("DELETE FROM tickets WHERE node_id = ?1", params![node_id])?;
-        self.conn.execute(
-            "INSERT INTO tickets (ticket_hash, node_id, expires_at) VALUES (?1, ?2, ?3)",
-            params![hash, node_id, expires_at as i64],
-        )?;
+        self.conn.execute("INSERT INTO tickets (ticket_hash, node_id, expires_at) VALUES (?1, ?2, ?3)", params![hash, node_id, expires_at as i64])?;
         Ok(())
     }
 

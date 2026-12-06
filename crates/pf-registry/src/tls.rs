@@ -7,9 +7,7 @@
 //! encrypted and a fake registry on the LAN is rejected.
 
 use anyhow::{bail, Context, Result};
-use rcgen::{
-    BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose,
-};
+use rcgen::{BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose};
 use std::path::Path;
 
 pub struct ServerTls {
@@ -48,9 +46,7 @@ pub fn init_ca(cert_path: &Path, key_path: &Path) -> Result<()> {
 /// Issues a server certificate for `names` (DNS names or IP addresses).
 pub fn server_cert(ca_cert_pem: &str, ca_key_pem: &str, names: &[String]) -> Result<ServerTls> {
     let ca_key = KeyPair::from_pem(ca_key_pem).context("reading CA key")?;
-    let ca = CertificateParams::from_ca_cert_pem(ca_cert_pem)
-        .context("reading CA certificate")?
-        .self_signed(&ca_key)?;
+    let ca = CertificateParams::from_ca_cert_pem(ca_cert_pem).context("reading CA certificate")?.self_signed(&ca_key)?;
     let mut p = CertificateParams::new(names.to_vec())?;
     p.distinguished_name.push(DnType::CommonName, names.first().cloned().unwrap_or_default());
     p.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth, ExtendedKeyUsagePurpose::ClientAuth];

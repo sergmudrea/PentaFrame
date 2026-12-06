@@ -5,9 +5,9 @@ use crate::passport;
 use anyhow::{bail, Context, Result};
 use pf_proto::JoinConfig;
 use std::collections::BTreeMap;
-use std::time::Duration;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 pub struct System {
     /// "/" normally; a scratch directory in dry-run mode.
@@ -92,8 +92,7 @@ impl System {
             tracing::info!("[dry-run] would run: {cmd} {}", args.join(" "));
             return Ok(());
         }
-        let st = tokio::process::Command::new(cmd).args(args).status().await
-            .with_context(|| format!("running {cmd}"))?;
+        let st = tokio::process::Command::new(cmd).args(args).status().await.with_context(|| format!("running {cmd}"))?;
         if !st.success() {
             bail!("{cmd} {} failed: {st}", args.join(" "));
         }
@@ -155,12 +154,7 @@ fn network_unit(jc: &JoinConfig) -> Option<String> {
     let a = jc.address.as_ref()?;
     let iface = farm_iface().map(|(i, _)| i).or_else(passport::default_route_iface)?;
     let mac = fs::read_to_string(format!("/sys/class/net/{iface}/address")).ok()?;
-    let mut s = format!(
-        "# Managed by pf-agent\n[Match]\nMACAddress={}\n\n[Network]\nAddress={}\nGateway={}\n",
-        mac.trim(),
-        a.address_cidr,
-        a.gateway
-    );
+    let mut s = format!("# Managed by pf-agent\n[Match]\nMACAddress={}\n\n[Network]\nAddress={}\nGateway={}\n", mac.trim(), a.address_cidr, a.gateway);
     for d in &a.dns {
         s.push_str(&format!("DNS={d}\n"));
     }
@@ -197,14 +191,7 @@ pub async fn apply(sys: &System, jc: &JoinConfig, is_control: bool) -> Result<()
 
 /// Worker -> control node: k3s server joining the existing control plane
 /// (embedded etcd), then a pf-registry replica that joins leader election.
-pub async fn promote(
-    sys: &System,
-    server_url: &str,
-    token: &str,
-    node_name: &str,
-    labels: &BTreeMap<String, String>,
-    advertise_url: &str,
-) -> Result<()> {
+pub async fn promote(sys: &System, server_url: &str, token: &str, node_name: &str, labels: &BTreeMap<String, String>, advertise_url: &str) -> Result<()> {
     tracing::info!(node = node_name, "promoting to control node");
     let mut labels = labels.clone();
     labels.insert("pf/control".into(), "true".into());
@@ -228,17 +215,8 @@ pub async fn promote(
     }
 
     // Shared registry config from the cluster; this replica's own id and URL locally.
-    sys.run(
-        "sh",
-        &["-c", FETCH_CONTROL_FILES],
-    )
-    .await
-    .context("fetching registry config from the cluster")?;
-    sys.write(
-        "/etc/default/pf-registry",
-        &format!("PF_REGISTRY_ID={node_name}\nPF_ADVERTISE_URL={advertise_url}\n"),
-        0o644,
-    )?;
+    sys.run("sh", &["-c", FETCH_CONTROL_FILES]).await.context("fetching registry config from the cluster")?;
+    sys.write("/etc/default/pf-registry", &format!("PF_REGISTRY_ID={node_name}\nPF_ADVERTISE_URL={advertise_url}\n"), 0o644)?;
     sys.run("systemctl", &["enable", "--now", "pf-registry.service"]).await?;
     tracing::info!(node = node_name, "now a control node");
     Ok(())
@@ -246,13 +224,7 @@ pub async fn promote(
 
 /// Control node -> worker: stop registry and k3s server, wipe this node's etcd
 /// copy (it was already removed from the cluster), rejoin as k3s agent.
-pub async fn demote(
-    sys: &System,
-    server_url: &str,
-    token: &str,
-    node_name: &str,
-    labels: &BTreeMap<String, String>,
-) -> Result<()> {
+pub async fn demote(sys: &System, server_url: &str, token: &str, node_name: &str, labels: &BTreeMap<String, String>) -> Result<()> {
     tracing::info!(node = node_name, "demoting to worker");
     sys.run("systemctl", &["disable", "--now", "pf-registry.service", "k3s.service"]).await?;
     sys.remove_dir("/var/lib/rancher/k3s/server")?;

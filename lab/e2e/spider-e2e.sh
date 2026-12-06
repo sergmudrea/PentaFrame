@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# "Spider" mode: several AI providers with fallback, several chat windows at
+# once (panel chat, OpenAI-compatible API for Open WebUI & co, Telegram) and a
+# personal-computer brain (standalone) that hands work to a farm's brain.
+set -euo pipefail
+export W=$(mktemp -d /tmp/pf-spider-e2e.XXXXXX)
+B=${B:-target/debug}
+T=admintoken-0123456789abcdef
+R=http://127.0.0.1:7804   # the farm
+P=http://127.0.0.1:7806   # a personal computer (standalone)
+A="Authorization: Bearer $T"
+J="content-type: application/json"
+pass() { echo "PASS  $*"; }
+fail() { echo "FAIL  $*"; tail -n 20 "$W/reg.log"; tail -n 10 "$W/pc.log" 2>/dev/null; tail -n 5 "$W/tg.log" 2>/dev/null; exit 1; }
+trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
+code() { curl -s -o "$W/out" -w "%{http_code}" -H "$A" -H "$J" "$@"; }
+task() { curl -sf -H "$A" $1/api/v1/brain/tasks/$2; }
+wait_status() { # base id status
+  for i in $(seq 1 60); do task $1 $2 | grep -q "\"status\":\"$3\"" && return 0; sleep 0.5; done
+  task $1 $2 | head -c 1500; echo; fail "task should reach $3"; }
+jget() { python3 -c "import json,sys;d=json.load(open('$W/out'));print(eval(sys.argv[1]))" "$1"; }
+ntasks() { curl -sf -H "$A" $1/api/v1/brain | python3 -c "import json,sys;print(len(json.load(sys.stdin)['tasks']))"; }
+
+mkdir -p "$W/work"; echo "k3s-token" > "$W/node-token"
+python3 lab/e2e/fake-llm.py 7805 & python3 lab/e2e/fake-telegram.py 7807 & sleep 0.5
+cat > "$W/reg.toml" <<CFG
+listen = "127.0.0.1:7804"
+db_path = "$W/reg.db"
+admin_token = "$T"
+[k3s]
+server_url = "https://127.0.0.1:6443"
+token_file = "$W/node-token"
+[orchestrator]
+kubectl = ["false"]
+[tls]
+enabled = false
+[brain]
+runner = ["bash", "-c"]
+command_timeout_secs = 30
+CFG
+# A personal computer: no farm, no k3s section at all.
+cat > "$W/pc.toml" <<CFG
+listen = "127.0.0.1:7806"
+db_path = "$W/pc.db"
+admin_token = "$T"
+standalone = true
+[tls]
+enabled = false
+[brain]
+runner = ["bash", "-c"]
+command_timeout_secs = 30
+CFG
+$B/pf-registry -c "$W/reg.toml" > "$W/reg.log" 2>&1 &
+$B/pf-registry -c "$W/pc.toml" > "$W/pc.log" 2>&1 &
+for i in $(seq 1 30); do curl -sf $R/healthz >/dev/null && curl -sf $P/healthz >/dev/null && break; sleep 0.3; done
+
+echo "== 1. several AI providers: a dead one first, the next takes over"
+[ "$(code -X PUT -d '{"base_url":"http://127.0.0.1:7805","api_key":"sk-test","providers":[{"name":"dead","base_url":"http://127.0.0.1:9","api_key":"k"}],"planner_chain":["nope/x"]}' $R/api/v1/brain/settings)" = 400 ] || fail "unknown provider in a chain is refused"
+[ "$(code -X PUT -d '{"base_url":"http://127.0.0.1:7805","api_key":"sk-test","providers":[{"name":"dead","base_url":"http://127.0.0.1:9","api_key":"dead-secret"}],"planner_chain":["dead/x","main/deepseek-flash"]}' $R/api/v1/brain/settings)" = 204 ] || fail "save providers"
+code $R/api/v1/brain >/dev/null
+grep -q dead-secret "$W/out" && fail "provider keys are never returned"
+# Saving again with the masked key keeps it.
+[ "$(code -X PUT -d '{"base_url":"http://127.0.0.1:7805","providers":[{"name":"dead","base_url":"http://127.0.0.1:9","api_key":"•"}],"planner_chain":["dead/x","main/deepseek-flash"]}' $R/api/v1/brain/settings)" = 204 ] || fail "save again"
+[ "$(code -X POST -d '{"goal":"CHAT: how much is 2+2?"}' $R/api/v1/brain/tasks)" = 200 ] || fail "start chat"
+ID=$(jget "d['id']")
+wait_status $R $ID done
+task $R $ID | grep -q '"detail":"Answer: 4"' || fail "plain answer is the reply"
+task $R $ID | grep -q '"kind":"verdict"' && fail "a plain answer is not sent to the verifier"
+grep -q "AI provider failed, trying the next" "$W/reg.log" || fail "fallback logged"
+pass "dead provider skipped, next one answered; plain question answered without tools or verifier"
+
+echo "== 2. the panel chat: a follow-up in the same conversation"
+[ "$(code -X POST -d '{"text":"FOLLOW: now make a file"}' $R/api/v1/brain/tasks/$ID/message)" = 204 ] || fail "follow-up"
+wait_status $R $ID done
+grep -q follow "$W/work/follow.txt" || fail "follow-up action ran"
+task $R $ID | python3 -c "
+import json,sys; t=json.load(sys.stdin); k=[s['kind'] for s in t['steps']]
+assert k.count('user')==2 and k.count('answer')==2 and 'verdict' in k, k" || fail "conversation steps"
+[ "$(code -X POST -d '{"text":"again"}' $R/api/v1/brain/tasks/nope/message)" = 404 ] || fail "unknown task"
+pass "follow-up continued the same task; action verified"
+
+echo "== 3. OpenAI-compatible API for chat apps (Open WebUI, LibreChat, Chatbox)"
+[ "$(code -X POST -d '{"name":"webui"}' $R/api/v1/chat/keys)" = 200 ] || fail "create key"
+K=$(jget "d['key']")
+[ "$(code -X POST -d '{"name":"webui"}' $R/api/v1/chat/keys)" = 409 ] || fail "duplicate key name"
+code $R/api/v1/chat/keys >/dev/null; grep -q "$K" "$W/out" && fail "keys are shown once only"
+KA="Authorization: Bearer $K"
+curl -sf -H "$KA" $R/v1/models | grep -q '"pentaframe"' || fail "models list"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer pfk_wrong' $R/v1/models)" = 401 ] || fail "wrong key refused"
+N0=$(ntasks $R)
+curl -sf -H "$KA" -H "$J" -d '{"model":"pentaframe","messages":[{"role":"user","content":"### Task:\nGenerate a concise title for the chat"}]}' $R/v1/chat/completions | grep -q "Spider title" || fail "side request answered directly"
+[ "$(ntasks $R)" = "$N0" ] || fail "side requests make no tasks"
+H1='{"role":"user","content":"CHAT: what is 2+2?"}'
+curl -sf -H "$KA" -H "$J" -d "{\"model\":\"pentaframe\",\"messages\":[$H1]}" $R/v1/chat/completions > "$W/c1"
+grep -q '"content":"Answer: 4"' "$W/c1" || fail "chat completion answer"
+H2="$H1,{\"role\":\"assistant\",\"content\":\"Answer: 4\"},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"RISKY: clean up\"}]}"
+curl -sf -H "$KA" -H "$J" -d "{\"model\":\"pentaframe\",\"messages\":[$H2]}" $R/v1/chat/completions > "$W/c2"
+grep -q "approval" "$W/c2" || fail "risky step asks for approval in the chat"
+[ "$(ntasks $R)" = "$((N0+1))" ] || fail "the same conversation keeps one task"
+H3="$H2,{\"role\":\"assistant\",\"content\":\"...\"},{\"role\":\"user\",\"content\":\"yes\"}"
+curl -sfN -H "$KA" -H "$J" -d "{\"model\":\"pentaframe\",\"stream\":true,\"messages\":[$H3]}" $R/v1/chat/completions > "$W/c3"
+grep -q "chat.completion.chunk" "$W/c3" && grep -q "risky done" "$W/c3" && grep -q "data: \[DONE\]" "$W/c3" || { cat "$W/c3"; fail "streamed answer"; }
+grep -q "rm -rf /tmp/pf-spider-nothing" "$W/c3" || fail "progress lines streamed"
+curl -sf -H "$A" $R/api/v1/brain | grep -q '"origin":"api:webui"' || fail "origin shown in the panel"
+pass "chat key, models, side requests, conversation mapping, approval by 'yes', streaming"
+
+echo "== 4. Telegram: pairing code, chat, approval buttons"
+[ "$(code -X PUT -d '{"token":"bad:token","api_base":"http://127.0.0.1:7807"}' $R/api/v1/telegram)" = 502 ] || fail "token checked with getMe"
+[ "$(code -X PUT -d '{"token":"123:abc","api_base":"http://127.0.0.1:7807"}' $R/api/v1/telegram)" = 200 ] || fail "set token"
+grep -q pf_test_bot "$W/out" || fail "bot name returned"
+code $R/api/v1/telegram >/dev/null; CODE=$(jget "d['pair_code']")
+inject() { curl -sf -H "$J" -d "$1" http://127.0.0.1:7807/inject >/dev/null; }
+tg_wait() { for i in $(seq 1 60); do grep -q "$1" "$W/tg.log" 2>/dev/null && return 0; sleep 0.5; done; fail "telegram: $1"; }
+inject '{"message":{"chat":{"id":555},"text":"CHAT: hi"}}'
+tg_wait "pairing code"
+inject "{\"message\":{\"chat\":{\"id\":555},\"text\":\"/start $CODE\"}}"
+tg_wait "Paired"
+inject '{"message":{"chat":{"id":555},"text":"CHAT: how much is 2+2?"}}'
+tg_wait "Answer: 4"
+inject '{"message":{"chat":{"id":555},"text":"RISKY: clean up"}}'
+tg_wait "callback_data"
+TID=$(grep callback_data "$W/tg.log" | tail -1 | python3 -c "import json,sys;print(json.loads(sys.stdin.read())['reply_markup']['inline_keyboard'][0][0]['callback_data'][2:])")
+inject '{"message":{"chat":{"id":777},"text":"RISKY: from a stranger"}}'
+inject "{\"callback_query\":{\"id\":\"q1\",\"data\":\"y:$TID\",\"message\":{\"chat\":{\"id\":555}}}}"
+tg_wait "risky done"
+code $R/api/v1/telegram >/dev/null; grep -q '"chats":\[555\]' "$W/out" || fail "only the paired chat"
+[ "$(code -X DELETE $R/api/v1/telegram/chats/555)" = 204 ] || fail "unpair"
+pass "paired with the code; answers, approval buttons; strangers ignored"
+
+echo "== 5. a personal computer (standalone) hands work to the farm"
+curl -sf $P/api/v1/auth | grep -q '"standalone":true' || fail "standalone mode reported"
+[ "$(code -X PUT -d "{\"base_url\":\"http://127.0.0.1:7805\",\"api_key\":\"sk-test\",\"farms\":[{\"name\":\"home\",\"url\":\"$R\",\"token\":\"$T\"}]}" $P/api/v1/brain/settings)" = 204 ] || fail "PC brain settings"
+code $P/api/v1/brain >/dev/null; grep -q "$T" "$W/out" && fail "farm token hidden"
+[ "$(code -X POST -d '{"goal":"DELEGATE: ask the farm"}' $P/api/v1/brain/tasks)" = 200 ] || fail "PC task"
+PID=$(jget "d['id']")
+wait_status $P $PID done
+task $P $PID | grep -q "delegated: home task" || fail "the farm's report came back"
+task $P $PID | grep -q "Answer: 4" || fail "the farm's answer is in the report"
+curl -sf -H "$A" $R/api/v1/brain | grep -q "CHAT: from the spider" || fail "the farm ran the sub-task"
+pass "standalone brain started without k3s; farm_task delegated to the farm's brain"
+echo "ALL SPIDER CHECKS PASSED"

@@ -75,9 +75,7 @@ impl Sessions {
             return Err(LoginError::Locked(g.locked_until - now));
         }
         let cur = now / STEP;
-        let step = [cur.saturating_sub(1), cur, cur + 1]
-            .into_iter()
-            .find(|&s| s > g.last_step && hotp(secret, s) == code.trim());
+        let step = [cur.saturating_sub(1), cur, cur + 1].into_iter().find(|&s| s > g.last_step && hotp(secret, s) == code.trim());
         match (token_ok, step) {
             (true, Some(s)) => {
                 g.last_step = s;
@@ -103,7 +101,7 @@ impl Sessions {
 
     pub fn valid(&self, session: &str, now: u64) -> bool {
         let g = self.inner.lock().unwrap();
-        g.sessions.get(&hash(session)).map_or(false, |&e| e > now)
+        g.sessions.get(&hash(session)).is_some_and(|&e| e > now)
     }
 
     pub fn logout(&self, session: &str) {

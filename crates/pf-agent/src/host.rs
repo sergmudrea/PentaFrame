@@ -18,10 +18,15 @@ use std::path::{Path, PathBuf};
 pub enum Backend {
     HyperV,
     /// Lima runs as an ordinary user, never as root: the agent calls it as `user`.
-    Lima { user: String, limactl: String },
+    Lima {
+        user: String,
+        limactl: String,
+    },
     Bhyve,
     /// Tests: keeps the VM state in a file.
-    Fake { dir: PathBuf },
+    Fake {
+        dir: PathBuf,
+    },
 }
 
 const LIMACTL_PATHS: [&str; 2] = ["/opt/homebrew/bin/limactl", "/usr/local/bin/limactl"];
@@ -53,11 +58,8 @@ impl Backend {
                 if user.is_empty() {
                     return Err("PF_VM_USER is not set (the user Lima runs as)".into());
                 }
-                let limactl = LIMACTL_PATHS
-                    .iter()
-                    .find(|p| Path::new(p).exists())
-                    .map(|p| p.to_string())
-                    .ok_or("Lima not found: brew install lima socket_vmnet")?;
+                let limactl =
+                    LIMACTL_PATHS.iter().find(|p| Path::new(p).exists()).map(|p| p.to_string()).ok_or("Lima not found: brew install lima socket_vmnet")?;
                 Ok(Backend::Lima { user, limactl })
             }
             "bhyve" => {
@@ -149,10 +151,13 @@ impl Backend {
         check_name(name)?;
         match self {
             Backend::HyperV => {
-                sys.run("powershell.exe", &ps_args(&format!(
-                    "$ErrorActionPreference='Stop'; $v=Get-VM -Name '{name}' -ErrorAction SilentlyContinue; \
+                sys.run(
+                    "powershell.exe",
+                    &ps_args(&format!(
+                        "$ErrorActionPreference='Stop'; $v=Get-VM -Name '{name}' -ErrorAction SilentlyContinue; \
                      if ($v -and $v.State -ne 'Off') {{ Stop-VM -Name '{name}' -Force }}"
-                )))
+                    )),
+                )
                 .await
             }
             Backend::Lima { user, limactl } => sys.run("sudo", &["-u", user, "-H", limactl, "stop", name]).await,
@@ -171,12 +176,15 @@ impl Backend {
         check_name(name)?;
         match self {
             Backend::HyperV => {
-                sys.run("powershell.exe", &ps_args(&format!(
-                    "$v=Get-VM -Name '{name}' -ErrorAction SilentlyContinue; if ($v) {{ \
+                sys.run(
+                    "powershell.exe",
+                    &ps_args(&format!(
+                        "$v=Get-VM -Name '{name}' -ErrorAction SilentlyContinue; if ($v) {{ \
                        Stop-VM -Name '{name}' -TurnOff -Force -ErrorAction SilentlyContinue; \
                        $d=(Get-VMHardDiskDrive -VMName '{name}').Path; Remove-VM -Name '{name}' -Force; \
                        foreach ($p in $d) {{ Remove-Item -Force $p -ErrorAction SilentlyContinue }} }}"
-                )))
+                    )),
+                )
                 .await
             }
             Backend::Lima { user, limactl } => sys.run("sudo", &["-u", user, "-H", limactl, "delete", "--force", name]).await,
@@ -203,9 +211,8 @@ fn check_name(name: &str) -> Result<()> {
 /// The spec comes from the farm, but it ends up in scripts: allow only plain values.
 fn validate(spec: &VmSpec) -> Result<()> {
     check_name(&spec.name)?;
-    let mac_ok = spec.mac.len() == 17
-        && spec.mac.split(':').count() == 6
-        && spec.mac.split(':').all(|b| b.len() == 2 && b.chars().all(|c| c.is_ascii_hexdigit()));
+    let mac_ok =
+        spec.mac.len() == 17 && spec.mac.split(':').count() == 6 && spec.mac.split(':').all(|b| b.len() == 2 && b.chars().all(|c| c.is_ascii_hexdigit()));
     if !mac_ok {
         bail!("bad VM MAC {:?}", spec.mac);
     }
@@ -307,7 +314,9 @@ provision:
 }
 
 fn parse_bhyve_state(out: Option<&str>, name: &str) -> VmState {
-    let Some(out) = out else { return VmState::Error };
+    let Some(out) = out else {
+        return VmState::Error;
+    };
     // NAME  DATASTORE  LOADER  CPU  MEMORY  VNC  AUTO  STATE
     for l in out.lines().skip(1) {
         let f: Vec<&str> = l.split_whitespace().collect();

@@ -28,6 +28,10 @@ pub struct Config {
     pub heartbeat_secs: u64,
     #[serde(default = "default_prefix")]
     pub hostname_prefix: String,
+    /// One computer, no farm: only the brain, chat and remote access (a personal agent).
+    #[serde(default)]
+    pub standalone: bool,
+    #[serde(default)]
     pub k3s: K3sConfig,
     /// Optional static address pool. Without it nodes keep their DHCP lease.
     pub address_pool: Option<AddressPool>,
@@ -51,7 +55,7 @@ pub struct Config {
 }
 
 /// Two-factor login for the panel/API (see `pf-registry --init-totp`).
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct AdminConfig {
     /// Base32 TOTP secret. Set -> admin token + 6-digit code required.
     pub totp_secret: Option<String>,
@@ -60,6 +64,13 @@ pub struct AdminConfig {
     pub require_pairing_code: bool,
     /// Read-only token for Prometheus scraping /metrics.
     pub metrics_token: Option<String>,
+}
+
+// Without an [admin] section the safe defaults apply too (pairing code on).
+impl Default for AdminConfig {
+    fn default() -> Self {
+        Self { totp_secret: None, require_pairing_code: true, metrics_token: None }
+    }
 }
 
 /// HTTPS with the farm's own CA (see `pf-registry --init-ca`).
@@ -116,7 +127,7 @@ fn default_lease() -> u64 {
     15
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct K3sConfig {
     /// e.g. "https://192.168.1.10:6443"
     pub server_url: String,
@@ -176,8 +187,7 @@ fn default_prefix() -> String {
 impl Config {
     /// Returns the parsed config and its raw text (published to new control nodes).
     pub fn load(path: &Path) -> Result<(Self, String)> {
-        let text = std::fs::read_to_string(path)
-            .with_context(|| format!("reading config {}", path.display()))?;
+        let text = std::fs::read_to_string(path).with_context(|| format!("reading config {}", path.display()))?;
         let cfg: Config = toml::from_str(&text).context("parsing config")?;
         if cfg.admin_token.len() < 16 {
             bail!("admin_token must be at least 16 characters");
@@ -199,7 +209,11 @@ impl Config {
     }
 
     pub fn scheme(&self) -> &'static str {
-        if self.tls.enabled { "https" } else { "http" }
+        if self.tls.enabled {
+            "https"
+        } else {
+            "http"
+        }
     }
 
     /// Port from `listen`, for building other replicas' URLs.
@@ -208,8 +222,7 @@ impl Config {
     }
 
     pub fn k3s_token(&self) -> Result<String> {
-        let t = std::fs::read_to_string(&self.k3s.token_file)
-            .with_context(|| format!("reading k3s token {}", self.k3s.token_file))?;
+        let t = std::fs::read_to_string(&self.k3s.token_file).with_context(|| format!("reading k3s token {}", self.k3s.token_file))?;
         Ok(t.trim().to_string())
     }
 }

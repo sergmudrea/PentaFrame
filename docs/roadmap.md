@@ -41,6 +41,7 @@
 **Farm brain** — [brain.md](brain.md)
 - [x] AI orchestrator: DeepSeek works, a second AI (external or local) verifies, risky steps need approval
 - [x] Work on any Linux node; external tools over MCP (HexStrike)
+- [x] "Spider" mode — [personal-agent.md](personal-agent.md): chat conversations; panel + OpenAI-compatible API + Telegram at once; several AI providers with fallback; standalone personal agent on one PC that hands tasks to a farm; "node offline" alerts
 
 **Hardware** — [hardware/dock/](../hardware/dock/README.md)
 - [x] Concept and drawings of the PF-3 / PF-6 / PF-9 dock line, tray, coiled cables
@@ -55,7 +56,7 @@
 - **Real hardware:** M600 + 2–3 nodes, PXE on a real network, TPM.
 - **Real-world checks:** Hyper-V/Lima/bhyve plugins, WireGuard through a router, Gmail, USB/IP with a real device, DeepSeek and HexStrike.
 - More panel languages (English and Russian are done).
-- **Brain:** scheduled tasks ("every night"), tasks by email or Telegram, memory between tasks.
+- **Brain:** scheduled tasks ("every night"), memory between conversations, tasks by email, voice messages in Telegram, per-farm agent keys that work with 2FA, a browser the agent drives.
 - **Plugins:** USB sharing from Windows/Mac hosts (usbipd-win); VPN on several control nodes at once.
 - Automatic sleep of idle nodes (now by button only).
 - Node console in the panel (through the station's USB console).

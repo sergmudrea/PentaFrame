@@ -351,12 +351,7 @@ pub enum Directive {
     /// Reboot (used for a reinstall: the next network boot installs it again).
     Reboot,
     /// Step down to a worker: stop registry and k3s server, rejoin as k3s agent.
-    DemoteToWorker {
-        server_url: String,
-        token: String,
-        node_name: String,
-        labels: BTreeMap<String, String>,
-    },
+    DemoteToWorker { server_url: String, token: String, node_name: String, labels: BTreeMap<String, String> },
     /// Hosts: create the farm VM if needed and keep it running.
     EnsureVm { spec: VmSpec },
     /// Hosts: shut the farm VM down (kept on disk; the computer is the owner's again).
@@ -462,8 +457,11 @@ mod tests {
 
     #[test]
     fn vm_size_halves() {
-        let mut p: Passport = serde_json::from_str(r#"{"machine_id":"m","vendor":"","model":"","cpu_model":"",
-            "cpu_threads":8,"ram_mb":16000,"disks":[],"nics":[],"agent_version":"0"}"#).unwrap();
+        let mut p: Passport = serde_json::from_str(
+            r#"{"machine_id":"m","vendor":"","model":"","cpu_model":"",
+            "cpu_threads":8,"ram_mb":16000,"disks":[],"nics":[],"agent_version":"0"}"#,
+        )
+        .unwrap();
         assert_eq!(vm_size(&p), Some((4, 7680)));
         p.ram_mb = 3000;
         assert_eq!(vm_size(&p), None);

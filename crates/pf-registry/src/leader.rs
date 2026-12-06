@@ -36,11 +36,7 @@ pub struct Election {
 
 impl Election {
     pub fn new(ha: bool, id: String, url: Option<String>, lease_secs: u64) -> Self {
-        let state = if ha {
-            LeaderState::default()
-        } else {
-            LeaderState { is_leader: true, leader_id: Some(id.clone()), leader_url: url.clone() }
-        };
+        let state = if ha { LeaderState::default() } else { LeaderState { is_leader: true, leader_id: Some(id.clone()), leader_url: url.clone() } };
         Self { ha, id, url, lease_secs, state: RwLock::new(state) }
     }
 
@@ -159,10 +155,7 @@ pub fn decide(lease: Option<&Value>, me: &str, my_url: Option<&str>, lease_secs:
     }
     Step::Follow {
         leader_id: holder.to_string(),
-        leader_url: l["metadata"]["annotations"][URL_ANNOTATION]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .map(str::to_string),
+        leader_url: l["metadata"]["annotations"][URL_ANNOTATION].as_str().filter(|s| !s.is_empty()).map(str::to_string),
     }
 }
 
@@ -170,10 +163,7 @@ pub fn decide(lease: Option<&Value>, me: &str, my_url: Option<&str>, lease_secs:
 
 /// One election round. Returns the resulting leader state.
 pub async fn round(kube: &crate::orchestrator::Kube, el: &Election, now: u64) -> LeaderState {
-    let lease = match kube
-        .kubectl(&["get", "lease", LEASE_NAME, "-n", SYSTEM_NS, "-o", "json", "--ignore-not-found"], None)
-        .await
-    {
+    let lease = match kube.kubectl(&["get", "lease", LEASE_NAME, "-n", SYSTEM_NS, "-o", "json", "--ignore-not-found"], None).await {
         Ok(out) if out.trim().is_empty() => None,
         Ok(out) => match serde_json::from_str::<Value>(&out) {
             Ok(v) => Some(v),
@@ -188,11 +178,7 @@ pub async fn round(kube: &crate::orchestrator::Kube, el: &Election, now: u64) ->
             return LeaderState::default();
         }
     };
-    let me_leader = LeaderState {
-        is_leader: true,
-        leader_id: Some(el.id.clone()),
-        leader_url: el.url.clone(),
-    };
+    let me_leader = LeaderState { is_leader: true, leader_id: Some(el.id.clone()), leader_url: el.url.clone() };
     match decide(lease.as_ref(), &el.id, el.url.as_deref(), el.lease_secs, now) {
         Step::Create(v) => {
             let _ = kube.kubectl(&["create", "namespace", SYSTEM_NS], None).await;
@@ -209,9 +195,7 @@ pub async fn round(kube: &crate::orchestrator::Kube, el: &Election, now: u64) ->
                 LeaderState::default()
             }
         },
-        Step::Follow { leader_id, leader_url } => {
-            LeaderState { is_leader: false, leader_id: Some(leader_id), leader_url }
-        }
+        Step::Follow { leader_id, leader_url } => LeaderState { is_leader: false, leader_id: Some(leader_id), leader_url },
     }
 }
 
@@ -226,35 +210,26 @@ fn secret(name: &str, entries: &[(String, String)]) -> Value {
 
 /// Server-side apply: no last-applied annotation duplicating the payload.
 async fn put_secret(kube: &crate::orchestrator::Kube, name: &str, entries: &[(String, String)]) -> Result<()> {
-    kube.kubectl(
-        &["apply", "--server-side", "--force-conflicts", "--field-manager=pf-registry", "-f", "-"],
-        Some(secret(name, entries).to_string()),
-    )
-    .await?;
+    kube.kubectl(&["apply", "--server-side", "--force-conflicts", "--field-manager=pf-registry", "-f", "-"], Some(secret(name, entries).to_string())).await?;
     Ok(())
 }
 
 async fn get_secret(kube: &crate::orchestrator::Kube, name: &str, key: &str) -> Result<Option<String>> {
     use base64::Engine;
-    let out = kube
-        .kubectl(&["get", "secret", name, "-n", SYSTEM_NS, "-o", "json", "--ignore-not-found"], None)
-        .await?;
+    let out = kube.kubectl(&["get", "secret", name, "-n", SYSTEM_NS, "-o", "json", "--ignore-not-found"], None).await?;
     if out.trim().is_empty() {
         return Ok(None);
     }
     let v: Value = serde_json::from_str(&out)?;
-    let Some(b64) = v["data"][key].as_str() else { return Ok(None) };
+    let Some(b64) = v["data"][key].as_str() else {
+        return Ok(None);
+    };
     let raw = base64::engine::general_purpose::STANDARD.decode(b64).context("secret base64")?;
     Ok(Some(String::from_utf8(raw)?))
 }
 
 pub async fn save_state(kube: &crate::orchestrator::Kube, nodes_json: &str, settings_json: &str) -> Result<()> {
-    put_secret(
-        kube,
-        STATE_SECRET,
-        &[("nodes.json".into(), nodes_json.into()), ("settings.json".into(), settings_json.into())],
-    )
-    .await
+    put_secret(kube, STATE_SECRET, &[("nodes.json".into(), nodes_json.into()), ("settings.json".into(), settings_json.into())]).await
 }
 
 pub async fn load_settings(kube: &crate::orchestrator::Kube) -> Result<Option<String>> {
@@ -296,14 +271,9 @@ mod tests {
         // holder renews
         assert!(matches!(decide(Some(&lease), "a", Some("http://a"), 15, now + 5), Step::Renew(_)));
         // other replica follows while lease is live, and learns the leader URL
-        assert_eq!(
-            decide(Some(&lease), "b", Some("http://b"), 15, now + 10),
-            Step::Follow { leader_id: "a".into(), leader_url: Some("http://a".into()) }
-        );
+        assert_eq!(decide(Some(&lease), "b", Some("http://b"), 15, now + 10), Step::Follow { leader_id: "a".into(), leader_url: Some("http://a".into()) });
         // after expiry, other replica takes over
-        let Step::TakeOver(v) = decide(Some(&lease), "b", Some("http://b"), 15, now + 16) else {
-            panic!("expected takeover")
-        };
+        let Step::TakeOver(v) = decide(Some(&lease), "b", Some("http://b"), 15, now + 16) else { panic!("expected takeover") };
         assert_eq!(v["spec"]["holderIdentity"], "b");
         assert_eq!(v["spec"]["leaseTransitions"], 1);
         assert_eq!(v["metadata"]["annotations"]["pf/url"], "http://b");

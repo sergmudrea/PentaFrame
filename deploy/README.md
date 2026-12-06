@@ -11,4 +11,5 @@
 | `setup-nfs-storage.sh` | a farm node as shared NFS storage (an external NAS is added from the panel) |
 | `setup-remote.sh` | the way in from the internet: WireGuard `pf-remote`, access to the farm network only ([remote-access.md](../docs/remote-access.md)) |
 | `setup-hexstrike-mcp.sh` | connects HexStrike's tools to the farm brain over MCP ([brain.md](../docs/brain.md)) |
+| `install-standalone.sh` | the brain on one ordinary computer as a personal AI agent, no farm ([personal-agent.md](../docs/personal-agent.md)) |
 | `make-deb.sh` | builds the .deb packages (CI does this) |

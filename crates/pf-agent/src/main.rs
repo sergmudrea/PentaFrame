@@ -108,10 +108,7 @@ fn load_identity(sys: &apply::System, path: &str) -> Result<ed25519_dalek::Signi
 
 /// pf.registry=… from /proc/cmdline, set by the iPXE script.
 fn registry_from_cmdline() -> Option<String> {
-    std::fs::read_to_string("/proc/cmdline")
-        .ok()?
-        .split_whitespace()
-        .find_map(|a| a.strip_prefix("pf.registry=").map(str::to_string))
+    std::fs::read_to_string("/proc/cmdline").ok()?.split_whitespace().find_map(|a| a.strip_prefix("pf.registry=").map(str::to_string))
 }
 
 struct Agent {
@@ -201,11 +198,7 @@ impl Agent {
             let r = self
                 .http
                 .get(self.url(&format!("/nodes/{node_id}/ticket")))
-                .query(&[
-                    ("machine_id", machine_id.to_string()),
-                    ("ts", ts.to_string()),
-                    ("sig", self.sign(&ticket_message(node_id, ts))),
-                ])
+                .query(&[("machine_id", machine_id.to_string()), ("ts", ts.to_string()), ("sig", self.sign(&ticket_message(node_id, ts)))])
                 .send()
                 .await?;
             if !r.status().is_success() {
@@ -237,19 +230,13 @@ impl Agent {
     }
 
     fn save_state(&self, s: &State) -> Result<()> {
-        self.sys.write(
-            &self.state_dir.join("state.json").to_string_lossy(),
-            &serde_json::to_string_pretty(s)?,
-            0o600,
-        )
+        self.sys.write(&self.state_dir.join("state.json").to_string_lossy(), &serde_json::to_string_pretty(s)?, 0o600)
     }
 
     /// Full join. Returns the state needed for heartbeats.
     fn passport(&self) -> Passport {
         let mut p = match &self.host {
-            Some(b) if platform::os() != "linux" => {
-                platform::host_passport(b.as_ref().ok().map(|b| b.name().to_string()))
-            }
+            Some(b) if platform::os() != "linux" => platform::host_passport(b.as_ref().ok().map(|b| b.name().to_string())),
             Some(b) => {
                 // Host mode on Linux (tests): the Linux passport, reported as a host.
                 let mut p = passport::collect();
@@ -295,13 +282,7 @@ impl Agent {
             apply::apply(&self.sys, &jc, self.is_control()).await?;
         }
         self.update_bases(&jc.registries);
-        let st = State {
-            node_id: jc.node_id,
-            node_key: jc.node_key,
-            hostname: jc.hostname,
-            heartbeat_secs: jc.heartbeat_secs,
-            registries: jc.registries,
-        };
+        let st = State { node_id: jc.node_id, node_key: jc.node_key, hostname: jc.hostname, heartbeat_secs: jc.heartbeat_secs, registries: jc.registries };
         self.save_state(&st)?;
         Ok(st)
     }
@@ -322,13 +303,7 @@ impl Agent {
             vm,
             usb: self.host.is_none().then(usb::list),
         };
-        let r = self
-            .http
-            .post(self.url(&format!("/nodes/{}/heartbeat", st.node_id)))
-            .bearer_auth(&st.node_key)
-            .json(&hb)
-            .send()
-            .await?;
+        let r = self.http.post(self.url(&format!("/nodes/{}/heartbeat", st.node_id))).bearer_auth(&st.node_key).json(&hb).send().await?;
         let status = r.status();
         let reply = if status.is_success() { r.json::<HeartbeatReply>().await.ok() } else { None };
         Ok((status, reply))
@@ -434,8 +409,7 @@ async fn main() -> Result<()> {
     }
     let mut http = reqwest::Client::builder().timeout(Duration::from_secs(15));
     if bases.iter().any(|b| b.starts_with("https://")) {
-        let pem = std::fs::read(&ca)
-            .with_context(|| format!("https registry needs the farm CA at {}", ca.display()))?;
+        let pem = std::fs::read(&ca).with_context(|| format!("https registry needs the farm CA at {}", ca.display()))?;
         // Trust only the farm CA: a fake registry on the LAN cannot present a valid certificate.
         http = http.tls_built_in_root_certs(false).add_root_certificate(reqwest::Certificate::from_pem(&pem)?);
     } else {
@@ -451,25 +425,11 @@ async fn main() -> Result<()> {
     if platform::os() == "linux" && host.is_none() {
         let _ = sys.write(
             "/etc/issue.d/pentaframe.issue",
-            &format!(
-            "PENTAFRAME: node pairing code / код подтверждения узла: {} {} (key / ключ {})\n\n",
-            &code[..3],
-            &code[3..],
-            &pk[..12]
-        ),
+            &format!("PENTAFRAME: node pairing code / код подтверждения узла: {} {} (key / ключ {})\n\n", &code[..3], &code[3..], &pk[..12]),
             0o644,
         );
     }
-    let agent = Agent {
-        host,
-        state_dir,
-        metrics: Mutex::new(platform::Metrics::new()),
-        http,
-        key,
-        bases: Mutex::new((bases, 0)),
-        cli,
-        sys,
-    };
+    let agent = Agent { host, state_dir, metrics: Mutex::new(platform::Metrics::new()), http, key, bases: Mutex::new((bases, 0)), cli, sys };
 
     if agent.cli.bootstrap_control {
         agent.sys.write(&agent.control_marker(), "1\n", 0o644)?;
@@ -487,7 +447,7 @@ async fn main() -> Result<()> {
                 if e.to_string().contains("retired") {
                     return Err(e);
                 }
-                if e.downcast_ref::<reqwest::Error>().map_or(false, |r| r.is_connect() || r.is_timeout()) {
+                if e.downcast_ref::<reqwest::Error>().is_some_and(|r| r.is_connect() || r.is_timeout()) {
                     agent.rotate();
                 }
                 tracing::error!("join failed: {e:#}; retrying in {backoff}s");

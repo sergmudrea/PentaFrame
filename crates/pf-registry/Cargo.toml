@@ -32,4 +32,5 @@ data-encoding = "2"
 # Remote access: WireGuard keys, QR codes for phones, "farm is online" emails.
 x25519-dalek = { version = "2", features = ["static_secrets", "getrandom"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+futures-util = { version = "0.3", default-features = false }
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls", "hostname"] }

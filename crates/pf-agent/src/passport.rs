@@ -43,10 +43,7 @@ fn disks() -> Vec<Disk> {
     if let Ok(entries) = fs::read_dir("/sys/block") {
         for e in entries.flatten() {
             let name = e.file_name().to_string_lossy().to_string();
-            if ["loop", "ram", "zram", "sr", "dm-", "md", "nbd"]
-                .iter()
-                .any(|p| name.starts_with(p))
-            {
+            if ["loop", "ram", "zram", "sr", "dm-", "md", "nbd"].iter().any(|p| name.starts_with(p)) {
                 continue;
             }
             let sectors: u64 = read(e.path().join("size")).and_then(|s| s.parse().ok()).unwrap_or(0);
@@ -90,12 +87,8 @@ pub fn collect() -> Passport {
     // human name in product_version ("ThinkCentre M600").
     let product_name = read(dmi.join("product_name"));
     let product_version = read(dmi.join("product_version"));
-    let model = if vendor.eq_ignore_ascii_case("lenovo") {
-        product_version.clone().or(product_name.clone())
-    } else {
-        product_name.clone()
-    }
-    .unwrap_or_else(|| "unknown".into());
+    let model = if vendor.eq_ignore_ascii_case("lenovo") { product_version.clone().or(product_name.clone()) } else { product_name.clone() }
+        .unwrap_or_else(|| "unknown".into());
 
     let nics = physical_nics();
     let machine_id = read(dmi.join("product_uuid"))
