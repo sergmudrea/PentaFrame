@@ -22,7 +22,8 @@ What happens:
 1. **VirtualBox:** it is used if installed; on Windows it is installed with `winget` if missing. If you have **VMware Workstation/Player**, it is used instead (`$env:PF_HYPERVISOR='vmware'` to choose).
 2. **Downloads** `pentaframe-vm.zip` from the latest release: about 500 MB, a 32 GB disk with Debian 13, k3s, the registry, the agent and the brain.
 3. **Creates the VM:**
-   - half of the computer's memory (4–16 GB) and threads (`PF_VM_RAM_MB`, `PF_VM_CPUS` to change);
+   - sized from the computer: 1/3 of the threads (1/2 on machines with more than 8), at least 1; memory 1/3 of RAM, at least 2 GB, at most half (and 16 GB). `PF_VM_RAM_MB`, `PF_VM_CPUS` override. Running the installer again with the VM stopped re-applies the sizing;
+   - disk by type: on an HDD VirtualBox merges the VM's writes in RAM (host I/O cache); on an SSD the VM reports freed space (TRIM);
    - the network card **bridged** to the one you use for the internet, cable or Wi-Fi.
 4. **Creates an admin token** and hands it to the VM: through the BIOS serial number in VirtualBox, `guestinfo` in VMware. It is also saved in `PENTAFRAME-VM\admin-token.txt`.
 5. **Starts the VM headless** and adds a task to start it at your login. Windows stops sleeping on mains power.
@@ -50,6 +51,7 @@ The browser warns about the certificate (the farm's own CA). Open it anyway, or 
 
 ## Good to know
 
+- **Few disk writes.** A VM disk is a file on your HDD or SSD; constant small writes make an HDD slow and wear an SSD. The VM batches writes (commit every 60 s, `noatime`), keeps its journal small (64 MB, written every 10 min), rotates container logs at 10 MB and runs k3s on SQLite instead of etcd. When you add a second control node, k3s switches to etcd by itself. Add the `PENTAFRAME-VM` folder to your antivirus exclusions: scanning every write of a VM disk doubles the load.
 - **Logs.** Every step of the installer, every command it runs and everything they print go to `%USERPROFILE%\PENTAFRAME-VM\logs\install-vm-<date>.log` (`~/PENTAFRAME-VM/logs/` on Linux/macOS). The VM's own screen (boot and first setup) is written to `logs\vm-console.log`, and the installer shows its latest line while it waits. Send both files when asking for help.
 - **The VM runs while the computer runs.** For a farm that is always on, make two other machines control nodes later (three in total, in the panel): then the farm keeps working with the VM switched off.
 - **Wi-Fi bridging works** for the VM itself. Other machines still need a cable for network boot.

@@ -26,8 +26,18 @@ else
   RAM_MB=$(( $(awk '/MemTotal/{print $2}' /proc/meminfo) / 1024 )); THREADS=$(nproc)
   IFACE=$(ip -4 route show default | awk '{print $5; exit}')
 fi
-MEM=${PF_VM_RAM_MB:-$(( RAM_MB / 2 ))}; [ "$MEM" -lt 4096 ] && MEM=4096; [ "$MEM" -gt 16384 ] && MEM=16384
-CPUS=${PF_VM_CPUS:-$(( THREADS / 2 ))}; [ "$CPUS" -lt 2 ] && CPUS=2
+# 1/3 of the threads (1/2 above 8), at least 1; memory 1/3 of RAM, at least 2 GB, at most half (and 16 GB).
+if [ "$THREADS" -gt 8 ]; then C=$(( THREADS / 2 )); else C=$(( THREADS / 3 )); fi; [ "$C" -lt 1 ] && C=1
+M=$(( RAM_MB / 3 )); [ "$M" -lt 2048 ] && M=2048; [ "$M" -gt $(( RAM_MB / 2 )) ] && M=$(( RAM_MB / 2 )); [ "$M" -gt 16384 ] && M=16384
+MEM=${PF_VM_RAM_MB:-$(( M / 256 * 256 ))}; CPUS=${PF_VM_CPUS:-$C}
+# HDD or SSD under the VM folder: HDD gets the host I/O cache (merged writes), SSD gets TRIM.
+HDD=on
+if [ "$(uname -s)" = Darwin ]; then HDD=off
+else
+  DEV=$(df --output=source "$DIR" | tail -1); PK=$(lsblk -no pkname "$DEV" 2>/dev/null | head -1); [ -n "$PK" ] || PK=$(basename "$DEV")
+  [ "$(cat /sys/block/"$PK"/queue/rotational 2>/dev/null || echo 1)" = 0 ] && HDD=off
+fi
+step "this computer: $THREADS threads, $RAM_MB MB RAM; VM: $CPUS threads, $MEM MB; HDD=$HDD"
 # VirtualBox's name for the card ("en0: Wi-Fi" on a Mac, "eth0" on Linux).
 BRIDGE=$(VBoxManage list bridgedifs | sed -n 's/^Name: *//p' | grep -E "^$IFACE(:|$)" | head -1)
 [ -n "$BRIDGE" ] || { echo "VirtualBox does not list the network card $IFACE for bridging"; exit 1; }
@@ -50,7 +60,13 @@ if ! VBoxManage list vms | grep -q "\"$NAME\""; then
   VBoxManage storageattach "$NAME" --storagectl SATA --port 0 --device 0 --type hdd --medium "$DIR/pentaframe.vmdk"
   VBoxManage setextradata "$NAME" VBoxInternal/Devices/pcbios/0/Config/DmiSystemSerial "pftoken-$TOKEN"
 fi
-VBoxManage startvm "$NAME" --type headless
+if ! VBoxManage showvminfo "$NAME" --machinereadable | grep -q '^VMState="running"'; then
+  VBoxManage modifyvm "$NAME" --memory "$MEM" --cpus "$CPUS" || true
+  VBoxManage storagectl "$NAME" --name SATA --hostiocache "$HDD" || true
+  if [ "$HDD" = on ]; then SSD=off; else SSD=on; fi
+  VBoxManage storageattach "$NAME" --storagectl SATA --port 0 --device 0 --type hdd --medium "$DIR/pentaframe.vmdk" --nonrotational "$SSD" --discard "$SSD" || true
+  VBoxManage startvm "$NAME" --type headless
+fi
 echo "VM: $MEM MB, $CPUS threads, bridged to $BRIDGE. First start takes 5-15 minutes..."
 set +x
 for i in $(seq 1 180); do

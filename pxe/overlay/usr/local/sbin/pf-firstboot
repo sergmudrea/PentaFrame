@@ -9,6 +9,18 @@ ssh-keygen -A >/dev/null 2>&1 || true
 hostnamectl set-hostname pentaframe 2>/dev/null || echo pentaframe > /etc/hostname
 systemctl restart avahi-daemon 2>/dev/null || true   # pentaframe.local on the LAN
 
+# Fewer disk writes: a VM disk is a file on the host's HDD or SSD, and constant small
+# writes make the host slow (HDD) or wear it out (SSD). Writes are batched and logs kept small.
+mkdir -p /etc/systemd/journald.conf.d
+printf '[Journal]\nStorage=persistent\nSystemMaxUse=64M\nSyncIntervalSec=10m\n' > /etc/systemd/journald.conf.d/pf-lowwrite.conf
+printf 'vm.swappiness=10\nvm.dirty_writeback_centisecs=1500\nvm.dirty_expire_centisecs=6000\n' > /etc/sysctl.d/90-pf-lowwrite.conf
+sysctl -q -p /etc/sysctl.d/90-pf-lowwrite.conf 2>/dev/null || true
+systemctl restart systemd-journald 2>/dev/null || true
+sed -i 's|^\(UUID=[^ ]* / ext4 \)errors=remount-ro|\1noatime,commit=60,errors=remount-ro|' /etc/fstab
+mount -o remount,noatime,commit=60 / 2>/dev/null || true
+systemctl enable --now fstrim.timer 2>/dev/null || true   # SSD hosts get the freed space back
+log "low-write mode: batched writes, small logs, noatime"
+
 TOKEN=""
 S=$(cat /sys/class/dmi/id/product_serial 2>/dev/null || true)
 case "$S" in pftoken-*) TOKEN=${S#pftoken-} ;; esac
@@ -27,7 +39,7 @@ done
 [ -n "${IP:-}" ] || { log "no network address: is the VM's network adapter bridged?"; exit 1; }
 log "becoming the farm's control node at $IP"
 
-PF_ADMIN_TOKEN="$TOKEN" PF_NO_TOTP=1 sh /opt/pentaframe/deploy/bootstrap-control.sh "$IP" > /var/log/pf-firstboot.log 2>&1 \
+PF_ADMIN_TOKEN="$TOKEN" PF_NO_TOTP=1 PF_DATASTORE=sqlite sh /opt/pentaframe/deploy/bootstrap-control.sh "$IP" > /var/log/pf-firstboot.log 2>&1 \
   || { log "control node setup failed:"; tail -n 15 /var/log/pf-firstboot.log > /dev/kmsg; exit 1; }
 sh /opt/pentaframe/pxe/setup-pxe.sh SERVER="$IP" MODE=http >> /var/log/pf-firstboot.log 2>&1 \
   || { log "file server for install-node.sh not set up:"; tail -n 5 /var/log/pf-firstboot.log > /dev/kmsg; }

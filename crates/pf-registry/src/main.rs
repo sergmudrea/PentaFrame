@@ -568,7 +568,19 @@ async fn heartbeat(
         let role = node.role.clone().unwrap_or_else(|| rules::DEFAULT_ROLE.into());
         let labels = rules::labels_for(&node.passport, &role);
         let server_url = st.cfg.k3s.server_url.clone();
-        if node.control_desired {
+        if node.control_desired && k3s_on_sqlite() {
+            // The ready VM runs k3s on SQLite; a second control node needs etcd first.
+            if !ETCD_CONVERTING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                tokio::spawn(async {
+                    match convert_to_etcd().await {
+                        Ok(()) => tracing::info!("k3s now runs on embedded etcd: more control nodes can join"),
+                        Err(e) => tracing::error!("k3s: switching from SQLite to etcd failed: {e:#}"),
+                    }
+                    ETCD_CONVERTING.store(false, std::sync::atomic::Ordering::SeqCst);
+                });
+            }
+            None
+        } else if node.control_desired {
             tracing::info!(node = %node.name, "sending: promote to control node");
             Some(Directive::PromoteToControl {
                 server_url,
@@ -1734,6 +1746,31 @@ async fn label_gpus(st: Shared, node: String, ready: Vec<String>) {
     if let Err(e) = st.kube.kubectl(&refs, None).await {
         tracing::warn!(%node, "GPU labels: {e:#}");
     }
+}
+
+const K3S_CONFIG: &str = "/etc/rancher/k3s/config.yaml";
+static ETCD_CONVERTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The ready VM starts k3s on SQLite (one file, far fewer disk writes than etcd).
+fn k3s_on_sqlite() -> bool {
+    std::fs::read_to_string(K3S_CONFIG).map(|c| !c.lines().any(|l| l.trim_start().starts_with("cluster-init:"))).unwrap_or(false)
+}
+
+/// k3s moves its SQLite data into embedded etcd when it restarts with cluster-init.
+async fn convert_to_etcd() -> anyhow::Result<()> {
+    tracing::info!("a second control node is wanted: switching k3s from SQLite to embedded etcd");
+    let c = tokio::fs::read_to_string(K3S_CONFIG).await?;
+    tokio::fs::write(K3S_CONFIG, format!("cluster-init: true\n{c}")).await?;
+    anyhow::ensure!(tokio::process::Command::new("systemctl").args(["restart", "k3s"]).status().await?.success(), "systemctl restart k3s failed");
+    for _ in 0..100 {
+        let ready =
+            tokio::process::Command::new("k3s").args(["kubectl", "get", "--raw", "/readyz"]).output().await.map(|o| o.status.success()).unwrap_or(false);
+        if ready {
+            return Ok(());
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    }
+    anyhow::bail!("k3s did not come back within 5 minutes")
 }
 
 /// The GPU maker to use: one with a ready card on an active node, NVIDIA first.

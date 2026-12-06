@@ -63,11 +63,32 @@ if ($hv -eq 'vmware' -and -not $vmrun) { throw 'VMware Workstation/Player not fo
 if ($hv -eq 'virtualbox') { Run $vbox @('--version') } else { Step "  vmrun: $vmrun" }
 Step "PENTAFRAME ready farm VM with $hv"
 
-# Half of this computer for the farm (4..16 GB, 2+ threads); adjustable later.
-$ramMb = [int]((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1MB)
-$mem = if ($env:PF_VM_RAM_MB) { [int]$env:PF_VM_RAM_MB } else { [Math]::Min(16384, [Math]::Max(4096, [int]($ramMb / 2))) }
-$cpus = if ($env:PF_VM_CPUS) { [int]$env:PF_VM_CPUS } else { [Math]::Max(2, [int]([Environment]::ProcessorCount / 2)) }
-Step "  this computer: $ramMb MB RAM, $([Environment]::ProcessorCount) threads; VM gets $mem MB, $cpus threads"
+# Sizing from this computer: 1/3 of the threads (1/2 on machines with more than 8), at least 1;
+# memory 1/3 of RAM, at least 2 GB, at most half the RAM (and 16 GB). PF_VM_RAM_MB / PF_VM_CPUS override.
+$cs = Get-CimInstance Win32_ComputerSystem
+$ramMb = [int]($cs.TotalPhysicalMemory / 1MB)
+$threads = [Environment]::ProcessorCount
+$cpuName = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+$cpus = if ($env:PF_VM_CPUS) { [int]$env:PF_VM_CPUS } elseif ($threads -gt 8) { [int][Math]::Floor($threads / 2) } else { [Math]::Max(1, [int][Math]::Floor($threads / 3)) }
+$mem = if ($env:PF_VM_RAM_MB) { [int]$env:PF_VM_RAM_MB } else { [Math]::Min(16384, [Math]::Min([int]($ramMb / 2), [Math]::Max(2048, [int]($ramMb / 3)))) }
+$mem = [int]([Math]::Floor($mem / 256) * 256)
+Step "  this computer: $cpuName, $threads threads, $ramMb MB RAM; the VM gets $cpus threads, $mem MB"
+if ($ramMb -lt 4096) { Step '  WARNING: less than 4 GB of RAM: the VM gets 2 GB and Windows will be tight.' }
+
+# The disk the VM file will live on: HDD or SSD decides how VirtualBox writes to it.
+$kind = 'unknown'
+try {
+  $letter = (Split-Path $Dir -Qualifier).TrimEnd(':')
+  $dn = (Get-Partition -DriveLetter $letter | Select-Object -First 1).DiskNumber
+  $pd = Get-PhysicalDisk | Where-Object { "$($_.DeviceId)" -eq "$dn" } | Select-Object -First 1
+  $kind = switch ("$($pd.MediaType)") { 'HDD' { 'hdd' } 'SSD' { 'ssd' } default { 'unknown' } }
+  if ($kind -eq 'unknown' -and "$($pd.BusType)" -eq 'NVMe') { $kind = 'ssd' }
+  Step ('  disk {0}: {1} {2}, {3} -> {4}; free {5:N0} GB' -f "${letter}:", $pd.FriendlyName, $pd.BusType, $pd.MediaType, $kind, ((Get-PSDrive $letter).Free / 1GB))
+} catch { Step "  disk type not detected ($($_.Exception.Message)); treated as HDD" }
+$hdd = $kind -ne 'ssd'
+if ($hdd) { Step '  HDD: VirtualBox caches and merges the VM''s writes in RAM (host I/O cache), fewer head seeks.' }
+else { Step '  SSD: the VM reports freed space (TRIM) so the SSD wears less; the guest writes in batches.' }
+Step '  Tip: add the PENTAFRAME-VM folder to your antivirus exclusions; scanning every write of a VM disk doubles the load.'
 
 Step '2/6 admin token'
 $tokenFile = Join-Path $Dir 'admin-token.txt'
@@ -118,10 +139,13 @@ if ($hv -eq 'virtualbox') {
   $info = & $vbox showvminfo $Name --machinereadable
   $state = $info -match '^VMState='
   Step "  $state"
-  if ("$state" -notmatch 'running' -and -not ($info -match '^uartmode1="file')) {
-    # VMs made by an older installer: send their console to the log too.
-    Run $vbox @('modifyvm', $Name, '--uart1', '0x3F8', '4', '--uartmode1', 'file', (Join-Path $LogDir 'vm-console.log')) -NoThrow
-  }
+  if ("$state" -notmatch 'running') {
+    # Sizing and disk settings for this computer (also updates a VM made by an older installer).
+    Run $vbox @('modifyvm', $Name, '--memory', "$mem", '--cpus', "$cpus", '--uart1', '0x3F8', '4', '--uartmode1', 'file', (Join-Path $LogDir 'vm-console.log')) -NoThrow
+    Run $vbox @('storagectl', $Name, '--name', 'SATA', '--hostiocache', $(if ($hdd) { 'on' } else { 'off' })) -NoThrow
+    Run $vbox @('storageattach', $Name, '--storagectl', 'SATA', '--port', '0', '--device', '0', '--type', 'hdd', '--medium', $vmdk,
+      '--nonrotational', $(if ($hdd) { 'off' } else { 'on' }), '--discard', $(if ($hdd) { 'off' } else { 'on' })) -NoThrow
+  } else { Step "  the VM is running: its size and disk settings apply after it is stopped and this is run again" }
   if ("$state" -notmatch 'running') { Run $vbox @('startvm', $Name, '--type', 'headless') }
   $start = "startvm $Name --type headless"
   $exe = $vbox

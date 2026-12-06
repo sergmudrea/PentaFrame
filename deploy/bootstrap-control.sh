@@ -19,9 +19,16 @@ KUBE_VIP_IMAGE="${KUBE_VIP_IMAGE:-ghcr.io/kube-vip/kube-vip:v0.8.9}"
 
 # 1. k3s server, starting a new cluster with embedded etcd (so more control nodes can join later)
 mkdir -p /etc/rancher/k3s
+# PF_DATASTORE=sqlite (the ready VM): one file instead of etcd, far fewer disk writes.
+# It turns into etcd by itself when a second control node is added (cluster-init then).
+if [ "${PF_DATASTORE:-etcd}" = sqlite ]; then INIT=""; else INIT="cluster-init: true"; fi
 cat > /etc/rancher/k3s/config.yaml <<CFG
-cluster-init: true
+$INIT
 node-name: "$NAME"
+# Container logs: rotated small, so a busy app does not wear the disk out.
+kubelet-arg:
+  - "container-log-max-size=10Mi"
+  - "container-log-max-files=2"
 # Pod traffic between nodes goes through WireGuard: encrypted on the wire.
 flannel-backend: wireguard-native
 secrets-encryption: true
