@@ -153,11 +153,9 @@ inject '{"callback_query":{"id":"q2","data":"m:status","message":{"chat":{"id":5
 tg_wait 'Nodes up'
 # Step by step: /mcp asks name, address, token, ask-or-not; the token message is deleted.
 inject '{"message":{"chat":{"id":555},"text":"/mcp"}}'
-tg_wait "Step 1 of 4"
-inject '{"message":{"chat":{"id":555},"text":"muapi"}}'
-tg_wait "Step 2 of 4"
-inject '{"message":{"chat":{"id":555},"text":"https://mcp.muapi.ai"}}'
-tg_wait "Step 3 of 4. Access key"
+tg_wait "Pick a ready one"
+inject '{"callback_query":{"id":"q5","data":"w:muapi","message":{"chat":{"id":555}}}}'
+tg_wait "Send the key for MuAPI"
 inject '{"message":{"chat":{"id":555},"message_id":43,"text":"tok-muapi-777"}}'
 tg_wait '"message_id": 43'
 tg_wait '"callback_data": "w:noask"'
@@ -165,6 +163,7 @@ inject '{"callback_query":{"id":"q4","data":"w:noask","message":{"chat":{"id":55
 tg_wait 'Tool \\"muapi\\" connected'
 code $R/api/v1/brain >/dev/null; grep -q '"name":"muapi"' "$W/out" || fail "MCP tool added step by step"
 grep -q "tok-muapi-777" "$W/tg.log" && fail "the token is never echoed back"
+grep -q '"url":"https://api.muapi.ai/mcp"' "$W/out" || fail "the ready MuAPI address was used"
 inject '{"message":{"chat":{"id":555},"text":"/lang ru"}}'
 tg_wait "Язык: русский"
 inject '{"message":{"chat":{"id":555},"text":"/delmcp muapi"}}'
