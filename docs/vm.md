@@ -6,7 +6,7 @@ The fastest start on a computer you already use: download a ready VM, and it bec
 
 ## One command
 
-**Windows**, PowerShell **as administrator**:
+**Windows**, PowerShell as your **normal user, not as administrator** (VirtualBox hides an elevated session's VMs from its window):
 
 ```powershell
 irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.ps1 | iex
@@ -26,7 +26,7 @@ What happens:
    - disk by type: on an HDD VirtualBox merges the VM's writes in RAM (host I/O cache); on an SSD the VM reports freed space (TRIM);
    - the network card **bridged** to the one you use for the internet, cable or Wi-Fi.
 4. **Creates an admin token** and hands it to the VM: through the BIOS serial number in VirtualBox, `guestinfo` in VMware. It is also saved in `PENTAFRAME-VM\admin-token.txt`.
-5. **Starts the VM headless** and adds a task to start it at your login. Windows stops sleeping on mains power.
+5. **Starts the VM headless** (it shows up in the VirtualBox window, where "Show" opens its screen) and starts it at your login: a "PENTAFRAME VM" shortcut in your Startup folder, listed in Task Manager → Startup. A PENTAFRAME folder in the Start menu has the panel, the VM folder and the logs. Windows stops sleeping on mains power.
 6. **First start, 5–15 minutes.** The VM:
    - gets an address from your router;
    - becomes the first control node (`bootstrap-control.sh`);
@@ -57,7 +57,7 @@ The browser warns about the certificate (the farm's own CA). Open it anyway, or 
 - **Wi-Fi bridging works** for the VM itself. Other machines still need a cable for network boot.
 - **Apple Silicon Macs** cannot run this x86 VM. Use the agent ([personal-agent.md](personal-agent.md)) and a Linux/Windows machine as the control node.
 - **Hyper-V** (Windows Pro) users can use the plugin route ([windows.md](windows.md)). Hyper-V and VirtualBox can coexist on current versions, but VirtualBox is slower when Hyper-V is on.
-- **Remove:** VirtualBox `VBoxManage unregistervm PENTAFRAME --delete`, VMware: delete the VM in its library, then the `PENTAFRAME-VM` folder and the scheduled task "PENTAFRAME VM".
+- **Remove:** VirtualBox `VBoxManage unregistervm PENTAFRAME --delete`, VMware: delete the VM in its library, then the `PENTAFRAME-VM` folder, the "PENTAFRAME VM" shortcut in your Startup folder (`shell:startup`) and the PENTAFRAME folder in the Start menu.
 
 **Status:** CI checks the VM itself:
 - the installer writes the VM disk;

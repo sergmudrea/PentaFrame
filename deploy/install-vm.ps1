@@ -3,7 +3,8 @@
 # VMware Workstation/Player. The VM joins your home network as its own computer
 # and becomes the farm's first control node by itself.
 #
-# PowerShell as administrator:
+# PowerShell as your normal user (NOT as administrator: VirtualBox keeps the VMs of an
+# elevated session apart, so the VM would not show up in the VirtualBox window):
 #   irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.ps1 | iex
 # Options: $env:PF_HYPERVISOR = 'virtualbox' | 'vmware'; $env:PF_VM_RAM_MB, $env:PF_VM_CPUS.
 # Remove (VirtualBox): VBoxManage unregistervm PENTAFRAME --delete
@@ -42,7 +43,9 @@ Step ("Windows {0}, PowerShell {1}, user {2}\{3}, computer {4}" -f [Environment]
 
 try {
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $admin) { throw 'Run PowerShell as administrator' }
+if ($admin -and $env:PF_ALLOW_ADMIN -ne '1') {
+  throw 'Run this in a normal PowerShell, not as administrator: VirtualBox hides the VMs of an elevated session from its window, so you could not see or stop the VM. (Installing VirtualBox asks for permission by itself.)'
+}
 
 Step '1/6 hypervisor'
 function Find-First([string[]]$paths) { foreach ($p in $paths) { if ($p -and (Test-Path $p)) { return $p } }; return $null }
@@ -166,14 +169,23 @@ if ($hv -eq 'virtualbox') {
 Step "  VM console output (its boot and first setup) is logged to $(Join-Path $LogDir 'vm-console.log')"
 
 Step '6/6 start with Windows, wait for the farm'
-# Start the VM with Windows (at your login).
-$action = New-ScheduledTaskAction -Execute $exe -Argument $start
-$trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
-$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
-Register-ScheduledTask -TaskName 'PENTAFRAME VM' -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
-Step "  scheduled task 'PENTAFRAME VM' starts it at logon"
+# Start the VM with Windows, visibly: a shortcut in your Startup folder (Task Manager -> Startup
+# lists it as "PENTAFRAME VM", where it can be switched off). Older installers used a hidden
+# scheduled task: removed.
+try { if (Get-ScheduledTask -TaskName 'PENTAFRAME VM' -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName 'PENTAFRAME VM' -Confirm:$false; Step '  removed the old scheduled task' } } catch { Step "  old scheduled task not removed: $($_.Exception.Message)" }
+$ws = New-Object -ComObject WScript.Shell
+$startup = [Environment]::GetFolderPath('Startup')
+$lnk = $ws.CreateShortcut((Join-Path $startup 'PENTAFRAME VM.lnk'))
+$lnk.TargetPath = $exe; $lnk.Arguments = $start; $lnk.WindowStyle = 7; $lnk.Description = 'Starts the PENTAFRAME farm VM (see VirtualBox)'; $lnk.Save()
+Step "  starts at logon: $(Join-Path $startup 'PENTAFRAME VM.lnk')  (Task Manager -> Startup to switch it off)"
+# Shortcuts in the Start menu: the panel, the VM folder with its logs.
+$menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'PENTAFRAME'
+New-Item -ItemType Directory -Force -Path $menu | Out-Null
+Set-Content -Path (Join-Path $menu 'PENTAFRAME panel.url') -Value "[InternetShortcut]`r`nURL=https://pentaframe.local:7700/`r`n" -Encoding ascii
+$l2 = $ws.CreateShortcut((Join-Path $menu 'PENTAFRAME folder and logs.lnk')); $l2.TargetPath = $Dir; $l2.Save()
+Step "  Start menu: PENTAFRAME (panel, folder and logs)"
 # A farm must not sleep on mains power.
-Run 'powercfg' @('/change', 'standby-timeout-ac', '0')
+Run 'powercfg' @('/change', 'standby-timeout-ac', '0') -NoThrow
 
 Step 'the VM is setting itself up (first start: 5-15 minutes, it downloads cluster images)...'
 $url = 'https://pentaframe.local:7700/'

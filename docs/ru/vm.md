@@ -6,7 +6,7 @@
 
 ## Одна команда
 
-**Windows**, PowerShell **от администратора**:
+**Windows**, PowerShell **от обычного пользователя, не от администратора** (VirtualBox прячет ВМ, запущенные от администратора, из своего окна):
 
 ```powershell
 irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.ps1 | iex
@@ -26,7 +26,7 @@ curl -sfL https://github.com/sergmudrea/PentaFrame/releases/download/latest/inst
    - диск по типу: на HDD VirtualBox собирает записи ВМ в памяти (кэш ввода-вывода хоста), на SSD ВМ сообщает об освобождённом месте (TRIM);
    - сетевая карта **мостом** к той, через которую ты выходишь в интернет: кабель или Wi-Fi.
 4. **Создаётся токен администратора** и передаётся в ВМ: в VirtualBox через серийный номер BIOS, в VMware через `guestinfo`. Он же сохраняется в `PENTAFRAME-VM\admin-token.txt`.
-5. **ВМ запускается без окна**, а при входе в Windows она стартует сама (задача планировщика). Windows перестаёт засыпать от сети.
+5. **ВМ запускается без окна** (она видна в окне VirtualBox, «Показать» открывает её экран), а при входе в Windows она стартует сама: ярлык «PENTAFRAME VM» в автозагрузке, его видно в диспетчере задач → «Автозагрузка». В меню «Пуск» появляется папка PENTAFRAME: панель, папка ВМ и логи. Windows перестаёт засыпать от сети.
 6. **Первый запуск — 5–15 минут.** ВМ:
    - получает адрес от роутера;
    - становится первым главным узлом (`bootstrap-control.sh`);
@@ -57,7 +57,7 @@ curl -sfL https://github.com/sergmudrea/PentaFrame/releases/download/latest/inst
 - **Мост через Wi-Fi работает** для самой ВМ. Другим машинам для загрузки по сети всё равно нужен кабель.
 - **Mac на Apple Silicon** эту x86-ВМ не запустит. Там используй агента ([personal-agent.md](personal-agent.md)), а главным узлом — машину с Linux или Windows.
 - **Hyper-V** (Windows Pro) — путь через плагин ([windows.md](windows.md)). В современных версиях Hyper-V и VirtualBox уживаются, но с включённым Hyper-V VirtualBox работает медленнее.
-- **Удаление:** VirtualBox — `VBoxManage unregistervm PENTAFRAME --delete`, VMware — удалить ВМ из библиотеки; затем папку `PENTAFRAME-VM` и задачу планировщика «PENTAFRAME VM».
+- **Удаление:** VirtualBox — `VBoxManage unregistervm PENTAFRAME --delete`, VMware — удалить ВМ из библиотеки; затем папку `PENTAFRAME-VM`, ярлык «PENTAFRAME VM» в автозагрузке (`shell:startup`) и папку PENTAFRAME в меню «Пуск».
 
 **Состояние:** CI проверяет саму ВМ:
 - установщик пишет диск ВМ;
