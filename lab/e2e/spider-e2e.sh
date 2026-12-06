@@ -122,11 +122,12 @@ inject '{"message":{"chat":{"id":555},"text":"CHAT: hi"}}'
 tg_wait "pairing code"
 inject "{\"message\":{\"chat\":{\"id\":555},\"text\":\"/start $CODE\"}}"
 tg_wait "Paired"
+tg_wait "PENTAFRAME farm assistant"   # the first screen, with the button menu
 inject '{"message":{"chat":{"id":555},"text":"CHAT: how much is 2+2?"}}'
 tg_wait "Answer: 4"
 inject '{"message":{"chat":{"id":555},"text":"RISKY: clean up"}}'
-tg_wait "callback_data"
-TID=$(grep callback_data "$W/tg.log" | tail -1 | python3 -c "import json,sys;print(json.loads(sys.stdin.read())['reply_markup']['inline_keyboard'][0][0]['callback_data'][2:])")
+tg_wait 'callback_data": "y:'
+TID=$(grep 'callback_data": "y:' "$W/tg.log" | tail -1 | python3 -c "import json,sys;print(json.loads(sys.stdin.read())['reply_markup']['inline_keyboard'][0][0]['callback_data'][2:])")
 inject '{"message":{"chat":{"id":777},"text":"RISKY: from a stranger"}}'
 # Allowing a risky step from Telegram needs two-factor sign-in (off here): refused; Deny works.
 inject "{\"callback_query\":{\"id\":\"q1\",\"data\":\"y:$TID\",\"message\":{\"chat\":{\"id\":555}}}}"

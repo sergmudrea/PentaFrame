@@ -188,6 +188,9 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
             let _ = st.save_settings(s);
             tracing::info!(chat, "telegram chat paired");
             send(st, t, chat, "✅ Paired. Write what to do; /new starts a new conversation, /stop stops the current one.\n✅ Подключено. Пиши задачу; /new — новый разговор, /stop — остановить текущий.", None).await;
+            let ru = ru || tg_lang.starts_with("ru");
+            tgcmd::set_menu(st, t).await; // the "/" list, in case Telegram dropped it
+            send_kb(st, t, chat, &tgcmd::welcome(st, ru), Some(tgcmd::menu_keyboard(ru))).await;
         } else {
             send(st, t, chat, "🔒 Send the pairing code from the PENTAFRAME panel (Assistant → Other places to talk).\n🔒 Отправь код подключения из панели PENTAFRAME (Ассистент → Где ещё говорить с ассистентом).", None).await;
         }
@@ -195,6 +198,11 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
     }
     let active = t.active.get(&chat.to_string()).cloned();
     if try_code(st, t, chat, ru || tg_lang.starts_with("ru"), text).await {
+        return;
+    }
+    if text == "/start" || text.starts_with("/start ") {
+        let ru = ru || tg_lang.starts_with("ru");
+        send_kb(st, t, chat, &tgcmd::welcome(st, ru), Some(tgcmd::menu_keyboard(ru))).await;
         return;
     }
     if text.starts_with('/') && !matches!(text, "/new" | "/stop") {

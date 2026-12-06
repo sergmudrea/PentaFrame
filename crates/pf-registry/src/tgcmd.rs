@@ -688,3 +688,23 @@ fn settings_text(st: &AppState, ru: bool) -> String {
     });
     out.join("\n")
 }
+
+/// The first screen: with no AI connected yet, how to connect one; otherwise what to do.
+pub fn welcome(st: &AppState, ru: bool) -> String {
+    let b = brain_settings(st);
+    let ready = !b.api_key.is_empty() || !b.planner_chain.is_empty() || b.local_only;
+    match (ready, ru) {
+        (true, true) => "👋 Я ассистент фермы PENTAFRAME. Напиши задачу обычным текстом или выбери раздел кнопкой. Все команды: /help".into(),
+        (true, false) => "👋 I am the PENTAFRAME farm assistant. Write a task in plain text or pick a section below. All commands: /help".into(),
+        (false, true) => "👋 Я ассистент фермы PENTAFRAME. Сначала подключи ИИ — одной командой (ключ я сразу сотру из чата):\n\n\
+            /key sk-… — DeepSeek (основной)\n\
+            /ai openrouter ключ модель — или другой: openai, anthropic, gemini, groq, mistral, xai, qwen, kimi…\n\n\
+            Ферму можно смотреть уже сейчас — кнопки ниже. Все команды: /help"
+            .into(),
+        (false, false) => "👋 I am the PENTAFRAME farm assistant. First connect an AI with one command (I delete the key from the chat at once):\n\n\
+            /key sk-… — DeepSeek (main)\n\
+            /ai openrouter key model — or another one: openai, anthropic, gemini, groq, mistral, xai, qwen, kimi…\n\n\
+            You can look at the farm right away with the buttons below. All commands: /help"
+            .into(),
+    }
+}

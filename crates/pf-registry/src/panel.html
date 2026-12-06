@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru" translate="no" class="notranslate">
 <head>
 <meta charset="utf-8">
+<meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PENTAFRAME · ферма</title>
 <style>
@@ -715,7 +716,8 @@ const RU_SERVER = {
 const RU_SERVER_PREFIX = [["waits for approval: ", "ждёт одобрения: "], ["external tool ", "внешний инструмент "], ["step limit reached ", "превышен лимит шагов "],
   ["no hypervisor for this OS ", "нет гипервизора для этой ОС "], ["error: ", "ошибка: "]];
 let lang = "ru";
-try { lang = localStorage.getItem("pf_lang") || ((navigator.language || "").toLowerCase().startsWith("ru") ? "ru" : "en"); } catch (e) {}
+// The language changes only with the EN / RU button (no guessing from the browser, no auto-translation).
+try { lang = localStorage.getItem("pf_lang") || "ru"; } catch (e) {}
 /** Russian source text → the panel language; {x} placeholders filled from vars. */
 function t(ru, vars) {
   let s = lang === "en" ? (EN[ru] ?? ru) : ru;
