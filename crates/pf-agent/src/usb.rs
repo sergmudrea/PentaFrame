@@ -89,7 +89,9 @@ mod tests {
         mk("usb1", &[("idVendor", "1d6b"), ("idProduct", "0002"), ("bDeviceClass", "09")]);
         mk("1-1", &[("idVendor", "05e3"), ("idProduct", "0610"), ("bDeviceClass", "09")]);
         mk("1-1.2", &[("idVendor", "0781"), ("idProduct", "5583"), ("bDeviceClass", "00"), ("manufacturer", "SanDisk"), ("product", "Ultra Fit")]);
-        mk("1-1.2:1.0", &[("bInterfaceClass", "08")]);
+        if cfg!(unix) {
+            mk("1-1.2:1.0", &[("bInterfaceClass", "08")]); // ':' is not allowed in Windows file names
+        }
         let v = list_in(&d);
         assert_eq!(v, vec![UsbDevice { busid: "1-1.2".into(), id: "0781:5583".into(), name: "SanDisk Ultra Fit".into() }]);
         let _ = fs::remove_dir_all(d);
