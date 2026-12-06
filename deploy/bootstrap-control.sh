@@ -33,7 +33,9 @@ if [ ! -f /etc/pf/registry.toml ]; then
   cat > /etc/pf/registry.toml <<CFG
 listen = "0.0.0.0:7700"
 db_path = "/var/lib/pf-registry/registry.db"
-approval = "strict"
+# trusted: plug and play, every machine on the farm network joins by itself.
+# Keep the farm on its own switch/VLAN. strict: approve each node with its code.
+approval = "trusted"
 admin_token = "$TOKEN"
 heartbeat_secs = 30
 hostname_prefix = "pf"

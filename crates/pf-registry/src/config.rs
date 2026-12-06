@@ -153,7 +153,8 @@ fn default_db() -> String {
     "/var/lib/pf-registry/registry.db".into()
 }
 fn default_approval() -> ApprovalMode {
-    ApprovalMode::Strict
+    // Plug and play by default; use strict when the farm shares a network with untrusted devices.
+    ApprovalMode::Trusted
 }
 fn default_ticket_ttl() -> u64 {
     600

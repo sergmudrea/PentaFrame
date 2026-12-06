@@ -3,9 +3,9 @@
 listen = "0.0.0.0:7700"
 db_path = "/var/lib/pf-registry/registry.db"
 
-# strict  — new nodes wait as "pending" until approved (default)
-# trusted — new nodes join immediately (only on an isolated, trusted LAN)
-approval = "strict"
+# trusted — plug and play: new nodes join immediately (keep the farm on its own switch/VLAN)
+# strict  — new nodes wait as "pending" until approved with the code shown on the node
+approval = "trusted"
 
 # Admin API token (list / approve / retire). Generate: openssl rand -hex 32
 admin_token = "CHANGE-ME-openssl-rand-hex-32"

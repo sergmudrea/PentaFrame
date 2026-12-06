@@ -1,0 +1,14 @@
+[Unit]
+Description=PENTAFRAME local data disk (encrypted with the node's TPM)
+DefaultDependencies=no
+After=systemd-udev-settle.service local-fs-pre.target
+Before=pf-agent.service k3s.service k3s-agent.service
+Wants=systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/pf-disk
+
+[Install]
+WantedBy=multi-user.target

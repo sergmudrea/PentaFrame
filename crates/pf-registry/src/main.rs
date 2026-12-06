@@ -240,7 +240,23 @@ async fn register(State(st): State<Shared>, Json(p): Json<Passport>) -> ApiResul
         let old_key = existing.passport.public_key.clone();
         db.update_passport(&existing.node_id, &p)?;
         // ...unless it shows up with a different identity key: reinstall or impostor.
-        if old_key.is_some() && old_key != p.public_key && existing.status != NodeStatus::Retired {
+        // Trusted mode (plug and play) accepts the new key; strict mode asks again.
+        if old_key.is_some() && old_key != p.public_key && st.cfg.approval == ApprovalMode::Trusted {
+            tracing::warn!(node = %existing.name, "identity key changed (reinstall?): accepted in trusted mode");
+        }
+        if existing.status == NodeStatus::Pending && st.cfg.approval == ApprovalMode::Trusted {
+            db.set_status(&existing.node_id, NodeStatus::Approved)?;
+            return Ok(Json(RegisterResponse {
+                node_id: existing.node_id,
+                name: existing.name,
+                status: NodeStatus::Approved,
+            }));
+        }
+        if old_key.is_some()
+            && old_key != p.public_key
+            && existing.status != NodeStatus::Retired
+            && st.cfg.approval == ApprovalMode::Strict
+        {
             db.set_status(&existing.node_id, NodeStatus::Pending)?;
             tracing::warn!(node = %existing.name, "identity key changed: node needs approval again");
             return Ok(Json(RegisterResponse {

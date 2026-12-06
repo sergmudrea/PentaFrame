@@ -1,0 +1,10 @@
+#!ipxe
+# PENTAFRAME node boot. @SERVER@ and @REGISTRY@ are filled in by setup-pxe.sh.
+echo PENTAFRAME: booting node image from @SERVER@
+kernel http://@SERVER@:8080/vmlinuz boot=live fetch=http://@SERVER@:8080/filesystem.squashfs ip=dhcp pf.registry=@REGISTRY@ pf.disk=auto console=ttyS0,115200 console=tty0 || goto failed
+initrd http://@SERVER@:8080/initrd.img || goto failed
+boot
+:failed
+echo Boot failed, retrying in 10 s
+sleep 10
+chain http://@SERVER@:8080/boot.ipxe

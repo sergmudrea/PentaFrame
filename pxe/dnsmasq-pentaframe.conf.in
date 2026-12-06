@@ -1,0 +1,17 @@
+# PENTAFRAME network boot: proxy-DHCP. The home router keeps handing out
+# addresses; dnsmasq only answers PXE clients with where to boot from.
+port=0
+log-dhcp
+dhcp-range=@NETWORK@,proxy
+enable-tftp
+tftp-root=/srv/pf-pxe/tftp
+
+# iPXE identifies itself with DHCP option 175
+dhcp-match=set:ipxe,175
+# 1st stage: plain PXE firmware loads iPXE over TFTP
+pxe-service=tag:!ipxe,x86PC,"PENTAFRAME",undionly.kpxe
+pxe-service=tag:!ipxe,X86-64_EFI,"PENTAFRAME",ipxe.efi
+# 2nd stage: iPXE fetches the boot script over HTTP
+dhcp-boot=tag:ipxe,http://@SERVER@:8080/boot.ipxe
+pxe-service=tag:ipxe,x86PC,"PENTAFRAME",http://@SERVER@:8080/boot.ipxe
+pxe-service=tag:ipxe,X86-64_EFI,"PENTAFRAME",http://@SERVER@:8080/boot.ipxe

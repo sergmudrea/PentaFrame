@@ -1,0 +1,10 @@
+# Every wired NIC gets DHCP from the home router. pf-agent may add a static
+# address later (10-pf.network) if the registry assigns one.
+[Match]
+Name=en* eth*
+
+[Network]
+DHCP=yes
+
+[DHCPv4]
+UseHostname=no
