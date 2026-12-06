@@ -1,0 +1,10 @@
+# deploy
+
+| Файл | Что это |
+|---|---|
+| `bootstrap-control.sh` | превращает первую машину в главный узел: k3s (etcd, WireGuard, шифрование секретов), центр сертификатов, 2FA, pf-registry, агент; по желанию плавающий IP (kube-vip) |
+| `registry.example.toml` | пример `/etc/pf/registry.toml` со всеми настройками |
+| `pf-registry.service`, `pf-agent.service`, `k3s.service`, `k3s-agent.service` | systemd-юниты |
+| `catalog/` | пример своего сервиса для `/etc/pf/catalog/` |
+| `setup-nfs-storage.sh` | узел фермы как общее хранилище NFS (внешний NAS подключается из панели) |
+| `make-deb.sh` | сборка .deb-пакетов (делает CI) |

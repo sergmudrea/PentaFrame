@@ -21,6 +21,21 @@ pf-agent                                   pf-registry
    │ POST /api/v1/nodes/{id}/heartbeat (30 с) │  3 пропуска → offline
 ```
 
+## API реестра (основное)
+
+| Путь | Что |
+|---|---|
+| `POST /api/v1/login` | вход: токен + код 2FA → сессия |
+| `GET /api/v1/nodes`, `/cluster`, `/leader`, `/settings` | состояние фермы |
+| `POST /api/v1/nodes/{id}/approve?code=` · `retire` · `promote` · `demote` · `sleep` · `wake` · `reinstall` | действия с узлом |
+| `PUT /api/v1/settings/approval` · `/settings/storage` | режим подключения, хранилище |
+| `POST/DELETE /api/v1/devices` | внешние устройства (NAS, принтер, камера…) |
+| `POST/DELETE /api/v1/custom-apps` | свои приложения |
+| `GET /api/v1/apps` · `POST .../install` · `remove` · `GET .../logs` | сервисы |
+| `GET/POST/DELETE /api/v1/jobs` | распределённые задачи |
+| `GET /metrics` | Prometheus |
+| `GET :8081/pxe/boot/{mac}` | решение загрузки по сети |
+
 ## Сборка
 
 ```bash
