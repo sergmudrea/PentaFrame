@@ -1,95 +1,64 @@
-# Дорожная карта
+# Roadmap
 
-## Этап 1 — Прототип на столе
-- [ ] M600 Tiny: апгрейд до 8 ГБ DDR3L, Debian 13, автостарт после пропадания питания
-- [ ] Ещё 2–3 дешёвых Tiny-ПК + гигабитный свитч
-- [ ] Ручная установка k3s, проверка распределения задач по узлам
+**English** · [Русский](ru/roadmap.md)
 
-## Этап 2 — Автоподключение (ядро продукта)
-Подробно: [stage2-autojoin.md](stage2-autojoin.md). Основа — Debian 13, plug-and-play по модели Linux udev.
+## Done
 
-- [ ] PXE-сервер на управляющем узле (dnsmasq + iPXE)
-- [ ] Минимальный образ узла: загрузка по сети, сбор характеристик (CPU, RAM, диски)
-- [x] Каркас pf-agent + pf-registry на Rust (dry-run проверен)
-- [ ] Авторегистрация у оркестратора и вступление в кластер без ручных команд
-- [ ] Вывод узла из кластера и повторное подключение
+**Nodes and network**
+- [x] Rust agent and registry: hardware passport, registration, one-time join tickets, heartbeats
+- [x] **Network boot and Debian 13 image** (`pxe/`), checked in CI by booting it in QEMU
+- [x] **Debian installed to disk over the network** (per-MAC decision: install or boot from disk), **Reinstall** button
+- [x] **Farm subnet** on the station switch: DHCP, NAT, isolated from the home LAN
+- [x] **Join mode switch** in the panel (trusted / strict)
+- [x] **Ordinary Linux computers** join with one command
+- [x] **Windows, macOS, FreeBSD:** plugin, role from the panel, VM node (Hyper-V, Lima, bhyve) — [other-os.md](other-os.md)
 
-## Этап 3 — Оркестратор и панель
-Подробно: [stage3-orchestrator-panel.md](stage3-orchestrator-panel.md).
+**Orchestrator and panel** — design notes: [stage3-orchestrator-panel.md](stage3-orchestrator-panel.md)
+- [x] Web panel: nodes, resources, live load, temperature, approve/retire, sleep/wake
+- [x] One-click services from TOML catalogs; own apps from the panel (any Docker image); service logs
+- [x] Distributed jobs: N pieces, M at a time, spread across nodes
+- [x] **External devices** (NAS, printers, cameras) and service data on an external NAS (NFS)
+- [x] Prometheus metrics
 
-- [x] Веб-панель: узлы, ресурсы, живая нагрузка, одобрение и вывод узлов
-- [x] Каталог сервисов в один клик: NAS, медиасервер, мониторинг, локальная нейросеть
-- [x] Распределённые задачи: N частей, M одновременно, разброс по узлам
-- [ ] Проверка на реальном k3s
-- [ ] Общий том для данных сервисов (NFS / Longhorn)
+**Control nodes and reliability** — design notes: [stage4-control-nodes.md](stage4-control-nodes.md)
+- [x] Any node becomes a control node (k3s server + registry) with one button, and back
+- [x] Leader election on a Lease, followers proxy to the leader, agents fail over between replicas
+- [x] Registry state replicated through the cluster
+- [x] Floating address (kube-vip)
 
-## Этап 4 — Главные узлы
-Подробно: [stage4-control-nodes.md](stage4-control-nodes.md).
+**Security**
+- [x] HTTPS with the farm's own CA, WireGuard between nodes, encrypted k3s secrets
+- [x] Node identity key (Ed25519), signed join requests
+- [x] Two-factor panel login (TOTP), pairing code for strict mode
+- [x] Node data disks: LUKS2 with the key in the machine's TPM 2.0
 
-- [x] Любой узел становится главным (k3s server + pf-registry) кнопкой в панели, и обратно
-- [x] Выборы лидера через Lease, редирект последователей, переключение агентов между главными
-- [x] Состояние реестра реплицируется через кластер
-- [x] Скрипт первого главного узла
-- [ ] Общий виртуальный адрес (kube-vip)
-- [ ] Проверка на реальном k3s
+**Remote access** — [remote-access.md](remote-access.md)
+- [x] WireGuard devices with a QR code from the panel
+- [x] "Farm is online" email on start and daily
+- [x] Desktop in the browser, own RustDesk server, RDP to Windows hosts
+- [x] USB over the network (USB/IP)
 
-## Этап 5 — Железо: док-станция
-Подробно: [hardware/dock/](../hardware/dock/README.md).
+**Farm brain** — [brain.md](brain.md)
+- [x] AI orchestrator: DeepSeek works, a second AI (external or local) verifies, risky steps need approval
+- [x] Work on any Linux node; external tools over MCP (HexStrike)
 
-- [x] Концепция и чертежи линейки PF-3 / PF-6 / PF-9, лоток, спиральные кабели
-- [x] Схема питания (шина 48 В + DC-DC на слот) и две физические сети
-- [ ] Проверка M600 от хвоста с ID-пином
-- [ ] Первый напечатанный лоток
-- [ ] Плата слота в KiCad, прошивка контроллера
-- [ ] Список совместимых моделей
+**Hardware** — [hardware/dock/](../hardware/dock/README.md)
+- [x] Concept and drawings of the PF-3 / PF-6 / PF-9 dock line, tray, coiled cables
+- [x] Power scheme (48 V bus + DC-DC per slot) and two physical networks
 
-## Этап 6 — Выход на людей
-- [ ] Открытый код и документация
-- [ ] Видео: «ферма из списанных компов за 10 тысяч»
-- [ ] Продажа полок и готовых комплектов
+**Docs and tests**
+- [x] Guides: [quickstart.md](quickstart.md), [first-unit.md](first-unit.md); English and Russian
+- [x] CI: unit tests, end-to-end on real k3s, QEMU network install, host/remote/brain flows, plugin builds on Windows/macOS/FreeBSD/arm64, static binaries and .deb
 
----
+## Next
 
-## Ревизия проекта (декабрь 2026)
-
-### Сделано после ревизии
-
-- [x] **PXE и образ Debian 13:** `pxe/`, проверяется в CI загрузкой в QEMU
-- [x] **HTTPS** со своим центром сертификатов, **WireGuard** между узлами, шифрование секретов k3s
-- [x] **Ключ личности узла:** подписанные запросы на вступление; новый ключ в строгом режиме требует повторного одобрения
-- [x] **Двухфакторный вход** в панель (TOTP) и код подтверждения узла (строгий режим)
-- [x] **Доверенный режим по умолчанию:** узлы подключаются сами (plug and play)
-- [x] **Шифрование диска узла:** LUKS2, ключ в TPM 2.0 этой машины
-- [x] **Общее хранилище NFS** для данных сервисов
-- [x] **Сборка:** статические бинарники и .deb из CI
-- [x] **Каталог сервисов в TOML-файлах**, логи сервисов в панели
-- [x] **Плавающий адрес** (kube-vip) в скрипте первого главного узла
-- [x] **Сон и пробуждение узлов** (drain + выключение, Wake-on-LAN), температура в панели, метрики Prometheus
-- [x] **Установка Debian на диск по сети** (решение по MAC: ставить или грузиться с диска), кнопка «Переустановить»
-- [x] **Своя подсеть фермы** на свитче станции: DHCP, NAT, изоляция от домашней сети
-- [x] **Переключатель режима подключения** в панели (с проверкой / без)
-- [x] **Внешние устройства** (NAS, принтеры, камеры) и хранение данных сервисов на внешнем NAS
-- [x] **Свои приложения** из панели (любой Docker-образ)
-- [x] **Обычный компьютер с Linux** вступает одной командой
-- [x] **Windows, macOS, FreeBSD:** плагин, роль из панели, виртуальная машина-узел (Hyper-V, Lima, bhyve) — [other-os.md](other-os.md)
-- [x] **Мозг на любом узле** и **внешние инструменты MCP** (HexStrike)
-- [x] **Мозг фермы:** ИИ-оркестратор (DeepSeek исполняет, второй ИИ проверяет), одобрение опасных шагов — [brain.md](brain.md)
-- [x] **Удалённый доступ:** VPN с QR из панели, письмо «ферма в сети», рабочий стол в браузере, свой RustDesk, USB по сети — [remote-access.md](remote-access.md)
-- [x] **Инструкции:** [quickstart.md](quickstart.md), [first-unit.md](first-unit.md) (BIOS M600 по шагам)
-
-### Осталось
-
-- Проверить всё на реальном железе: M600 + 2–3 узла, PXE на настоящей сети, TPM.
-- Проверить плагины с настоящими Hyper-V, Lima, bhyve.
-- Проверить удалённый доступ вживую: WireGuard через роутер, письмо через Gmail, USB/IP с реальным устройством.
-- Мозг: расписание задач («каждую ночь»), задачи по письму или из Telegram, память между задачами.
-- Плагин: раздача USB с Windows/Mac-хостов (usbipd-win), VPN на нескольких главных узлах сразу.
-- Автоматический сон простаивающих узлов (сейчас только кнопкой).
-- Консоль узла в панели (через USB-консоль станции).
-- Обновление сервисов до новых версий из панели.
-- Prometheus и Grafana как сервис из каталога.
-
-### Сделано в ревизии
-
-- Вывод узла из фермы теперь удаляет его и из k3s, и его сервисы переезжают на другие узлы. Вывести главный узел без понижения нельзя.
-- Сквозной тест на настоящем k3s в GitHub Actions (`lab/e2e/k3s-e2e.sh`).
+- **Real hardware:** M600 + 2–3 nodes, PXE on a real network, TPM.
+- **Real-world checks:** Hyper-V/Lima/bhyve plugins, WireGuard through a router, Gmail, USB/IP with a real device, DeepSeek and HexStrike.
+- **Panel in English** (it is Russian now) and other languages.
+- **Brain:** scheduled tasks ("every night"), tasks by email or Telegram, memory between tasks.
+- **Plugins:** USB sharing from Windows/Mac hosts (usbipd-win); VPN on several control nodes at once.
+- Automatic sleep of idle nodes (now by button only).
+- Node console in the panel (through the station's USB console).
+- Updating services to new versions from the panel; Prometheus + Grafana as a catalog service.
+- **Dock:** test the M600 on a tail with the ID pin; first printed tray; slot board in KiCad; controller firmware; list of compatible models.
+- **Community:** a video "a farm from retired PCs for $200", kits and docks for sale.

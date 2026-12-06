@@ -1,97 +1,99 @@
-# Первый юнит: как подключить любой Tiny-ПК к ферме
+# The first unit: connecting any Tiny PC to the farm
 
-Инструкция для обычного пользователя на примере **Lenovo ThinkCentre M600 Tiny**. У других Tiny-ПК (Lenovo M700/M900, Dell OptiPlex Micro, HP EliteDesk Mini) порядок тот же, отличаются только названия пунктов BIOS.
+**English** · [Русский](ru/first-unit.md)
 
-Есть два сценария, в зависимости от того, есть ли уже главный узел.
+A guide for an ordinary user, using the **Lenovo ThinkCentre M600 Tiny** as the example. Other Tiny PCs (Lenovo M700/M900, Dell OptiPlex Micro, HP EliteDesk Mini) follow the same steps; only BIOS menu names differ.
 
-| Сценарий | Что делать |
+There are two cases, depending on whether a control node exists yet.
+
+| Case | What to do |
 |---|---|
-| **Это самый первый компьютер фермы** | он становится главным узлом: поставить Debian вручную и запустить скрипт. См. раздел «А» |
-| **Главный узел уже есть** | просто настроить BIOS и воткнуть кабель. Всё остальное произойдёт само. См. раздел «Б» |
+| **This is the farm's very first computer** | it becomes the control node: install Debian by hand and run the scripts. See part A |
+| **A control node already exists** | set up the BIOS and plug in the cable — everything else happens by itself. See part B |
 
 ---
 
-## А. Самый первый компьютер (главный узел)
+## A. The very first computer (control node)
 
-Подробно: [quickstart.md](quickstart.md), раздел 1. Если коротко:
+Details: [quickstart.md](quickstart.md), section 1. In short:
 
-1. **Подготовить машину:** 8 ГБ DDR3L, SSD, для свитча станции — USB-Ethernet переходник (вторая сеть).
-2. **Поставить Debian 13** с флешки: минимальная установка и SSH-сервер.
-3. **Скачать и поставить программы фермы** (.deb из [Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions) → `pentaframe-binaries`) и k3s.
-4. **Запустить три скрипта:**
+1. **Prepare the machine:** 8 GB DDR3L, an SSD, a USB-Ethernet adapter for the station switch (second network).
+2. **Install Debian 13** from a USB stick: minimal install plus SSH server.
+3. **Install the farm software** (.deb from [Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions) → `pentaframe-binaries`) and k3s.
+4. **Run three scripts:**
    ```bash
-   sudo sh deploy/bootstrap-control.sh 192.168.1.10              # ферма, ключи, панель
-   sudo sh pxe/setup-farm-network.sh FARM_IF=<вторая сетевая>     # своя подсеть на свитче станции
-   sudo sh pxe/setup-pxe.sh SERVER=10.77.0.1 MODE=farm             # загрузка по сети для остальных
+   sudo sh deploy/bootstrap-control.sh 192.168.1.10              # farm, keys, panel
+   sudo sh pxe/setup-farm-network.sh FARM_IF=<second NIC>         # own subnet on the station switch
+   sudo sh pxe/setup-pxe.sh SERVER=10.77.0.1 MODE=farm             # network boot for the others
    ```
-5. **Собрать образ узлов** (`pxe/build-image.sh`) и добавить блок `[pxe]` в `/etc/pf/registry.toml`. Его выведет `setup-pxe.sh`.
-6. **Открыть панель** `https://192.168.1.10:7700`. Вход: токен и код из приложения на телефоне.
+5. **Build the node image** (`pxe/build-image.sh`) and add the `[pxe]` block printed by `setup-pxe.sh` to `/etc/pf/registry.toml`.
+6. **Open the panel** at `https://192.168.1.10:7700`. Sign in with the token and the code from your phone's authenticator app.
 
-Настройки BIOS для главного узла — как в разделе «Б» ниже, кроме **сетевой загрузки**: главный грузится со своего диска.
+BIOS settings for the control node are as in part B, except **network boot**: the control node boots from its own disk.
 
 ---
 
-## Б. Каждый следующий компьютер
+## B. Every next computer
 
-Ничего устанавливать на него не нужно: приёмник уже встроен в сетевую карту (PXE). Нужно один раз настроить BIOS.
+Nothing needs installing on it: the network card already has a boot client (PXE). Set the BIOS once.
 
-### 1. Войти в BIOS
+### 1. Enter the BIOS
 
-Включить компьютер и сразу часто нажимать **F1**, пока не откроется меню настройки. **F12** при включении открывает меню выбора, с чего загрузиться: удобно, чтобы один раз проверить загрузку по сети.
+Power on and keep pressing **F1** until the setup utility opens. **F12** at power-on opens the one-time boot menu, handy to test network boot once.
 
-### 2. Что поменять
+### 2. What to change
 
-Названия ниже — как в BIOS ThinkCentre M600. В других моделях пункты похожи.
+Names below are from the ThinkCentre M600 BIOS; other models have similar items.
 
-| Где | Что поставить | Зачем |
+| Where | Set to | Why |
 |---|---|---|
-| **Power → After Power Loss** | **Power On** | после отключения света узел включится сам |
-| **Power → Automatic Power On → Wake on LAN** | **Enabled** (или **Primary**) | панель сможет будить узел по сети |
-| **Power → Enhanced Power Saving Mode / ErP** | **Disabled** | иначе Wake on LAN не работает |
-| **Devices → Network Setup → PXE Option ROM** (или **Boot Agent**) | **Enabled** | загрузка по сети |
-| **Startup → Primary Boot Sequence** | **Network** первым, **диск** вторым | ферма каждый раз решает: установить систему или грузиться с диска |
-| **Startup → Boot Mode / CSM** | **Auto** (подойдут и Legacy, и UEFI) | |
-| **Security → Secure Boot** | **Disabled** | загрузчик фермы пока не подписан |
-| **Security → Security Chip** (TPM) | **Enabled** | диск данных шифруется ключом из этого чипа |
+| **Power → After Power Loss** | **Power On** | the node starts by itself after a power cut |
+| **Power → Automatic Power On → Wake on LAN** | **Enabled** (or **Primary**) | the panel can wake the node over the network |
+| **Power → Enhanced Power Saving Mode / ErP** | **Disabled** | otherwise Wake on LAN does not work |
+| **Devices → Network Setup → PXE Option ROM** (or **Boot Agent**) | **Enabled** | network boot |
+| **Startup → Primary Boot Sequence** | **Network** first, **disk** second | the farm decides on every boot: install, or boot from disk |
+| **Startup → Boot Mode / CSM** | **Auto** (Legacy and UEFI both work) | |
+| **Security → Secure Boot** | **Disabled** | the farm's boot loader is not signed yet |
+| **Security → Security Chip** (TPM) | **Enabled** | the data disk is encrypted with a key held by this chip |
 
-Сохранить: **F10 → Yes**.
+Save: **F10 → Yes**.
 
-### 3. Подключить
+### 3. Plug it in
 
-1. Вставить узел в лоток станции или просто воткнуть **сетевой кабель от свитча станции** и **питание**.
-2. Включить.
+1. Put the node into a station tray, or simply plug in the **network cable from the station switch** and **power**.
+2. Power it on.
 
-Дальше всё происходит само:
+From here it is automatic:
 
 ```
-включение → сетевая карта просит загрузку → главный узел отдаёт установщик
-→ Debian 13 ставится на диск (~24 ГБ система, остальное — данные, зашифрованы TPM)
-→ перезагрузка → ферма отправляет его грузиться с диска
-→ агент регистрируется → узел вступает в кластер и появляется в панели
+power on → the NIC asks for a boot → the control node sends the installer
+→ Debian 13 is installed to disk (~24 GB system, the rest is data, TPM-encrypted)
+→ reboot → the farm tells it to boot from disk
+→ the agent registers → the node joins the cluster and appears in the panel
 ```
 
-Первый раз это занимает 3–5 минут. Дальше узел включается за минуту.
+The first time takes 3–5 minutes; later boots take about a minute.
 
-### 4. Если что-то не так
+### 4. If something goes wrong
 
-| Что видно | Что делать |
+| What you see | What to do |
 |---|---|
-| Узел пишет «PXE-E…» / «No boot device» | нет сетевой загрузки: проверить кабель в **свитч станции** и `PXE Option ROM` |
-| Установщик пишет «holds other data» | на диске старая система. Включить `wipe_foreign_disks = true` в `[pxe]` (диск будет **стёрт**) или поставить пустой SSD |
-| В панели узел «ждёт одобрения» | включён режим «С проверкой». Ввести код с экрана узла или переключить режим в **Настройках фермы** |
-| «no TPM 2.0 found» в логах | включить `Security Chip` в BIOS. Без него диск данных не шифруется |
-| Узел не просыпается по кнопке «Разбудить» | `Wake on LAN` включён, а `ErP` выключен? |
+| "PXE-E…" / "No boot device" | no network boot: check the cable goes to the **station switch** and `PXE Option ROM` is on |
+| The installer says "holds other data" | the disk has an old system. Set `wipe_foreign_disks = true` in `[pxe]` (the disk will be **erased**) or fit an empty SSD |
+| The panel shows the node "waiting for approval" | strict join mode is on. Type the code from the node's screen, or switch the mode in **Farm settings** |
+| "no TPM 2.0 found" in the logs | enable `Security Chip` in the BIOS; without it the data disk is not encrypted |
+| The node does not wake with **Wake** | is `Wake on LAN` on and `ErP` off? |
 
 ---
 
-## В. Большой компьютер или сервер
+## C. A big computer or a server
 
-Большой ПК, ноутбук или сервер, если **на нём уже стоит Linux** (Debian/Ubuntu): в панели в **Настройках фермы** есть команда «Подключить обычный компьютер». Выполнить её на этом компьютере:
+If it **already runs Linux** (Debian/Ubuntu), the panel's **Farm settings** has a "Connect an ordinary computer" command. Run it on that computer:
 
 ```bash
 curl -sfL http://10.77.0.1:8080/install-node.sh | sudo sh
 ```
 
-Компьютер останется со своей системой и файлами, а ферма будет использовать его процессор и память. Компьютер с **Windows, macOS или FreeBSD** подключается плагином: ферма поднимет на нём небольшую виртуальную машину, а роль выбирается в панели. См. [other-os.md](other-os.md).
+The computer keeps its own system and files; the farm uses its CPU and memory. A computer with **Windows, macOS or FreeBSD** joins with a plugin: the farm runs a small VM on it, and its role is chosen in the panel. See [other-os.md](other-os.md).
 
-Чтобы такой компьютер **переустановился как обычный узел**, достаточно настроить BIOS по разделу «Б» и поставить пустой диск.
+To **reinstall such a computer as an ordinary node**, set up the BIOS as in part B and fit an empty disk.

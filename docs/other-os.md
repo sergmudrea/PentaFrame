@@ -1,79 +1,81 @@
-# Windows, macOS, FreeBSD в ферме
+# Windows, macOS and FreeBSD in the farm
 
-Компьютер с другой ОС подключается **плагином**. Это агент фермы, собранный под эту систему. Компьютер остаётся твоим: на нём работают твои программы и файлы, а роль в ферме выбирается в панели.
+**English** · [Русский](ru/other-os.md)
 
-## Как это устроено
+A computer with another OS joins the farm with a **plugin**: the farm agent built for that system. The computer stays yours — your programs and files keep working — and its role in the farm is chosen in the panel.
 
-Kubernetes (k3s) работает только на Linux. Поэтому для работы в ферме плагин поднимает на компьютере **маленькую виртуальную машину с Debian фермы**. Она вступает в ферму как обычный узел.
+## How it works
 
-| Роль в панели | Что происходит |
+Kubernetes (k3s) runs only on Linux. So to do farm work the plugin runs **a small VM with the farm's Debian** on the computer, and that VM joins the farm as an ordinary node.
+
+| Role in the panel | What happens |
 |---|---|
-| **Нет** | компьютер только виден в списке, виртуальной машины нет или она остановлена |
-| **Рабочий** | виртуальная машина работает и подчиняется главным узлам: на ней запускаются сервисы и задачи |
-| **Главный** | виртуальная машина становится главным узлом: k3s server и копия реестра с выборами лидера |
+| **None** | the computer is only listed; its VM does not exist or is stopped |
+| **Worker** | the VM runs and obeys the control nodes: services and jobs run on it |
+| **Control** | the VM becomes a control node: k3s server plus a registry replica that takes part in leader election |
 
-Размер виртуальной машины — **половина потоков и половина памяти** компьютера и диск 64 ГБ. Компьютеру нужно не меньше 4 ГБ памяти.
+The VM gets **half the computer's threads and half its memory** and a 64 GB disk. The computer needs at least 4 GB RAM.
 
-| ОС | Гипервизор | Откуда виртуальная машина берёт Debian |
+| OS | Hypervisor | Where the VM's Debian comes from |
 |---|---|---|
-| Windows 10/11 Pro, Enterprise, Server | Hyper-V | загружается по сети, как Tiny, и ставится на свой диск |
-| macOS (Apple Silicon и Intel) | Lima (Apple Virtualization) | готовый образ Debian + установщик фермы |
-| FreeBSD 14+ | bhyve (vm-bhyve) | загружается по сети (UEFI) |
+| Windows 10/11 Pro, Enterprise, Server | Hyper-V | boots over the network like a Tiny PC and installs to its own disk |
+| macOS (Apple Silicon and Intel) | Lima (Apple Virtualization) | a stock Debian image plus the farm installer |
+| FreeBSD 14+ | bhyve (vm-bhyve) | boots over the network (UEFI) |
 
-Виртуальная машина получает от фермы **постоянный MAC-адрес**. По нему ферма узнаёт её и связывает с компьютером: в панели видно, на каком компьютере она работает.
+The farm gives the VM a **fixed MAC address**. By it the farm recognises the VM and links it to its computer: the panel shows which computer it runs on.
 
-## Подключение
+## Installing the plugin
 
-Компьютер должен быть подключён **кабелем к свитчу станции** (сеть фермы). Команды есть в панели, в **Настройках фермы → Windows, macOS, FreeBSD**.
+The computer must be **wired to the station switch** (the farm network). The commands are in the panel, **Farm settings → Windows, macOS, FreeBSD**.
 
-**Windows** — PowerShell **от администратора**:
+**Windows** — PowerShell **as administrator**:
 
 ```powershell
 irm http://10.77.0.1:8080/install-host.ps1 | iex
 ```
 
-Установщик включает Hyper-V (один раз нужна перезагрузка) и ставит агент как задачу, которая запускается вместе с Windows от имени SYSTEM. Ещё он отключает сон при питании от сети. На Windows Home нет Hyper-V: компьютер будет в списке, но панель покажет, что роль ему дать нельзя.
+The installer enables Hyper-V (one reboot needed) and registers the agent as a task that starts with Windows as SYSTEM. It also disables sleep on mains power. Windows Home has no Hyper-V: the computer will be listed, but the panel will say it cannot take a role.
 
-**macOS** — Терминал, от своей учётной записи:
+**macOS** — Terminal, from your own account:
 
 ```bash
 curl -sfL http://10.77.0.1:8080/install-host.sh | sudo sh
 ```
 
-Нужен [Homebrew](https://brew.sh). Установщик ставит Lima и socket_vmnet (так у виртуальной машины свой адрес в сети фермы) и запускает агент как системную службу (launchd). Виртуальная машина работает от имени твоей учётной записи, папки Mac в неё **не подключаются**. Спящий Mac замораживает и виртуальную машину; чтобы он не засыпал от сети: `sudo pmset -c sleep 0`.
+Needs [Homebrew](https://brew.sh). The installer adds Lima and socket_vmnet (so the VM gets its own address on the farm network) and runs the agent as a system service (launchd). The VM runs under your account and **no Mac folders are shared into it**. A sleeping Mac freezes the VM too; to keep it awake on power: `sudo pmset -c sleep 0`.
 
-**FreeBSD** — от root:
+**FreeBSD** — as root:
 
 ```bash
 curl -sfL http://10.77.0.1:8080/install-host.sh | sh
 ```
 
-Установщик ставит vm-bhyve, создаёт хранилище виртуальных машин (ZFS, если есть) и мост `public` на сетевую карту фермы. Агент запускается как служба `pf_agent`.
+The installer adds vm-bhyve, creates the VM datastore (ZFS if available) and a `public` bridge on the farm NIC. The agent runs as the `pf_agent` service.
 
-В конце установщик выводит **код подтверждения** (для режима «С проверкой») и отпечаток центра сертификатов. Сверь его с панелью.
+At the end the installer prints the **pairing code** (for strict join mode) and the CA fingerprint — compare it with the panel.
 
-## Дальше в панели
+## Then, in the panel
 
-1. Компьютер появляется в списке со значком ОС и ролью **«Нет»**.
-2. Нажми **«Рабочий»** или **«Главный»**.
-3. Через несколько минут под компьютером появится «ВМ работает → узел pf-…», а сам этот узел — в списке. Он помечен как виртуальная машина на этом компьютере.
-4. **«Нет»** переносит работу с виртуальной машины на другие узлы и останавливает её. Диск виртуальной машины сохраняется, поэтому следующая роль включается быстро.
-5. **«Вывести»** удаляет виртуальную машину вместе с её диском. На компьютере после этого остаётся только агент, его удаляет команда, которую печатает установщик.
+1. The computer appears with an OS badge and role **None**.
+2. Press **Worker** or **Control**.
+3. Within minutes the computer shows "VM running → node pf-…", and that node appears in the list, marked as a VM on this computer.
+4. **None** moves work off the VM and stops it. The VM disk is kept, so the next role starts fast.
+5. **Retire** deletes the VM and its disk. Only the agent stays on the computer; the installer printed the command that removes it.
 
-Защита от ошибок: главную виртуальную машину сначала нужно перевести в «Рабочий». Последний главный узел фермы не снимается, пока не назначен другой.
+Safety: a control VM must be switched to **Worker** first, and the farm's last control node cannot step down until another one exists.
 
-## Где смотреть, если не работает
+## Where to look when it does not work
 
-| ОС | Журнал агента |
+| OS | Agent log |
 |---|---|
 | Windows | `C:\ProgramData\Pentaframe\agent.log` |
 | macOS | `/Library/Logs/pentaframe-agent.log` |
 | FreeBSD | `/var/log/pentaframe-agent.log` |
 
-Под компьютером в панели красным написано, чего не хватает: например «Hyper-V не включён» или «Lima не найдена».
+The panel shows in red under the computer what is missing, e.g. "Hyper-V is not enabled" or "Lima not found".
 
-## Для администратора фермы
+## For the farm admin
 
-Плагины собирает CI (артефакт **pentaframe-plugins**). Распакуй его на главном узле в `/usr/local/share/pentaframe/plugins` и запусти `pxe/setup-pxe.sh` ещё раз: он выложит плагины и установщики на сервер загрузки.
+CI builds the plugins (artifact **pentaframe-plugins**). Unpack it on the control node into `/usr/local/share/pentaframe/plugins` and run `pxe/setup-pxe.sh` again: it publishes the plugins and installers on the boot server.
 
-**Состояние:** в CI плагины собираются и проверяются на настоящих Windows, macOS и FreeBSD: паспорт компьютера, весь путь ролей с имитацией гипервизора. **С настоящими Hyper-V, Lima и bhyve ещё не проверялось.**
+**Status:** CI builds and runs the plugins on real Windows, macOS and FreeBSD: the computer's passport and the whole role flow with a simulated hypervisor. **Not yet tested with real Hyper-V, Lima or bhyve.**

@@ -1,77 +1,68 @@
-# Этап 3 — Оркестратор и веб-панель
+# Design notes, stage 3: orchestrator and web panel
 
-Оба встроены в `pf-registry`: один бинарник на управляющем узле, панель открывается по адресу `http://<управляющий узел>:7700/`.
+**English** · [Русский](ru/stage3-orchestrator-panel.md)
 
-## Кто что решает
+> Design notes from this stage. The catalog has grown since (desktop, RustDesk, own apps), storage can be NFS, and the panel uses HTTPS with 2FA. Current behaviour: [README](../README.md).
 
-| Слой | Решает |
+Both live inside `pf-registry`: one binary on the control node; the panel is at `https://<control node>:7700/`.
+
+## Who decides what
+
+| Layer | Decides |
 |---|---|
-| **k3s** | на какой конкретный узел посадить контейнер, перезапуск при падении, перенос с упавшего узла |
-| **оркестратор PENTAFRAME** | *что* запускать и *куда это можно*: ресурсы, требования к узлу, предпочтение роли |
+| **k3s** | which exact node gets a container, restarts on failure, moving off a dead node |
+| **PENTAFRAME orchestrator** | *what* to run and *where it may run*: resources, node requirements, role preference |
 
-Оркестратор не изобретает свой планировщик. Он превращает «поставь медиасервер» или «посчитай задачу на 12 частей» в манифесты Kubernetes с правилами размещения по меткам `pf/*`, которые узел получил при вступлении:
+The orchestrator does not invent its own scheduler. It turns "install the media server" or "run this job in 12 pieces" into Kubernetes manifests with placement rules on the `pf/*` labels nodes got when they joined:
 
-- **жёсткое правило**: узел должен иметь не меньше N ГБ памяти (`pf/ram-gb`);
-- **мягкое правило**: по возможности узел с нужной ролью (`pf/role`: storage, heavy, compute…);
-- **запросы ресурсов**: CPU и память, чтобы k3s не перегружал слабые узлы.
+- **hard rule**: the node must have at least N GB of memory (`pf/ram-gb`);
+- **soft rule**: prefer a node with the given role (`pf/role`: storage, heavy, compute…);
+- **resource requests**: CPU and memory, so k3s does not overload weak nodes.
 
-Манифесты собираются как JSON-объекты в коде, а не шаблонами, поэтому ввод пользователя не может подменить YAML.
+Manifests are built as JSON objects in code, not templates, so user input cannot inject YAML.
 
-## Сервисы в один клик
+## One-click services (initial set)
 
-| Сервис | Что это | Требует | Предпочитает | Порт |
+| Service | What it is | Requires | Prefers | Port |
 |---|---|---|---|---|
-| Файловое хранилище | File Browser | 2 ГБ RAM | storage | 30080 |
-| Медиасервер | Jellyfin | 4 ГБ RAM | storage | 30096 |
-| Мониторинг | Uptime Kuma | 2 ГБ RAM | — | 30301 |
-| Локальная нейросеть | Ollama | 8 ГБ RAM | heavy | 31434 |
+| Files | File Browser | 2 GB RAM | storage | 30080 |
+| Media server | Jellyfin | 4 GB RAM | storage | 30096 |
+| Monitoring | Uptime Kuma | 2 GB RAM | — | 30301 |
+| Local AI | Ollama | 8 GB RAM | heavy | 31434 |
 
-Данные сервиса лежат на локальном диске узла в `/var/lib/pf-data/<сервис>`. При удалении сервиса данные остаются.
+Service data lives on the node's disk in `/var/lib/pf-data/<service>` (or on NFS). Removing a service keeps its data.
 
-> Ограничение прототипа: данные привязаны к диску одного узла. Если сервис переедет на другой узел, он начнёт с пустой папки. Решение на следующем этапе: общий том (NFS с узла-хранилища или Longhorn).
+## Jobs: distributed computing
 
-## Задачи: распределённые вычисления
+A job is a container run N times (pieces), M at a time, spread across nodes. Each piece gets its number in `$JOB_COMPLETION_INDEX` and uses it to pick its share of the work: video frames, a range of numbers, a slice of files.
 
-Задача — это контейнер, который запускается N раз (частей), по M одновременно, и раскидывается по разным узлам. Каждая часть получает свой номер в `$JOB_COMPLETION_INDEX` и по нему понимает, какой кусок работы делать: кадры видео, диапазон чисел, часть файлов.
-
-Пример: рендер 12 кадров по 3 одновременно —
+Example: render 12 frames, 3 at a time —
 
 ```json
 { "name": "render-frames", "image": "alpine:3",
-  "command": ["sh", "-c", "echo кадр $JOB_COMPLETION_INDEX на $(hostname)"],
+  "command": ["sh", "-c", "echo frame $JOB_COMPLETION_INDEX on $(hostname)"],
   "completions": 12, "parallelism": 3 }
 ```
 
-## API (все запросы с `Authorization: Bearer <admin_token>`)
+## API
 
-| Метод | Путь | Что делает |
-|---|---|---|
-| GET | `/api/v1/cluster` | сводка: узлы, потоки, память, диски |
-| GET | `/api/v1/nodes` | список узлов с паспортом и нагрузкой |
-| POST | `/api/v1/nodes/{id}/approve` | одобрить узел |
-| POST | `/api/v1/nodes/{id}/retire` | вывести узел |
-| GET | `/api/v1/apps` | каталог сервисов и их состояние |
-| POST | `/api/v1/apps/{name}/install` | установить сервис |
-| POST | `/api/v1/apps/{name}/remove` | удалить сервис (данные остаются) |
-| GET | `/api/v1/jobs` | задачи и прогресс |
-| POST | `/api/v1/jobs` | запустить задачу |
-| DELETE | `/api/v1/jobs/{name}` | удалить задачу |
+The full list is in [crates/README.md](../crates/README.md#registry-api).
 
-## Панель
+## Panel
 
-- плитки: узлы в работе, потоки, свободная память, диски, сколько ждут одобрения и без связи
-- таблица узлов: модель, процессор, роль, память, живая нагрузка, адрес; кнопки «Одобрить» и «Вывести» (с подтверждением вторым нажатием)
-- карточки сервисов: установить/удалить, на каком узле работает, ссылка
-- форма запуска задачи и прогресс по частям
-- обновляется каждые 5 секунд, работает с телефона
+- tiles: nodes up, threads, free memory, disks, waiting for approval, offline
+- node table: model, CPU, role, memory, live load, address; approve and retire buttons (with a second-press confirmation)
+- service cards: install/remove, which node runs it, link
+- job form and per-piece progress
+- refreshes every 5 seconds, works on a phone
 
-## Управляющий узел тоже может работать
+## The control node can work too
 
-Метки `pf/*` ставит агент на рабочих узлах. Если управляющий узел (M600) тоже должен брать задачи, при установке k3s дайте ему метки вручную:
+Labels `pf/*` are set by the agent. If the control node should also take work, give it labels when installing k3s:
 
 ```bash
 curl -sfL https://get.k3s.io | sh -s - server \
   --node-label pf/role=compute --node-label pf/ram-gb=8 --node-label pf/cpu-threads=4
 ```
 
-Без меток он остаётся только управляющим, и это нормально для фермы из нескольких машин.
+Without labels it only manages — fine for a farm of several machines.

@@ -1,86 +1,88 @@
-# Мозг фермы: ИИ, который делает задачи
+# Farm brain: an AI that does tasks
 
-Пишешь в панели задачу словами, и ИИ выполняет её на главном компьютере фермы: ставит программы, пишет скрипты и файлы, проверяет себя. Второй ИИ проверяет результат.
+**English** · [Русский](ru/brain.md)
+
+Write a task in the panel in plain words and the AI carries it out on the farm: installs programs, writes scripts and files, checks its own work. A second AI checks the result.
 
 ```
-ты: «Поставь Nextcloud на /srv/cloud»
+you: "Install Nextcloud with data in /srv/cloud"
         │
         ▼
- исполнитель: DeepSeek (deepseek-flash) ── команды ──► главный узел (root, systemd-run, журнал)
-        │                                   опасные ──► ждут твоего «да» в панели
+ worker: DeepSeek (deepseek-flash) ── commands ──► control node or any Linux node (root, logged)
+        │                             risky ones ─► wait for your "Allow" in the panel
         ▼
- проверяющий: DeepSeek Pro или внутренний ИИ фермы
-        │  не принял → исполнитель исправляет (до 2 раз)
+ verifier: DeepSeek Pro, or the farm's local AI
+        │  rejected → the worker fixes it (up to 2 rounds)
         ▼
- готово: итог в панели, все шаги с выводом команд
+ done: summary in the panel, every step with its command output
 ```
 
-## Почему свой, а не OpenClaw или HexStrike
+## Why our own, not OpenClaw or HexStrike
 
-- **OpenClaw** — личный ассистент для мессенджеров, а не оркестратор задач сервера. У него длинная история уязвимостей и вредоносных «скиллов», поэтому давать ему root на главном узле фермы не стоит.
-- **HexStrike** — набор пентест-инструментов для ИИ (MCP-сервер), а не «мозг». Его можно поставить отдельным сервисом: пример в `deploy/catalog/hexstrike.toml`, только для своей лаборатории.
-- **Мозг фермы** знает ферму, работает из панели с 2FA, хранит ключ API только в реестре и пишет каждый шаг в журнал.
+- **OpenClaw** is a personal assistant for messengers, not a server task orchestrator. It has a long record of vulnerabilities and malicious "skills", so it should not get root on a control node.
+- **HexStrike** is a set of pentest tools for an AI (an MCP server), not a brain. The brain can use it as a tool — see [External tools](#external-tools-mcp-hexstrike-and-others) below.
+- **The farm brain** knows the farm, works from the 2FA-protected panel, keeps the API key inside the registry only, and logs every step.
 
-## Настройка
+## Settings
 
-**Панель → Мозг фермы → Настройки мозга:**
+**Panel → Farm brain → Brain settings:**
 
-| Поле | По умолчанию | Что это |
+| Field | Default | What it is |
 |---|---|---|
-| Ключ API | — | ключ DeepSeek с platform.deepseek.com; в панели не показывается |
-| Адрес API | `https://api.deepseek.com` | любой API, совместимый с OpenAI (DeepSeek, OpenRouter, свой) |
-| Модель-исполнитель | `deepseek-flash` | дешёвая и быстрая, умеет вызывать инструменты |
-| Проверяющий | внешний ИИ | `deepseek-v4-pro`, **внутренний ИИ фермы** или без проверки |
-| Внутренний ИИ | `http://127.0.0.1:31434/v1`, `qwen3:4b` | сервис «Локальная нейросеть» (Ollama) из каталога |
-| Только внутренний ИИ | нет | всё делает локальная модель, наружу не уходит ничего (медленнее и слабее) |
-| Одобрение шагов | спрашивать только опасные | или «спрашивать всё», или «ничего не спрашивать» |
+| API key | — | a DeepSeek key from platform.deepseek.com; never shown in the panel |
+| API address | `https://api.deepseek.com` | any OpenAI-compatible API (DeepSeek, OpenRouter, your own) |
+| Worker model | `deepseek-flash` | cheap and fast, supports tool calls |
+| Verifier | external AI | `deepseek-v4-pro`, **the farm's local AI**, or no verification |
+| Local AI | `http://127.0.0.1:31434/v1`, `qwen3:4b` | the **Local AI** service (Ollama) from the catalog |
+| Local AI only | no | the local model does everything; nothing leaves home (slower and weaker) |
+| Step approval | ask for risky steps only | or "ask for everything", or "never ask" |
 
-Внутренней модели нужна сама модель: поставь «Локальную нейросеть» и дай мозгу задачу «скачай в Ollama модель qwen3:4b». Для Tiny на i5 подходят модели на 3–4 миллиарда параметров, большие будут очень медленными.
+The local verifier needs a model: install **Local AI** and give the brain the task "pull the qwen3:4b model into Ollama". On a Tiny with an i5, 3–4B models are usable; bigger ones are very slow.
 
-## Что считается опасным
+## What counts as risky
 
-Эти шаги ждут кнопки «Разрешить» (режим по умолчанию):
+These steps wait for **Allow** (default mode):
 
-- **Диски:** mkfs, dd, разметка, cryptsetup.
-- **Массовое удаление:** `rm -rf` абсолютных путей.
-- **Питание:** перезагрузка, выключение.
-- **Сеть и фаервол:** ip, nft, iptables, WireGuard.
-- **Доступ:** пользователи, пароли, sudo, SSH-ключи.
-- **Ядро фермы:** k3s, реестр, агент, `/etc/pf`. Чтение тоже: там токены.
-- **Загрузка системы:** fstab, grub, `/boot`.
-- **Остановка важных служб.**
+- **Disks:** mkfs, dd, partitioning, cryptsetup.
+- **Mass deletion:** `rm -rf` of absolute paths.
+- **Power:** reboot, shutdown.
+- **Network and firewall:** ip, nft, iptables, WireGuard.
+- **Access:** users, passwords, sudo, SSH keys.
+- **The farm's core:** k3s, registry, agent, `/etc/pf` — reading too, it holds tokens.
+- **Boot:** fstab, grub, `/boot`.
+- **Stopping essential services.**
 
-Всё остальное (apt, docker, скачивание, свои папки, свои службы) выполняется само. «Запретить» не ломает задачу: ИИ получает отказ и ищет другой путь.
+Everything else (apt, docker, downloads, your own folders and services) runs by itself. **Deny** does not break the task: the AI is told and looks for another way.
 
-## Где выполняется
+## Where it runs
 
-- **По умолчанию на главном узле,** от root. Каждая команда — отдельная служба `systemd-run`, рабочая папка `/var/lib/pf-brain`. Ограничение — 15 минут на команду, вывод виден в панели и в `journalctl`.
-- **На любом Linux-узле фермы.** ИИ получает список узлов (имя, роль, потоки, память) и сам выбирает, где работать: тяжёлое — на мощном узле, хранилище — на узле с дисками. Команда идёт через служебный под `pf-brain-exec` на этом узле (`nsenter` в систему узла, root). Шаг в журнале помечен `[имя-узла]`.
-- **Компьютеры с Windows, macOS и FreeBSD** сами команды не принимают, работа идёт в их виртуальной машине-узле.
+- **By default on the control node,** as root. Each command is its own `systemd-run` unit, working directory `/var/lib/pf-brain`, 15 minutes per command; output is in the panel and in `journalctl`.
+- **On any Linux node of the farm.** The AI gets the node list (name, role, threads, memory) and picks where to work: heavy work on a strong node, storage on a node with disks. The command goes through the `pf-brain-exec` system pod on that node (`nsenter` into the node's system, root). The step log shows `[node-name]`.
+- **Windows, macOS and FreeBSD computers** take no commands themselves; work goes to their VM node.
 
-## Внешние инструменты (MCP): HexStrike и другие
+## External tools (MCP): HexStrike and others
 
-Мозг подключает любые MCP-серверы и получает два инструмента: «показать инструменты сервера» и «вызвать инструмент». Список не грузится в каждый запрос, это экономит токены. Подключение HexStrike (150+ инструментов пентеста):
+The brain connects to any MCP server and gets two tools: "list a server's tools" and "call a tool". The tool list is not sent with every request, which saves tokens. To connect HexStrike (150+ pentest tools):
 
-1. **Сервис HexStrike:** `cp deploy/catalog/hexstrike.toml /etc/pf/catalog/`, затем в панели **Установить**.
-2. **MCP-клиент на главном узле:** `sudo sh deploy/setup-hexstrike-mcp.sh`.
-3. **Подключение к мозгу:** добавь напечатанный блок `[[brain.mcp]]` в `/etc/pf/registry.toml` и перезапусти `pf-registry`.
+1. **HexStrike service:** `cp deploy/catalog/hexstrike.toml /etc/pf/catalog/`, then **Install** in the panel.
+2. **MCP client on the control node:** `sudo sh deploy/setup-hexstrike-mcp.sh`.
+3. **Connect it to the brain:** add the printed `[[brain.mcp]]` block to `/etc/pf/registry.toml` and restart `pf-registry`.
 
-По умолчанию **каждый вызов внешнего инструмента ждёт «Разрешить»**, кроме режима «ничего не спрашивать» (`approve = true`). Для атакующих инструментов это правильно: ты видишь цель и инструмент до запуска. Только своя лаборатория или договор на тестирование.
+By default **every external tool call waits for Allow** (`approve = true`), except in "never ask" mode. For attack tools that is right: you see the target and the tool before anything runs. Only your own lab, or an engagement you have a contract for.
 
-Пример: «Просканируй стенд 10.77.0.50 (мой OpenPLC), найди открытые сервисы, проверь Modbus, собери отчёт в /srv/reports/stand.md».
+Example: "Scan the lab stand 10.77.0.50 (my OpenPLC), find open services, check Modbus, write a report to /srv/reports/stand.md".
 
-## Сколько стоит
+## What it costs
 
-Задача «поставить и настроить сервис» обычно занимает 10–30 шагов. Это десятки–сотни тысяч токенов, у `deepseek-flash` — центы. Счётчик токенов по каждой задаче есть в панели. Цены DeepSeek меняются, смотри api-docs.deepseek.com.
+A task like "install and configure a service" usually takes 10–30 steps: tens to hundreds of thousands of tokens, a few cents with `deepseek-flash`. The panel shows the token count of every task. DeepSeek prices change — see api-docs.deepseek.com.
 
-## Примеры задач
+## Example tasks
 
-- «Поставь Nextcloud в Docker, данные в /srv/cloud, порт 8443, проверь, что открывается.»
-- «Собери из PDF в /srv/reports один отчёт docx: оглавление, выводы по каждому файлу.»
-- «Настрой ежедневный бэкап /srv на NAS nas.pf-ext в 3 ночи, проверь первый запуск.»
-- «Поставь OpenPLC и Modbus-симулятор для стенда, напиши, как подключиться.»
-- «Скачай в Ollama модель qwen3:4b и проверь, что отвечает.»
-- «На самом мощном узле перекодируй видео из /srv/media/raw в H.265.»
+- "Install Nextcloud in Docker, data in /srv/cloud, port 8443, check that it opens."
+- "Merge the PDFs in /srv/reports into one docx report: contents, findings for each file."
+- "Set up a daily backup of /srv to the NAS nas.pf-ext at 3 am, check the first run."
+- "Install OpenPLC and a Modbus simulator for the lab, tell me how to connect."
+- "Pull the qwen3:4b model into Ollama and check that it answers."
+- "On the strongest node, re-encode the videos in /srv/media/raw to H.265."
 
-**Состояние:** проверено тестами CI. С имитацией ИИ: шаги, одобрение, отказ, отклонение проверяющим и исправление, скрытый ключ, вызов MCP-инструмента, работа на другом узле. На настоящем k3s: команда на узле от root через `pf-brain-exec`. С настоящими DeepSeek и HexStrike ещё не запускалось.
+**Status:** covered by CI tests. With a simulated AI: steps, approval, denial, verifier rejection and fix, hidden key, an MCP tool call, work on another node. On real k3s: a command on a node as root through `pf-brain-exec`. Not yet run with the real DeepSeek or HexStrike.

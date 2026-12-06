@@ -1,0 +1,14 @@
+# deploy
+
+[English](../../deploy/README.md) · **Русский**
+
+| Файл | Что это |
+|---|---|
+| `bootstrap-control.sh` | превращает первую машину в главный узел: k3s (etcd, WireGuard, шифрование секретов), центр сертификатов, 2FA, pf-registry, агент; по желанию плавающий IP (kube-vip) |
+| `registry.example.toml` | пример `/etc/pf/registry.toml` со всеми настройками |
+| `pf-registry.service`, `pf-agent.service`, `k3s.service`, `k3s-agent.service` | systemd-юниты |
+| `catalog/` | пример своего сервиса для `/etc/pf/catalog/` |
+| `setup-nfs-storage.sh` | узел фермы как общее хранилище NFS (внешний NAS подключается из панели) |
+| `setup-remote.sh` | вход в ферму из интернета: WireGuard `pf-remote`, доступ только к сети фермы ([remote-access.md](remote-access.md)) |
+| `setup-hexstrike-mcp.sh` | подключает инструменты HexStrike к мозгу фермы (MCP) |
+| `make-deb.sh` | сборка .deb-пакетов (делает CI) |

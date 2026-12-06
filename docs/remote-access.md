@@ -1,95 +1,97 @@
-# Удалённый доступ: ферма из любой точки
+# Remote access: your farm from anywhere
 
-Как попасть в домашнюю ферму с телефона или ноутбука вне дома и работать как изнутри: панель, сервисы, рабочий стол, USB-устройства.
+**English** · [Русский](ru/remote-access.md)
+
+How to reach your home farm from a phone or laptop away from home and work as if you were inside: the panel, services, a desktop, USB devices.
 
 ```
-ноутбук / телефон ──VPN (WireGuard)──► роутер дома ──► главный узел ──► сеть фермы 10.77.0.0/24
-   │                                    (UDP 51820)      панель :7700     узлы, рабочий стол, RustDesk,
-   └─ письмо «ферма в сети» ◄──────────── почта ◄──────── раз в сутки      USB по сети, Windows-ПК (RDP)
+laptop / phone ──VPN (WireGuard)──► home router ──► control node ──► farm network 10.77.0.0/24
+   │                                 (UDP 51820)      panel :7700      nodes, desktop, RustDesk,
+   └─ "farm is online" email ◄────────── mail ◄────── once a day       USB over IP, Windows PCs (RDP)
 ```
 
-Всё, кроме VPN, закрыто от интернета. Снаружи открыт один UDP-порт, и войти через него может только устройство, добавленное в панели.
+Nothing but the VPN faces the internet. One UDP port is open, and only devices added in the panel can come in through it.
 
-## 1. VPN — вход в ферму
+## 1. VPN — the way in
 
-На главном узле один раз:
+On the control node, once:
 
 ```bash
 sudo sh deploy/setup-remote.sh
 ```
 
-Скрипт поднимает WireGuard (`pf-remote`) и разрешает устройствам из VPN доступ только к сети фермы. В конце он печатает блок `[remote]`: его нужно добавить в `/etc/pf/registry.toml` и перезапустить `pf-registry`.
+The script brings up WireGuard (`pf-remote`) and lets VPN devices reach the farm network only. At the end it prints a `[remote]` block: add it to `/etc/pf/registry.toml` and restart `pf-registry`.
 
-**На роутере** пробрось **UDP 51820** на домашний адрес главного узла (скрипт его печатает). Если у провайдера нет белого IP (CGNAT), попроси его у провайдера или используй VPS как промежуточный узел.
+**On the router** forward **UDP 51820** to the control node's home address (the script prints it). If your provider gives you no public IP (CGNAT), ask for one or use a cheap VPS as a relay.
 
-**В панели → Удалённый доступ:**
+**In the panel → Remote access:**
 
-1. **Адрес фермы в интернете.** Лучше имя DDNS (например бесплатный `myfarm.duckdns.org:51820`), потому что домашний IP меняется.
-2. **«Добавить устройство в VPN»** → имя (`my-phone`) → появляется **QR-код**. В приложении WireGuard (Android, iOS, Windows, macOS, Linux) нажми «Добавить» и отсканируй его. Для ноутбука есть кнопка «Скачать файл».
-3. QR-код показывается **один раз**: ферма не хранит ключ устройства. Потерял телефон — нажми «Отключить», и этот ключ больше не войдёт.
+1. **The farm's internet address.** A DDNS name is best (e.g. a free `myfarm.duckdns.org:51820`) because a home IP changes.
+2. **Add device to VPN** → a name (`my-phone`) → a **QR code** appears. In the WireGuard app (Android, iOS, Windows, macOS, Linux) tap Add and scan it. For a laptop there is a **Download file** link.
+3. The QR code is shown **once**: the farm does not keep the device's key. Lost the phone? Press **Disconnect** and that key never gets in again.
 
-Включил VPN — и открываешь панель по её адресу в сети фермы (`https://10.77.0.1:7700`). Вход: токен и **код 2FA**.
+With the VPN on, open the panel at its farm address (`https://10.77.0.1:7700`) and sign in with the token and your **2FA code**.
 
-## 2. Письмо «ферма в сети»
+## 2. "The farm is online" email
 
-**Панель → Удалённый доступ → почта.** Нужно указать:
+**Panel → Remote access → email.** Fill in:
 
-- куда писать;
-- SMTP-сервер;
-- логин и пароль ящика, с которого отправлять.
+- where to send;
+- the SMTP server;
+- the login and password of the mailbox that sends.
 
-Для Gmail: `smtp.gmail.com`, порт 587, «пароль приложения» из настроек Google-аккаунта (не обычный пароль).
+For Gmail: `smtp.gmail.com`, port 587, and an **app password** from your Google account settings (not your normal password).
 
-Ферма пишет **при каждом включении** (и при смене главного узла) и **раз в сутки**. В письме:
+The farm writes **on every start** (and when the control node changes) and **once a day**. The email has:
 
-- время;
-- внешний адрес дома;
-- адрес VPN;
-- сколько узлов работает;
-- какие узлы главные;
-- как зайти.
+- the time;
+- the home's public address;
+- the VPN address;
+- how many nodes are up;
+- which nodes are control nodes;
+- how to get in.
 
-Нет письма — значит ферма не в сети (свет, интернет, роутер). Кнопка «Отправить проверочное» проверяет настройку сразу. Пароль почты из панели не читается.
+No email means the farm is offline (power, internet, router). **Send test** checks the settings right away. The mail password cannot be read back from the panel.
 
-## 3. Рабочий стол в браузере
+## 3. A desktop in the browser
 
-**Каталог → «Рабочий стол» → Установить.** Это Linux с XFCE в браузере, на одном из узлов фермы. Файлы сохраняются: на диске узла или на NAS, если он выбран хранилищем.
+**Catalog → Desktop → Install.** Linux with XFCE in the browser, running on a farm node. Files persist: on the node's disk, or on the NAS if one is chosen as storage.
 
-- **Адрес:** через VPN, `http://<узел>:30300`; ссылка есть на карточке.
-- **Вход:** логин `pf`, пароль на карточке сервиса (наведи мышь, чтобы увидеть). Ферма генерирует его при установке.
-- **Это и есть удалённая рабочая машина:** браузер, терминал, файлы, программы — всё работает дома, ноутбук только показывает.
+- **Address:** through the VPN, `http://<node>:30300`; the link is on the card.
+- **Login:** user `pf`, password on the service card (hover to reveal). The farm generates it at install.
+- **This is your remote workstation:** browser, terminal, files, programs — everything runs at home; the laptop only shows it.
 
-## 4. Свой RustDesk (аналог AnyDesk)
+## 4. Your own RustDesk (an AnyDesk alternative)
 
-**Каталог → «Свой RustDesk» → Установить.** Сервер RustDesk работает на узле фермы: подключения идут через твою ферму, а не через чужие серверы.
+**Catalog → Own RustDesk → Install.** The RustDesk server runs on a farm node, so connections go through your farm, not someone else's servers.
 
-1. **Ключ сервера** — в «Логи» этого сервиса, строка `Key: …`.
-2. **На каждом компьютере, к которому подключаться** (Windows, Mac, Linux), поставь клиент [RustDesk](https://rustdesk.com). В настройках «ID/Relay сервер» укажи адрес узла, где работает сервис, и ключ.
-3. **Подключение:** с ноутбука через VPN — по ID компьютера, как в AnyDesk. Доступны экран, файлы и TCP-туннели.
+1. **Server key** — in the service's **Logs**, the `Key: …` line.
+2. **On every computer you want to reach** (Windows, Mac, Linux) install the [RustDesk](https://rustdesk.com) client. In "ID/Relay server" set the address of the node running the service and the key.
+3. **Connect** from your laptop through the VPN by the computer's ID, as with AnyDesk: screen, files and TCP tunnels.
 
-## 5. USB по сети
+## 5. USB over the network
 
-RustDesk и AnyDesk USB не пробрасывают, поэтому USB работает отдельно, через **USB/IP**.
+RustDesk and AnyDesk do not forward USB, so USB is handled separately with **USB/IP**.
 
-**Панель → Удалённый доступ → USB по сети.** Там видны USB-устройства всех узлов: флешки, ключи, программаторы, адаптеры. Нажми **«Раздать по сети»**, и узел начнёт отдавать устройство (TCP 3240).
+**Panel → Remote access → USB over the network** lists the USB devices of every node: sticks, dongles, programmers, adapters. Press **Share over network** and the node starts serving that device (TCP 3240).
 
-На ноутбуке (через VPN или в сети фермы):
+On the laptop (through the VPN or on the farm network):
 
-| Система | Как подключить |
+| System | How to attach |
 |---|---|
-| Linux | `sudo apt install usbip` (Debian/Ubuntu: `linux-tools-generic`), `sudo modprobe vhci-hcd`, затем команда из таблицы: `sudo usbip attach -r <узел> -b <bus id>` |
-| Windows | [usbip-win2](https://github.com/vadimgrn/usbip-win2), та же команда `usbip attach -r … -b …` |
+| Linux | `sudo apt install usbip` (Ubuntu: `linux-tools-generic`), `sudo modprobe vhci-hcd`, then the command from the table: `sudo usbip attach -r <node> -b <bus id>` |
+| Windows | [usbip-win2](https://github.com/vadimgrn/usbip-win2), the same `usbip attach -r … -b …` command |
 
-Устройство появляется как вставленное в ноутбук. Отключить: `usbip detach -p 0` или «Перестать раздавать» в панели.
+The device appears as if plugged into the laptop. Detach: `usbip detach -p 0`, or **Stop sharing** in the panel.
 
-> USB/IP не спрашивает пароль: подключиться может любой в сети фермы или VPN. Поэтому раздавай устройство только на время работы.
+> USB/IP asks for no password: anyone on the farm network or the VPN can attach. Share a device only while you work with it.
 
-## 6. Windows-компьютеры фермы
+## 6. Windows computers of the farm
 
-К компьютерам с плагином фермы ([other-os.md](other-os.md)) через VPN работает обычный **«Удалённый рабочий стол» (RDP)**: `mstsc` → адрес компьютера в сети фермы. RDP нужно включить в настройках Windows. Можно использовать и RustDesk.
+Computers with the farm plugin ([other-os.md](other-os.md)) are reachable through the VPN with ordinary **Remote Desktop (RDP)**: `mstsc` → the computer's farm address. RDP must be enabled in Windows settings. RustDesk works too.
 
-## Если главных узлов несколько
+## With several control nodes
 
-VPN живёт на том главном узле, где запускали `setup-remote.sh`, и туда же ведёт проброс на роутере. Устройства из панели записываются на лидера. Держи VPN на узле, который обычно и есть лидер, или запусти скрипт на каждом главном узле с одинаковым ключом (`/etc/wireguard/pf-remote.key`).
+The VPN lives on the control node where `setup-remote.sh` ran, and the router forward points there. Devices are written to the leader. Keep the VPN on the node that is usually the leader, or run the script on every control node with the same key (`/etc/wireguard/pf-remote.key`).
 
-**Состояние:** проверено тестами CI: устройства VPN, QR, файл пиров, почта, пароли сервисов, раздача USB. С настоящим WireGuard, почтой и USB-железом ещё не проверялось.
+**Status:** covered by CI tests: VPN devices, QR, peer file, email settings, service passwords, USB sharing. Not yet tested live with real WireGuard, a real mailbox or real USB hardware.

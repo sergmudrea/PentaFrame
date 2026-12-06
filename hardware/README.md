@@ -1,13 +1,16 @@
 # hardware
 
-## Первый стенд
-- Lenovo ThinkCentre M600 Tiny — 1 слот DDR3L SO-DIMM (до 8 ГБ), 1 отсек 2,5", без Wi-Fi
+**English** · [Русский](../docs/ru/hardware.md)
 
-## Кандидаты в совместимые модели
+## First test bench
+- Lenovo ThinkCentre M600 Tiny — one DDR3L SO-DIMM slot (up to 8 GB), one 2.5" bay, no Wi-Fi
+
+## Candidate compatible models
 - Lenovo ThinkCentre M700/M900 Tiny
 - Dell OptiPlex Micro
 - HP EliteDesk / ProDesk Mini
+- in fact any x86-64 PC that can boot over the network; other OSes through the plugin ([docs/other-os.md](../docs/other-os.md))
 
-## Док-станция
+## Dock station
 
-Сменные лотки, спиральные кабели, общая шина 48 В, две физические сети: [dock/](dock/README.md).
+Swappable trays, coiled cables, a shared 48 V bus, two physical networks: [dock/](dock/README.md).

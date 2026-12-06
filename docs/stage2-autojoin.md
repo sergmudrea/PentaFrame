@@ -1,29 +1,31 @@
-# Этап 2 — Автоподключение узлов
+# Design notes, stage 2: nodes join by themselves
 
-**Цель:** включил компьютер с сетевым кабелем, и через 1–2 минуты он уже в кластере и берёт задачи. Ни клавиатуры, ни монитора, ни одной команды руками.
+**English** · [Русский](ru/stage2-autojoin.md)
 
-**Основа:** Debian 13 (trixie) везде: на управляющем узле и в образе рабочих узлов.
+> Design notes written while building this stage. Some details have moved on since (for example the default join mode is now **trusted**, nodes install Debian to disk by default, and the registry uses rusqlite). Current behaviour: [README](../README.md), [quickstart.md](quickstart.md).
 
----
+**Goal:** plug in a computer with a network cable, and within 1–2 minutes it is in the cluster taking work. No keyboard, no monitor, not a single manual command.
 
-## 0. Модель plug-and-play: как в Linux (udev), а не как в Windows
+**Base:** Debian 13 (trixie) everywhere: on the control node and in the worker image.
 
-Windows PnP и Linux udev решают одну задачу: устройство появилось, система сама его опознала и подключила. Мы берём **модель Linux**: на Debian она родная (Ubuntu построена на том же udev и systemd), открытая и управляется простыми правилами-файлами, а не закрытым реестром драйверов.
+## 0. The plug-and-play model: like Linux udev, not like Windows
 
-Ферма работает как udev, только на уровне целых компьютеров:
+Windows PnP and Linux udev solve the same problem: a device appears, and the system recognises and connects it. We take the **Linux model**: it is native on Debian (Ubuntu is built on the same udev and systemd), open, and driven by small rule files rather than a closed driver registry.
 
-| udev внутри одного ПК | PENTAFRAME на уровне фермы |
+The farm works like udev, at the level of whole computers:
+
+| udev inside one PC | PENTAFRAME at farm level |
 |---|---|
-| устройство воткнули → событие `add` | узел загрузился по PXE → событие `discovered` |
-| ядро читает VID/PID устройства | pf-agent шлёт паспорт: DMI UUID, CPU, RAM, диски |
-| правило в `/etc/udev/rules.d/` решает, что делать | правило в `/etc/pf/rules.d/` решает роль узла |
-| запускается драйвер или скрипт | вступление в k3s, метки, роль (вычисления, хранилище, GPU) |
-| устройство выдернули → событие `remove` | пропал heartbeat → `offline`, задачи уезжают |
+| a device is plugged in → `add` event | a node booted over PXE → `discovered` event |
+| the kernel reads the device's VID/PID | pf-agent sends a passport: DMI UUID, CPU, RAM, disks |
+| a rule in `/etc/udev/rules.d/` decides what to do | a rule decides the node's role |
+| a driver or script runs | join k3s, labels, role (compute, storage, GPU) |
+| the device is unplugged → `remove` event | heartbeats stop → `offline`, work moves away |
 
-Пример правила (формат черновой):
+Rule example (draft format):
 
 ```yaml
-# /etc/pf/rules.d/10-storage.yaml
+# role rules
 match:
   disk_total_gb: ">= 1000"
 action:
@@ -31,108 +33,76 @@ action:
   labels: { pf/role: storage }
 ```
 
-Так любой человек может «объяснить» ферме, что делать с новым железом, одним маленьким файлом, без программирования.
+So anyone can "explain" to the farm what to do with new hardware with one small file, without programming. (Today the rules live in `[[rules]]` in `registry.toml`.)
 
-## 1. Состав
+## 1. Components
 
 ```
-Управляющий узел (Debian 13)                Рабочий узел (любой Tiny/Mini)
+Control node (Debian 13)                    Worker (any Tiny/Mini)
 ┌───────────────────────────────┐           ┌──────────────────────────┐
-│ dnsmasq   — proxy-DHCP + TFTP │◄── PXE ───│ BIOS: загрузка по сети   │
-│ nginx     — ядро, initrd, ФС  │── HTTP ──►│ Debian live в RAM        │
-│ k3s server — планировщик      │◄─ join ───│ k3s agent                │
-│ pf-registry — регистрация+API │◄─ REST ───│ pf-agent — паспорт узла  │
-│ SQLite    — база узлов        │           │ локальный диск = данные  │
+│ dnsmasq   — DHCP/proxy + TFTP │◄── PXE ───│ BIOS: network boot       │
+│ nginx     — kernel, initrd, FS│── HTTP ──►│ Debian (installer / disk)│
+│ k3s server — scheduler        │◄─ join ───│ k3s agent                │
+│ pf-registry — registry + API  │◄─ REST ───│ pf-agent — node passport │
+│ SQLite    — node database     │           │ local disk = data        │
 └───────────────────────────────┘           └──────────────────────────┘
 ```
 
-## 2. Сетевая загрузка
+## 2. Network boot
 
-- **dnsmasq в режиме proxy-DHCP.** Домашний роутер продолжает раздавать IP-адреса, а dnsmasq только подсказывает узлам, откуда грузиться. Роутер трогать не нужно, конфликта двух DHCP не будет.
-- **iPXE** для обоих режимов загрузки: `undionly.kpxe` для Legacy BIOS (старые Tiny вроде M600) и `ipxe.efi` для UEFI.
-- **Ядро, initrd и squashfs** отдаются по HTTP через nginx. Это в разы быстрее TFTP.
+- **dnsmasq**: either full DHCP for the farm's own subnet, or **proxy-DHCP** next to the home router (the router keeps handing out addresses; dnsmasq only tells nodes where to boot from; no DHCP conflict).
+- **iPXE** for both boot modes: `undionly.kpxe` for Legacy BIOS (older Tiny PCs like the M600) and `ipxe.efi` for UEFI.
+- **Kernel, initrd and squashfs** over HTTP via nginx — many times faster than TFTP.
 
-## 3. Образ узла
+## 3. Node image
 
-Два режима, по умолчанию первый:
-
-| Режим | Как работает | Когда нужен |
+| Mode | How it works | When |
 |---|---|---|
-| **A. Бездисковый (live)** | Debian грузится целиком в RAM через `live-boot` (`fetch=http://…/filesystem.squashfs`). Локальный диск только под данные и кэш. | По умолчанию: обновил образ, перезагрузил ферму, и все узлы одинаковые |
-| **B. Установка на диск** | Debian ставится на локальный диск автоматически через preseed, дальше грузится сам | Узел без постоянной связи с управляющим, или мало RAM |
+| **Install to disk** (default now) | the installer puts Debian on the node's disk; later boots are local | normal nodes |
+| **Diskless (live)** | Debian runs entirely in RAM via `live-boot`; the local disk holds only data and cache | experiments, one image for all |
 
-Сборка образа: `mmdebstrap` → squashfs. Внутри:
-- Debian 13 minimal + `systemd`, `openssh-server`, `nfs-common`
-- бинарник k3s (без сети при загрузке ничего не качается)
-- `pf-agent`
-- **никаких секретов**: токен кластера в образ не зашивается
+Built with `mmdebstrap` → squashfs. Inside: Debian 13 minimal, systemd, openssh-server, nfs-common, the k3s binary (nothing is downloaded at boot), `pf-agent`, and **no secrets**: the cluster token is never baked into the image.
 
-## 4. Как узел вступает в кластер
+## 4. How a node joins the cluster
 
-1. Узел грузится по PXE, поднимается Debian.
-2. `pf-agent` собирает паспорт: MAC, DMI UUID, модель, CPU (ядра, флаги), RAM, диски (`lsblk`), сеть.
-3. `POST /api/v1/nodes/register` в pf-registry.
-4. pf-registry определяет ID узла по DMI UUID (запасной вариант — MAC), назначает имя `pf-<модель>-<короткий id>`.
-5. **Одобрение:**
-   - режим *«доверенная сеть»*: новый узел одобряется сразу;
-   - режим *«строгий»* (по умолчанию): узел висит как `pending`, пока его не одобрят в панели.
-6. После одобрения pf-registry выдаёт узлу **одноразовый токен** на вступление в k3s.
-7. `k3s agent` вступает в кластер. Метки ставятся автоматически: `pf/cpu-cores`, `pf/ram-gb`, `pf/model`, `pf/disk`.
-8. Раз в 30 секунд `pf-agent` шлёт heartbeat.
+1. The node boots over PXE and Debian comes up.
+2. `pf-agent` collects the passport: MAC, DMI UUID, model, CPU, RAM, disks, network.
+3. `POST /api/v1/nodes/register` to pf-registry.
+4. pf-registry identifies the node by DMI UUID (MAC as fallback) and names it `pf-<model>-<short id>`.
+5. **Approval:** trusted mode approves at once; strict mode keeps it `pending` until approved in the panel.
+6. Once approved, pf-registry issues a **one-time ticket** to join k3s.
+7. `k3s agent` joins the cluster with automatic labels: `pf/cpu-threads`, `pf/ram-gb`, `pf/model`, `pf/role`.
+8. `pf-agent` sends a heartbeat every 30 seconds.
 
-## 5. Жизненный цикл узла
+## 5. Node lifecycle
 
-| Состояние | Что значит |
+| State | Meaning |
 |---|---|
-| `discovered` | загрузился и прислал паспорт |
-| `pending` | ждёт одобрения |
-| `active` | в кластере, берёт задачи |
-| `draining` | задачи переносятся с него на другие узлы |
-| `offline` | пропал heartbeat; задачи уехали на другие узлы |
-| `retired` | выведен из фермы |
+| `pending` | waiting for approval |
+| `approved` | may join |
+| `active` | in the cluster, taking work |
+| `offline` | heartbeats stopped; work moved to other nodes |
+| `retired` | removed from the farm |
 
-Узел, вернувшийся после выключения, узнаётся по DMI UUID и возвращается в `active` без повторного одобрения.
+A node that comes back after a power-off is recognised by its DMI UUID and returns to `active` without approval.
 
-## 6. Что настроить в BIOS каждого узла (один раз)
+## 6. BIOS settings on every node (once)
 
-- включить сетевую загрузку (PXE / Network Boot), поставить её первой в порядке загрузки
+- network boot enabled and first in the boot order
 - After Power Loss → **Power On**
-- включить **Wake-on-LAN**: оркестратор сможет будить спящие узлы под нагрузку
+- **Wake-on-LAN** on, so the orchestrator can wake sleeping nodes
 
-Под каждую поддерживаемую модель будет короткая инструкция в `hardware/`.
+Step by step for the M600: [first-unit.md](first-unit.md).
 
-## 7. Безопасность
+## 7. Security (at the time of this stage)
 
-- proxy-DHCP отвечает только на PXE-запросы, обычные устройства в сети он не трогает
-- токены вступления одноразовые и живут 10 минут
-- API pf-registry слушает только в локальной сети; панель защищена паролем
-- SSH на узлы только по ключу, ключ кладётся при загрузке
-- строгий режим по умолчанию, чтобы чужое устройство в сети не вступило в кластер само
+- proxy-DHCP answers only PXE requests and leaves other devices alone
+- join tickets are one-time and live 10 minutes
+- the registry API listens on the local network only; the panel is protected
+- SSH to nodes by key only
 
-## 8. Подэтапы и критерии готовности
+(Since then: HTTPS with the farm CA, signed requests, TOTP, TPM disk encryption — see [quickstart.md](quickstart.md#what-is-protected).)
 
-| # | Подэтап | Готово, когда |
-|---|---|---|
-| 2.1 | Управляющий узел: Debian 13, dnsmasq, nginx, k3s server | `kubectl get nodes` показывает управляющий узел |
-| 2.2 | PXE + live-образ | Tiny без диска грузится в Debian по сети |
-| 2.3 | pf-agent + pf-registry (регистрация, паспорт) | новый узел появляется в базе с характеристиками |
-| 2.4 | Вступление в k3s с одноразовым токеном и метками | узел в `kubectl get nodes` без ручных команд |
-| 2.5 | Heartbeat, offline, повторное подключение | выдернул кабель → `offline`, воткнул → `active` |
+## 8. Decisions
 
-## 9. Стенд
-
-- **Управляющий узел:** Lenovo ThinkCentre M600 Tiny (8 ГБ DDR3L, SSD), Debian 13
-- **Рабочие узлы:** 2–3 любых Tiny-ПК
-- **Сеть:** гигабитный свитч, подключённый к домашнему роутеру
-
-## 10. Решения
-
-- **Язык pf-registry и pf-agent — Rust.** Один статический бинарник (target `x86_64-unknown-linux-musl`), без рантайма и зависимостей в образе; мало памяти и CPU, что важно для слабых узлов; безопасность памяти для сервиса, который принимает запросы из сети.
-  - стек: `tokio` + `axum` (HTTP API), `sqlx` + SQLite (база узлов), `serde` (паспорт узла, правила), `reqwest` + `rustls` (агент → registry)
-  - сборка на рабочей машине или в CI кросс-компиляцией, а не на самих Tiny: компиляция Rust на J1900/J3710 будет очень долгой
-  - один Cargo workspace: `pf-registry`, `pf-agent`, общий крейт `pf-proto` с типами паспорта и API
-
-## 11. Открытые вопросы
-
-- хранилище данных узлов: local-path k3s или Longhorn
-- нужен ли отдельный VLAN под ферму
+- **pf-registry and pf-agent in Rust.** One static binary each (`x86_64-unknown-linux-musl`), no runtime in the image, little RAM and CPU for weak nodes, memory safety for a network service. Stack: `tokio` + `axum`, SQLite, `serde`, `reqwest` + `rustls`. Built in CI, not on the Tiny PCs (compiling Rust on a J3710 is very slow). One Cargo workspace: `pf-registry`, `pf-agent`, and `pf-proto` with the shared types.

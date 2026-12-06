@@ -1,89 +1,80 @@
-# Этап 4 — Главные узлы: любой компьютер может стать управляющим
+# Design notes, stage 4: any computer can become a control node
 
-**Задача:** у фермы не должно быть одной незаменимой «головы». Любой узел можно одной кнопкой в панели сделать главным. Если главных несколько и один выключится, решения продолжают принимать оставшиеся.
+**English** · [Русский](ru/stage4-control-nodes.md)
 
-## Что делает главный узел
+**Goal:** the farm has no single irreplaceable "head". Any node becomes a control node with one button in the panel. With several control nodes, if one goes down the others keep making decisions.
 
-| Компонент | Что это |
+## What a control node runs
+
+| Component | What it is |
 |---|---|
-| **k3s server** с встроенной базой etcd | управление кластером; база копируется на все главные узлы |
-| **pf-registry** | регистрация узлов, оркестратор, панель; на каждом главном узле своя копия |
+| **k3s server** with embedded etcd | cluster management; the database is replicated to every control node |
+| **pf-registry** | node registry, orchestrator, panel; every control node has its own replica |
 
-На каждом узле уже стоят и `pf-agent`, и `pf-registry`, и оба режима k3s. «Плагин главного узла» — это не отдельная установка, а переключение роли, которое агент делает сам.
+Every node already has `pf-agent`, `pf-registry` and both k3s modes. The "control node plugin" is not a separate install but a role switch the agent performs itself.
 
-## Как узел становится главным
+## How a node becomes a control node
 
 ```
-Панель: «Сделать главным»
+Panel: "Make control"
    │
    ▼
-pf-registry (лидер) отмечает: узел должен быть главным
-   │  в ответ на следующий heartbeat (≤30 с)
+pf-registry (leader) records: this node should be control
+   │  in the reply to its next heartbeat (≤30 s)
    ▼
-pf-agent на узле:
-   1. конфиг k3s → режим server, подключение к существующим главным
-   2. k3s-agent выключен, k3s server включён, ждёт готовности (до 3 мин)
-   3. забирает общий конфиг pf-registry из кластера (секрет pf-registry-config)
-   4. прописывает свой id и адрес, запускает pf-registry
-   5. сообщает в heartbeat: «я главный»
+pf-agent on the node:
+   1. k3s config → server mode, joining the existing control nodes
+   2. k3s-agent off, k3s server on, waits until ready (up to 3 min)
+   3. fetches the shared registry config from the cluster (secret pf-registry-config)
+   4. writes its own id and address, starts pf-registry
+   5. reports in its heartbeat: "I am control"
    ▼
-Панель: значок «главный»
+Panel: "control" badge
 ```
 
-Снятие с главных — в обратном порядке: узел удаляется из etcd, останавливаются pf-registry и k3s server, удаляется локальная копия базы, узел возвращается в кластер как рабочий.
+Stepping down runs in reverse: the node leaves etcd, pf-registry and k3s server stop, the local database copy is removed, and the node rejoins as a worker.
 
-Защита: нельзя снять последний главный узел, сначала нужно назначить другой. Главным может стать только активный узел с 2+ ГБ памяти.
+Guards: the last control node cannot step down until another is promoted. Only an active node with 2+ GB RAM can be promoted.
 
-## Выборы лидера
+## Leader election
 
-Копий pf-registry несколько, но решает в каждый момент одна — **лидер**.
+There are several registry replicas, but at any moment one decides — the **leader**.
 
-- Лидерство — это объект `Lease` в Kubernetes (то есть в той же реплицированной etcd).
-- Каждые 5 секунд каждая копия пытается его обновить. Обновление несёт номер версии, который копия прочитала, поэтому две копии **не могут** победить одновременно: вторая получит конфликт.
-- Лидер продлевает аренду. Если лидер молчит дольше 15 секунд, его место занимает другая копия.
-- Копии-последователи прозрачно пересылают любой запрос лидеру и возвращают его ответ. Поэтому панель и API работают на любом главном узле. Редирект не годится: браузеры и HTTP-клиенты при переходе на другой адрес выбрасывают заголовок авторизации.
-- Агент знает адреса всех главных узлов (получает их в каждом ответе на heartbeat) и при недоступности одного переключается на следующий.
+- Leadership is a Kubernetes `Lease` (in the same replicated etcd).
+- Every 5 seconds each replica tries to update it. The update carries the version the replica read, so two replicas **cannot** both win: the second gets a conflict.
+- The leader renews the lease. If it is silent for more than 15 seconds, another replica takes over.
+- Followers transparently forward every request to the leader and return its answer, so the panel and API work on any control node. A redirect would not do: browsers and HTTP clients drop the Authorization header when redirected to another host.
+- The agent knows all control node addresses (they come with every heartbeat reply) and switches to the next one if one is down.
 
-## Сохранность данных
+## Keeping the data
 
-- Каждые ~10 секунд лидер сохраняет таблицу узлов в секрет `pf-registry-state` в кластере (то есть в etcd, на всех главных узлах).
-- Копия, ставшая лидером, сначала восстанавливает таблицу оттуда, и только потом начинает отвечать.
-- Одноразовые токены не копируются: живут 10 минут, узел просто запросит новый.
+- About every 10 seconds the leader saves the node table and settings to the `pf-registry-state` secret in the cluster (etcd, on all control nodes).
+- A replica that becomes leader first restores the table from there, then starts answering.
+- One-time tickets are not copied: they live 10 minutes, and a node simply asks for a new one.
 
-Что можно потерять: изменения последних ~10 секунд перед падением лидера (например, только что одобренный узел придётся одобрить ещё раз).
+What can be lost: changes from the last ~10 seconds before the leader died (e.g. a just-approved node may need approving again).
 
-## Сколько главных узлов нужно
+## How many control nodes
 
-etcd принимает решения большинством голосов:
+etcd decides by majority:
 
-| Главных | Переживёт падение | Комментарий |
+| Control nodes | Survives the loss of | Comment |
 |---|---|---|
-| 1 | 0 | просто, но голова одна |
-| 2 | 0 | **хуже одного**: при падении любого у второго нет большинства |
-| 3 | 1 | рекомендуемый минимум для надёжности |
-| 5 | 2 | для больших ферм |
+| 1 | 0 | simple, but one head |
+| 2 | 0 | **worse than one**: if either fails, the other has no majority |
+| 3 | 1 | recommended minimum |
+| 5 | 2 | for big farms |
 
-Панель предупреждает, если главных 2 или если он один на ферме из 3+ машин.
+The panel warns with 2 control nodes, or with 1 on a farm of 3+ machines.
 
-## Первый главный узел
-
-Первый узел (например, M600) поднимается скриптом:
+## The first control node
 
 ```bash
-sudo sh deploy/bootstrap-control.sh 192.168.1.10
+sudo sh deploy/bootstrap-control.sh 192.168.1.10 [VIP] [IFACE]
 ```
 
-Он запускает k3s server с новой базой etcd, создаёт конфиг pf-registry с токеном админа, запускает pf-registry и агент с отметкой «уже главный». Остальные машины присоединяются сами по сети, и любую из них потом можно сделать главной из панели.
+It starts k3s server with a fresh etcd, creates the registry config with the admin token, CA and TOTP secret, optionally a floating address (kube-vip), and starts pf-registry and the agent marked "already control". Other machines join over the network, and any of them can then be promoted from the panel.
 
-## Проверено (без железа)
+## Tested
 
-- выборы: создание аренды, продление, последователь видит лидера, захват после истечения, правильный счётчик переходов;
-- две копии pf-registry: лидер и последователь, запросы через последователя доходят до лидера;
-- убили лидера → через ~9 секунд второй стал лидером и восстановил таблицу узлов; перезапущенный бывший лидер стал последователем;
-- повышение и понижение узла агентом в тестовом режиме: правильные конфиги и команды, защита последнего главного узла.
-
-Выборы, пересылка, вступление узла, сервисы, задачи и переключение лидера проверяются на настоящем k3s в GitHub Actions (`lab/e2e/k3s-e2e.sh`).
-
-## Ограничения
-
-- Новые узлы вступают в кластер по адресу из `k3s.server_url` (первый главный). Если он выключен, новые узлы не вступят, хотя уже работающие продолжат: агент k3s сам знает все главные узлы. Решение: общий виртуальный адрес через kube-vip.
+Election, forwarding, joining, services, jobs and leader failover are tested on a real k3s in GitHub Actions ([lab/e2e/k3s-e2e.sh](../lab/e2e/k3s-e2e.sh)).

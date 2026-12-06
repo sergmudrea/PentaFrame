@@ -1,12 +1,14 @@
 # deploy
 
-| Файл | Что это |
+**English** · [Русский](../docs/ru/deploy.md)
+
+| File | What it is |
 |---|---|
-| `bootstrap-control.sh` | превращает первую машину в главный узел: k3s (etcd, WireGuard, шифрование секретов), центр сертификатов, 2FA, pf-registry, агент; по желанию плавающий IP (kube-vip) |
-| `registry.example.toml` | пример `/etc/pf/registry.toml` со всеми настройками |
-| `pf-registry.service`, `pf-agent.service`, `k3s.service`, `k3s-agent.service` | systemd-юниты |
-| `catalog/` | пример своего сервиса для `/etc/pf/catalog/` |
-| `setup-nfs-storage.sh` | узел фермы как общее хранилище NFS (внешний NAS подключается из панели) |
-| `setup-remote.sh` | вход в ферму из интернета: WireGuard `pf-remote`, доступ только к сети фермы ([remote-access.md](../docs/remote-access.md)) |
-| `setup-hexstrike-mcp.sh` | подключает инструменты HexStrike к мозгу фермы (MCP) |
-| `make-deb.sh` | сборка .deb-пакетов (делает CI) |
+| `bootstrap-control.sh` | turns the first machine into the control node: k3s (etcd, WireGuard, secrets encryption), farm CA, 2FA, pf-registry, agent; optional floating IP (kube-vip) |
+| `registry.example.toml` | example `/etc/pf/registry.toml` with every setting |
+| `pf-registry.service`, `pf-agent.service`, `k3s.service`, `k3s-agent.service` | systemd units |
+| `catalog/` | examples of your own services for `/etc/pf/catalog/` (Home Assistant, HexStrike) |
+| `setup-nfs-storage.sh` | a farm node as shared NFS storage (an external NAS is added from the panel) |
+| `setup-remote.sh` | the way in from the internet: WireGuard `pf-remote`, access to the farm network only ([remote-access.md](../docs/remote-access.md)) |
+| `setup-hexstrike-mcp.sh` | connects HexStrike's tools to the farm brain over MCP ([brain.md](../docs/brain.md)) |
+| `make-deb.sh` | builds the .deb packages (CI does this) |

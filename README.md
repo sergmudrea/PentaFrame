@@ -1,135 +1,218 @@
 # PENTAFRAME Pre-Model
 
-**Домашняя вычислительная ферма из старого железа: вставил и работает.**
-*Home compute farm from old hardware — plug it in and it works.*
+**English** · [Русский](README.ru.md)
 
-Списанные офисные мини-ПК (Lenovo ThinkCentre Tiny, Dell OptiPlex Micro, HP EliteDesk Mini) стоят 3–10 тыс. ₽. По отдельности они слабые, а с PENTAFRAME становятся одной фермой:
+**A self-healing home lab from retired office PCs for about $200.**
+Plug a computer into the farm switch and it installs itself and joins. Give the farm a task in plain words and its AI does it.
 
-1. Втыкаешь компьютер в свитч станции и включаешь.
-2. Он сам грузится по сети, ставит Debian 13 на свой диск и вступает в кластер.
-3. В веб-панели появляются его процессор, память и диск, и ферма сама раздаёт ему работу.
+[![ci](https://github.com/sergmudrea/pentaframe-pre-model/actions/workflows/ci.yml/badge.svg)](https://github.com/sergmudrea/pentaframe-pre-model/actions)
 
-```
-           домашний роутер
-                 │
-        ┌────────┴────────┐
-        │  главный узел   │  панель · реестр · оркестратор · загрузка по сети
-        │  (напр. M600)   │  k3s server · своя подсеть 10.77.0.0/24 · NAT
-        └────────┬────────┘
-                 │ свитч станции (отдельная сеть фермы)
-   ┌─────────┬───┴─────┬─────────┬──────────────┐
- узел 1    узел 2    ПК с Linux    ПК Windows/Mac    NAS / принтер
- Tiny      Tiny      (по команде)  (плагин + ВМ)     (внешние устройства)
-```
+---
 
-> Ферма не превращается в «один большой компьютер»: обычная программа не побежит на ядрах соседних машин. Объединение идёт на уровне сервисов и задач.
+## Contents
 
-## Зачем это и как применять
+- [Why](#why)
+- [What you can do with it](#what-you-can-do-with-it)
+- [A $200 home lab](#a-200-home-lab)
+- [How it works](#how-it-works)
+- [Features](#features)
+- [Getting started](#getting-started)
+- [Documentation](#documentation)
+- [Repository layout](#repository-layout)
+- [Status and testing](#status-and-testing)
+- [Relation to PENTAFRAME](#relation-to-pentaframe)
 
-Ферма — это **домашний сервер, который растёт, когда добавляешь компьютеры**, и не падает, если один из них сломался. Что на ней можно делать:
+---
 
-| Задача | Как это выглядит |
+## Why
+
+Used office mini PCs — Lenovo ThinkCentre Tiny, Dell OptiPlex Micro, HP EliteDesk Mini — sell for a fraction of their price. One is weak. Several are a real server, but joining them today means days of manual configuration: installing systems, keys, Kubernetes, networks, storage, remote access.
+
+**PENTAFRAME Pre-Model** does all of that for you:
+
+1. **Plug and play.** A computer plugged into the farm switch boots over the network, installs Debian 13 to its disk, joins the cluster, and shows up in the web panel with its CPU, memory and disks.
+2. **One server out of many machines.** The farm decides where each service runs, moves work off a failed node, and survives the loss of a control node.
+3. **Any computer.** Tiny PCs, big desktops, servers; Windows, macOS and FreeBSD computers join through a plugin and lend the farm a VM.
+4. **Reachable from anywhere.** VPN with a QR code, a daily "farm is online" email, a desktop in the browser, RustDesk, USB over the network.
+5. **A brain.** An AI orchestrator (DeepSeek by default) carries out tasks on the farm — installs, configures, builds documents — while a second AI checks the result and risky steps wait for your approval.
+
+> The farm is not "one big computer": an ordinary program does not run on the cores of other machines. Work is shared at the level of services and jobs.
+
+## What you can do with it
+
+| Goal | How |
 |---|---|
-| **Свой облачный диск и медиатека** вместо Google Drive и Netflix | «Файловое хранилище» и «Медиасервер» в каталоге; данные на NAS или дисках узлов |
-| **Удалённая рабочая машина** | «Рабочий стол» в браузере: открываешь с ноутбука в кафе через VPN, а всё работает дома |
-| **Доступ к домашним ПК и железу из любой точки** | VPN + свой RustDesk (экран, файлы) + USB по сети (ключи, программаторы, адаптеры ПЛК) + RDP к Windows |
-| **Поручать работу словами** | «Мозг фермы»: поставь, настрой, собери документ, сделай бэкап. ИИ делает, второй ИИ проверяет |
-| **Своя нейросеть без подписок** | «Локальная нейросеть» (Ollama) сама встаёт на самый мощный узел |
-| **Домашняя лаборатория** (тесты, стенды, пентест-полигон, CI) | свои Docker-образы из панели, распределённые задачи на N узлов |
-| **Тяжёлые расчёты** (рендер, перебор, обработка данных) | «Задачи»: N частей параллельно на разных узлах |
-| **Блокировка рекламы и мониторинг для всего дома** | AdGuard и Uptime Kuma в каталоге |
-| **Использовать железо, которое пылится** | старые Tiny, ноутбуки, большой ПК с Windows или Mac — каждый отдаёт ферме свою мощность |
+| **Your own cloud and media library** instead of paid services | **Files** and **Media server** from the catalog; data on a NAS or on node disks |
+| **A remote workstation** | VPN + **Desktop**: open it from a café, everything runs at home |
+| **Reach home computers and hardware from anywhere** | VPN + own **RustDesk** (screen, files) + **USB over the network** (dongles, programmers, PLC adapters) + RDP to Windows |
+| **Delegate work in plain words** | **Farm brain**: "install X", "configure a backup", "build a report from these files"; one AI works, another verifies |
+| **Your own AI without subscriptions** | **Local AI** (Ollama) lands on the strongest node |
+| **A home lab**: test benches, CI, a pentest range, an OT/ICS stand | your own Docker images from the panel, HexStrike tools for the brain, jobs across N nodes |
+| **Heavy computing**: rendering, transcoding, data processing | **Jobs**: N pieces in parallel on different nodes |
+| **Ad blocking and monitoring for the whole home** | **Ad blocker** (AdGuard) and **Monitoring** (Uptime Kuma) |
+| **Use hardware that gathers dust** | every old Tiny, laptop, Windows desktop or Mac gives the farm its power |
 
-Типичный путь: **M600 главным → 2–3 Tiny рабочими → NAS → VPN с телефона → письмо «ферма в сети» → рабочий стол и сервисы**. Дальше докупаешь Tiny по 3–10 тыс. ₽ и просто втыкаешь их.
+Typical path: **a Tiny as control node → 2–3 more Tiny PCs → a NAS → VPN on your phone → the daily email → desktop, services and the brain.** Then you just plug in more machines.
 
-## С чего начать
+## A $200 home lab
 
-| Документ | Для чего |
-|---|---|
-| [docs/first-unit.md](docs/first-unit.md) | **первый юнит:** настройки BIOS M600 по шагам и подключение к ферме |
-| [docs/quickstart.md](docs/quickstart.md) | ферма с нуля: главный узел, сеть, образ, команды |
-| [docs/other-os.md](docs/other-os.md) | **Windows, macOS, FreeBSD:** плагин, роль «Рабочий» или «Главный» из панели |
-| [docs/brain.md](docs/brain.md) | **Мозг фермы:** ИИ (DeepSeek) выполняет задачи на главном узле, второй ИИ проверяет |
-| [docs/remote-access.md](docs/remote-access.md) | **удалённый доступ:** VPN с QR-кодом, письмо «ферма в сети», рабочий стол, RustDesk, USB по сети |
-| [hardware/dock/](hardware/dock/README.md) | док-станция: лотки, спиральные кабели, питание 48 В, чертежи |
-| [docs/roadmap.md](docs/roadmap.md) | что сделано и что дальше |
+An example; used prices vary a lot by country — check your local market.
 
-## Что умеет
-
-**Подключение узлов**
-- **Plug and play:** загрузка по сети (PXE → iPXE → HTTP). Новая машина сама ставит **Debian 13 на диск**, установленная грузится со своего диска. Есть режим «работать из памяти».
-- **Режим подключения переключается в панели:** «без проверки» (узлы вступают сами, по умолчанию) или «с проверкой» (одобрение по 6-значному коду с экрана узла).
-- **Своя подсеть на свитче станции:** главный узел — роутер фермы, из домашней сети в ферму не зайти.
-- **Любой обычный компьютер**, не только Tiny: большой ПК или сервер ставится по сети так же, как Tiny (те же настройки BIOS), и ферма отдаёт ему тяжёлые сервисы по объёму памяти. Компьютер, на котором уже стоит Linux, вступает одной командой из панели и сохраняет свою систему.
-- **Windows, macOS, FreeBSD** — плагином. Компьютер появляется в панели, а роль «Рабочий» или «Главный» выбираешь там. Ферма поднимает на нём небольшую виртуальную машину (Hyper-V, Lima, bhyve), которая работает как обычный узел. Роль «Нет» возвращает компьютер владельцу.
-- **Переустановка узла** кнопкой: стереть и поставить заново по сети.
-
-**Мозг фермы (ИИ)**
-- Задача словами в панели («поставь Nextcloud», «собери отчёт») → **DeepSeek** планирует и командует, команды выполняются на главном узле, **второй ИИ проверяет** результат: внешний или внутренний.
-- Опасные шаги ждут «Разрешить»; режим «только внутренний ИИ» — ничего наружу.
-
-**Удалённый доступ**
-- **VPN (WireGuard):** вход в ферму из интернета; устройства добавляются в панели по QR-коду, ключ показывается один раз.
-- **Письмо «ферма в сети»** при включении и раз в сутки: внешний адрес, узлы, как войти.
-- **Рабочий стол в браузере** и **свой RustDesk** (аналог AnyDesk) в каталоге; RDP к Windows-компьютерам.
-- **USB по сети (USB/IP):** флешка, ключ или программатор на узле подключается к ноутбуку как свой.
-
-**Работа**
-- **Оркестратор поверх k3s:** сервисы в один клик (файлы, медиасервер, мониторинг, нейросеть, блокировщик рекламы), правила размещения по памяти и роли узла.
-- **Свои приложения:** любой Docker-образ добавляется в каталог из панели или файлом в `/etc/pf/catalog/`.
-- **Распределённые задачи:** N частей, M одновременно, по разным узлам.
-- **Внешние устройства:** NAS, принтеры, камеры, серверы. Приложения фермы видят их по имени; данные приложений можно хранить на внешнем NAS (NFS).
-- **Сон и пробуждение:** «Усыпить» переносит работу и выключает узел, «Разбудить» включает его по Wake-on-LAN.
-- **Панель:** узлы, нагрузка, температура, логи сервисов, метрики для Prometheus.
-
-**Надёжность**
-- **Любой узел можно сделать главным** кнопкой. С тремя главными ферма переживёт падение любого: новый лидер выбирается сам за ~10 секунд.
-- **Плавающий адрес** (kube-vip): панель и вход для узлов всегда на одном IP.
-
-**Безопасность**
-- **HTTPS со своим центром сертификатов:** подставной сервер узлы не примут.
-- **WireGuard** между узлами, **шифрование секретов** k3s.
-- **Диск каждого узла:** LUKS2, ключ в **TPM 2.0** этой машины, без внешних устройств.
-- **Ключ личности узла (Ed25519):** подписанные запросы, одноразовый токен вступления.
-- **Вход в панель:** токен + код из приложения на телефоне (TOTP).
-
-## Как устроено
-
-| Часть | Где работает | Что делает |
+| Part | Example | Typical used price |
 |---|---|---|
-| `pf-agent` | каждый узел | паспорт железа → вступление → heartbeat; повышение до главного, сон, перезагрузка |
-| `pf-agent` (плагин) | Windows, macOS, FreeBSD | вступает как «компьютер», по команде фермы держит виртуальную машину-узел |
-| `pf-registry` | каждый главный узел | реестр узлов, выборы лидера, оркестратор, панель `:7700`, решения загрузки по сети `:8081` |
-| k3s | все узлы | Kubernetes: запускает контейнеры, переносит их с упавших узлов |
-| `pxe/` | главный узел | DHCP/TFTP (dnsmasq), образ Debian 13, установщик на диск |
-| `hardware/dock/` | — | станция на 3/6/9 узлов: лотки, питание, две сети |
+| 3 × mini PC | Lenovo M700/M900 Tiny, i5-6500T, 8 GB, SSD | $40–70 each |
+| Gigabit switch, 8 ports | any unmanaged | $15–20 |
+| USB-Ethernet adapter | for the control node's second network | $10 |
+| Patch cables | | $5–10 |
+| **Total** | 12 threads, 24 GB RAM, 3 disks | **≈ $150–220** |
 
-## Структура репозитория
+The farm itself is free (Apache-2.0). The AI brain uses the DeepSeek API: cents per task (see [docs/brain.md](docs/brain.md#what-it-costs)). A Lenovo M600 (Celeron J3710) is cheaper but weak: fine as a control node or storage, not for heavy work or a local AI.
 
-| Папка | Что внутри |
+## How it works
+
+```
+                    home router ── internet (VPN in: UDP 51820)
+                          │
+            ┌─────────────┴──────────────┐
+            │  control node(s)            │  pf-registry: panel, API, orchestrator, brain,
+            │  e.g. a Tiny PC             │    leader election, network-boot decisions
+            │                             │  k3s server · dnsmasq · nginx · WireGuard · NAT
+            └─────────────┬──────────────┘
+                          │ station switch = the farm "bus" (10.77.0.0/24)
+      ┌──────────────┬────┴─────────┬──────────────┬────────────────┐
+   Tiny node      Tiny node     Linux PC       Windows/Mac       NAS / printer
+   pf-agent       pf-agent      pf-agent       plugin + VM       external device
+   k3s agent      k3s agent     (one command)  node
+```
+
+| Piece | Runs on | Role |
+|---|---|---|
+| [`pf-agent`](crates/README.md) | every node | hardware passport → join → heartbeat; promote/demote, sleep, USB sharing; on other OSes: runs the farm VM |
+| [`pf-registry`](crates/README.md) | every control node | node registry, leader election, orchestrator, web panel `:7700`, network-boot decisions `:8081`, remote access, farm brain |
+| [k3s](https://k3s.io) | every node | Kubernetes: runs containers, moves them off failed nodes |
+| [`pxe/`](pxe/README.md) | control node | DHCP/TFTP (dnsmasq), Debian 13 image, disk installer, installers for other computers |
+| [`hardware/dock/`](hardware/dock/README.md) | — | a dock for 3/6/9 nodes: trays, coiled cables, 48 V power, two networks |
+
+A node's life: power on → network boot → the registry decides *install* or *boot from disk* by MAC → the agent sends its passport → trusted mode approves at once (strict mode: approve in the panel with the code on the node's screen) → a signed one-time ticket → join k3s → heartbeats, whose replies carry directives (promote, power off, start the VM, share USB…). More: [docs/architecture.md](docs/architecture.md).
+
+## Features
+
+### Nodes: plug and play
+- **Network boot** (PXE → iPXE → HTTP). A new machine installs **Debian 13 to its disk**; an installed one boots locally. A RAM-only mode exists too. → [pxe/](pxe/README.md)
+- **Join mode switch in the panel:** *trusted* (nodes join by themselves, default) or *strict* (approve with a 6-digit code from the node's screen).
+- **The farm's own subnet** on the station switch: the control node is its router; the home LAN cannot reach in.
+- **Ordinary Linux computers** join with one command; **Reinstall** a node with a button.
+- **Step-by-step BIOS guide** for the first Tiny PC → [docs/first-unit.md](docs/first-unit.md)
+
+### Windows, macOS, FreeBSD
+A plugin (the agent built for that OS) lists the computer in the panel. Choose **Worker** or **Control**, and the farm runs a small VM on it (Hyper-V, Lima, bhyve) that joins as an ordinary node; **None** gives the computer back to its owner. → [docs/other-os.md](docs/other-os.md)
+
+### Orchestrator, services, devices
+- **One-click services** on k3s with placement rules by memory and role:
+
+  | Service | What | Port |
+  |---|---|---|
+  | Files | File Browser | 30080 |
+  | Media server | Jellyfin | 30096 |
+  | Monitoring | Uptime Kuma | 30301 |
+  | Local AI | Ollama | 31434 |
+  | Ad blocker | AdGuard Home | 30053 |
+  | Desktop | Linux desktop (XFCE) in the browser, generated password | 30300 |
+  | Own RustDesk | RustDesk server (an AnyDesk alternative) | host network |
+
+- **Your own apps:** any Docker image from the panel, or TOML files in `/etc/pf/catalog/` ([examples](deploy/catalog/)).
+- **Distributed jobs:** N pieces, M at a time, across nodes.
+- **External devices:** NAS, printers, cameras, servers reachable by name from farm services; service data on an external NAS (NFS).
+- **Sleep and wake:** **Sleep** moves the work away and powers a node off; **Wake** uses Wake-on-LAN.
+- **Panel:** nodes, load, temperature, service logs, Prometheus metrics. Design notes: [docs/stage3-orchestrator-panel.md](docs/stage3-orchestrator-panel.md)
+
+### Reliability
+- **Any node becomes a control node** with one button. With three, the farm survives the loss of any one; a new leader is elected in ~10 seconds.
+- **Floating address** (kube-vip): the panel and the join address stay on one IP. → [docs/stage4-control-nodes.md](docs/stage4-control-nodes.md)
+
+### Security
+- **HTTPS with the farm's own CA** — a fake server on the LAN gets nowhere.
+- **WireGuard** between nodes, **encrypted k3s secrets**.
+- **Every node's data disk:** LUKS2 with the key in that machine's **TPM 2.0**, no external hardware needed.
+- **Node identity key (Ed25519):** signed requests, one-time join tickets.
+- **Panel login:** token + authenticator code (TOTP).
+
+### Remote access → [docs/remote-access.md](docs/remote-access.md)
+- **VPN (WireGuard):** add a device in the panel and scan the QR code. The key is shown once; a lost phone is cut off with one button.
+- **"Farm is online" email** on start and daily: public address, nodes up, how to get in.
+- **Desktop in the browser**, **own RustDesk**, **RDP** to Windows computers.
+- **USB over the network (USB/IP):** a dongle or programmer on a node attaches to your laptop as if local.
+
+### Farm brain: our own AI orchestrator → [docs/brain.md](docs/brain.md)
+- **What:** you write a task in the panel; the worker AI (**DeepSeek** `deepseek-flash` by default, any OpenAI-compatible API) plans it and runs commands, reads and writes files.
+- **Where:** on the control node through `systemd-run`, or on any Linux node through the `pf-brain-exec` pod. The AI knows the node list and picks where to work.
+- **Checked:** a second AI — **DeepSeek Pro** or **the farm's local model** — verifies the result. If rejected, the worker fixes it (up to 2 rounds).
+- **Safe without nagging:** ordinary steps run by themselves; risky ones (disks, mass deletion, network, passwords, the farm's core, reboot) wait for **Allow**. Every step and its output is in the log.
+- **Private mode:** *local AI only* — nothing leaves home.
+- **External tools over MCP**, e.g. **HexStrike** (150+ pentest tools) for your own lab; each call waits for approval.
+- **Why not OpenClaw:** it is a messenger assistant with a long vulnerability record, not a server orchestrator; HexStrike is a toolset, not a brain.
+
+> The panel is currently in Russian. An English UI is on the [roadmap](docs/roadmap.md).
+
+## Getting started
+
+1. **First computer → control node:** set the BIOS ([first-unit.md](docs/first-unit.md), part A), install Debian 13, run `deploy/bootstrap-control.sh` ([quickstart.md](docs/quickstart.md), step 1).
+2. **Farm network and boot server:** `pxe/setup-farm-network.sh`, `pxe/setup-pxe.sh`, build the image ([quickstart.md](docs/quickstart.md), step 2).
+3. **Every next node:** BIOS once, plug in the cable ([first-unit.md](docs/first-unit.md), part B).
+4. **Other computers:** Linux — one command; Windows/macOS/FreeBSD — plugin ([other-os.md](docs/other-os.md)).
+5. **Services:** install from the panel; add a NAS under **External devices**.
+6. **From outside:** `deploy/setup-remote.sh`, VPN QR code, the email ([remote-access.md](docs/remote-access.md)).
+7. **Brain:** paste a DeepSeek key into **Brain settings** and write your first task ([brain.md](docs/brain.md)).
+
+Binaries and packages: the latest green run on the [Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions) page — `pentaframe-binaries` (Linux agent, registry, .deb), `pentaframe-plugins` (Windows, macOS, FreeBSD, arm64), `node-image`.
+
+## Documentation
+
+| Document | What it covers |
 |---|---|
-| `crates/` | код на Rust: `pf-registry`, `pf-agent`, `pf-proto` ([подробнее](crates/README.md)) |
-| `deploy/` | скрипт первого главного узла, systemd-юниты, пример конфига, каталог, NFS ([подробнее](deploy/README.md)) |
-| `pxe/` | загрузка по сети, образ, установщик, подсеть фермы ([подробнее](pxe/README.md)) |
-| `docs/` | инструкции и описания этапов |
-| `hardware/` | док-станция и совместимые модели |
-| `lab/` | тесты: k3s end-to-end, загрузка образа в QEMU |
+| [docs/quickstart.md](docs/quickstart.md) | a farm from scratch: control node, network, image, join modes, security |
+| [docs/first-unit.md](docs/first-unit.md) | the first unit: BIOS settings step by step (Lenovo M600), troubleshooting |
+| [docs/other-os.md](docs/other-os.md) | Windows, macOS, FreeBSD: plugin, roles, VMs |
+| [docs/remote-access.md](docs/remote-access.md) | VPN, "farm is online" email, desktop, RustDesk, USB over IP, RDP |
+| [docs/brain.md](docs/brain.md) | the farm brain: settings, risk rules, nodes, MCP/HexStrike, costs, examples |
+| [docs/architecture.md](docs/architecture.md) | architecture overview |
+| [docs/roadmap.md](docs/roadmap.md) | what is done and what is next |
+| [docs/stage2-autojoin.md](docs/stage2-autojoin.md) · [stage3](docs/stage3-orchestrator-panel.md) · [stage4](docs/stage4-control-nodes.md) | design notes |
+| [crates/README.md](crates/README.md) | Rust workspace, join flow, full API, building, trying without hardware |
+| [pxe/README.md](pxe/README.md) · [deploy/README.md](deploy/README.md) | network boot, image, installers; deployment scripts |
+| [hardware/dock/README.md](hardware/dock/README.md) | the dock station: drawings, trays, power, two networks |
+| [lab/README.md](lab/README.md) | test scripts |
 
-## Проверки
+Russian versions of everything: [docs/ru/](docs/ru/) · [README.ru.md](README.ru.md).
 
-Каждый пуш проверяется в [GitHub Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions):
+## Repository layout
 
-- юнит-тесты;
-- **сквозной тест на настоящем k3s:** выборы лидера, вход с 2FA, подписанное вступление, сервисы, задачи, правила размещения, переключение лидера;
-- **образ Debian 13 в QEMU как реальная машина:** первая загрузка ставит систему на диск, вторая уходит на диск и вступает в ферму;
-- **мозг фермы:** задачи с имитацией ИИ: шаги, одобрение опасного, проверка и исправление;
-- **удалённый доступ:** VPN-устройства, QR, почта, пароли сервисов; раздача USB;
-- **компьютеры с Windows/macOS/FreeBSD:** весь путь ролей (Нет → Рабочий → Главный) с имитацией гипервизора, на Linux и на настоящем Mac;
-- плагины собираются и запускаются на настоящих Windows, macOS, FreeBSD;
-- статические бинарники и .deb-пакеты.
+| Folder | Contents |
+|---|---|
+| [`crates/`](crates/README.md) | Rust: `pf-registry`, `pf-agent`, `pf-proto` |
+| [`deploy/`](deploy/README.md) | first control node script, systemd units, example config, catalog examples, NFS, remote access, HexStrike MCP, .deb |
+| [`pxe/`](pxe/README.md) | network boot, image build, disk installer, farm subnet, installers for other computers |
+| [`docs/`](docs/) | guides and design notes; [`docs/ru/`](docs/ru/) — Russian |
+| [`hardware/`](hardware/README.md) | the dock and compatible models |
+| [`orchestrator/`](orchestrator/README.md) | where the orchestrator code lives |
+| [`lab/`](lab/README.md) | end-to-end tests |
 
-**На реальном железе ещё не проверялось** (включая Hyper-V/Lima/bhyve, WireGuard, почту, USB). Первый шаг — M600 по [first-unit.md](docs/first-unit.md).
+## Status and testing
 
-## Связь с PENTAFRAME
+Every push is checked in [GitHub Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions):
 
-Pre-Model — первый шаг большой идеи PENTAFRAME: модульные компьютеры, которые человек собирает сам простыми движениями. Здесь та же философия проверяется на уже существующем железе, без своей электроники.
+- unit tests;
+- **end-to-end on a real k3s:** 2FA, leader election, signed join, services, jobs, placement, leader failover, the brain's command on a node as root;
+- **the Debian 13 image booted in QEMU like a real machine:** the first boot installs, the second boots from disk and joins;
+- **Windows/macOS/FreeBSD hosts:** the whole role flow with a simulated hypervisor, on Linux and on a real Mac;
+- **remote access:** VPN devices, QR, email settings, service passwords, USB sharing;
+- **farm brain:** a scripted fake AI and a fake MCP server — steps, approval, denial, verifier rejection and fix;
+- plugin builds on real Windows, macOS, FreeBSD and arm64 Linux; static binaries and .deb packages.
+
+**Not yet run on real hardware** — including Hyper-V/Lima/bhyve, a real router with WireGuard, a real mailbox, USB devices, and the real DeepSeek. The first step is a Lenovo M600 following [first-unit.md](docs/first-unit.md).
+
+License: Apache-2.0.
+
+## Relation to PENTAFRAME
+
+Pre-Model is the first step of the bigger PENTAFRAME idea: modular computers a person assembles with simple moves. Here the same idea is tested on hardware that already exists, without custom electronics.

@@ -1,44 +1,57 @@
-# Ферма с нуля
+# Quick start: a farm from scratch
 
-От купленного б/у Tiny-ПК до фермы, к которой остальные компьютеры подключаются сами.
+**English** · [Русский](ru/quickstart.md)
 
-## Что понадобится
+From one used Tiny PC to a farm that other computers join on their own.
 
-- **Главный узел:** любой Tiny/Mini-ПК от 4 ГБ RAM с SSD. Например, Lenovo ThinkCentre M600 Tiny с 8 ГБ DDR3L.
-- **Остальные узлы:** любые x86-64 мини-ПК. Им не нужен ни диск с системой, ни монитор.
-- **Гигабитный свитч**, подключённый к домашнему роутеру. Лучше отдельный свитч или VLAN только для фермы: в доверенном режиме всё, что воткнуто в эту сеть, вступает в ферму само.
-- **Свободный IP вне диапазона DHCP роутера** под плавающий адрес, например `192.168.1.250`. Это необязательно, но нужно, если главных узлов будет больше одного.
+## What you need
 
-## 1. Главный узел
+- **Control node:** any Tiny/Mini PC with 4+ GB RAM and an SSD, for example a Lenovo ThinkCentre M600 Tiny with 8 GB DDR3L.
+- **Other nodes:** any x86-64 mini PCs. They need no installed system and no monitor.
+- **A gigabit switch** — the station switch. Keep the farm on its own switch or VLAN: in trusted mode anything plugged into that network joins the farm by itself.
+- **A free IP outside your router's DHCP range** for the floating address, e.g. `192.168.1.250`. Optional, but needed once you have more than one control node.
 
-1. Поставь **Debian 13** (минимальная установка, сервер SSH) и дай машине постоянный адрес, например `192.168.1.10`.
-2. В BIOS включи:
+## 1. Control node
+
+1. Install **Debian 13** (minimal + SSH server) and give the machine a fixed address, e.g. `192.168.1.10`.
+2. In the BIOS enable:
    - **After Power Loss → Power On**;
-   - **TPM 2.0**, если есть;
+   - **TPM 2.0**, if present;
    - **Wake-on-LAN**.
-3. Возьми готовые бинарники: на странице [Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions) открой последний зелёный прогон и скачай артефакт `pentaframe-binaries`. В нём лежат `pf-agent`, `pf-registry` и .deb-пакеты.
-4. Установи:
+
+   Menu by menu for the M600: [first-unit.md](first-unit.md).
+3. Get the binaries: on the [Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions) page open the latest green run and download the `pentaframe-binaries` artifact (`pf-agent`, `pf-registry` and .deb packages).
+4. Install:
    ```bash
    sudo dpkg -i pentaframe-registry_*.deb pentaframe-agent_*.deb
    curl -sfL https://github.com/k3s-io/k3s/releases/latest/download/k3s -o /tmp/k3s && sudo install /tmp/k3s /usr/local/bin/k3s
    git clone https://github.com/sergmudrea/pentaframe-pre-model && cd pentaframe-pre-model
    ```
-5. Подними ферму. Плавающий адрес и имя сетевой карты указывать необязательно:
+5. Bootstrap the farm. The floating address and the NIC name are optional:
    ```bash
    sudo sh deploy/bootstrap-control.sh 192.168.1.10 192.168.1.250 enp1s0
    ```
-   Скрипт выведет **токен админа** и строку `otpauth://...`. Добавь её в приложение-аутентификатор на телефоне (Google Authenticator, Aegis, FreeOTP), чтобы получать коды второго фактора.
-6. Открой `https://192.168.1.250:7700/` (или `https://192.168.1.10:7700/`). Войди с токеном и 6-значным кодом из приложения.
+   The script prints the **admin token** and an `otpauth://...` line. Add that line to an authenticator app (Google Authenticator, Aegis, FreeOTP) to get your second-factor codes.
+6. Open `https://192.168.1.250:7700/` (or `https://192.168.1.10:7700/`) and sign in with the token and the 6-digit code.
 
-   Браузер предупредит о неизвестном сертификате: у фермы свой центр сертификатов. Чтобы предупреждения не было, установи `/etc/pf/ca.crt` как доверенный на свои устройства.
+   The browser warns about an unknown certificate: the farm has its own certificate authority. Install `/etc/pf/ca.crt` as trusted on your devices to remove the warning.
 
-## 2. Загрузка по сети для остальных машин
+## 2. Farm network and network boot
+
+**Recommended: the farm gets its own subnet behind the control node.** Plug a second network adapter (a USB-Ethernet dongle is fine) into the station switch:
 
 ```bash
-sudo sh pxe/setup-pxe.sh SERVER=192.168.1.10 NETWORK=192.168.1.0 REGISTRY=https://192.168.1.250:7700
+sudo sh pxe/setup-farm-network.sh FARM_IF=<second NIC>     # 10.77.0.0/24, DHCP, NAT; home LAN cannot reach in
+sudo sh pxe/setup-pxe.sh SERVER=10.77.0.1 MODE=farm         # iPXE + HTTP boot server
 ```
 
-Образ узла можно взять готовый: артефакт `node-image` из того же прогона CI. Его нужно положить в `/srv/pf-pxe/http/`, но тогда образ будет с тестовым центром сертификатов, а не твоим, и узлы откажутся подключаться. Правильно собрать свой образ: так в него попадёт твой `ca.crt`.
+**Alternative: same LAN as the home router** (proxy-DHCP, the router is not touched):
+
+```bash
+sudo sh pxe/setup-pxe.sh SERVER=192.168.1.10 MODE=proxy NETWORK=192.168.1.0 REGISTRY=https://192.168.1.250:7700
+```
+
+Build the node image yourself so it carries **your** CA (a CI image carries a test CA, and nodes would refuse your registry):
 
 ```bash
 sudo apt install mmdebstrap squashfs-tools
@@ -46,49 +59,52 @@ sudo sh pxe/build-image.sh OUT=/srv/pf-pxe/http CA=/etc/pf/ca.crt \
      AGENT=/usr/local/bin/pf-agent REGISTRY=/usr/local/bin/pf-registry SSH_KEY=$HOME/.ssh/id_ed25519.pub
 ```
 
-Домашний роутер трогать не нужно: dnsmasq работает в режиме proxy-DHCP и только подсказывает узлам, откуда грузиться.
+Add the `[pxe]` block that `setup-pxe.sh` printed to `/etc/pf/registry.toml` and restart `pf-registry`.
 
-## 3. Подключение узла
+## 3. Connecting nodes
 
-Пошагово, с пунктами BIOS M600 и решением проблем: **[first-unit.md](first-unit.md)**.
+Step by step with the M600 BIOS menus and troubleshooting: **[first-unit.md](first-unit.md)**.
 
-1. В BIOS узла: **сетевая загрузка первой**, диск второй, **After Power Loss → Power On**, **Wake on LAN**, **TPM (Security Chip)**, Secure Boot выключен.
-2. Воткни сетевой кабель от свитча станции и питание.
+1. In the node's BIOS: **network boot first**, disk second, **After Power Loss → Power On**, **Wake on LAN**, **TPM (Security Chip)** on, Secure Boot off.
+2. Plug in the cable from the station switch and power.
 
-Дальше всё происходит само. Новая машина грузит установщик по сети, ставит **Debian 13 на свой диск** (24 ГБ система, остальное — данные под LUKS2 с ключом в TPM) и перезагружается. Следующие загрузки ферма отправляет на диск. Узел регистрируется, вступает в k3s и появляется в панели.
+The rest is automatic. A new machine loads the installer over the network, installs **Debian 13 to its own disk** (24 GB system, the rest is data encrypted with LUKS2 and a key in its TPM) and reboots. Later boots are sent to the disk. The node registers, joins k3s and appears in the panel.
 
-> **Диск со старой системой не трогается**: установщик откажется. Чтобы отдать такой диск ферме, включи `wipe_foreign_disks = true` в `[pxe]`, и данные на нём будут **удалены**. Кнопка «Переустановить» в панели ставит систему узла заново.
+> **A disk with another system is never touched**: the installer refuses. To give such a disk to the farm, set `wipe_foreign_disks = true` in `[pxe]` — the disk will be **erased**. The **Reinstall** button in the panel installs a node again.
 
-**Обычный компьютер с Linux** (большой ПК, сервер) подключается без переустановки: команда есть в панели, в **Настройках фермы**:
+**An ordinary Linux computer** (a big desktop, a server) joins without reinstalling — the command is in the panel, **Farm settings**:
 
 ```bash
 curl -sfL http://10.77.0.1:8080/install-node.sh | sudo sh
 ```
 
-## 4. Что дальше
+**Windows, macOS, FreeBSD** join with a plugin: [other-os.md](other-os.md).
 
-- **Сервисы** ставятся в панели одной кнопкой: хранилище, медиасервер, мониторинг, нейросеть, блокировщик рекламы. Свои сервисы добавляются файлами в `/etc/pf/catalog/` (пример: `deploy/catalog/`).
-- **Свои приложения:** в панели «Своё приложение» — имя, Docker-образ, порт, папка для данных.
-- **Внешние устройства:** NAS, принтер, камера или сервер добавляются в панели («Внешние устройства»). Сервисы фермы видят их по имени.
-- **Общее хранилище:** внешний NAS с NFS — кнопка «Хранить данные здесь» у устройства. Или узел фермы с большим диском: `deploy/setup-nfs-storage.sh /srv/pf 10.77.0.0/24`. После этого сервисы сохраняют данные при переезде.
-- **Надёжность:** сделай главными ещё два узла кнопкой «Сделать главным». Итого будет три.
-- **Экономия:** кнопка «Усыпить» переносит работу с узла на другие и выключает его, «Разбудить» включает его по сети.
-- **Мониторинг:** Prometheus может забирать метрики с `/metrics`. Для этого нужен `metrics_token` в `[admin]`.
+## 4. What next
 
-## Режимы подключения
+- **Services** install with one button: files, media server, monitoring, local AI, ad blocker, desktop in the browser, RustDesk. Your own services: `/etc/pf/catalog/*.toml` (example: [deploy/catalog/](../deploy/catalog/)) or **Own app** in the panel (any Docker image).
+- **External devices:** a NAS, printer, camera or server added in **External devices**; farm services reach them by name.
+- **Shared storage:** a NAS with NFS — **Store data here** on the device. Or a farm node with a big disk: `deploy/setup-nfs-storage.sh /srv/pf 10.77.0.0/24`. Then services keep their data when they move.
+- **Reliability:** promote two more nodes with **Make control** — three control nodes survive the loss of any one.
+- **Power saving:** **Sleep** moves the work away and powers the node off; **Wake** powers it on over the network.
+- **Remote access:** VPN, "farm online" email, desktop, RustDesk, USB — [remote-access.md](remote-access.md).
+- **Farm brain:** give tasks in words, the AI does them — [brain.md](brain.md).
+- **Monitoring:** Prometheus can scrape `/metrics` with `metrics_token` from `[admin]`.
 
-Переключаются в панели, **Настройки фермы → Режим подключения** (значение из конфига — только стартовое).
+## Join modes
 
-| Режим | Как работает | Когда |
+Switched in the panel, **Farm settings → Join mode** (the config value is only the initial one).
+
+| Mode | How it works | When |
 |---|---|---|
-| `trusted` (по умолчанию) | любой узел в сети фермы вступает сам; переустановленный узел принимается с новым ключом | ферма на своём свитче/VLAN |
-| `strict` | узел ждёт одобрения; в панели нужно ввести 6-значный код с экрана узла | ферма в общей сети с чужими устройствами |
+| `trusted` (default) | any node on the farm network joins by itself; a reinstalled node is accepted with its new key | the farm has its own switch/VLAN |
+| `strict` | a node waits for approval; type the 6-digit code from the node's screen into the panel | the farm shares a network with other devices |
 
-## Что защищено
+## What is protected
 
-- **Весь трафик к серверу идёт по HTTPS** через свой центр сертификатов. Узлы доверяют только ему, поэтому подставной сервер в сети не пройдёт.
-- **Трафик между узлами кластера** идёт через WireGuard.
-- **Секреты k3s на диске** зашифрованы.
-- **Диск каждого узла** зашифрован LUKS2, и открыть его может только TPM этой машины.
-- **Ключ личности узла (Ed25519):** запросы на вступление подписаны, токен одноразовый и живёт 10 минут.
-- **Вход в панель** — токен плюс код из приложения (TOTP). Код срабатывает один раз, после 5 ошибок вход блокируется на минуту.
+- **All traffic to the registry is HTTPS** with the farm's own CA. Nodes trust only it, so a fake server on the LAN gets nowhere.
+- **Traffic between cluster nodes** goes through WireGuard.
+- **k3s secrets** are encrypted on disk.
+- **Every node's data disk** is LUKS2-encrypted and only that machine's TPM can open it.
+- **Node identity key (Ed25519):** join requests are signed; join tickets are one-time and live 10 minutes.
+- **Panel login** is a token plus an authenticator code (TOTP). A code works once; 5 failures lock login for a minute.
