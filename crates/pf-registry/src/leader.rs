@@ -215,19 +215,20 @@ pub async fn round(kube: &crate::orchestrator::Kube, el: &Election, now: u64) ->
     }
 }
 
-fn secret(name: &str, key: &str, value: &str) -> Value {
+fn secret(name: &str, entries: &[(String, String)]) -> Value {
+    let data: serde_json::Map<String, Value> = entries.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
     json!({
         "apiVersion": "v1", "kind": "Secret", "type": "Opaque",
         "metadata": { "name": name, "namespace": SYSTEM_NS, "labels": { "pf/managed": "true" } },
-        "stringData": { key: value }
+        "stringData": data
     })
 }
 
 /// Server-side apply: no last-applied annotation duplicating the payload.
-async fn put_secret(kube: &crate::orchestrator::Kube, name: &str, key: &str, value: &str) -> Result<()> {
+async fn put_secret(kube: &crate::orchestrator::Kube, name: &str, entries: &[(String, String)]) -> Result<()> {
     kube.kubectl(
         &["apply", "--server-side", "--force-conflicts", "--field-manager=pf-registry", "-f", "-"],
-        Some(secret(name, key, value).to_string()),
+        Some(secret(name, entries).to_string()),
     )
     .await?;
     Ok(())
@@ -248,19 +249,20 @@ async fn get_secret(kube: &crate::orchestrator::Kube, name: &str, key: &str) -> 
 }
 
 pub async fn save_state(kube: &crate::orchestrator::Kube, nodes_json: &str) -> Result<()> {
-    put_secret(kube, STATE_SECRET, "nodes.json", nodes_json).await
+    put_secret(kube, STATE_SECRET, &[("nodes.json".into(), nodes_json.into())]).await
 }
 
 pub async fn load_state(kube: &crate::orchestrator::Kube) -> Result<Option<String>> {
     get_secret(kube, STATE_SECRET, "nodes.json").await
 }
 
-/// The registry config new control nodes start with.
-pub async fn publish_config(kube: &crate::orchestrator::Kube, toml_text: &str) -> Result<()> {
-    if !toml_text.contains("[ha]") {
+/// What new control nodes start with: registry.toml, and the farm CA when TLS is on.
+pub async fn publish_config(kube: &crate::orchestrator::Kube, files: &[(String, String)]) -> Result<()> {
+    let toml = files.iter().find(|(k, _)| k == "registry.toml").map(|(_, v)| v.as_str()).unwrap_or("");
+    if !toml.contains("[ha]") {
         bail!("refusing to publish a config without an [ha] section");
     }
-    put_secret(kube, CONFIG_SECRET, "registry.toml", toml_text).await
+    put_secret(kube, CONFIG_SECRET, files).await
 }
 
 #[cfg(test)]

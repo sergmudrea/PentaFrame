@@ -37,6 +37,38 @@ pub struct Config {
     pub orchestrator: crate::orchestrator::OrchestratorConfig,
     #[serde(default)]
     pub ha: HaConfig,
+    #[serde(default)]
+    pub tls: TlsConfig,
+}
+
+/// HTTPS with the farm's own CA (see `pf-registry --init-ca`).
+#[derive(Debug, Clone, Deserialize)]
+pub struct TlsConfig {
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    #[serde(default = "default_ca_cert")]
+    pub ca_cert: String,
+    #[serde(default = "default_ca_key")]
+    pub ca_key: String,
+    /// Extra names/IPs for this replica's certificate (e.g. a virtual IP).
+    #[serde(default)]
+    pub extra_sans: Vec<String>,
+}
+
+impl Default for TlsConfig {
+    fn default() -> Self {
+        Self { enabled: true, ca_cert: default_ca_cert(), ca_key: default_ca_key(), extra_sans: vec![] }
+    }
+}
+
+fn yes() -> bool {
+    true
+}
+fn default_ca_cert() -> String {
+    "/etc/pf/ca.crt".into()
+}
+fn default_ca_key() -> String {
+    "/etc/pf/ca.key".into()
 }
 
 /// Several control nodes. Each replica overrides `id` and `advertise_url` for
@@ -137,6 +169,10 @@ impl Config {
             bail!("ha.enabled needs a real k3s: remove orchestrator.dry_run_dir");
         }
         Ok((cfg, text))
+    }
+
+    pub fn scheme(&self) -> &'static str {
+        if self.tls.enabled { "https" } else { "http" }
     }
 
     /// Port from `listen`, for building other replicas' URLs.

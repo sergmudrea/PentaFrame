@@ -30,7 +30,7 @@ jobs:
       - name: Install k3s
         run: |
           RAM_GB=$(( $(awk '/MemTotal/{print $2}' /proc/meminfo) / 1024 / 1024 ))
-          curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="server --cluster-init \
+          curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="server --cluster-init --flannel-backend wireguard-native --secrets-encryption \
             --write-kubeconfig-mode 644 \
             --node-label pf/role=compute --node-label pf/ram-gb=${RAM_GB} \
             --node-label pf/cpu-threads=$(nproc)" sh -

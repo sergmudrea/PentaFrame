@@ -42,3 +42,10 @@ match = { min_ram_gb = 16, min_cpu_threads = 8 }
 kubectl = ["k3s", "kubectl"]
 data_root = "/var/lib/pf-data"   # app data on each node's local disk
 # dry_run_dir = "/tmp/pf-manifests"  # write manifests instead of applying (testing without k3s)
+
+# HTTPS with the farm's own CA. Create it once: pf-registry --init-ca
+[tls]
+enabled = true
+ca_cert = "/etc/pf/ca.crt"
+ca_key = "/etc/pf/ca.key"
+# extra_sans = ["192.168.1.250"]   # e.g. the virtual IP

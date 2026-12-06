@@ -99,6 +99,14 @@ fn k3s_config(jc: &JoinConfig) -> String {
     k3s_yaml(&jc.k3s.server_url, &jc.k3s.token, &jc.hostname, &jc.labels)
 }
 
+/// Pulls registry.toml and the farm CA of a new control node from the cluster (POSIX sh).
+const FETCH_CONTROL_FILES: &str = r#"set -e; umask 077; mkdir -p /etc/pf
+get() { k3s kubectl -n pf-system get secret pf-registry-config -o "jsonpath={.data.$2}" | base64 -d > "/etc/pf/$1.new"
+        if [ -s "/etc/pf/$1.new" ]; then mv "/etc/pf/$1.new" "/etc/pf/$1"; else rm -f "/etc/pf/$1.new"; fi; }
+get registry.toml 'registry\.toml'; get ca.crt 'ca\.crt'; get ca.key 'ca\.key'
+[ -f /etc/pf/ca.crt ] && chmod 644 /etc/pf/ca.crt
+test -s /etc/pf/registry.toml"#;
+
 pub const K3S_CONFIG: &str = "/etc/rancher/k3s/config.yaml";
 
 /// systemd-networkd static address bound to the NIC that carries the default route.
@@ -181,9 +189,7 @@ pub async fn promote(
     // Shared registry config from the cluster; this replica's own id and URL locally.
     sys.run(
         "sh",
-        &["-c", "umask 077; mkdir -p /etc/pf && k3s kubectl -n pf-system get secret pf-registry-config \
-                 -o jsonpath='{.data.registry\\.toml}' | base64 -d > /etc/pf/registry.toml.new \
-                 && test -s /etc/pf/registry.toml.new && mv /etc/pf/registry.toml.new /etc/pf/registry.toml"],
+        &["-c", FETCH_CONTROL_FILES],
     )
     .await
     .context("fetching registry config from the cluster")?;

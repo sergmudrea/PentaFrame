@@ -25,6 +25,9 @@ struct Cli {
     registry: Option<String>,
     #[arg(long, default_value = "/var/lib/pf-agent")]
     state_dir: PathBuf,
+    /// The farm CA: the only authority trusted for https registries.
+    #[arg(long, env = "PF_CA", default_value = "/etc/pf/ca.crt")]
+    ca: PathBuf,
     /// Do not touch the system: write files under <state_dir>/dry-run, log commands.
     #[arg(long)]
     dry_run: bool,
@@ -301,8 +304,16 @@ async fn main() -> Result<()> {
         bail!("empty registry list");
     }
     let sys = apply::System::new(cli.dry_run, &cli.state_dir.join("dry-run"));
-    // Followers answer 307 to the leader; reqwest follows it and keeps method and body.
-    let http = reqwest::Client::builder().timeout(Duration::from_secs(15)).build()?;
+    let mut http = reqwest::Client::builder().timeout(Duration::from_secs(15));
+    if bases.iter().any(|b| b.starts_with("https://")) {
+        let pem = std::fs::read(&cli.ca)
+            .with_context(|| format!("https registry needs the farm CA at {}", cli.ca.display()))?;
+        // Trust only the farm CA: a fake registry on the LAN cannot present a valid certificate.
+        http = http.tls_built_in_root_certs(false).add_root_certificate(reqwest::Certificate::from_pem(&pem)?);
+    } else {
+        tracing::warn!("registry over plain http: tokens travel in clear text");
+    }
+    let http = http.build()?;
     let key = load_identity(&sys, &cli.state_dir.join("identity.key").to_string_lossy())?;
     // Shown in the panel next to a pending node: compare before approving.
     let pk = hex::encode(key.verifying_key().to_bytes());

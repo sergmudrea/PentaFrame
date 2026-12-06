@@ -29,37 +29,47 @@ data_root = "$W/data"
 [ha]
 enabled = true
 lease_secs = 6
+[tls]
+ca_cert = "$W/ca.crt"
+ca_key = "$W/ca.key"
 CFG
 }
 cfg a 7701; cfg b 7702
-$B/pf-registry -c "$W/a.toml" --id reg-a --advertise-url http://127.0.0.1:7701 > "$W/a.log" 2>&1 & echo $! > "$W/a.pid"
+$B/pf-registry -c "$W/a.toml" --init-ca
+curl() { command curl --cacert "$W/ca.crt" "$@"; }
+$B/pf-registry -c "$W/a.toml" --id reg-a --advertise-url https://127.0.0.1:7701 > "$W/a.log" 2>&1 & echo $! > "$W/a.pid"
 sleep 4
-$B/pf-registry -c "$W/b.toml" --id reg-b --advertise-url http://127.0.0.1:7702 > "$W/b.log" 2>&1 & echo $! > "$W/b.pid"
+$B/pf-registry -c "$W/b.toml" --id reg-b --advertise-url https://127.0.0.1:7702 > "$W/b.log" 2>&1 & echo $! > "$W/b.pid"
 sleep 6
 
 echo "== 1. leader election on a real Lease"
-curl -s 127.0.0.1:7701/api/v1/leader | grep -q '"is_leader":true' || fail "A should lead"
-curl -s 127.0.0.1:7702/api/v1/leader | grep -q '"leader_id":"reg-a"' || fail "B should follow A"
+curl -s https://127.0.0.1:7701/api/v1/leader | grep -q '"is_leader":true' || fail "A should lead"
+curl -s https://127.0.0.1:7702/api/v1/leader | grep -q '"leader_id":"reg-a"' || fail "B should follow A"
 kubectl -n pf-system get lease pf-registry -o jsonpath='{.spec.holderIdentity}' | grep -q reg-a || fail "lease holder"
 pass "A leads, B follows, Lease holder is reg-a"
-code=$(curl -s -o /dev/null -w "%{http_code}" -H "$A" 127.0.0.1:7702/api/v1/nodes)
+code=$(curl -s -o /dev/null -w "%{http_code}" -H "$A" https://127.0.0.1:7702/api/v1/nodes)
 [ "$code" = 200 ] || fail "follower should proxy to the leader, got $code"
 pass "follower proxies API calls to the leader (auth header kept)"
 
-echo "== 2. node join through the follower"
-REG=$(curl -s -X POST -H "$J" -d '{"machine_id":"ci-node-1","vendor":"LENOVO","model":"ThinkCentre M600","cpu_model":"J3710","cpu_threads":4,"ram_mb":7900,"disks":[{"name":"sda","size_gb":128,"rotational":false}],"nics":[],"agent_version":"ci"}' 127.0.0.1:7702/api/v1/nodes/register)
-ID=$(echo "$REG" | python3 -c 'import sys,json;print(json.load(sys.stdin)["node_id"])')
-curl -sf -X POST -H "$A" 127.0.0.1:7702/api/v1/nodes/$ID/approve
-TK=$(curl -s "127.0.0.1:7702/api/v1/nodes/$ID/ticket?machine_id=ci-node-1" | python3 -c 'import sys,json;print(json.load(sys.stdin)["ticket"])')
-JC=$(curl -s -X POST -H "$J" -d "{\"node_id\":\"$ID\",\"ticket\":\"$TK\"}" 127.0.0.1:7702/api/v1/join/redeem)
-echo "$JC" | python3 -c 'import sys,json;d=json.load(sys.stdin);assert d["k3s"]["token"].startswith("K10"),d;assert d["labels"]["pf/ram-gb"]=="8";print("  hostname",d["hostname"],"labels",d["labels"])'
-pass "node registered via follower, approved, joined with the real k3s token"
-code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "$J" -d "{\"node_id\":\"$ID\",\"ticket\":\"$TK\"}" 127.0.0.1:7702/api/v1/join/redeem)
-[ "$code" = 403 ] || fail "ticket reuse should be 403, got $code"
-pass "one-time ticket cannot be reused"
+echo "== 2. node join through the follower (signed, over https)"
+$B/pf-agent --registry https://127.0.0.1:7702 --ca "$W/ca.crt" --dry-run --state-dir "$W/node1" \
+  --machine-id ci-node-1 --poll-secs 1 --heartbeats 2 > "$W/agent.log" 2>&1 & AG=$!
+for i in $(seq 1 20); do
+  ID=$(curl -s -H "$A" https://127.0.0.1:7701/api/v1/nodes | python3 -c 'import sys,json;n=[x for x in json.load(sys.stdin) if x["passport"]["machine_id"]=="ci-node-1"];print(n[0]["node_id"] if n else "")')
+  [ -n "$ID" ] && break; sleep 1
+done
+[ -n "$ID" ] || fail "node did not register"
+code=$(curl -s -o /dev/null -w "%{http_code}" "https://127.0.0.1:7702/api/v1/nodes/$ID/ticket?machine_id=ci-node-1")
+[ "$code" = 403 ] || fail "unsigned ticket request should be 403, got $code"
+pass "ticket without the node's signature is refused"
+curl -sf -X POST -H "$A" https://127.0.0.1:7702/api/v1/nodes/$ID/approve
+wait $AG || fail "agent failed: $(tail -5 $W/agent.log)"
+grep -q 'token: "K10' "$W/node1/dry-run/etc/rancher/k3s/config.yaml" || fail "no k3s token in node config"
+grep -q 'pf/ram-gb=' "$W/node1/dry-run/etc/rancher/k3s/config.yaml" || fail "no labels"
+pass "agent joined via the follower over https with signed requests and got the real k3s token"
 
 echo "== 3. app install through the orchestrator"
-curl -sf -X POST -H "$A" 127.0.0.1:7701/api/v1/apps/monitor/install
+curl -sf -X POST -H "$A" https://127.0.0.1:7701/api/v1/apps/monitor/install
 kubectl -n pf-apps rollout status deploy/monitor --timeout=240s
 for i in $(seq 1 30); do
   code=$(curl -s -o /dev/null -w "%{http_code}" 127.0.0.1:30301/ || true)
@@ -67,27 +77,27 @@ for i in $(seq 1 30); do
 done
 [ "$code" = 200 ] || [ "$code" = 302 ] || fail "monitor not reachable on NodePort 30301 ($code)"
 pass "Uptime Kuma deployed and answering on :30301"
-curl -s -H "$A" 127.0.0.1:7701/api/v1/apps | python3 -c 'import sys,json;a={x["name"]:x for x in json.load(sys.stdin)};m=a["monitor"];assert m["installed"] and m["ready"] and m["node"],m;print("  monitor runs on",m["node"])'
+curl -s -H "$A" https://127.0.0.1:7701/api/v1/apps | python3 -c 'import sys,json;a={x["name"]:x for x in json.load(sys.stdin)};m=a["monitor"];assert m["installed"] and m["ready"] and m["node"],m;print("  monitor runs on",m["node"])'
 pass "panel API reports app ready and its node"
 
 echo "== 4. distributed job"
-curl -sf -X POST -H "$A" -H "$J" -d '{"name":"ci-render","image":"busybox:1.36","command":["sh","-c","echo part $JOB_COMPLETION_INDEX on $(hostname)"],"completions":6,"parallelism":3,"cpu_millis":50,"mem_mb":32}' 127.0.0.1:7701/api/v1/jobs
+curl -sf -X POST -H "$A" -H "$J" -d '{"name":"ci-render","image":"busybox:1.36","command":["sh","-c","echo part $JOB_COMPLETION_INDEX on $(hostname)"],"completions":6,"parallelism":3,"cpu_millis":50,"mem_mb":32}' https://127.0.0.1:7701/api/v1/jobs
 kubectl -n pf-jobs wait --for=condition=complete job/ci-render --timeout=180s
 kubectl -n pf-jobs logs -l pf/job=ci-render --prefix | sort | head -6
-curl -s -H "$A" 127.0.0.1:7701/api/v1/jobs | python3 -c 'import sys,json;j=[x for x in json.load(sys.stdin) if x["name"]=="ci-render"][0];assert j["succeeded"]==6,j;print("  ",j)'
+curl -s -H "$A" https://127.0.0.1:7701/api/v1/jobs | python3 -c 'import sys,json;j=[x for x in json.load(sys.stdin) if x["name"]=="ci-render"][0];assert j["succeeded"]==6,j;print("  ",j)'
 pass "6 indexed pieces completed"
 
 echo "== 5. placement rule: job that needs more RAM than any node stays pending"
-curl -sf -X POST -H "$A" -H "$J" -d '{"name":"ci-too-big","image":"busybox:1.36","command":["true"],"min_node_ram_gb":4096}' 127.0.0.1:7701/api/v1/jobs
+curl -sf -X POST -H "$A" -H "$J" -d '{"name":"ci-too-big","image":"busybox:1.36","command":["true"],"min_node_ram_gb":4096}' https://127.0.0.1:7701/api/v1/jobs
 sleep 8
 phase=$(kubectl -n pf-jobs get pods -l pf/job=ci-too-big -o jsonpath='{.items[0].status.phase}')
 [ "$phase" = Pending ] || fail "expected Pending, got $phase"
 kubectl -n pf-jobs get events --field-selector reason=FailedScheduling -o jsonpath='{.items[0].message}'; echo
 pass "scheduler refuses nodes below min RAM"
-curl -sf -X DELETE -H "$A" 127.0.0.1:7701/api/v1/jobs/ci-too-big
+curl -sf -X DELETE -H "$A" https://127.0.0.1:7701/api/v1/jobs/ci-too-big
 
 echo "== 6. app removal"
-curl -sf -X POST -H "$A" 127.0.0.1:7701/api/v1/apps/monitor/remove
+curl -sf -X POST -H "$A" https://127.0.0.1:7701/api/v1/apps/monitor/remove
 sleep 3
 kubectl -n pf-apps get deploy monitor 2>/dev/null && fail "deployment still exists" || pass "app removed"
 
@@ -97,11 +107,11 @@ kubectl -n pf-system get secret pf-registry-state >/dev/null || fail "no state s
 kubectl -n pf-system get secret pf-registry-config >/dev/null || fail "no shared config"
 kill "$(cat $W/a.pid)"
 for i in $(seq 1 20); do
-  curl -s 127.0.0.1:7702/api/v1/leader | grep -q '"is_leader":true' && break; sleep 1
+  curl -s https://127.0.0.1:7702/api/v1/leader | grep -q '"is_leader":true' && break; sleep 1
 done
-curl -s 127.0.0.1:7702/api/v1/leader | grep -q '"is_leader":true' || fail "B did not take over"
+curl -s https://127.0.0.1:7702/api/v1/leader | grep -q '"is_leader":true' || fail "B did not take over"
 pass "B became leader after ${i}s"
-curl -s -H "$A" 127.0.0.1:7702/api/v1/nodes | python3 -c 'import sys,json;n=json.load(sys.stdin);assert any(x["passport"]["machine_id"]=="ci-node-1" for x in n),n;print("  nodes on new leader:",[x["name"] for x in n])'
+curl -s -H "$A" https://127.0.0.1:7702/api/v1/nodes | python3 -c 'import sys,json;n=json.load(sys.stdin);assert any(x["passport"]["machine_id"]=="ci-node-1" for x in n),n;print("  nodes on new leader:",[x["name"] for x in n])'
 pass "new leader restored node table from the cluster"
 kubectl -n pf-system get lease pf-registry -o jsonpath='{.spec.holderIdentity} transitions={.spec.leaseTransitions}'; echo
 

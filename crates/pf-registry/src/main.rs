@@ -9,6 +9,7 @@ mod db;
 mod leader;
 mod orchestrator;
 mod rules;
+mod tls;
 
 use anyhow::Context;
 use axum::{
@@ -41,6 +42,9 @@ struct Cli {
     /// URL other machines use to reach this replica (overrides ha.advertise_url).
     #[arg(long, env = "PF_ADVERTISE_URL")]
     advertise_url: Option<String>,
+    /// Create the farm CA (tls.ca_cert / tls.ca_key from the config) and exit.
+    #[arg(long)]
+    init_ca: bool,
 }
 
 struct AppState {
@@ -324,7 +328,7 @@ fn registry_urls(st: &AppState, nodes: &[NodeRow]) -> Vec<String> {
     }
     for n in nodes.iter().filter(|n| n.control_actual && n.status != NodeStatus::Retired) {
         if let Some(ip) = &n.last_ip {
-            let u = format!("http://{ip}:{}", st.cfg.port());
+            let u = format!("{}://{ip}:{}", st.cfg.scheme(), st.cfg.port());
             if !v.contains(&u) {
                 v.push(u);
             }
@@ -366,7 +370,7 @@ async fn heartbeat(
                 token,
                 node_name: node.name.clone(),
                 labels,
-                advertise_url: format!("http://{ip}:{}", st.cfg.port()),
+                advertise_url: format!("{}://{ip}:{}", st.cfg.scheme(), st.cfg.port()),
             })
         } else {
             tracing::info!(node = %node.name, "sending: demote to worker");
@@ -687,8 +691,15 @@ async fn main() -> anyhow::Result<()> {
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
         .init();
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let cli = Cli::parse();
     let (cfg, cfg_text) = Config::load(&cli.config)?;
+    if cli.init_ca {
+        tls::init_ca(std::path::Path::new(&cfg.tls.ca_cert), std::path::Path::new(&cfg.tls.ca_key))?;
+        println!("farm CA created: {} (public, goes into node images) and {} (secret)", cfg.tls.ca_cert, cfg.tls.ca_key);
+        return Ok(());
+    }
     let db = Db::open(&cfg.db_path).context("opening database")?;
     let listen = cfg.listen.clone();
     let hb = cfg.heartbeat_secs;
@@ -702,11 +713,37 @@ async fn main() -> anyhow::Result<()> {
     if cfg.ha.enabled && url.is_none() {
         anyhow::bail!("ha.enabled needs advertise_url (or PF_ADVERTISE_URL)");
     }
+    // This replica's certificate: its hostname, advertised host, loopback and extras.
+    let server_tls = if cfg.tls.enabled {
+        let ca_cert = std::fs::read_to_string(&cfg.tls.ca_cert)
+            .with_context(|| format!("{} missing: run `pf-registry --init-ca` once on the first control node", cfg.tls.ca_cert))?;
+        let ca_key = std::fs::read_to_string(&cfg.tls.ca_key).with_context(|| format!("reading {}", cfg.tls.ca_key))?;
+        let mut names = vec![id.clone(), "localhost".to_string(), "127.0.0.1".to_string()];
+        if let Some(host) = url.as_deref().and_then(|u| u.split("://").nth(1)).and_then(|h| h.rsplit_once(':').map(|(h, _)| h.to_string()).or(Some(h.to_string()))) {
+            names.push(host);
+        }
+        if let Some((host, _)) = listen.rsplit_once(':') {
+            if host != "0.0.0.0" && host != "[::]" {
+                names.push(host.to_string());
+            }
+        }
+        names.extend(cfg.tls.extra_sans.iter().cloned());
+        names.sort();
+        names.dedup();
+        tracing::info!(?names, "TLS certificate issued from the farm CA");
+        Some((tls::server_cert(&ca_cert, &ca_key, &names)?, ca_cert))
+    } else {
+        tracing::warn!("TLS disabled: tokens travel in clear text on the LAN");
+        None
+    };
     let election = leader::Election::new(cfg.ha.enabled, id, url, cfg.ha.lease_secs);
-    let http = reqwest::Client::builder()
+    let mut http = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(20))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()?;
+        .redirect(reqwest::redirect::Policy::none());
+    if let Some((_, ca)) = &server_tls {
+        http = http.tls_built_in_root_certs(false).add_root_certificate(reqwest::Certificate::from_pem(ca.as_bytes())?);
+    }
+    let http = http.build()?;
     let state = Arc::new(AppState { cfg, cfg_text, db: Mutex::new(db), kube, election, http });
 
     if state.election.ha {
@@ -731,13 +768,30 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
-    let listener = tokio::net::TcpListener::bind(&listen).await?;
-    tracing::info!(%listen, "pf-registry listening");
-    axum::serve(listener, app(state).into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await?;
+    let make = app(state).into_make_service_with_connect_info::<SocketAddr>();
+    match server_tls {
+        Some((t, _)) => {
+            let rcfg = axum_server::tls_rustls::RustlsConfig::from_pem(t.chain_pem.into_bytes(), t.key_pem.into_bytes()).await?;
+            let addr: SocketAddr = listen.parse().context("listen must be ip:port")?;
+            let handle = axum_server::Handle::new();
+            let h = handle.clone();
+            tokio::spawn(async move {
+                let _ = tokio::signal::ctrl_c().await;
+                h.graceful_shutdown(Some(std::time::Duration::from_secs(5)));
+            });
+            tracing::info!(%listen, "pf-registry listening (https)");
+            axum_server::bind_rustls(addr, rcfg).handle(handle).serve(make).await?;
+        }
+        None => {
+            let listener = tokio::net::TcpListener::bind(&listen).await?;
+            tracing::info!(%listen, "pf-registry listening (http)");
+            axum::serve(listener, make)
+                .with_graceful_shutdown(async {
+                    let _ = tokio::signal::ctrl_c().await;
+                })
+                .await?;
+        }
+    }
     Ok(())
 }
 
@@ -767,7 +821,17 @@ async fn ha_loop(st: Shared) {
                 Ok(None) => tracing::info!("no state snapshot yet: starting from local database"),
                 Err(e) => tracing::error!("state load failed: {e:#}"),
             }
-            if let Err(e) = leader::publish_config(&st.kube, &st.cfg_text).await {
+            let mut files = vec![("registry.toml".to_string(), st.cfg_text.clone())];
+            if st.cfg.tls.enabled {
+                // New control nodes need the CA to issue their own certificates.
+                for (k, path) in [("ca.crt", &st.cfg.tls.ca_cert), ("ca.key", &st.cfg.tls.ca_key)] {
+                    match std::fs::read_to_string(path) {
+                        Ok(v) => files.push((k.to_string(), v)),
+                        Err(e) => tracing::error!("reading {path}: {e}"),
+                    }
+                }
+            }
+            if let Err(e) = leader::publish_config(&st.kube, &files).await {
                 tracing::error!("publishing registry config failed: {e:#}");
             }
         }
