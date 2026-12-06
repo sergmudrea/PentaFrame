@@ -12,6 +12,8 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("programs", "Программы в окнах на компьютерах фермы", "Programs in windows on the farm's computers"),
     ("run", "Запустить программу в окне: /run команда", "Start a program in a window: /run command"),
     ("logs", "Логи приложения или окна: /logs имя", "Logs of an app or window: /logs name"),
+    ("shell", "Консоль Kali, Ubuntu, Fedora…: /shell kali", "A Kali, Ubuntu, Fedora… console: /shell kali"),
+    ("recorder", "Видеорегистратор: камеры, место, режим", "Camera recorder: cameras, space, mode"),
     ("apps", "Приложения: что стоит, что можно поставить", "Apps: installed and available"),
     ("ais", "Подключённые ИИ", "Connected AIs"),
     ("mcps", "Инструменты MCP", "MCP tools"),
@@ -59,7 +61,7 @@ pub fn help(ru: bool) -> String {
             "Пиши задачу обычным текстом — ассистент сделает её на ферме.\n\n\
              Разговор: /new — новый, /stop — остановить.\n\
              Ферма: /status, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.\n\
-             Программы: /run [@узел] команда — в окне; /programs — окна; /programs id — экран; /kill id — закрыть; /sh [@узел] команда — выполнить разово.\n\
+             Программы: /run [@узел] команда — в окне; /run kali: команда или /shell kali — внутри Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh [@узел] команда — выполнить разово.\n\
              🔐 Опасное (разрешить шаг, /remove) — только с двухфакторным входом: каждый раз спрошу код из приложения.\n\n\
              🤖 ИИ — проще всего по шагам: /ai без параметров (я спрошу сервис, ключ и модель; сообщение с ключом сотру).\n\
              Или одной строкой:\n\
@@ -82,7 +84,7 @@ pub fn help(ru: bool) -> String {
         format!(
             "Write a task in plain text and the assistant does it on the farm.\n\n\
              Conversation: /new, /stop.\nFarm: /status, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.\n\
-             Programs: /run [@node] command in a window; /programs — windows; /programs id — screen; /kill id — close; /sh [@node] command — run once.\n\
+             Programs: /run [@node] command in a window; /run kali: command or /shell kali — inside Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh [@node] command — run once.\n\
              🔐 Dangerous things (allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.\n\n\
              🤖 AI — easiest step by step: /ai alone (I ask for the service, key and model; I delete the key message).\n\
              Or in one line:\n\
@@ -162,8 +164,8 @@ pub enum Danger {
     RemoveApp(String),
     /// Run a shell command on a farm computer (from Telegram).
     Shell { node: String, command: String },
-    /// Start a program in a window.
-    Run { node: String, command: String },
+    /// Start a program in a window (distro: empty, or kali, ubuntu...).
+    Run { node: String, distro: String, command: String },
 }
 
 impl Danger {
@@ -401,18 +403,41 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
         }
         "install" => {
             let Some(n) = args.first() else { return plain(say("Пример: /install cctv", "Example: /install cctv")) };
-            let lite = args.get(1).is_some_and(|a| *a == "lite" || *a == "demo");
-            plain(match install_app_named(st, n, lite).await {
+            let lite = args.iter().any(|a| *a == "lite" || *a == "demo");
+            let node = args.iter().find_map(|a| a.strip_prefix('@')).unwrap_or("");
+            plain(match install_app_named(st, n, lite, node).await {
                 Ok(()) => say("📦 Ставлю — ферма сама выберет узел. Проверить: /apps", "📦 Installing; the farm picks the node. Check: /apps"),
                 Err(AppError(_, e)) => format!("⚠️ {e}"),
             })
         }
-        "run" => {
-            let (node, cmd) = at_node(&args);
-            if cmd.is_empty() {
-                return plain(say("Пример: /run nmap -sV 192.168.1.1 или /run @узел htop", "Example: /run nmap -sV 192.168.1.1 or /run @node htop"));
+        "run" | "shell" => {
+            let (node, rest) = at_node(&args);
+            let mut words: Vec<&str> = rest.split_whitespace().collect();
+            // "/run kali: nmap ..." or "/shell kali": inside that system.
+            let distro = match words.first() {
+                Some(w) if cmd == "shell" => w.trim_end_matches(':').to_lowercase(),
+                Some(w) if w.ends_with(':') && sessions::DISTROS.iter().any(|d| d.0 == w.trim_end_matches(':')) => w.trim_end_matches(':').to_lowercase(),
+                _ => String::new(),
+            };
+            if !distro.is_empty() {
+                words.remove(0);
             }
-            Some(Reply { text: String::new(), secret: false, keyboard: None, danger: Some(Danger::Run { node, command: cmd }), open: None })
+            let command = words.join(" ");
+            if cmd == "shell" && !sessions::DISTROS.iter().any(|d| d.0 == distro) {
+                let list = sessions::DISTROS.iter().map(|d| d.0).collect::<Vec<_>>().join(", ");
+                return plain(if ru {
+                    format!("Пример: /shell kali или /shell ubuntu @узел. Системы: {list}")
+                } else {
+                    format!("Example: /shell kali or /shell ubuntu @node. Systems: {list}")
+                });
+            }
+            if command.is_empty() && distro.is_empty() {
+                return plain(say(
+                    "Пример: /run nmap -sV 192.168.1.1, /run @узел htop, /run kali: nmap -sV 192.168.1.1",
+                    "Example: /run nmap -sV 192.168.1.1, /run @node htop, /run kali: nmap -sV 192.168.1.1",
+                ));
+            }
+            Some(Reply { text: String::new(), secret: false, keyboard: None, danger: Some(Danger::Run { node, distro, command }), open: None })
         }
         "sh" => {
             let (node, cmd) = at_node(&args);
@@ -475,6 +500,7 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
             out.push(say("\nПоказать экран окна: /programs id", "\nShow a window's screen: /programs id"));
             plain(out.join("\n"))
         }
+        "recorder" => Some(recorder_cmd(st, &args, ru).await),
         "update" => {
             if args.first() == Some(&"log") {
                 let u = update_state(st);
@@ -1208,7 +1234,11 @@ fn m_needs(line: &str) -> bool {
 fn at_node(args: &[&str]) -> (String, String) {
     match args.first() {
         Some(a) if a.starts_with('@') && a.len() > 1 => (a[1..].to_string(), args[1..].join(" ")),
-        _ => (String::new(), args.join(" ")),
+        // "/shell kali @node": the node may come last too.
+        _ => match args.last() {
+            Some(a) if a.starts_with('@') && a.len() > 1 && args.len() > 1 => (a[1..].to_string(), args[..args.len() - 1].join(" ")),
+            _ => (String::new(), args.join(" ")),
+        },
     }
 }
 
@@ -1230,7 +1260,7 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
                 (Err(e), _) => format!("⚠️ {e}"),
             }
         }
-        Danger::Run { node, command } => match sessions::start(st, &node, &command, "").await {
+        Danger::Run { node, distro, command } => match sessions::start_in(st, &node, &distro, &command, "").await {
             Ok(x) => {
                 if ru {
                     format!("▶ Запущено в окне {} на {}. Экран: /programs {}", x.id, if x.node.is_empty() { "этом компьютере" } else { &x.node }, x.id)
@@ -1246,5 +1276,62 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
             let at = if node.is_empty() { String::new() } else { format!("[{node}] ") };
             format!("{at}$ {command}\n{}{}", brain::tail(&out, 3500), if code == 0 { String::new() } else { format!("\n(exit {code})") })
         }
+    }
+}
+
+// ---------- the camera recorder (catalog app "recorder") ----------
+
+/// Runs a script in the recorder's container (its files are in /data).
+pub async fn recorder_exec(st: &AppState, script: &str) -> Result<String, String> {
+    st.kube.kubectl(&["-n", orchestrator::APPS_NS, "exec", "deploy/recorder", "--", "sh", "-c", script], None).await.map_err(|e| format!("{e:#}"))
+}
+
+async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
+    let say = |r: &str, e: &str| if ru { r.to_string() } else { e.to_string() };
+    let out = |text: String, secret: bool| Reply { text, secret, keyboard: None, danger: None, open: None };
+    let set = |k: &str, v: &str| format!("sed -i '/^{k}=/d' /data/settings.env && echo '{k}={v}' >> /data/settings.env");
+    let (script, secret, done) = match args {
+        [] | ["status"] => (
+            "echo \"$(cat /data/STATUS 2>/dev/null)\"; . /data/settings.env; echo \"space: $(du -sh /data/rec | cut -f1) of ${LIMIT_GB} GB, mode: $MODE\"; echo cameras:; grep -v '^[[:space:]]*#' /data/cameras.txt | awk 'NF {print \"  \" $1}'".to_string(),
+            false,
+            String::new(),
+        ),
+        ["add", name, url] if ident_ok(name) && url.starts_with("rtsp") => {
+            (format!("echo {} >> /data/cameras.txt", brain::sh_quote(&format!("{name} {url}"))), true, say("✅ Камера добавлена, запись начнётся в течение минуты.", "✅ Camera added; recording starts within a minute."))
+        }
+        ["del", name] if ident_ok(name) => (format!("sed -i '/^{name} /d' /data/cameras.txt"), false, say("🗑 Камера убрана.", "🗑 Camera removed.")),
+        ["limit", n] if n.parse::<u32>().is_ok_and(|n| (1..=100_000).contains(&n)) => {
+            (set("LIMIT_GB", n), false, if ru { format!("✅ Записи держатся в пределах {n} ГБ.") } else { format!("✅ Recordings are kept under {n} GB.") })
+        }
+        ["mode", m] if *m == "ask" || *m == "overwrite" => (
+            format!("{} && rm -f /data/OVERWRITE_OK", set("MODE", m)),
+            false,
+            if *m == "ask" {
+                say("✅ Когда место кончится, запись остановится и я спрошу. Продолжить с перезаписью: /recorder ok", "✅ When the space is full, recording pauses and I ask. Go on overwriting: /recorder ok")
+            } else {
+                say("✅ Когда место кончится, самые старые записи будут перезаписываться молча.", "✅ When the space is full, the oldest recordings are overwritten quietly.")
+            },
+        ),
+        ["ok"] => ("touch /data/OVERWRITE_OK".to_string(), false, say("✅ Продолжаю запись поверх самых старых.", "✅ Going on, overwriting the oldest.")),
+        _ => {
+            return out(
+                say(
+                    "Видеорегистратор (сначала /install recorder):\n/recorder — состояние\n/recorder add имя rtsp://логин:пароль@адрес:554/поток — камера\n/recorder del имя\n/recorder limit 50 — сколько ГБ держать\n/recorder mode overwrite — писать поверх старого молча\n/recorder mode ask — остановиться и спросить\n/recorder ok — продолжить с перезаписью",
+                    "Camera recorder (first /install recorder):\n/recorder — status\n/recorder add name rtsp://user:password@address:554/stream — a camera\n/recorder del name\n/recorder limit 50 — GB to keep\n/recorder mode overwrite — overwrite the oldest quietly\n/recorder mode ask — pause and ask\n/recorder ok — go on overwriting",
+                ),
+                false,
+            )
+        }
+    };
+    match recorder_exec(st, &script).await {
+        Ok(o) => out(if done.is_empty() { format!("📹 {}", o.trim()) } else { done }, secret),
+        Err(e) => out(
+            if ru {
+                format!("⚠️ Регистратор не отвечает (он установлен? /install recorder): {}", brain::tail(&e, 300))
+            } else {
+                format!("⚠️ The recorder does not answer (installed? /install recorder): {}", brain::tail(&e, 300))
+            },
+            secret,
+        ),
     }
 }

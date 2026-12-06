@@ -1181,18 +1181,33 @@ async fn list_apps(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Ve
 struct InstallQuery {
     #[serde(default)]
     lite: bool,
+    /// Run it on this node; empty: the farm picks.
+    #[serde(default)]
+    node: String,
 }
 
 async fn install_app(State(st): State<Shared>, Path(name): Path<String>, Query(q): Query<InstallQuery>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
-    install_app_named(&st, &name, q.lite).await?;
+    install_app_named(&st, &name, q.lite, &q.node).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Installs a catalog app (the panel and the Telegram /install). Lite: a demo that
 /// fits a small computer (no minimum RAM, tiny reservations).
-async fn install_app_named(st: &Shared, name: &str, lite: bool) -> Result<(), AppError> {
+async fn install_app_named(st: &Shared, name: &str, lite: bool, node: &str) -> Result<(), AppError> {
     let mut app = st.find_app(name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
+    // No computer big enough: start it anyway with small reservations, so it can be tried.
+    let nodes = st.db.lock().unwrap().list()?;
+    let active: Vec<&NodeRow> = nodes.iter().filter(|n| n.status == NodeStatus::Active && n.host.is_none() && (node.is_empty() || n.name == node)).collect();
+    if !node.is_empty() && active.is_empty() {
+        return Err(err(StatusCode::BAD_REQUEST, &format!("no working Linux node named {node}")));
+    }
+    app.pin_node = node.to_string();
+    let biggest = active.iter().map(|n| n.passport.ram_gb()).max().unwrap_or(0);
+    let lite = lite || (biggest > 0 && biggest < app.min_node_ram_gb as u64);
+    if lite {
+        tracing::info!(app = %app.name, biggest, wants = app.min_node_ram_gb, "installing with small reservations (demo)");
+    }
     app.lite = lite;
     if !app.secret_env.is_empty() {
         // Passwords are generated once per app and kept across reinstalls.
@@ -2082,7 +2097,9 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
                 }
                 "program_start" => {
                     let cmd = args["command"].as_str().unwrap_or("");
-                    let r = sessions::start(st, node.as_deref().unwrap_or(""), cmd, args["title"].as_str().unwrap_or("")).await;
+                    let r =
+                        sessions::start_in(st, node.as_deref().unwrap_or(""), args["system"].as_str().unwrap_or(""), cmd, args["title"].as_str().unwrap_or(""))
+                            .await;
                     let out = match &r {
                         Ok(s) => format!("started window {} on {}", s.id, if s.node.is_empty() { "this computer" } else { &s.node }),
                         Err(e) => format!("error: {e}"),
@@ -2625,6 +2642,28 @@ async fn alert(st: Shared, text: String) {
     }
 }
 
+/// The camera recorder in "ask" mode: tells the owner once when its space is full.
+async fn recorder_watch(st: Shared) {
+    let mut full = false;
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(120));
+    loop {
+        tick.tick().await;
+        if !st.election.is_leader() || st.cfg.standalone {
+            continue;
+        }
+        let Ok(status) = tgcmd::recorder_exec(&st, "cat /data/STATUS 2>/dev/null").await else { continue };
+        let now_full = status.starts_with("FULL");
+        if now_full && !full {
+            alert(
+                st.clone(),
+                format!("📹 Видеорегистратор: место кончилось, запись остановлена ({}). Продолжить с перезаписью старых записей: /recorder ok, или /recorder limit N.\n📹 Camera recorder: the space is full, recording paused. Go on overwriting: /recorder ok", status.trim()),
+            )
+            .await;
+        }
+        full = now_full;
+    }
+}
+
 async fn notify_loop(st: Shared) {
     tokio::time::sleep(std::time::Duration::from_secs(60)).await;
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(300));
@@ -2915,6 +2954,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(notify_loop(state.clone()));
     tokio::spawn(telegram::bot_loop(state.clone()));
     tokio::spawn(schedule_loop(state.clone()));
+    tokio::spawn(recorder_watch(state.clone()));
 
     if state.election.ha {
         tokio::spawn(ha_loop(state.clone()));

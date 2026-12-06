@@ -82,8 +82,8 @@ pub async fn run(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<Req
         tgcmd::wiz_cancel(PANEL_CHAT);
         if let Some(r) = tgcmd::handle(&st, PANEL_CHAT, text, ru).await {
             // The panel is the admin, already signed in: dangerous actions run right away.
-            if let Some(tgcmd::Danger::Run { node, command }) = &r.danger {
-                return Ok(Json(match sessions::start(&st, node, command, "").await {
+            if let Some(tgcmd::Danger::Run { node, distro, command }) = &r.danger {
+                return Ok(Json(match sessions::start_in(&st, node, distro, command, "").await {
                     Ok(x) => Out {
                         text: format!("▶ {} · {} · {}", x.title, if x.node.is_empty() { "-" } else { &x.node }, x.id),
                         open: Some((if x.node.is_empty() { "-".into() } else { x.node.clone() }, x.id)),

@@ -119,6 +119,12 @@ pub struct App {
     /// Demo on a small computer: no minimum RAM, tiny reservations (it may run slowly).
     #[serde(default)]
     pub lite: bool,
+    /// The container's command instead of the image's own (a small app made of a script).
+    #[serde(default)]
+    pub command: Vec<String>,
+    /// Run it on this node (the owner's choice); empty: the farm picks.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub pin_node: String,
 }
 
 fn default_app_cpu() -> u32 {
@@ -260,9 +266,13 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
             } else {
                 json!({ "cpu": format!("{}m", app.cpu_millis), "memory": format!("{}Mi", app.mem_mb) })
             },
-            "limits":   { "memory": format!("{}Mi", app.mem_mb * 2) }
+            // Reservations stay small; the ceiling leaves room for bursts (transcoding, scans).
+            "limits":   { "memory": format!("{}Mi", (app.mem_mb * 4).max(1024)) }
         }
     });
+    if !app.command.is_empty() {
+        container["command"] = json!(app.command);
+    }
     let mut volumes = vec![];
     let mut mounts = vec![];
     if app.shm_mb > 0 {
@@ -363,6 +373,9 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
         if let Some(rc) = gpu_runtime {
             spec["runtimeClassName"] = json!(rc);
         }
+    }
+    if !app.pin_node.is_empty() {
+        deployment["spec"]["template"]["spec"]["nodeSelector"] = json!({ "kubernetes.io/hostname": app.pin_node });
     }
     if app.host_network {
         let spec = &mut deployment["spec"]["template"]["spec"];

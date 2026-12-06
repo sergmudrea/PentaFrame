@@ -22,6 +22,36 @@ pub struct Session {
     pub finished: bool,
 }
 
+/// Systems a program can run in (a container on that computer, with its network).
+pub const DISTROS: &[(&str, &str)] = &[
+    ("kali", "docker.io/kalilinux/kali-rolling:latest"),
+    ("ubuntu", "docker.io/library/ubuntu:24.04"),
+    ("debian", "docker.io/library/debian:trixie"),
+    ("fedora", "docker.io/library/fedora:latest"),
+    ("arch", "docker.io/library/archlinux:latest"),
+    ("alpine", "docker.io/library/alpine:latest"),
+];
+
+/// The command wrapped to run inside a distro container: k3s's containerd, else Docker or Podman.
+/// Its home (/root) is kept on the computer in /var/lib/pf-distro/<name>, so installed
+/// tools and files are there next time.
+fn in_distro(distro: &str, id: &str, command: &str) -> Result<String, String> {
+    let Some((name, image)) = DISTROS.iter().find(|d| d.0 == distro) else {
+        return Err(format!("unknown system {distro}: {}", DISTROS.iter().map(|d| d.0).collect::<Vec<_>>().join(", ")));
+    };
+    let shell = if *name == "alpine" { "sh" } else { "bash" };
+    let cmd = if command.trim().is_empty() { format!("{shell} -l") } else { command.to_string() };
+    let q = brain::sh_quote(&cmd);
+    let home = format!("/var/lib/pf-distro/{name}");
+    Ok(format!(
+        "mkdir -p {home}; if command -v k3s >/dev/null; then echo 'getting {name}…'; k3s ctr image pull {image} >/dev/null && \
+k3s ctr run --rm -t --net-host --privileged --mount type=bind,src={home},dst=/root,options=rbind:rw {image} {id}-c {shell} -lc {q}; \
+elif command -v docker >/dev/null; then docker run --rm -it --network host --privileged -v {home}:/root {image} {shell} -lc {q}; \
+elif command -v podman >/dev/null; then podman run --rm -it --network host --privileged -v {home}:/root {image} {shell} -lc {q}; \
+else echo 'no container runtime here (k3s, docker or podman)'; fi"
+    ))
+}
+
 pub fn valid_id(id: &str) -> bool {
     id.len() == 9 && id.starts_with("pf-") && id[3..].chars().all(|c| c.is_ascii_hexdigit())
 }
@@ -65,30 +95,38 @@ pub fn default_node(st: &AppState) -> String {
         .unwrap_or_default()
 }
 
-pub async fn start(st: &AppState, node: &str, command: &str, title: &str) -> Result<Session, String> {
+/// `distro` empty: on the computer itself; else inside that system (kali, ubuntu...).
+pub async fn start_in(st: &AppState, node: &str, distro: &str, command: &str, title: &str) -> Result<Session, String> {
     let command = command.trim();
-    if command.is_empty() || command.len() > 4000 {
+    if (command.is_empty() && distro.is_empty()) || command.len() > 4000 {
         return Err("give a command (up to 4000 characters)".into());
     }
     let node = if node.is_empty() { default_node(st) } else { node.to_string() };
     let id = format!("pf-{}", random_hex(3));
-    let title =
-        if title.trim().is_empty() { command.split_whitespace().next().unwrap_or("program").to_string() } else { title.trim().chars().take(60).collect() };
+    let title = if !title.trim().is_empty() {
+        title.trim().chars().take(60).collect()
+    } else if !distro.is_empty() {
+        format!("{distro}: {}", command.split_whitespace().next().unwrap_or("shell"))
+    } else {
+        command.split_whitespace().next().unwrap_or("program").to_string()
+    };
+    let shown = if distro.is_empty() { command.to_string() } else { format!("[{distro}] {}", if command.is_empty() { "shell" } else { command }) };
+    let run = if distro.is_empty() { command.to_string() } else { in_distro(distro, &id, command)? };
     let now = now();
     // The window keeps a shell after the program ends, so its output stays and you can go on.
-    let inner = format!("{command}; e=$?; tmux set-option -t {id} @pf_done 1 2>/dev/null; echo; echo \"[program finished, exit $e]\"; exec bash -l");
+    let inner = format!("{run}; e=$?; tmux set-option -t {id} @pf_done 1 2>/dev/null; echo; echo \"[program finished, exit $e]\"; exec bash -l");
     let script = format!(
         "{PREP}; tmux new-session -d -s {id} -x 220 -y 50 -- bash -lc {inner} && tmux set-option -t {id} @pf_cmd {cmd} && tmux set-option -t {id} @pf_title {title} && tmux set-option -t {id} @pf_started {now} && tmux set-option -t {id} history-limit 20000 >/dev/null && echo started",
         inner = brain::sh_quote(&inner),
-        cmd = brain::sh_quote(command),
+        cmd = brain::sh_quote(&shown),
         title = brain::sh_quote(&title),
     );
     let (code, out) = brain_exec(st, node_arg(&node), &script, None).await;
     if code != 0 {
         return Err(format!("could not start on {}: {}", if node.is_empty() { "this computer" } else { &node }, brain::tail(&out, 500)));
     }
-    tracing::info!(%id, node = %node, command, "program started in a window");
-    Ok(Session { id, node, command: command.to_string(), title, started: now, finished: false })
+    tracing::info!(%id, node = %node, command, distro, "program started in a window");
+    Ok(Session { id, node, command: shown, title, started: now, finished: false })
 }
 
 /// Every program window on every computer of the farm.
@@ -180,6 +218,9 @@ pub async fn stop(st: &AppState, node: &str, id: &str) -> Result<(), String> {
 pub struct StartReq {
     #[serde(default)]
     node: String,
+    #[serde(default)]
+    distro: String,
+    #[serde(default)]
     command: String,
     #[serde(default)]
     title: String,
@@ -219,7 +260,7 @@ pub async fn api_list(State(st): State<Shared>, headers: HeaderMap) -> ApiResult
 
 pub async fn api_start(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<StartReq>) -> ApiResult<Session> {
     require_admin(&st, &headers)?;
-    start(&st, &r.node, &r.command, &r.title).await.map(Json).map_err(bad)
+    start_in(&st, &r.node, &r.distro, &r.command, &r.title).await.map(Json).map_err(bad)
 }
 
 pub async fn api_read(

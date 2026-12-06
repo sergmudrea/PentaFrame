@@ -162,6 +162,7 @@
   .feed .out { background: #0f1418; color: #d6e2ea; border-radius: 8px; padding: 8px 12px; font: 12.5px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; max-width: 100%; }
   .feed .out.ai { background: var(--surface); color: var(--ink); font-family: inherit; font-size: 14px; border: 1px solid var(--line); }
   .feed .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  select.where { width: auto; max-width: 150px; padding: 5px 6px; font-size: 12.5px; }
   .win-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
   .win-tab { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; white-space: normal; max-width: 280px; }
   .win-tab.on { border-color: var(--act); box-shadow: inset 0 -3px 0 var(--act); }
@@ -318,8 +319,9 @@
         <form class="job" id="progForm">
           <label class="wide">Что запустить<select id="progPreset"></select></label>
           <label class="wide">На каком компьютере<select name="node" id="progNode"></select></label>
+          <label class="wide">Где запустить<select name="distro"><option value="">прямо на компьютере</option><option value="kali">Kali Linux</option><option value="ubuntu">Ubuntu</option><option value="debian">Debian</option><option value="fedora">Fedora</option><option value="arch">Arch</option><option value="alpine">Alpine</option></select></label>
           <label class="wide">Название окна<input name="title" placeholder="например: скан офиса"></label>
-          <label class="full">Команда<input name="command" class="code" required placeholder="nmap -sV 192.168.1.1"></label>
+          <label class="full">Команда (для консоли системы можно оставить пустой)<input name="command" class="code" placeholder="nmap -sV 192.168.1.1"></label>
           <div class="actions"><button class="primary" type="submit">Запустить</button></div>
         </form></details>
       </div>
@@ -769,6 +771,8 @@ const EN = {
   "Программы в окнах": "Programs in windows", "Запустить из списка": "Start from a list",
   "Каждая работает на своём компьютере фермы и не останавливается, когда вы уходите. Нажмите на окно — увидите вывод и сможете вводить.": "Each runs on its own farm computer and keeps going when you leave. Click a window to see its output and type into it.",
   "/help · $ df -h · /run nmap -sn 192.168.1.0/24 · или задача: поставь Nextcloud на данные в /srv/cloud": "/help · $ df -h · /run nmap -sn 192.168.1.0/24 · or a task: install Nextcloud with data in /srv/cloud",
+  "Где запустить": "Where to run", "прямо на компьютере": "on the computer itself", "Консоль Kali Linux (пентест)": "Kali Linux console (pentest)", "Напишите команду": "Write a command",
+  "Команда (для консоли системы можно оставить пустой)": "Command (empty for a system console)",
   "Программы": "Programs", "Запустить": "Start", "Что запустить": "What to start", "На каком компьютере": "On which computer", "Название окна": "Window name",
   "например: скан офиса": "e.g. office scan", "Команда": "Command", "Открытые окна": "Open windows", "Закрыть окно": "Close the window", "Прервать программу": "Interrupt the program",
   "Нажмите на окно, чтобы смотреть его вывод и вводить команды.": "Click a window to watch its output and type into it.",
@@ -790,6 +794,7 @@ const EN = {
   "Ключ: {k}": "Key: {k}", "ключ необязателен": "the key is optional", "Вставьте адрес целиком: https://…": "Paste the whole address: https://…", "Вставьте ключ": "Paste the key",
   "Программа на ферме: нужен {r}. Если не запустится — попросите ассистента «поставь Node.js и uv».": "A program on the farm: needs {r}. If it does not start, ask the assistant to install Node.js and uv.",
   "Подключённые инструменты и «Другое»: по строке «имя адрес» или «имя команда». Ключи: ИМЯ=значение, заголовки: bearer=токен; noask — без подтверждения": "Connected tools and \"Other\": one per line, \"name address\" or \"name command\". Keys: NAME=value, headers: bearer=token; noask: no approval",
+  "куда: сама выберет": "where: the farm picks", "Рассчитано на {n} ГБ ОЗУ, у самого большого узла {m} ГБ: поставлю облегчённо — заработает, но может быть медленнее.": "Made for {n} GB of RAM, the biggest node has {m} GB: I will install it light; it works but may be slower.",
   "Запустить как демо": "Run as a demo", "демо": "demo", "Запускается как демо — без требований к памяти": "Starting as a demo, with no memory requirements",
   "Без требований к памяти и с маленьким резервом: чтобы посмотреть, как это работает, на слабом компьютере. Может работать медленно": "No memory requirements and small reservations: to see how it works on a small computer. It may run slowly",
   "Не хватает памяти: нужно от {n} ГБ, у самого большого узла {m} ГБ.": "Not enough memory: needs {n} GB, the biggest node has {m} GB.",
@@ -984,7 +989,9 @@ function hostLine(n) {
 }
 
 function renderNodes(list) {
-  maxNodeRam = Math.max(0, ...list.filter(n => n.status === "active" && !n.host).map(n => Math.round((n.passport.ram_mb || 0) / 1024)));
+  const act = list.filter(n => n.status === "active" && !n.host);
+  maxNodeRam = Math.max(0, ...act.map(n => Math.round((n.passport.ram_mb || 0) / 1024)));
+  activeNodes = act.map(n => n.name);
   const rows = list.filter(n => n.status !== "retired");
   if (!rows.length) {
     $("nodes").innerHTML = `<tr><td colspan="10" class="empty">Узлов пока нет. Включите компьютер с загрузкой по сети — он появится здесь сам.</td></tr>`;
@@ -1029,7 +1036,7 @@ function renderNodes(list) {
   }).join("");
 }
 
-let maxNodeRam = 0; // GB of the biggest working node: decides whether an app fits or needs the demo mode
+let maxNodeRam = 0, activeNodes = []; // GB of the biggest working node: decides whether an app fits or needs the demo mode
 function renderApps(apps) {
   $("apps").innerHTML = apps.map(a => {
     const url = `${a.tls ? "https" : "http"}://${location.hostname}:${a.node_port}`;
@@ -1038,15 +1045,16 @@ function renderApps(apps) {
       : '<span class="badge s-pending">запускается</span>';
     const fits = !maxNodeRam || maxNodeRam >= a.min_node_ram_gb;
     const lite = `<button data-act="install" data-lite="1" data-app="${esc(a.name)}" title="Без требований к памяти и с маленьким резервом: чтобы посмотреть, как это работает, на слабом компьютере. Может работать медленно">Запустить как демо</button>`;
+    const where = activeNodes.length > 1 ? `<select class="where" data-where="${esc(a.name)}" title="${esc(t("На каком компьютере"))}"><option value="">${esc(t("куда: сама выберет"))}</option>${activeNodes.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select>` : "";
     const btn = a.installed
       ? `<span><button data-act="logs" data-app="${esc(a.name)}">Логи</button> <button class="danger" data-act="remove" data-app="${esc(a.name)}">Удалить</button></span>`
-      : fits ? `<button class="primary" data-act="install" data-app="${esc(a.name)}">Установить</button>` : lite;
+      : `<span style="display:flex;gap:6px;align-items:center">${where}<button class="primary" data-act="install" data-app="${esc(a.name)}">Установить</button></span>`;
     const why = { no_memory: t("Не хватает памяти: нужно от {n} ГБ, у самого большого узла {m} ГБ.", { n: a.min_node_ram_gb, m: maxNodeRam }),
                   no_node: t("Нет подходящего узла: нужно от {n} ГБ ОЗУ, у самого большого {m} ГБ.", { n: a.min_node_ram_gb, m: maxNodeRam }),
                   pulling: t("Скачивается образ — на медленной сети это несколько минут."), crash: t("Падает при запуске — откройте логи."),
                   starting: t("Запускается…") }[a.reason || ""] || "";
     const fix = (a.reason === "no_memory" || a.reason === "no_node") && !a.lite_installed ? `<div class="row"><span class="sub">${t("Можно запустить как демо — посмотреть, что работает.")}</span>${lite}</div>` : "";
-    const tooBig = !a.installed && !fits ? `<div class="hint" style="margin:0">${t("Нужно от {n} ГБ ОЗУ, у самого большого узла {m} ГБ. Можно запустить как демо: без требований к памяти, может работать медленнее.", { n: a.min_node_ram_gb, m: maxNodeRam })}</div>` : "";
+    const tooBig = !a.installed && !fits ? `<div class="hint" style="margin:0">${t("Рассчитано на {n} ГБ ОЗУ, у самого большого узла {m} ГБ: поставлю облегчённо — заработает, но может быть медленнее.", { n: a.min_node_ram_gb, m: maxNodeRam })}</div>` : "";
     return `<div class="card">
       <h3>${esc(lang === "ru" && a.title_ru ? a.title_ru : a.title)}</h3>
       <p>${esc(lang === "ru" && a.description_ru ? a.description_ru : t(a.description))}</p>
@@ -1421,7 +1429,8 @@ document.addEventListener("click", async (ev) => {
     }
     if (act === "promote") { await api(`/nodes/${b.dataset.id}/promote`, { method: "POST" }); toast("Узел становится главным — займёт около минуты"); }
     if (act === "demote")  { await api(`/nodes/${b.dataset.id}/demote`, { method: "POST" }); toast("Узел снимается с главных и станет рабочим"); }
-    if (act === "install") { await api(`/apps/${b.dataset.app}/install${b.dataset.lite ? "?lite=true" : ""}`, { method: "POST" }); toast(b.dataset.lite ? "Запускается как демо — без требований к памяти" : "Сервис ставится — ферма сама выберет узел"); }
+    if (act === "install") { const w = document.querySelector(`select[data-where="${b.dataset.app}"]`); const q = new URLSearchParams(); if (b.dataset.lite) q.set("lite", "true"); if (w && w.value) q.set("node", w.value);
+      await api(`/apps/${b.dataset.app}/install${q.toString() ? "?" + q : ""}`, { method: "POST" }); toast(b.dataset.lite ? "Запускается как демо — без требований к памяти" : "Сервис ставится — ферма сама выберет узел"); }
     if (act === "remove")  { await api(`/apps/${b.dataset.app}/remove`, { method: "POST" }); toast("Сервис удалён, данные на диске сохранены"); }
     if (act === "deljob")  { await api(`/jobs/${b.dataset.job}`, { method: "DELETE" }); toast("Задача удалена"); }
   } catch (e) { toast(e.message, true); }
@@ -1536,6 +1545,7 @@ const PROG_PRESETS = [
   ["htop: нагрузка компьютера", NEED("htop") + "htop"],
   ["ping: связь с интернетом", "ping 1.1.1.1"],
   ["Python", NEED("python3") + "python3"],
+  ["Консоль Kali Linux (пентест)", "", "kali"],
   ["Своя команда", ""],
 ];
 let progOpen = null, progTimer = null, progList = [];
@@ -1548,7 +1558,7 @@ function fillProgForm(nodes, def) {
     $("progForm").elements.command.value = PROG_PRESETS[0][1];
   }
 }
-$("progPreset").addEventListener("change", (e) => { const p = PROG_PRESETS[+e.target.value]; $("progForm").elements.command.value = p[1]; $("progForm").elements.title.value = p[1] ? t(p[0]).split(":")[0] : ""; $("progForm").elements.command.focus(); });
+$("progPreset").addEventListener("change", (e) => { const p = PROG_PRESETS[+e.target.value]; $("progForm").elements.command.value = p[1]; $("progForm").elements.distro.value = p[2] || ""; $("progForm").elements.title.value = p[1] ? t(p[0]).split(":")[0] : ""; $("progForm").elements.command.focus(); });
 async function renderPrograms() {
   try {
     const r = await api("/sessions"); progList = r.sessions; fillProgForm(r.nodes, r.default_node);
@@ -1596,9 +1606,10 @@ $("progForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = new FormData(ev.target);
   const command = (f.get("command") || "").trim();
+  if (!command && !f.get("distro")) { toast(t("Напишите команду"), true); return; }
   if (/АДРЕС/.test(command)) { toast(t("Замените АДРЕС на адрес компьютера"), true); return; }
   try {
-    const s = await api("/sessions", { method: "POST", body: JSON.stringify({ node: f.get("node") || "", command, title: (f.get("title") || "").trim() }) });
+    const s = await api("/sessions", { method: "POST", body: JSON.stringify({ node: f.get("node") || "", distro: f.get("distro") || "", command, title: (f.get("title") || "").trim() }) });
     toast(t("Запущено: {t}", { t: s.title })); await renderPrograms(); openWin(s.id, s.node || "-");
   } catch (e) { toast(e.message, true); }
 });

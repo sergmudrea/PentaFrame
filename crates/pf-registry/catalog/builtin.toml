@@ -15,7 +15,7 @@ node_port = 30080
 data_path = "/srv"
 cpu_millis = 100
 mem_mb = 128
-min_node_ram_gb = 2
+min_node_ram_gb = 0
 prefer_role = "storage"
 
 [[app]]
@@ -29,8 +29,8 @@ container_port = 8096
 node_port = 30096
 data_path = "/config"
 cpu_millis = 1000
-mem_mb = 1024
-min_node_ram_gb = 4
+mem_mb = 512
+min_node_ram_gb = 2
 prefer_gpu = true
 prefer_role = "storage"
 
@@ -45,8 +45,8 @@ container_port = 3001
 node_port = 30301
 data_path = "/app/data"
 cpu_millis = 100
-mem_mb = 192
-min_node_ram_gb = 2
+mem_mb = 128
+min_node_ram_gb = 0
 
 [[app]]
 name = "ai"
@@ -76,8 +76,8 @@ container_port = 3000
 node_port = 30053
 data_path = "/opt/adguardhome/work"
 cpu_millis = 100
-mem_mb = 128
-min_node_ram_gb = 1
+mem_mb = 96
+min_node_ram_gb = 0
 
 [[app]]
 name = "desktop"
@@ -90,8 +90,8 @@ container_port = 3000
 node_port = 30300
 data_path = "/config"
 cpu_millis = 1000
-mem_mb = 2048
-min_node_ram_gb = 4
+mem_mb = 1024
+min_node_ram_gb = 2
 shm_mb = 1024
 secret_env = ["PASSWORD"]
 [app.env]
@@ -111,8 +111,8 @@ container_port = 21116
 node_port = 31116
 data_path = "/data"
 cpu_millis = 100
-mem_mb = 128
-min_node_ram_gb = 2
+mem_mb = 64
+min_node_ram_gb = 0
 host_network = true
 [app.env]
 ENCRYPTED_ONLY = "1"
@@ -148,8 +148,8 @@ tls = true
 data_path = "/config"
 extra_data = ["/media/frigate"]
 cpu_millis = 2000
-mem_mb = 2048
-min_node_ram_gb = 4
+mem_mb = 1024
+min_node_ram_gb = 2
 shm_mb = 512
 prefer_gpu = true
 prefer_role = "storage"
@@ -186,8 +186,8 @@ container_port = 1984
 node_port = 31984
 data_path = "/config"
 cpu_millis = 300
-mem_mb = 256
-min_node_ram_gb = 1
+mem_mb = 128
+min_node_ram_gb = 0
 [app.init_files]
 "go2rtc.yaml" = """
 # PENTAFRAME: add your cameras here, one line each, then restart the app.
@@ -208,3 +208,70 @@ data_path = "/data"
 cpu_millis = 1000
 mem_mb = 2048
 min_node_ram_gb = 4
+
+[[app]]
+name = "recorder"
+title = "Camera recorder (ring)"
+title_ru = "Видеорегистратор (кольцевая запись)"
+description = "Records IP cameras around the clock in a fixed space: when full it overwrites the oldest, or pauses and asks you first (/recorder mode ask). Recordings in the browser; cameras: /recorder add name rtsp://..."
+description_ru = "Круглосуточная запись IP-камер в заданный объём: когда место кончается, пишет поверх самого старого или останавливается и спрашивает (/recorder mode ask). Записи — в браузере; камеры: /recorder add имя rtsp://…"
+image = "docker.io/library/alpine:3.22"
+command = ["sh", "-c", "apk add -q --no-cache ffmpeg python3 && (python3 -m http.server 8080 -d /data/rec >/dev/null 2>&1 &) && exec sh /data/recorder.sh"]
+container_port = 8080
+node_port = 30880
+data_path = "/data"
+cpu_millis = 200
+mem_mb = 128
+min_node_ram_gb = 0
+prefer_role = "storage"
+[app.init_files]
+"cameras.txt" = """
+# One camera per line: name rtsp-address (the recorder picks up changes within a minute).
+# door rtsp://user:password@192.168.1.64:554/stream1
+"""
+"recorder.sh" = """#!/bin/sh
+# PENTAFRAME ring recorder. Records every camera in cameras.txt in short files and keeps
+# all recordings under LIMIT_GB (settings.env):
+#   MODE=overwrite  the oldest files are overwritten, quietly;
+#   MODE=ask        recording pauses when full and the farm asks you ("/recorder ok" goes on).
+D=/data; R=$D/rec; mkdir -p "$R"
+[ -f $D/settings.env ] || printf 'LIMIT_GB=20\\nMODE=overwrite\\nSEGMENT_MIN=5\\n' > $D/settings.env
+status() { echo "$1" > $D/STATUS; echo "[$(date '+%F %T')] $1"; }
+stop_all() { [ -f $D/.pids ] && kill $(cat $D/.pids) 2>/dev/null; rm -f $D/.pids; pkill -f 'ffmpeg .*-f segment' 2>/dev/null; }
+start_all() {
+  stop_all
+  grep -v '^[[:space:]]*#' $D/cameras.txt | while read -r name url; do
+    [ -n "$name" ] && [ -n "$url" ] || continue
+    mkdir -p "$R/$name"
+    ( while [ ! -f $D/PAUSED ]; do
+        ffmpeg -nostdin -loglevel error -rtsp_transport tcp -i "$url" -c copy -map 0 -f segment \\
+          -segment_time $((SEGMENT_MIN*60)) -reset_timestamps 1 -strftime 1 "$R/$name/%Y%m%d-%H%M%S.mkv"
+        sleep 5
+      done ) &
+    echo $! >> $D/.pids
+  done
+}
+. $D/settings.env
+start_all; status "recording"
+last=$(cksum < $D/cameras.txt)
+while :; do
+  sleep 30
+  . $D/settings.env
+  now=$(cksum < $D/cameras.txt)
+  if [ "$now" != "$last" ]; then last=$now; start_all; status "cameras reloaded, recording"; fi
+  used=$(du -sm "$R" | cut -f1); limit=$((LIMIT_GB*1024))
+  if [ "$used" -gt "$limit" ]; then
+    if [ "$MODE" = ask ] && [ ! -f $D/OVERWRITE_OK ]; then
+      if [ ! -f $D/PAUSED ]; then touch $D/PAUSED; stop_all; status "FULL: ${used} MB of ${LIMIT_GB} GB, recording paused until overwriting is allowed"; fi
+      continue
+    fi
+    while [ "$(du -sm "$R" | cut -f1)" -gt $((limit*95/100)) ]; do
+      f=$(find "$R" -type f -name '*.mkv' | sed 's#.*/##' | sort | head -1)
+      [ -n "$f" ] || break
+      find "$R" -type f -name "$f" -delete
+    done
+    status "recording, overwriting the oldest (kept under ${LIMIT_GB} GB)"
+  fi
+  if [ -f $D/PAUSED ] && { [ "$MODE" != ask ] || [ -f $D/OVERWRITE_OK ]; }; then rm -f $D/PAUSED; start_all; status "recording"; fi
+done
+"""

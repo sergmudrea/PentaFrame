@@ -155,6 +155,8 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
   | Speech to text | Speaches (Whisper) | 30800 |
   | Video surveillance | Frigate: recorder and viewer for IP cameras, motion and object detection | 30971 (https) |
   | Camera viewer | go2rtc: live view of IP cameras, light enough for a Raspberry Pi | 31984 |
+  | Camera recorder | ring recording in a fixed space: overwrites the oldest, or pauses and asks (`/recorder`) | 30880 |
+  | HexStrike | 150+ pentest tools for the assistant (MCP) | 30888 |
 
 - **Your own apps:** any Docker image from the panel, or TOML files in `/etc/pf/catalog/` ([examples](deploy/catalog/)).
 - **Distributed jobs:** N pieces, M at a time, across nodes.
