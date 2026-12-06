@@ -1172,6 +1172,10 @@ async fn list_nodes(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<V
         }
     }
     drop(live);
+    let labels = st.settings.read().unwrap().node_labels.clone();
+    for n in &mut list {
+        n.label = labels.get(&n.node_id).cloned().unwrap_or_default();
+    }
     if let Some(d) = local_disk() {
         // The registry's own computer (the ready VM): its disk even without an agent report.
         if let Some(n) = list.iter_mut().find(|n| n.control == ControlState::Control && n.disk.is_none()) {
@@ -1320,6 +1324,8 @@ async fn install_app(State(st): State<Shared>, Path(name): Path<String>, Query(q
 /// Installs a catalog app (the panel and the Telegram /install). Lite: a demo that
 /// fits a small computer (no minimum RAM, tiny reservations).
 async fn install_app_named(st: &Shared, name: &str, lite: bool, node: &str) -> Result<(), AppError> {
+    let node = resolve_node(st, node);
+    let node = node.as_str();
     let mut app = st.find_app(name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
     // No computer big enough: start it anyway with small reservations, so it can be tried.
     let nodes = st.db.lock().unwrap().list()?;
@@ -2033,10 +2039,62 @@ async fn host_exec(st: &AppState, node_id: &str, name: &str, command: &str) -> (
     (-1, format!("{name} did not answer in time (asleep or offline?)"))
 }
 
+/// A computer's farm name from what the owner typed: its short name (label) or its farm name.
+fn resolve_node(st: &AppState, name: &str) -> String {
+    let labels = st.settings.read().unwrap().node_labels.clone();
+    let Some((id, _)) = labels.iter().find(|(_, l)| l.eq_ignore_ascii_case(name)) else { return name.to_string() };
+    st.db.lock().unwrap().by_id(id).ok().flatten().map(|n| n.name).unwrap_or_else(|| name.to_string())
+}
+
+#[derive(Deserialize)]
+struct LabelReq {
+    #[serde(default)]
+    label: String,
+}
+
+/// Gives a computer a short name for @name (empty: none).
+async fn set_label(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap, Json(r): Json<LabelReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    set_node_label(&st, &id, &r.label).map_err(|e| err(StatusCode::BAD_REQUEST, &e))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn set_node_label(st: &AppState, id: &str, label: &str) -> Result<(), String> {
+    let label = label.trim().trim_start_matches('@').to_string();
+    let rows = st.db.lock().unwrap().list().map_err(|e| e.to_string())?;
+    if !rows.iter().any(|n| n.node_id == id) {
+        return Err("no such computer".into());
+    }
+    if !label.is_empty() {
+        let ok = label.chars().count() <= 24 && label.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_');
+        if !ok {
+            return Err("short name: letters, digits, - and _, up to 24".into());
+        }
+        if tgcmd::THIS.contains(&label.to_lowercase().as_str()) {
+            return Err("this name is taken by @this (the orchestrator's computer)".into());
+        }
+        let mut s = st.settings.read().unwrap().clone();
+        let taken = s.node_labels.iter().any(|(i, l)| i != id && l.eq_ignore_ascii_case(&label))
+            || rows.iter().any(|n| n.node_id != id && n.name.eq_ignore_ascii_case(&label));
+        if taken {
+            return Err("another computer already has this name".into());
+        }
+        s.node_labels.insert(id.to_string(), label);
+        st.save_settings(s).map_err(|e| format!("{e:#}"))?;
+    } else {
+        let mut s = st.settings.read().unwrap().clone();
+        s.node_labels.remove(id);
+        st.save_settings(s).map_err(|e| format!("{e:#}"))?;
+    }
+    Ok(())
+}
+
 async fn brain_exec(st: &AppState, node: Option<&str>, script: &str, stdin: Option<&str>) -> (i32, String) {
     let Some(n) = node else {
         return brain::run(&st.cfg.brain, script, stdin).await.unwrap_or_else(|e| (-1, format!("could not run: {e:#}")));
     };
+    let resolved = resolve_node(st, n);
+    let n = resolved.as_str();
     let host = st.db.lock().unwrap().list().ok().and_then(|l| l.into_iter().find(|x| x.name == n && x.status == NodeStatus::Active && x.host.is_some()));
     if let Some(h) = host {
         if stdin.is_some() {
@@ -2997,6 +3055,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/nodes/{id}/retire", post(retire))
         .route("/api/v1/nodes/{id}/promote", post(promote))
         .route("/api/v1/nodes/{id}/role", post(set_role))
+        .route("/api/v1/nodes/{id}/label", axum::routing::put(set_label))
         .route("/api/v1/nodes/{id}/usb", post(share_usb))
         .route("/api/v1/brain", get(get_brain))
         .route("/api/v1/brain/settings", axum::routing::put(set_brain))

@@ -10,6 +10,7 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("nodes", "Компьютеры фермы", "The farm's computers"),
     ("tasks", "Последние задачи", "Recent tasks"),
     ("log", "Журнал: что отправлено и что ответили", "Log: what was sent and the answers"),
+    ("name", "Короткое имя компьютеру: /name длинное короткое", "A short name for a computer: /name long short"),
     ("programs", "Программы в окнах на компьютерах фермы", "Programs in windows on the farm's computers"),
     ("run", "Запустить программу в окне: /run команда", "Start a program in a window: /run command"),
     ("logs", "Логи приложения или окна: /logs имя", "Logs of an app or window: /logs name"),
@@ -64,6 +65,7 @@ pub fn help(ru: bool) -> String {
              • /команда — ферме: /help, /status, /apps, /install files\n\
              • @имя команда — этому компьютеру: @pc1 apt install -y htop, @pc1 df -h, @win dir C:\\\n\
              • @имя /help — что это за компьютер и что на нём работает\n\
+             • @this команда — компьютеру оркестратора (главному): @this df -h\n\
              • df -h, ping, apt, nmap… (или $ команда) — главному компьютеру фермы\n\
              • /install files @pc1 — приложение на нужный компьютер\n\
              • обычный текст — задача ИИ: «поставь Nextcloud на /srv/cloud»\n\n\
@@ -96,6 +98,7 @@ pub fn help(ru: bool) -> String {
              • /command — the farm: /help, /status, /apps, /install files\n\
              • @name command — that computer: @pc1 apt install -y htop, @pc1 df -h, @win dir C:\\\n\
              • @name /help — what that computer is and what works there\n\
+             • @this command — the orchestrator's (main) computer: @this df -h\n\
              • df -h, ping, apt, nmap… (or $ command) — the farm's main computer\n\
              • /install files @pc1 — an app on the computer you pick\n\
              • plain text — a task for the AI: \"install Nextcloud on /srv/cloud\"\n\n\
@@ -387,9 +390,9 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
             for a in &apps {
                 let s = status.iter().find(|x| x.app.name == a.name);
                 let mark = match s {
-                    Some(x) if x.ready => "🟢",
-                    Some(x) if x.installed => "🟡",
-                    _ => "⚪",
+                    Some(x) if x.ready => "✅",
+                    Some(x) if x.installed => "⏳",
+                    _ => "▫️",
                 };
                 let title = if ru { a.title_ru.clone().unwrap_or_else(|| a.title.clone()) } else { a.title.clone() };
                 let why = match s.map(|x| x.reason.as_str()) {
@@ -407,8 +410,8 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
                 out.push(format!("{mark} {} — {title}{why}", a.name));
             }
             out.push(say(
-                "\n🟢 работает · 🟡 запускается · ⚪ не установлено\nУстановить: кнопкой или /install имя",
-                "\n🟢 running · 🟡 starting · ⚪ not installed\nInstall: a button or /install name",
+                "\n✅ работает · ⏳ запускается · ▫️ не установлено\nУстановить: кнопкой или /install имя",
+                "\n✅ running · ⏳ starting · ▫️ not installed\nInstall: a button or /install name",
             ));
             let free: Vec<serde_json::Value> = apps
                 .iter()
@@ -520,6 +523,29 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
         }
         "recorder" => Some(recorder_cmd(st, &args, ru).await),
         "log" | "history" => plain(history_text(st, &args, ru)),
+        "name" | "rename" => plain(match args.as_slice() {
+            [who, new] => {
+                let rows = st.db.lock().unwrap().list().unwrap_or_default();
+                let target = resolve_node(st, who.trim_start_matches('@'));
+                match rows.iter().find(|n| n.name.eq_ignore_ascii_case(&target) || n.node_id.starts_with(*who)) {
+                    Some(n) => match set_node_label(st, &n.node_id, if *new == "-" { "" } else { new }) {
+                        Ok(()) => {
+                            if ru {
+                                format!("✅ {} теперь @{} — например: @{} df -h", n.name, new.trim_start_matches('@'), new.trim_start_matches('@'))
+                            } else {
+                                format!("✅ {} is now @{} — e.g. @{} df -h", n.name, new.trim_start_matches('@'), new.trim_start_matches('@'))
+                            }
+                        }
+                        Err(e) => format!("⚠️ {e}"),
+                    },
+                    None => say(&format!("⚠️ Нет компьютера «{who}». Список: /nodes"), &format!("⚠️ No computer \"{who}\". List: /nodes")),
+                }
+            }
+            _ => say(
+                "Короткое имя компьютеру: /name pf-virtualbox-15704f laptop — дальше @laptop df -h. Убрать: /name laptop -",
+                "A short name for a computer: /name pf-virtualbox-15704f laptop — then @laptop df -h. Remove: /name laptop -",
+            ),
+        }),
         "update" => {
             if args.first() == Some(&"log") {
                 let u = update_state(st);
@@ -664,14 +690,15 @@ fn nodes(st: &AppState, ru: bool) -> String {
     if st.cfg.standalone {
         return if ru { "Это компьютер без фермы.".into() } else { "This computer has no farm.".into() };
     }
+    let labels = st.settings.read().unwrap().node_labels.clone();
     let list = st.db.lock().unwrap().list().unwrap_or_default();
     let mut out = vec![];
     for n in list.iter().filter(|n| n.status != NodeStatus::Retired) {
         let (icon, word) = match (n.status, n.asleep) {
             (_, true) => ("💤", if ru { "спит" } else { "asleep" }),
-            (NodeStatus::Active, _) => ("🟢", if ru { "работает" } else { "up" }),
+            (NodeStatus::Active, _) => ("✅", if ru { "работает" } else { "up" }),
             (NodeStatus::Pending, _) => ("⏳", if ru { "ждёт одобрения" } else { "waiting for approval" }),
-            (NodeStatus::Approved, _) => ("🟡", if ru { "подключается" } else { "joining" }),
+            (NodeStatus::Approved, _) => ("🔄", if ru { "подключается" } else { "joining" }),
             (NodeStatus::Offline, _) => ("🔴", if ru { "без связи" } else { "offline" }),
             (NodeStatus::Retired, _) => ("⚫", ""),
         };
@@ -687,9 +714,13 @@ fn nodes(st: &AppState, ru: bool) -> String {
         let p = &n.passport;
         let load = n.load1.map(|l| format!(" · load {l:.1}")).unwrap_or_default();
         let temp = n.temp_c.map(|c| format!(" · {c:.0}°C")).unwrap_or_default();
+        let shown = match labels.get(&n.node_id) {
+            Some(l) => format!("@{l} ({})", n.name),
+            None => format!("@{}", n.name),
+        };
         out.push(format!(
             "{icon} {} — {word}{crown}\n   {} {} · {} {} · {} {}{load}{temp} · {}",
-            n.name,
+            shown,
             p.cpu_threads,
             if ru { "потоков" } else { "threads" },
             p.ram_gb(),
@@ -704,6 +735,12 @@ fn nodes(st: &AppState, ru: bool) -> String {
     }
     if out.is_empty() {
         out.push(if ru { "Узлов пока нет.".into() } else { "No nodes yet.".into() });
+    } else {
+        out.push(if ru {
+            "\nКороткое имя: /name длинное-имя laptop — потом @laptop df -h. Оркестратор — всегда @this.".into()
+        } else {
+            "\nA short name: /name long-name laptop — then @laptop df -h. The orchestrator is always @this.".into()
+        });
     }
     out.join("\n")
 }
@@ -1359,8 +1396,9 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
-    "log", "history", "help", "commands", "menu", "start", "nodes", "devices", "access", "settings", "key", "ai", "ais", "delai", "mcp", "mcps", "delmcp",
-    "lang", "status", "tasks", "apps", "install", "remove", "update", "programs", "run", "shell", "sh", "logs", "kill", "recorder", "cancel", "new", "stop",
+    "log", "history", "name", "rename", "help", "commands", "menu", "start", "nodes", "devices", "access", "settings", "key", "ai", "ais", "delai", "mcp",
+    "mcps", "delmcp", "lang", "status", "tasks", "apps", "install", "remove", "update", "programs", "run", "shell", "sh", "logs", "kill", "recorder", "cancel",
+    "new", "stop",
 ];
 
 /// First words that are programs on a computer, not a request to the AI.
@@ -1513,6 +1551,9 @@ pub const SHELL_WORDS: &[&str] = &[
     "get-volume",
 ];
 
+/// Names for the orchestrator's own computer: "@this df -h".
+pub const THIS: &[&str] = &["this", "main", "orchestrator", "оркестратор", "главный"];
+
 /// Where a line typed into the console (or the Telegram chat) goes.
 #[derive(Debug, PartialEq)]
 pub enum Route {
@@ -1535,6 +1576,25 @@ pub fn route(text: &str) -> Route {
         _ if text.starts_with('@') && !text.contains(' ') && text.len() > 1 => (text[1..].to_string(), ""),
         _ => (String::new(), text),
     };
+    // "@this" (also @main, @orchestrator): the computer the farm's orchestrator runs on.
+    let this = THIS.contains(&node.to_lowercase().as_str());
+    if this && rest.is_empty() {
+        return Route::NodeHelp("this".into());
+    }
+    if this && !rest.starts_with('/') {
+        let cmd = rest.strip_prefix('$').or_else(|| rest.strip_prefix('!')).unwrap_or(rest);
+        return Route::Shell { node: String::new(), command: cmd.trim().to_string() };
+    }
+    let node = if this { String::new() } else { node };
+    if this {
+        let word = rest[1..].split_whitespace().next().unwrap_or("").to_lowercase();
+        if matches!(word.as_str(), "help" | "commands" | "start" | "menu" | "") {
+            return Route::NodeHelp("this".into());
+        }
+        if !FARM_CMDS.contains(&word.as_str()) {
+            return Route::Shell { node, command: rest[1..].trim().to_string() };
+        }
+    }
     if !node.is_empty() && rest.is_empty() {
         return Route::NodeHelp(node);
     }
@@ -1568,6 +1628,25 @@ pub fn route(text: &str) -> Route {
 /// "@node /help": the computer, how to talk to it, examples for its system.
 pub fn node_help(st: &AppState, name: &str, ru: bool) -> String {
     let rows = st.db.lock().unwrap().list().unwrap_or_default();
+    let local = std::fs::read_to_string("/etc/hostname").unwrap_or_default().trim().to_string();
+    let name = if THIS.contains(&name.to_lowercase().as_str()) {
+        let found = rows.iter().find(|n| n.name.eq_ignore_ascii_case(&local)).or_else(|| rows.iter().find(|n| n.control_actual)).map(|n| n.name.clone());
+        match found {
+            Some(n) => n,
+            None => {
+                return if ru {
+                    format!("🖥 @this — компьютер оркестратора ({local}). Команды ему: @this df -h, @this apt install -y htop или просто df -h без @.")
+                } else {
+                    format!(
+                        "🖥 @this — the orchestrator's computer ({local}). Commands for it: @this df -h, @this apt install -y htop, or just df -h without @."
+                    )
+                }
+            }
+        }
+    } else {
+        resolve_node(st, name)
+    };
+    let name = name.as_str();
     let Some(n) = rows.iter().find(|n| n.name.eq_ignore_ascii_case(name) && n.status != NodeStatus::Retired) else {
         let names: Vec<String> = rows.iter().filter(|n| n.status == NodeStatus::Active).map(|n| format!("@{}", n.name)).collect();
         return if ru {
@@ -1655,6 +1734,11 @@ mod route_tests {
         assert_eq!(route("ip адрес фермы?"), Route::Ai("ip адрес фермы?".into()));
         assert_eq!(route("поставь nextcloud"), Route::Ai("поставь nextcloud".into()));
         assert_eq!(route("/nosuch"), Route::Farm("/nosuch".into()));
+        assert_eq!(route("@this df -h"), Route::Shell { node: "".into(), command: "df -h".into() });
+        assert_eq!(route("@this"), Route::NodeHelp("this".into()));
+        assert_eq!(route("@this /help"), Route::NodeHelp("this".into()));
+        assert_eq!(route("@this /apt install htop"), Route::Shell { node: "".into(), command: "apt install htop".into() });
+        assert_eq!(route("@main /install files"), Route::Farm("/install files".into()));
     }
 }
 

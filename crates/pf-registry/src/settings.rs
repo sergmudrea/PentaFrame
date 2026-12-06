@@ -40,6 +40,9 @@ pub struct Settings {
     /// USB devices shared over the network (USB/IP).
     #[serde(default)]
     pub usb_shares: Vec<UsbShare>,
+    /// Short names the owner gave computers ("@laptop" instead of "@pf-virtualbox-15704f"), by node id.
+    #[serde(default)]
+    pub node_labels: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub app_secrets: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
     /// Keys for chat apps that talk to the brain over the OpenAI-compatible API.

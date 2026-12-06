@@ -518,6 +518,9 @@ pub struct NodeInfo {
     /// Takes commands from the farm (hosts only when their owner allowed it).
     #[serde(default)]
     pub accepts_commands: bool,
+    /// The short name its owner gave it (used as @name), empty if none.
+    #[serde(default)]
+    pub label: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

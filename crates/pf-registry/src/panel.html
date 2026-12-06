@@ -91,8 +91,9 @@
 
   .badge { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; white-space: nowrap; }
   .badge::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
-  .s-active::before { background: var(--ok); }
-  .s-pending::before { background: var(--warn); animation: pulse 1.6s infinite; }
+  .s-active::before { background: #13a14b; box-shadow: 0 0 0 2px color-mix(in srgb, #13a14b 25%, transparent); }
+  .s-pending::before { background: #f3dc7a; animation: pulse 1.6s infinite; }
+  .s-off::before { background: #9aa3ab; }
   .s-approved::before { background: var(--warn); }
   .s-offline::before { background: var(--bad); }
   .s-offline { color: var(--bad); }
@@ -171,6 +172,7 @@
   .pcs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; } .pcs:empty { display: none; }
   .pcs button { font-size: 12px; padding: 2px 10px; border-radius: 12px; }
   .diskwarn:empty { display: none; }
+  .nm .ren { padding: 0 6px; font-size: 12px; }
   .logbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; } .logbar input { flex: 1; min-width: 200px; } .logbar select, .logbar button { width: auto; flex: 0 0 auto; }
   .loglist { display: flex; flex-direction: column; gap: 6px; }
   .lg { display: grid; grid-template-columns: 120px 1fr; gap: 10px; border-left: 4px solid var(--c, var(--line)); background: var(--surface); border-radius: 6px; padding: 6px 10px; }
@@ -863,6 +865,8 @@ const EN = {
   "все каналы": "all channels", "всё": "everything", "ферме": "farm", "компьютерам": "computers", "только ошибки": "errors only", "Обновить": "Refresh", "поиск: nmap, pc1, install…": "search: nmap, pc1, install…",
   "Всё, что отправлено ферме, компьютерам и ИИ — из панели и Telegram — и что ответили": "Everything sent to the farm, computers and the AI, from the panel and Telegram, and the answers",
   "Запускаю… (первый раз до пары минут)": "Starting… (the first time up to a couple of minutes)", "Не запустилось: {e}": "Did not start: {e}",
+  "Короткое имя для консоли и Telegram: @имя": "A short name for the console and Telegram: @name", "имя": "name", "например laptop": "e.g. laptop", "пусто — убрать": "empty removes it",
+  "Теперь в консоли: @{n}": "In the console now: @{n}", "Короткое имя убрано": "Short name removed", "Компьютер оркестратора — всегда @this": "The orchestrator's computer: always @this",
   "Обновление": "Updates", "Обновить сейчас": "Update now", "Обновляется…": "Updating…", "Ещё не проверялось": "Not checked yet",
   "Последняя проверка: {w}": "Last check: {w}", "Последняя проверка не удалась: {w}": "Last check failed: {w}", "версия {v}": "version {v}",
   "Журнал последнего обновления": "Log of the last update", "Обновление запущено: программы перезапустятся сами": "Update started: the programs restart by themselves",
@@ -1054,12 +1058,14 @@ function hostLine(n) {
 function renderNodes(list) {
   const act = list.filter(n => n.status === "active" && !n.host);
   maxNodeRam = Math.max(0, ...act.map(n => Math.round((n.passport.ram_mb || 0) / 1024)));
-  activeNodes = act.map(n => n.name);
+  activeNodes = act.map(n => n.name); nodeLabel = Object.fromEntries(list.map(n => [n.name, n.label || ""]));
   const rows = list.filter(n => n.status !== "retired");
   if (!rows.length) {
     $("nodes").innerHTML = `<tr><td colspan="10" class="empty">Узлов пока нет. Включите компьютер с загрузкой по сети — он появится здесь сам.</td></tr>`;
     return;
   }
+  // Do not redraw under a name being typed.
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest("#nodes .nm")) return;
   $("nodes").innerHTML = rows.map(n => {
     const p = n.passport;
     const ram = (p.ram_mb / 1024).toFixed(1);
@@ -1085,7 +1091,7 @@ function renderNodes(list) {
     if (!n.parent && (n.control === "control" || n.control === "promoting"))
       act += `<button class="danger" data-act="demote" data-id="${esc(n.node_id)}" title="Узел перестанет хранить копию управления фермой и останется обычным рабочим. Работающие приложения не трогаются">Снять с главных</button>`;
     return `<tr>
-      <td><div class="mono">${esc(n.name)}${osBadge(p)}${CONTROL[n.control] ? `<span class="crown ${CONTROL[n.control][1]}">${CONTROL[n.control][0]}</span>` : ""}</div><div class="sub">${esc(p.vendor)} ${esc(p.model)}<span class="node-hw"> · ${esc(p.cpu_model)}</span></div>${hwLine(n)}${hostLine(n)}${p.rustdesk_id ? `<div class="sub">RustDesk ID <b class="mono" style="user-select:all">${esc(p.rustdesk_id.replace(/^(\d{3})(\d{3})(\d+)$/, "$1 $2 $3"))}</b></div>` : ""}${p.public_key ? `<div class="sub mono" title="Отпечаток ключа узла: сверьте с экраном узла перед одобрением">${t("ключ {k}", { k: esc(p.public_key.slice(0, 12)) })}</div>` : ""}</td>
+      <td><div class="nm" data-nm="${esc(n.node_id)}">${n.label ? `<b>@${esc(n.label)}</b> <span class="mono sub">${esc(n.name)}</span>` : `<span class="mono">${esc(n.name)}</span>`} <button type="button" class="ghost ren" data-rename="${esc(n.node_id)}" data-cur="${esc(n.label || "")}" title="${esc(t("Короткое имя для консоли и Telegram: @имя"))}">✎ ${n.label ? "" : esc(t("имя"))}</button></div><div class="mono">${osBadge(p)}${CONTROL[n.control] ? `<span class="crown ${CONTROL[n.control][1]}">${CONTROL[n.control][0]}</span>` : ""}</div><div class="sub">${esc(p.vendor)} ${esc(p.model)}<span class="node-hw"> · ${esc(p.cpu_model)}</span></div>${hwLine(n)}${hostLine(n)}${p.rustdesk_id ? `<div class="sub">RustDesk ID <b class="mono" style="user-select:all">${esc(p.rustdesk_id.replace(/^(\d{3})(\d{3})(\d+)$/, "$1 $2 $3"))}</b></div>` : ""}${p.public_key ? `<div class="sub mono" title="Отпечаток ключа узла: сверьте с экраном узла перед одобрением">${t("ключ {k}", { k: esc(p.public_key.slice(0, 12)) })}</div>` : ""}</td>
       <td><span class="badge s-${n.asleep ? "asleep" : esc(n.status)}">${n.asleep ? "спит" : esc(STATUS[n.status] || n.status)}</span><div class="sub">${ago(n.last_seen)}</div></td>
       <td class="mono">${n.role === "host" ? "компьютер" : esc(n.role || "—")}</td>
       <td class="mono">${p.cpu_threads}</td>
@@ -1099,16 +1105,16 @@ function renderNodes(list) {
   }).join("");
 }
 
-let maxNodeRam = 0, activeNodes = []; // GB of the biggest working node: decides whether an app fits or needs the demo mode
+let maxNodeRam = 0, activeNodes = [], nodeLabel = {}; // GB of the biggest working node: decides whether an app fits or needs the demo mode
 function renderApps(apps) {
   $("apps").innerHTML = apps.map(a => {
     const url = `${a.tls ? "https" : "http"}://${location.hostname}:${a.node_port}`;
-    const state = !a.installed ? '<span class="sub">не установлен</span>'
+    const state = !a.installed ? '<span class="badge s-off sub">не установлен</span>'
       : a.ready ? `<span class="badge s-active">${a.node ? t("работает на {n}", { n: esc(a.node) }) : t("работает")}</span>`
       : '<span class="badge s-pending">запускается</span>';
     const fits = !maxNodeRam || maxNodeRam >= a.min_node_ram_gb;
     const lite = `<button data-act="install" data-lite="1" data-app="${esc(a.name)}" title="Без требований к памяти и с маленьким резервом: чтобы посмотреть, как это работает, на слабом компьютере. Может работать медленно">Запустить как демо</button>`;
-    const where = activeNodes.length > 1 ? `<select class="where" data-where="${esc(a.name)}" title="${esc(t("На каком компьютере"))}"><option value="">${esc(t("куда: сама выберет"))}</option>${activeNodes.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select>` : "";
+    const where = activeNodes.length > 1 ? `<select class="where" data-where="${esc(a.name)}" title="${esc(t("На каком компьютере"))}"><option value="">${esc(t("куда: сама выберет"))}</option>${activeNodes.map(n => `<option value="${esc(n)}">${esc(nodeLabel[n] ? "@" + nodeLabel[n] + " · " + n : n)}</option>`).join("")}</select>` : "";
     const btn = a.installed
       ? `<span><button data-act="logs" data-app="${esc(a.name)}">Логи</button> <button class="danger" data-act="remove" data-app="${esc(a.name)}">Удалить</button></span>`
       : `<span style="display:flex;gap:6px;align-items:center">${where}<button class="primary" data-act="install" data-app="${esc(a.name)}">Установить</button></span>`;
@@ -1376,10 +1382,11 @@ document.addEventListener("click", (ev) => {
 });
 function renderPcs(nodes) {
   const act = nodes.filter(n => n.status === "active");
-  pcNames = act.map(n => n.name);
+  pcNames = act.map(n => n.label || n.name);
   const icon = n => n.passport.os === "windows" ? "🪟" : n.passport.os === "macos" ? "🍎" : "🐧";
   $("pcChips").innerHTML = act.length ? `<span class="sub">${t("Компьютеры:")}</span>` + act.map(n =>
-    `<button type="button" class="ghost" data-pc="${esc(n.name)}" title="${esc(t("Нажмите — строка пойдёт этому компьютеру"))}">${icon(n)} @${esc(n.name)}${n.control === "control" ? " ★" : ""}</button>`).join("") : "";
+    `<button type="button" class="ghost" data-pc="${esc(n.label || n.name)}" title="${esc(n.name + " — " + t("Нажмите — строка пойдёт этому компьютеру"))}">${icon(n)} @${esc(n.label || n.name)}${n.control === "control" ? " ★" : ""}</button>`).join("")
+    + `<button type="button" class="ghost" data-pc="this" title="${esc(t("Компьютер оркестратора — всегда @this"))}">⭐ @this</button>` : "";
 }
 
 // ---------- the farm's disk running full: say so, and how to grow it ----------
@@ -1421,6 +1428,24 @@ document.addEventListener("click", (ev) => {
   go("assistant"); feed.push({ in: cmd }); saveFeed(); drawFeed(); consoleSend({ text: cmd });
 });
 let lastNodes = null;
+
+// ---------- short names for computers: "@laptop" instead of "@pf-virtualbox-15704f" ----------
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-rename]");
+  if (b) {
+    const box = b.closest(".nm");
+    box.innerHTML = `<input class="ren-in" value="${esc(b.dataset.cur)}" placeholder="${esc(t("например laptop"))}" maxlength="24" style="width:140px"> <button type="button" class="primary" data-rsave="${esc(b.dataset.rename)}">${t("Сохранить")}</button> <span class="sub">${t("пусто — убрать")}</span>`;
+    box.querySelector("input").focus(); return;
+  }
+  const sv_ = ev.target.closest("[data-rsave]");
+  if (sv_) {
+    const v = sv_.closest(".nm").querySelector("input").value.trim().replace(/^@/, "");
+    try { await api(`/nodes/${sv_.dataset.rsave}/label`, { method: "PUT", body: JSON.stringify({ label: v }) }); toast(v ? t("Теперь в консоли: @{n}", { n: v }) : t("Короткое имя убрано")); }
+    catch (e) { toast(e.message, true); }
+    document.activeElement.blur(); refresh();
+  }
+});
+document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.classList.contains("ren-in")) { ev.preventDefault(); ev.target.closest(".nm").querySelector("[data-rsave]").click(); } });
 
 // ---------- the log: what was sent and what came back, from the panel and Telegram ----------
 const TS = (ts) => new Date(ts * 1000).toLocaleString(lang === "ru" ? "ru-RU" : "en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });

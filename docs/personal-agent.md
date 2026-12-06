@@ -46,7 +46,10 @@ The panel's main page is the **farm console**, and the Telegram bot reads lines 
 | `$ anything` | the main computer, whatever the first word | `$ ./backup.sh` |
 | `@name command` or `@name /command` | that computer | `@pc1 apt install -y nmap`, `@pc1 /apt install -y nmap`, `@laptop Get-Process` |
 | `@name` or `@name /help` | what that computer is and what works there | `@pc1 /help` |
+| `@this command` | the orchestrator's own computer (also `@main`) | `@this df -h`, `@this /help` |
 | plain text | the connected AI | `install Nextcloud with data in /srv/cloud` |
+
+**Short names.** A computer's farm name is long (`pf-virtualbox-15704f`); give it a short one in the panel (Farm → ✎ next to the name) or with `/name pf-virtualbox-15704f laptop`, then write `@laptop df -h`. `/name laptop -` removes it.
 
 Text with Cyrillic letters always goes to the AI ("ip адрес фермы?" is a question, not the `ip` program). Computer commands and farm commands work with no AI connected. In Telegram every computer command asks for a fresh 2FA code; the panel is already signed in. Windows and Mac computers take commands only when their owner allowed it ([remote-access.md](remote-access.md#6-windows-computers-of-the-farm)).
 

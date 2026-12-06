@@ -82,6 +82,7 @@ impl NodeRow {
             battery: None,
             disk: None,
             accepts_commands: false,
+            label: String::new(),
         }
     }
 }
