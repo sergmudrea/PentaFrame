@@ -49,6 +49,15 @@ The browser warns about the certificate (the farm's own CA). Open it anyway, or 
 - **Two-factor login** is off at first, because the code could not be shown on a headless VM. Turn it on in the VM: `pf-registry --config /etc/pf/registry.toml --init-totp`, then add the printed lines as the panel shows.
 - **Network boot for other machines** from the VM (proxy DHCP on your home LAN) is optional: `sudo sh /opt/pentaframe/pxe/setup-pxe.sh SERVER=<VM address> MODE=proxy NETWORK=<e.g. 192.168.1.0>`, then build the node image ([quickstart.md](quickstart.md)).
 
+## Updates
+
+The farm updates itself in place: data, settings, apps and the cluster stay.
+- **Run the same install command again.** It restarts the VM, and at start the VM takes the latest programs from the release.
+- **Or press "Update now"** in the panel (Settings → Updates), or send `/update` to the Telegram bot.
+- It also checks once a night. To switch that off: `touch /etc/pf/no-auto-update` on the VM.
+
+The programs (`pf-registry`, `pf-agent`) are checked against the release's SHA-256 sums before they are installed; the scripts in `/opt/pentaframe` come from the repository. The log of the last update is in the panel. VMs installed before December 7, 2026 have no updater yet: reinstall them once.
+
 ## Good to know
 
 - **Few disk writes.** A VM disk is a file on your HDD or SSD; constant small writes make an HDD slow and wear an SSD. The VM batches writes (commit every 60 s, `noatime`), keeps its journal small (64 MB, written every 10 min), rotates container logs at 10 MB and runs k3s on SQLite instead of etcd. When you add a second control node, k3s switches to etcd by itself. Add the `PENTAFRAME-VM` folder to your antivirus exclusions: scanning every write of a VM disk doubles the load.

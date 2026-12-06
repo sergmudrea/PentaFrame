@@ -491,6 +491,10 @@ github https://api.githubcopilot.com/mcp/ bearer=ghp_…"></textarea></label>
         </form>
       </div>
       <div class="block">
+        <div class="block-head"><h2>Обновление</h2><p>Ферма берёт новые версии своих программ из последнего релиза: при каждом запуске, раз в сутки ночью и по кнопке. Данные, настройки и кластер остаются.</p></div>
+        <div id="updateBox"></div>
+      </div>
+      <div class="block">
         <div class="block-head"><h2>Вход в панель</h2><p>Двухфакторный вход: кроме токена нужен 6-значный код из приложения на телефоне (Google Authenticator, Aegis, FreeOTP, 1Password…).</p></div>
         <div id="twofa"></div>
       </div>
@@ -674,6 +678,11 @@ const EN = {
   "Сначала укажите ключ DeepSeek в «Настройках» (или включите «только внутренний ИИ»)": "First enter the DeepSeek key in Settings (or turn on “local AI only”)",
   "Открыть настройки": "Open settings", "Файл ещё загружается": "A file is still uploading", "Не удалось загрузить {n}: {e}": "Could not upload {n}: {e}",
   "Приложенные файлы (лежат на ферме):": "Attached files (stored on the farm):", "Убрать": "Remove",
+  "Обновление": "Updates", "Обновить сейчас": "Update now", "Обновляется…": "Updating…", "Ещё не проверялось": "Not checked yet",
+  "Последняя проверка: {w}": "Last check: {w}", "Последняя проверка не удалась: {w}": "Last check failed: {w}", "версия {v}": "version {v}",
+  "Журнал последнего обновления": "Log of the last update", "Обновление запущено: программы перезапустятся сами": "Update started: the programs restart by themselves",
+  "Ферма берёт новые версии своих программ из последнего релиза: при каждом запуске, раз в сутки ночью и по кнопке. Данные, настройки и кластер остаются.": "The farm takes new versions of its programs from the latest release: at every start, once a night and with the button. Data, settings and the cluster stay.",
+  "На этой машине нет программы обновления (она из старого образа). Переустановите её один раз — дальше обновления пойдут сами.": "This machine has no updater (it is from an older image). Reinstall it once; after that updates come by themselves.",
   "Вход в панель": "Signing in", "Включён": "On", "Выключен": "Off", "Сейчас для входа достаточно токена.": "Right now the token alone signs you in.",
   "Двухфакторный вход: кроме токена нужен 6-значный код из приложения на телефоне (Google Authenticator, Aegis, FreeOTP, 1Password…).": "Two-factor sign-in: besides the token you need a 6-digit code from a phone app (Google Authenticator, Aegis, FreeOTP, 1Password…).",
   "Включить 2FA": "Turn on 2FA", "Выключить 2FA": "Turn off 2FA", "Код из приложения": "Code from the app", "1. Отсканируйте QR-код": "1. Scan the QR code",
@@ -1168,8 +1177,8 @@ function renderJobs(jobs) {
 
 async function refresh() {
   try {
-    const [br, rm, ck, tg, tf] = await Promise.all([api("/brain"), api("/remote"), api("/chat/keys"), api("/telegram"), api("/auth/2fa")]);
-    renderTwofa(tf); renderBrain(br); if (openTask) showTask(openTask, true); renderRemote(rm); renderChat(ck, tg);
+    const [br, rm, ck, tg, tf, up] = await Promise.all([api("/brain"), api("/remote"), api("/chat/keys"), api("/telegram"), api("/auth/2fa"), api("/update")]);
+    renderTwofa(tf); renderUpdate(up); renderBrain(br); if (openTask) showTask(openTask, true); renderRemote(rm); renderChat(ck, tg);
     if (standalone) {
       $("mode").textContent = t("ИИ-агент"); $("leader").textContent = "";
       $("updated").textContent = t("обновлено {t}", { t: new Date().toLocaleTimeString(lang === "ru" ? "ru-RU" : "en-GB") });
@@ -1338,6 +1347,24 @@ $("otp").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn")
 $("tok").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn").click(); });
 $("logout").onclick = logout;
 $("logsClose").onclick = () => { $("logs").hidden = true; };
+
+// ---------- updates in place ----------
+function renderUpdate(u) {
+  const when = u.last ? new Date(u.last).toLocaleString(lang === "ru" ? "ru-RU" : "en-GB") : "";
+  $("updateBox").innerHTML = !u.available
+    ? `<p class="sub">На этой машине нет программы обновления (она из старого образа). Переустановите её один раз — дальше обновления пойдут сами.</p>`
+    : `<p>${u.requested ? `<span class="badge s-pending">${t("Обновляется…")}</span>` : u.last ? `<span class="badge ${u.ok ? "s-active" : "s-offline"}">${t(u.ok ? "Последняя проверка: {w}" : "Последняя проверка не удалась: {w}", { w: esc(when) })}</span>` : `<span class="sub">${t("Ещё не проверялось")}</span>`}
+         <span class="sub" style="margin-left:8px">${t("версия {v}", { v: esc(u.version) })}</span></p>
+       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="primary" data-act="update" ${u.requested ? "disabled" : ""}>Обновить сейчас</button></div>
+       ${u.log ? `<details style="margin-top:10px"><summary class="sub">Журнал последнего обновления</summary><pre class="mono sub" style="white-space:pre-wrap;margin:6px 0 0">${esc(u.log)}</pre></details>` : ""}`;
+  translateStatic($("updateBox"));
+}
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest('button[data-act="update"]'); if (!b) return;
+  ev.stopImmediatePropagation();
+  try { await api("/update", { method: "POST", body: "{}" }); toast("Обновление запущено: программы перезапустятся сами"); setTimeout(refresh, 1500); }
+  catch (e) { toast(e.message, true); }
+}, true);
 
 // ---------- two-factor login ----------
 let twofaSetup = null;

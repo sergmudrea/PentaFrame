@@ -1,0 +1,11 @@
+[Unit]
+Description=PENTAFRAME: daily update check
+ConditionPathExists=!/etc/pf/no-auto-update
+
+[Timer]
+OnCalendar=*-*-* 04:20
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

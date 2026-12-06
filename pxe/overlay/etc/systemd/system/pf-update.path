@@ -1,0 +1,9 @@
+[Unit]
+Description=PENTAFRAME: update when the panel or the bot asks
+
+[Path]
+PathExists=/var/lib/pf-registry/update-request
+Unit=pf-update.service
+
+[Install]
+WantedBy=multi-user.target

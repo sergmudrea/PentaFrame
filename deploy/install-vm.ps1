@@ -8,6 +8,7 @@
 #   irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.ps1 | iex
 # Options: $env:PF_HYPERVISOR = 'virtualbox' | 'vmware'; $env:PF_VM_RAM_MB, $env:PF_VM_CPUS.
 # Remove (VirtualBox): VBoxManage unregistervm PENTAFRAME --delete
+# Run it again to update: the VM restarts and takes the latest programs; data stays.
 # Every step and everything printed goes to %USERPROFILE%\PENTAFRAME-VM\logs\install-vm-<date>.log
 
 $ErrorActionPreference = 'Stop'
@@ -144,7 +145,16 @@ if ($hv -eq 'virtualbox') {
     Step '> VBoxManage setextradata PENTAFRAME DmiSystemSerial pftoken-<token>'
     & $vbox setextradata $Name 'VBoxInternal/Devices/pcbios/0/Config/DmiSystemSerial' "pftoken-$token"
     if ($LASTEXITCODE) { throw "VBoxManage setextradata failed (exit $LASTEXITCODE)" }
-  } else { Step "  VM $Name already exists" }
+  } else {
+    # Running this again is the update: the VM restarts and takes the latest programs at start
+    # (pf-update); its data, settings and cluster stay.
+    Step "  VM $Name already exists: restarting it so it updates itself"
+    if ("$((& $vbox showvminfo $Name --machinereadable) -match '^VMState=')" -match 'running') {
+      Run $vbox @('controlvm', $Name, 'acpipowerbutton') -NoThrow
+      for ($w = 0; $w -lt 60 -and "$((& $vbox showvminfo $Name --machinereadable) -match '^VMState=')" -match 'running|stopping'; $w++) { Start-Sleep -Seconds 2 }
+      if ("$((& $vbox showvminfo $Name --machinereadable) -match '^VMState=')" -match 'running') { Run $vbox @('controlvm', $Name, 'poweroff') -NoThrow; Start-Sleep -Seconds 2 }
+    }
+  }
   $info = & $vbox showvminfo $Name --machinereadable
   $state = $info -match '^VMState='
   Step "  $state"
@@ -167,6 +177,8 @@ if ($hv -eq 'virtualbox') {
   Set-Content -Path $vmx -Value $c -Encoding ascii
   Step "  wrote $vmx (token hidden)"
   $type = if ($vmrun -match 'Player') { 'player' } else { 'ws' }
+  # Running again: a soft stop first, so the VM updates itself at start.
+  Run $vmrun @('-T', $type, 'stop', $vmx, 'soft') -NoThrow
   Run $vmrun @('-T', $type, 'start', $vmx, 'nogui')
   $start = "-T $type start `"$vmx`" nogui"
   $exe = $vmrun

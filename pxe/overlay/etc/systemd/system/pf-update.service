@@ -1,0 +1,13 @@
+[Unit]
+Description=PENTAFRAME: update the farm's programs from the latest release
+After=network-online.target
+Wants=network-online.target
+Before=pf-registry.service pf-agent.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pf-update
+TimeoutStartSec=15min
+
+[Install]
+WantedBy=multi-user.target

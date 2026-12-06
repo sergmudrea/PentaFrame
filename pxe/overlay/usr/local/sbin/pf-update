@@ -1,0 +1,70 @@
+#!/bin/sh
+# Updates this machine's PENTAFRAME programs in place from the latest release:
+# pf-registry and pf-agent (checked against the release's SHA256SUMS) and the
+# scripts in /opt/pentaframe. Data, settings and the cluster stay as they are.
+# Runs at every start (before the farm's services), once a day, and when the
+# panel or the Telegram bot asks (/var/lib/pf-registry/update-request).
+# Off: touch /etc/pf/no-auto-update (the daily run only; the button still works).
+# By hand: sudo pf-update now
+set -u
+REL=${PF_RELEASE:-https://github.com/sergmudrea/PentaFrame/releases/download/latest}
+SRC=${PF_SOURCE:-https://github.com/sergmudrea/PentaFrame/archive/refs/heads/main.tar.gz}
+STATE=/var/lib/pf-update
+mkdir -p "$STATE"
+FORCE=no; [ -e /var/lib/pf-registry/update-request ] && FORCE=yes
+rm -f /var/lib/pf-registry/update-request
+# The very first start: the machine is as new as its image, nothing to fetch.
+if [ ! -f "$STATE/last" ] && [ "$FORCE" = no ] && [ "${1:-}" != now ]; then
+  echo "[$(date -u +%FT%TZ)] first start: the programs are as new as the image" | tee "$STATE/last.log"
+  date -u +%FT%TZ > "$STATE/last"; echo 0 > "$STATE/last-rc"
+  exit 0
+fi
+
+run() {
+  echo "[$(date -u +%FT%TZ)] checking $REL"
+  case "$(uname -m)" in x86_64|amd64) ARCH=x86_64 ;; aarch64|arm64) ARCH=aarch64 ;; *) echo "unknown CPU $(uname -m)"; return 1 ;; esac
+  T=$(mktemp -d)
+  trap 'rm -rf "$T"' EXIT
+  curl -fsSL --connect-timeout 10 --retry 1 --max-time 60 -o "$T/SUMS" "$REL/SHA256SUMS" || { echo "release not reachable (offline?): nothing changed"; return 1; }
+  changed=""
+  for prog in pf-registry pf-agent; do
+    dest=/usr/local/bin/$prog
+    [ -x "$dest" ] || continue
+    asset=$prog-linux-$ARCH
+    want=$(awk -v a="$asset" '$2==a || $2=="*"a {print $1}' "$T/SUMS")
+    [ -n "$want" ] || { echo "$asset: not in the release"; continue; }
+    if [ "$(sha256sum "$dest" | cut -d' ' -f1)" = "$want" ]; then echo "$prog: up to date"; continue; fi
+    curl -fsSL --connect-timeout 10 --retry 2 --max-time 600 -o "$T/$asset" "$REL/$asset" || { echo "$asset: download failed"; return 1; }
+    [ "$(sha256sum "$T/$asset" | cut -d' ' -f1)" = "$want" ] || { echo "$asset: checksum mismatch, NOT installed"; return 1; }
+    install -m 755 "$T/$asset" "$dest.new" && mv -f "$dest.new" "$dest"
+    echo "$prog: updated"
+    changed="$changed $prog"
+  done
+  if [ -d /opt/pentaframe ] && curl -fsSL --connect-timeout 10 --max-time 300 -o "$T/src.tgz" "$SRC"; then
+    mkdir -p "$T/src"
+    if tar -xzf "$T/src.tgz" -C "$T/src" --strip-components=1; then
+      for d in deploy pxe; do
+        [ -d "$T/src/$d" ] && rm -rf "/opt/pentaframe/$d" && cp -a "$T/src/$d" "/opt/pentaframe/$d"
+      done
+      echo "scripts in /opt/pentaframe: updated"
+    fi
+  fi
+  # This updater and its systemd units come with the scripts too.
+  O=/opt/pentaframe/pxe/overlay
+  if [ -f "$O/usr/local/sbin/pf-update" ]; then
+    install -m 755 "$O/usr/local/sbin/pf-update" /usr/local/sbin/pf-update.new && mv -f /usr/local/sbin/pf-update.new /usr/local/sbin/pf-update
+    for u in pf-update.service pf-update.timer pf-update.path; do [ -f "$O/etc/systemd/system/$u" ] && cp "$O/etc/systemd/system/$u" /etc/systemd/system/; done
+    systemctl daemon-reload 2>/dev/null || true
+  fi
+  for prog in $changed; do
+    if systemctl is-active -q "$prog"; then systemctl restart "$prog" && echo "$prog: restarted"; fi
+  done
+  echo "[$(date -u +%FT%TZ)] done"
+}
+
+run > "$STATE/last.log" 2>&1
+rc=$?
+cat "$STATE/last.log"
+date -u +%FT%TZ > "$STATE/last"
+echo "$rc" > "$STATE/last-rc"
+exit 0

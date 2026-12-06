@@ -17,6 +17,7 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("settings", "Настройки ассистента и фермы", "Assistant and farm settings"),
     ("ai", "Подключить ИИ: /ai имя ключ [модель]", "Connect an AI: /ai name key [model]"),
     ("mcp", "Подключить инструмент MCP", "Connect an MCP tool"),
+    ("update", "Обновить ферму из последнего релиза", "Update the farm from the latest release"),
     ("new", "Новый разговор", "New conversation"),
     ("stop", "Остановить текущую задачу", "Stop the current task"),
     ("help", "Все команды и примеры", "All commands with examples"),
@@ -64,7 +65,7 @@ pub fn help(ru: bool) -> String {
         format!(
             "Пиши задачу обычным текстом — ассистент сделает её на ферме.\n\n\
              Разговор: /new — новый, /stop — остановить.\n\
-             Ферма: /status, /nodes, /tasks, /apps, /install имя, /remove имя, /devices, /access, /settings.\n\
+             Ферма: /status, /nodes, /tasks, /apps, /install имя, /remove имя, /devices, /access, /settings, /update.\n\
              🔐 Опасное (разрешить шаг, /remove) — только с двухфакторным входом: каждый раз спрошу код из приложения.\n\n\
              🤖 ИИ (ключ сообщением, я его сразу сотру из чата):\n\
              /key sk-… — основной ключ DeepSeek\n\
@@ -84,7 +85,7 @@ pub fn help(ru: bool) -> String {
     } else {
         format!(
             "Write a task in plain text and the assistant does it on the farm.\n\n\
-             Conversation: /new, /stop.\nFarm: /status, /nodes, /tasks, /apps, /install name, /remove name, /devices, /access, /settings.\n\
+             Conversation: /new, /stop.\nFarm: /status, /nodes, /tasks, /apps, /install name, /remove name, /devices, /access, /settings, /update.\n\
              🔐 Dangerous things (allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.\n\n\
              🤖 AI (send the key; I delete that message from the chat at once):\n\
              /key sk-… — the main DeepSeek key\n\
@@ -345,6 +346,19 @@ pub async fn handle(st: &Shared, text: &str, ru: bool) -> Option<Reply> {
             let Some(n) = args.first() else { return plain(say("Пример: /install cctv", "Example: /install cctv")) };
             plain(match install_app_named(st, n).await {
                 Ok(()) => say("📦 Ставлю — ферма сама выберет узел. Проверить: /apps", "📦 Installing; the farm picks the node. Check: /apps"),
+                Err(AppError(_, e)) => format!("⚠️ {e}"),
+            })
+        }
+        "update" => {
+            if args.first() == Some(&"log") {
+                let u = update_state(st);
+                return plain(format!("{}\n{}", u["last"].as_str().unwrap_or("—"), u["log"].as_str().unwrap_or("")));
+            }
+            plain(match request_update(st) {
+                Ok(()) => say(
+                    "🔄 Обновляюсь из последнего релиза: программы фермы перезапустятся сами, данные и настройки остаются. Итог: /update log через пару минут.",
+                    "🔄 Updating from the latest release: the farm's programs restart by themselves; data and settings stay. Result: /update log in a couple of minutes.",
+                ),
                 Err(AppError(_, e)) => format!("⚠️ {e}"),
             })
         }

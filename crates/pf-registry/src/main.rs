@@ -285,6 +285,46 @@ async fn twofa_disable(State(st): State<Shared>, headers: HeaderMap, Json(r): Js
     Ok(StatusCode::NO_CONTENT)
 }
 
+// ---------- updates in place (pf-update on the machine) ----------
+
+const UPDATE_DIR: &str = "/var/lib/pf-update";
+
+/// What the last update did, and whether one is asked for.
+fn update_state(st: &AppState) -> serde_json::Value {
+    let read = |f: &str| std::fs::read_to_string(format!("{UPDATE_DIR}/{f}")).unwrap_or_default().trim().to_string();
+    let request = std::path::Path::new(&st.cfg.db_path).parent().unwrap_or(std::path::Path::new("/var/lib/pf-registry")).join("update-request");
+    serde_json::json!({
+        "available": std::path::Path::new("/usr/local/sbin/pf-update").exists(),
+        "version": env!("CARGO_PKG_VERSION"),
+        "last": read("last"),
+        "ok": read("last-rc") == "0",
+        "log": read("last.log"),
+        "requested": request.exists(),
+    })
+}
+
+async fn get_update(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    Ok(Json(update_state(&st)))
+}
+
+/// Asks pf-update to run now (a systemd path unit watches the request file).
+fn request_update(st: &AppState) -> Result<(), AppError> {
+    if !std::path::Path::new("/usr/local/sbin/pf-update").exists() {
+        return Err(err(StatusCode::CONFLICT, "this machine has no pf-update (installed by an older image): reinstall it once"));
+    }
+    let request = std::path::Path::new(&st.cfg.db_path).parent().unwrap_or(std::path::Path::new("/var/lib/pf-registry")).join("update-request");
+    std::fs::write(&request, now().to_string()).map_err(anyhow::Error::from)?;
+    tracing::info!("update requested");
+    Ok(())
+}
+
+async fn post_update(State(st): State<Shared>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    request_update(&st)?;
+    Ok(StatusCode::ACCEPTED)
+}
+
 async fn logout(State(st): State<Shared>, headers: HeaderMap) -> StatusCode {
     if let Some(t) = bearer(&headers) {
         st.sessions.logout(t);
@@ -2675,6 +2715,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/leader", get(leader_info))
         .route("/api/v1/auth", get(auth_info))
         .route("/api/v1/login", post(login))
+        .route("/api/v1/update", get(get_update).post(post_update))
         .route("/api/v1/auth/2fa", get(twofa_view))
         .route("/api/v1/auth/2fa/setup", post(twofa_setup))
         .route("/api/v1/auth/2fa/enable", post(twofa_enable))

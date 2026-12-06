@@ -39,6 +39,9 @@ INST=$(curl -sf http://127.0.0.1:18080/install-node.sh || true)
 echo "$INST" | grep -q "PENTAFRAME" || fail "install-node.sh not served"
 grep -q "pf-firstboot: ready" "$W/console.log" || fail "first boot did not finish"
 grep -q "admin token:" "$W/console.log" && fail "a given token must not be shown on the screen"
+U=$(curl -sk -H "Authorization: Bearer $TOKEN" https://127.0.0.1:17700/api/v1/update || true)
+echo "$U" | grep -q '"available":true' || fail "pf-update installed (updates in place)"
+echo "$U" | grep -q 'first start' || { echo "$U"; fail "first start keeps the image's programs"; }
 echo "PASS the copy became a control node with the token from the VM settings and serves install-node.sh"
 kill $QEMU || true
 

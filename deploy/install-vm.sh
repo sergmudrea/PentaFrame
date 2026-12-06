@@ -60,6 +60,12 @@ if ! VBoxManage list vms | grep -q "\"$NAME\""; then
   VBoxManage storageattach "$NAME" --storagectl SATA --port 0 --device 0 --type hdd --medium "$DIR/pentaframe.vmdk"
   VBoxManage setextradata "$NAME" VBoxInternal/Devices/pcbios/0/Config/DmiSystemSerial "pftoken-$TOKEN"
 fi
+# Running this again is the update: the VM restarts and takes the latest programs at start.
+if VBoxManage showvminfo "$NAME" --machinereadable | grep -q '^VMState="running"'; then
+  VBoxManage controlvm "$NAME" acpipowerbutton || true
+  for w in $(seq 1 60); do VBoxManage showvminfo "$NAME" --machinereadable | grep -q '^VMState="\(running\|stopping\)"' || break; sleep 2; done
+  VBoxManage showvminfo "$NAME" --machinereadable | grep -q '^VMState="running"' && { VBoxManage controlvm "$NAME" poweroff || true; sleep 2; }
+fi
 if ! VBoxManage showvminfo "$NAME" --machinereadable | grep -q '^VMState="running"'; then
   VBoxManage modifyvm "$NAME" --memory "$MEM" --cpus "$CPUS" || true
   VBoxManage storagectl "$NAME" --name SATA --hostiocache "$HDD" || true
