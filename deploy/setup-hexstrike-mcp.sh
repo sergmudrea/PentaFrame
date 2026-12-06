@@ -20,5 +20,5 @@ Add to /etc/pf/registry.toml and restart pf-registry:
 [[brain.mcp]]
 name = "hexstrike"
 command = ["$D/venv/bin/python3", "$D/hexstrike_mcp.py", "--server", "http://127.0.0.1:30888"]
-approve = true    # every tool call waits for "Разрешить" in the panel
+approve = true    # every tool call waits for "Allow" in the panel
 CFG

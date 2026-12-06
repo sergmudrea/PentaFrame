@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -126,12 +126,13 @@
   <input id="tok" type="password" placeholder="admin_token" autocomplete="current-password">
   <input id="otp" inputmode="numeric" maxlength="6" placeholder="код 2FA из приложения" autocomplete="one-time-code" hidden>
   <button class="primary" id="loginBtn">Войти</button>
+  <button class="lang" data-lang-toggle>EN / RU</button>
 </div>
 
 <div id="app" hidden>
   <header>
     <div class="brand">PENTA<b>FRAME</b><small>ферма · <span id="mode"></span> · <span id="leader"></span></small></div>
-    <div><span class="sub" id="updated"></span> <button id="logout">Выйти</button></div>
+    <div><span class="sub" id="updated"></span> <button class="lang" data-lang-toggle>EN / RU</button> <button id="logout">Выйти</button></div>
   </header>
   <main>
     <div class="tiles" id="tiles"></div>
@@ -260,6 +261,164 @@
 
 <script>
 "use strict";
+// ---------- i18n: the panel's text is written in Russian; English comes from this table ----------
+const EN = {
+  // login and header
+  "Введите токен администратора из": "Enter the admin token from", "код 2FA из приложения": "2FA code from your app", "Войти": "Sign in",
+  "Выйти": "Sign out", "ферма": "farm", "ферма ·": "farm ·", "строгий режим": "strict mode", "доверенная сеть": "trusted network", "один управляющий узел": "one control node",
+  "неверный токен": "wrong token", "Не удалось войти: {e}": "Could not sign in: {e}", "обновлено {t}": "updated {t}",
+  "главных: {n}, решает {l}": "control nodes: {n}, leader {l}", "Точно?": "Sure?",
+  "{n} с назад": "{n} s ago", "{n} мин назад": "{n} min ago", "{n} ч назад": "{n} h ago", "ГБ": "GB",
+  // tiles
+  "узлов в работе": "nodes up", "потоков CPU": "CPU threads", "свободно памяти": "free memory", "дисков": "disks", "ждут одобрения": "waiting for approval", "без связи": "offline",
+  "Главных узлов 2: если один упадёт, второй не сможет принимать решения. Сделайте главным ещё один — нужно нечётное число (1, 3 или 5).": "2 control nodes: if one fails, the other cannot decide alone. Promote one more — use an odd number (1, 3 or 5).",
+  "Главный узел один: если он выключится, ферма останется без управления. Для надёжности сделайте главными 3 узла.": "Only one control node: if it goes down, the farm has no management. Promote 3 nodes for reliability.",
+  // sections
+  "Мозг фермы": "Farm brain", "Задача для ИИ": "Task for the AI", "Выполнить": "Run", "Задача": "Task", "Состояние": "State", "Шаги": "Steps", "Токены": "Tokens",
+  "Например: поставь Nextcloud и настрой его на данные в /srv/cloud; или: собери из файлов в /srv/reports один отчёт в docx": "For example: install Nextcloud with its data in /srv/cloud; or: merge the files in /srv/reports into one docx report",
+  "Настройки мозга (ключ DeepSeek, проверяющий, безопасность)": "Brain settings (DeepSeek key, verifier, safety)", "Ключ API": "API key", "пусто = не менять": "empty = keep", "Адрес API": "API address",
+  "Модель-исполнитель": "Worker model", "Проверяющий": "Verifier", "внешний ИИ": "external AI", "внутренний ИИ фермы": "the farm's local AI", "без проверки": "no verification",
+  "Модель-проверяющий": "Verifier model", "Внутренний ИИ (адрес)": "Local AI (address)", "Внутренняя модель": "Local model", "Только внутренний ИИ": "Local AI only",
+  "нет": "no", "да, ничего не отправлять наружу": "yes, send nothing outside", "Одобрение шагов": "Step approval", "спрашивать только опасные": "ask for risky steps only",
+  "спрашивать всё": "ask for everything", "ничего не спрашивать": "never ask", "Лимит шагов": "Step limit", "Сохранить": "Save",
+  "Узлы": "Nodes", "Узел": "Node", "Статус": "Status", "Роль": "Role", "Потоки": "Threads", "Память": "Memory", "Нагрузка": "Load", "Диск": "Disk", "Адрес": "Address",
+  "Сервисы": "Services", "Свои приложения": "Own apps", "Название (латиницей)": "Name (latin)", "Заголовок": "Title", "Облако": "Cloud", "Образ Docker": "Docker image",
+  "Порт внутри": "Container port", "Порт фермы": "Farm port", "Папка данных": "Data folder", "Мин. RAM, ГБ": "Min RAM, GB", "Память, МБ": "Memory, MB", "Добавить в каталог": "Add to catalog",
+  "Внешние устройства": "External devices", "NAS, принтеры, камеры, серверы в сети. Приложения фермы видят их по имени": "NAS, printers, cameras, servers on the network. Farm apps reach them by name",
+  "имя.pf-ext.svc.cluster.local": "name.pf-ext.svc.cluster.local",
+  "Имя": "Name", "Тип": "Type", "Порты": "Ports", "принтер": "printer", "камера": "camera", "сервер": "server", "другое": "other", "IP-адрес": "IP address",
+  "Порты через запятую": "Ports, comma separated", "Папка NFS (для NAS)": "NFS folder (for a NAS)", "Подключить": "Connect",
+  "Настройки фермы": "Farm settings", "Удалённый доступ": "Remote access", "Устройство": "Device", "Добавить устройство в VPN": "Add device to VPN",
+  "USB по сети": "USB over the network", "Как подключить": "How to attach",
+  "USB-устройства узлов (флешки, ключи, программаторы, адаптеры). Раздайте устройство, и на ноутбуке в сети фермы или по VPN оно подключится как вставленное в него (USB/IP).": "USB devices of the nodes (sticks, dongles, programmers, adapters). Share one, and a laptop on the farm network or the VPN attaches it as if plugged in (USB/IP).",
+  "Куда писать": "Send to", "SMTP-сервер": "SMTP server", "Порт": "Port", "Логин почты": "Mail login", "Пароль приложения": "App password", "Раз в сутки": "Once a day",
+  "да": "yes", "только при включении": "only on start", "Сохранить почту": "Save email",
+  "Задачи": "Jobs", "Название": "Name", "Образ": "Image", "Частей": "Pieces", "Одновременно": "In parallel",
+  "Команда (каждая часть получает свой номер в $JOB_COMPLETION_INDEX)": "Command (each piece gets its number in $JOB_COMPLETION_INDEX)",
+  "CPU, милли": "CPU, milli", 'echo "часть $JOB_COMPLETION_INDEX на $(hostname)"': 'echo "piece $JOB_COMPLETION_INDEX on $(hostname)"', "Мин. RAM узла, ГБ": "Min node RAM, GB", "Предпочитать роль": "Preferred role", "Запустить на ферме": "Run on the farm",
+  "Прогресс": "Progress", "Идут": "Running", "Ошибки": "Failed", "Закрыть": "Close",
+  // nodes
+  "в работе": "up", "ждёт одобрения": "waiting for approval", "одобрен": "approved", "нет связи": "offline", "выведен": "retired", "спит": "asleep",
+  "главный": "control", "становится главным": "promoting", "снимается": "stepping down", "компьютер": "computer",
+  "ВМ не создана": "VM not created", "ВМ остановлена": "VM stopped", "ВМ работает": "VM running", "нет гипервизора": "no hypervisor", "состояние ВМ неизвестно": "VM state unknown",
+  "виртуальная машина на {h} — роль меняется там": "VM on {h} — change the role there", " → узел {n}": " → node {n}", "мало памяти для ВМ (нужно от 4 ГБ)": "too little memory for a VM (4 GB needed)",
+  "Узлов пока нет. Включите компьютер с загрузкой по сети — он появится здесь сам.": "No nodes yet. Power on a computer with network boot — it will appear here by itself.",
+  "({n} своб.)": "({n} free)", "код с узла": "code from the node", "Одобрить": "Approve", "Нет": "None", "Рабочий": "Worker", "Главный": "Control",
+  "Роль этого компьютера в ферме: на нём работает виртуальная машина фермы": "This computer's role in the farm: it runs a farm VM",
+  "Усыпить": "Sleep", "Сделать главным": "Make control", "Стереть диск и поставить Debian заново по сети": "Wipe the disk and install Debian again over the network",
+  "Переустановить": "Reinstall", "Разбудить": "Wake", "Снять с главных": "Step down", "Вывести": "Retire",
+  "Отпечаток ключа узла: сверьте с экраном узла перед одобрением": "Node key fingerprint: compare with the node's screen before approving", "ключ {k}": "key {k}",
+  // services
+  "не установлен": "not installed", "работает": "running", "работает на {n}": "running on {n}", "запускается": "starting", "Логи": "Logs", "Удалить": "Remove", "Установить": "Install",
+  "от {n} ГБ RAM": "{n}+ GB RAM", " · роль {r}": " · role {r}", "пароль": "password", "нажмите, чтобы показать": "hover to reveal",
+  // usb
+  "адрес-узла": "node-address", "Windows: usbip-win2, та же команда": "Windows: usbip-win2, the same command", "не раздаётся": "not shared",
+  "Перестать раздавать": "Stop sharing", "Раздать по сети": "Share over network", "USB-устройств на узлах нет": "No USB devices on the nodes",
+  // brain
+  "ждёт вашего «да»": "waiting for your OK", "проверяется": "verifying", "готово": "done", "не удалось": "failed", "отменено": "cancelled",
+  "внутренний ИИ": "local AI", "Открыть": "Open", "Задач пока нет: напишите, что сделать": "No tasks yet: write what to do",
+  "Сначала укажите ключ DeepSeek в настройках мозга ниже (или включите «только внутренний ИИ»)": "First set the DeepSeek key in the brain settings below (or switch on \"local AI only\")",
+  "ключ задан; пусто = не менять": "key is set; empty = keep", "Разрешить": "Allow", "Запретить": "Deny", "Остановить": "Stop",
+  "читает": "reads", "пишет": "writes", "проверка:": "check:", "Ждёт одобрения ({r}):": "Waits for approval ({r}):", "Итог": "Summary", "Проверяющий: {v}": "Verifier: {v}",
+  "Задача запущена": "Task started", "Настройки мозга сохранены": "Brain settings saved",
+  // remote
+  "Отключить": "Disconnect", "Устройств пока нет.": "No devices yet.",
+  "Вход в ферму из интернета. Каждое устройство получает свой ключ (QR-код для приложения WireGuard); отключённое устройство больше не войдёт.": "The way into the farm from the internet. Each device gets its own key (a QR code for the WireGuard app); a disconnected device can never get in again.",
+  "Сохранить адрес": "Save address", "Адрес фермы в интернете (лучше DDNS-имя) и порт, проброшенный на роутере (UDP {p}).": "The farm's internet address (a DDNS name is best) and the port forwarded on the router (UDP {p}).",
+  "Выключен. Запустите на главном узле": "Off. Run on the control node", "и добавьте блок [remote] в registry.toml.": "and add the [remote] block to registry.toml.",
+  "Письмо «ферма в сети»": "\"Farm is online\" email", "Пишет на {e} при включении{d}: внешний адрес, узлы, как войти.": "Writes to {e} on start{d}: public address, nodes, how to get in.",
+  " и раз в сутки": " and once a day", "Выключено. Укажите почту ниже — для Gmail нужен «пароль приложения».": "Off. Set the email below — Gmail needs an \"app password\".",
+  "последнее письмо: {a}": "last email: {a}", "Отправить проверочное": "Send test", "Рабочий стол, RustDesk, RDP": "Desktop, RustDesk, RDP",
+  "Через VPN открываются панель, сервисы и узлы фермы. В каталоге: «Рабочий стол» (Linux в браузере) и «Свой RustDesk» (аналог AnyDesk). К компьютерам с Windows — обычный «Удалённый рабочий стол».": "Through the VPN you reach the panel, services and nodes. In the catalog: Desktop (Linux in the browser) and Own RustDesk (an AnyDesk alternative). Windows computers: ordinary Remote Desktop.",
+  "{n} — отсканируйте в приложении WireGuard": "{n} — scan it in the WireGuard app", "Показывается один раз: ферма не хранит ключ устройства.": "Shown once: the farm does not keep the device's key.",
+  "Скачать файл для ноутбука": "Download the file for a laptop", "Готово, скрыть": "Done, hide",
+  // settings
+  "данные": "data", "Хранить данные здесь": "Store data here", "Внешних устройств нет": "No external devices", "Подключение узлов": "Joining nodes",
+  "Без проверки": "Trusted", "С проверкой": "Strict",
+  "Plug and play: любой компьютер в сети фермы вступает сам. Держите ферму на своём свитче.": "Plug and play: any computer on the farm network joins by itself. Keep the farm on its own switch.",
+  "Новый узел ждёт одобрения по 6-значному коду с его экрана.": "A new node waits for approval with the 6-digit code from its screen.",
+  "Хранилище данных приложений": "App data storage", "Общее (NFS{d}): данные переезжают вместе с приложением.": "Shared (NFS{d}): data moves with the app.",
+  "Локальный диск узла, на котором работает приложение.": "The local disk of the node running the app.", "Вернуть по умолчанию": "Back to default",
+  "Подключить обычный компьютер": "Connect an ordinary computer", "Любой ПК или ноутбук с Linux (Debian/Ubuntu) — выполнить на нём:": "Any PC or laptop with Linux (Debian/Ubuntu) — run on it:",
+  "Сначала настройте сетевую загрузку (pxe/setup-pxe.sh).": "Set up network boot first (pxe/setup-pxe.sh).", "отпечаток центра сертификатов: {f}": "CA fingerprint: {f}",
+  "Плагин фермы: компьютер появится в списке, а роль («Рабочий» или «Главный») выбирается здесь, в панели. Ферма поднимет на нём небольшую виртуальную машину.": "The farm plugin: the computer appears in the list, and its role (Worker or Control) is chosen here, in the panel. The farm runs a small VM on it.",
+  "Windows (PowerShell от администратора; нужна Pro и Hyper-V):": "Windows (PowerShell as administrator; needs Pro and Hyper-V):", "macOS или FreeBSD (Терминал):": "macOS or FreeBSD (Terminal):",
+  "Свои приложения в каталоге": "Own apps in the catalog", "Задач нет": "No jobs", "своё приложение": "own app",
+  // toasts
+  "Узел одобрен — вступает в кластер": "Node approved — it is joining the cluster", "Узел выведен из фермы": "Node retired from the farm",
+  "Узлы подключаются сами": "Nodes join by themselves", "Новые узлы ждут одобрения": "New nodes wait for approval",
+  "Хранилище изменено — для приложений, установленных после этого": "Storage changed — for apps installed from now on",
+  "Разрешено — задача продолжается": "Allowed — the task goes on", "Запрещено — ИИ поищет другой путь": "Denied — the AI will look for another way", "Задача остановлена": "Task stopped",
+  "Устройство раздаётся — подключите его командой из таблицы": "The device is shared — attach it with the command in the table", "Устройство больше не раздаётся": "The device is no longer shared",
+  "Адрес фермы сохранён": "Farm address saved", "Устройство отключено от VPN": "Device disconnected from the VPN", "Письмо отправлено — проверьте почту": "Email sent — check your inbox",
+  "Устройство отключено": "Device disconnected", "Приложение убрано из каталога": "App removed from the catalog", "Узел перезагрузится и установит систему заново": "The node reboots and installs again",
+  "Работа переехала на другие узлы, узел выключается": "Work moved to other nodes, the node is powering off", "Отправлен сигнал Wake-on-LAN": "Wake-on-LAN sent",
+  "Логи: {a}": "Logs: {a}", "Ошибка: {e}": "Error: {e}",
+  "Виртуальная машина останавливается: компьютер снова только ваш": "The VM is stopping: the computer is all yours again",
+  "Компьютер поднимает виртуальную машину — она вступит в ферму рабочим узлом": "The computer is starting a VM — it will join the farm as a worker",
+  "Виртуальная машина этого компьютера станет главным узлом": "This computer's VM will become a control node",
+  "Узел становится главным — займёт около минуты": "The node is becoming a control node — about a minute", "Узел снимается с главных и станет рабочим": "The node steps down and becomes a worker",
+  "Сервис ставится — ферма сама выберет узел": "Installing — the farm picks the node", "Сервис удалён, данные на диске сохранены": "Service removed, its data is kept on disk",
+  "Задача удалена": "Job deleted", "Задача отправлена на ферму": "Job sent to the farm", "Устройство добавлено в VPN": "Device added to the VPN",
+  "Почта сохранена": "Email saved", "Письма выключены": "Emails off", "Устройство подключено к ферме": "Device connected to the farm",
+  "Добавлено в каталог — установите его в «Сервисах»": "Added to the catalog — install it under Services",
+};
+// Texts that come from the farm itself (agent, brain) in English, shown in Russian.
+const RU_SERVER = {
+  "disk operations": "работа с дисками", "mass file deletion": "массовое удаление файлов", "power off or reboot": "выключение или перезагрузка",
+  "network or firewall change": "изменение сети или фаервола", "users, passwords, access": "пользователи, пароли, доступ", "the farm core": "ядро фермы",
+  "system boot": "загрузка системы", "dangerous command": "опасная команда", "stopping essential services": "остановка важных служб", "system file": "системный файл",
+  "farm secrets": "секреты фермы", "unknown action": "неизвестное действие", "ask-everything mode": "режим «спрашивать всё»",
+  "denied by the owner": "владелец запретил шаг", "verification passed": "проверка пройдена", "verification failed": "проверка не пройдена",
+  "interrupted by a registry restart": "прервано перезапуском реестра",
+  "Hyper-V is not enabled (needs Windows Pro/Enterprise: enable the Hyper-V feature and reboot)": "Hyper-V не включён (нужна Windows Pro/Enterprise: включите компонент Hyper-V и перезагрузите)",
+  "PF_VM_USER is not set (the user Lima runs as)": "не задан PF_VM_USER (пользователь, от имени которого работает Lima)",
+  "Lima not found: brew install lima socket_vmnet": "Lima не найдена: brew install lima socket_vmnet",
+  "vm-bhyve not found: pkg install vm-bhyve bhyve-firmware": "vm-bhyve не найден: pkg install vm-bhyve bhyve-firmware",
+};
+const RU_SERVER_PREFIX = [["waits for approval: ", "ждёт одобрения: "], ["external tool ", "внешний инструмент "], ["step limit reached ", "превышен лимит шагов "],
+  ["no hypervisor for this OS ", "нет гипервизора для этой ОС "], ["error: ", "ошибка: "]];
+let lang = "ru";
+try { lang = localStorage.getItem("pf_lang") || ((navigator.language || "").toLowerCase().startsWith("ru") ? "ru" : "en"); } catch (e) {}
+/** Russian source text → the panel language; {x} placeholders filled from vars. */
+function t(ru, vars) {
+  let s = lang === "en" ? (EN[ru] ?? ru) : ru;
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split("{" + k + "}").join(v);
+  return s;
+}
+/** A farm message (English) → Russian when the panel is Russian. */
+function sv(en) {
+  if (lang !== "ru" || !en) return en;
+  if (RU_SERVER[en]) return RU_SERVER[en];
+  for (const [p, r] of RU_SERVER_PREFIX) if (en.startsWith(p)) return r + en.slice(p.length);
+  return en;
+}
+/** Static markup is written in Russian: swap texts, placeholders and titles in place. */
+function translateStatic(root) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.__ru === undefined) n.__ru = n.nodeValue;
+    const key = n.__ru.trim();
+    if (!key || !(key in EN)) continue;
+    n.nodeValue = lang === "en" ? n.__ru.replace(key, EN[key]) : n.__ru;
+  }
+  for (const el of root.querySelectorAll("[placeholder],[title]")) {
+    for (const a of ["placeholder", "title"]) {
+      if (!el.hasAttribute(a)) continue;
+      const k = "__ru_" + a;
+      if (el[k] === undefined) el[k] = el.getAttribute(a);
+      if (el[k] in EN) el.setAttribute(a, lang === "en" ? EN[el[k]] : el[k]);
+    }
+  }
+  document.documentElement.lang = lang;
+}
+function setLang(l) {
+  lang = l; try { localStorage.setItem("pf_lang", l); } catch (e) {}
+  translateStatic(document.body);
+  if (token) refresh();
+}
+document.addEventListener("click", (ev) => { if (ev.target.closest("[data-lang-toggle]")) setLang(lang === "ru" ? "en" : "ru"); });
+
 let token = null;
 try { token = sessionStorage.getItem("pf_token"); } catch (e) {}
 
@@ -267,8 +426,8 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 function toast(msg, isErr) {
-  const t = $("toast"); t.textContent = msg; t.className = isErr ? "err" : ""; t.style.display = "block";
-  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 3500);
+  const el = $("toast"); el.textContent = t(msg); const tt = el; tt.className = isErr ? "err" : ""; tt.style.display = "block";
+  clearTimeout(toast.h); toast.h = setTimeout(() => tt.style.display = "none", 3500);
 }
 
 async function api(path, opts = {}) {
@@ -276,7 +435,7 @@ async function api(path, opts = {}) {
     ...opts,
     headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json", ...(opts.headers || {}) },
   });
-  if (r.status === 401) { logout(); throw new Error("неверный токен"); }
+  if (r.status === 401) { logout(); throw new Error(t("неверный токен")); }
   if (!r.ok) {
     let m = r.status + ""; try { m = (await r.json()).error || m; } catch (e) {}
     throw new Error(m);
@@ -287,8 +446,8 @@ async function api(path, opts = {}) {
 function ago(ts) {
   if (!ts) return "—";
   const s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
-  if (s < 60) return s + " с назад"; if (s < 3600) return Math.floor(s / 60) + " мин назад";
-  return Math.floor(s / 3600) + " ч назад";
+  if (s < 60) return t("{n} с назад", { n: s }); if (s < 3600) return t("{n} мин назад", { n: Math.floor(s / 60) });
+  return t("{n} ч назад", { n: Math.floor(s / 3600) });
 }
 
 const STATUS = { active: "в работе", pending: "ждёт одобрения", approved: "одобрен", offline: "нет связи", retired: "выведен" };
@@ -309,15 +468,16 @@ function renderTiles(c) {
   const tiles = [
     { v: `${c.nodes_active}<small> / ${c.nodes_total}</small>`, k: "узлов в работе" },
     { v: c.cpu_threads, k: "потоков CPU" },
-    { v: `${c.ram_free_gb.toFixed(1)}<small> / ${c.ram_gb} ГБ</small>`, k: "свободно памяти" },
-    { v: `${c.disk_gb}<small> ГБ</small>`, k: "дисков" },
+    { v: `${c.ram_free_gb.toFixed(1)}<small> / ${c.ram_gb} ${t("ГБ")}</small>`, k: "свободно памяти" },
+    { v: `${c.disk_gb}<small> ${t("ГБ")}</small>`, k: "дисков" },
   ];
   if (c.nodes_pending) tiles.push({ v: c.nodes_pending, k: "ждут одобрения", alert: true });
   if (c.nodes_offline) tiles.push({ v: c.nodes_offline, k: "без связи", alert: true });
   $("tiles").innerHTML = tiles.map(t =>
-    `<div class="tile${t.alert ? " alert" : ""}"><div class="v">${t.v}</div><div class="k">${esc(t.k)}</div></div>`).join("");
+    `<div class="tile${t.alert ? " alert" : ""}"><div class="v">${t.v}</div><div class="k">${esc(t_(t.k))}</div></div>`).join("");
 }
 
+const t_ = (s) => t(s);
 function loadBar(n) {
   if (n.status !== "active" || n.load1 == null) return '<span class="sub">—</span>';
   const pct = Math.min(100, Math.round(100 * n.load1 / n.passport.cpu_threads));
@@ -331,13 +491,13 @@ function osBadge(p) {
   return p.os && p.os !== "linux" ? `<span class="os" title="${esc(p.os_version || "")}">${esc(OS[p.os] || p.os)}</span>` : "";
 }
 function hostLine(n) {
-  if (n.parent) return `<div class="sub">виртуальная машина на ${esc(n.parent)} — роль меняется там</div>`;
+  if (n.parent) return `<div class="sub">${t("виртуальная машина на {h} — роль меняется там", { h: esc(n.parent) })}</div>`;
   const h = n.host;
   if (!h) return "";
   const vm = h.vm;
-  const st = vm ? (vm.state === "error" ? `<span class="vm-err">${esc(vm.detail)}</span>` : `${VMST[vm.state] || vm.state} · ${esc(vm.detail)}`) : "состояние ВМ неизвестно";
+  const st = vm ? (vm.state === "error" ? `<span class="vm-err">${esc(sv(vm.detail))}</span>` : `${t(VMST[vm.state] || vm.state)} · ${esc(vm.detail)}`) : t("состояние ВМ неизвестно");
   const small = n.passport.ram_mb < 4000 ? ` · <span class="vm-err">мало памяти для ВМ (нужно от 4 ГБ)</span>` : "";
-  return `<div class="sub">${st}${h.vm_node ? ` → узел ${esc(h.vm_node)}` : ""}${small}</div>`;
+  return `<div class="sub">${st}${h.vm_node ? t(" → узел {n}", { n: esc(h.vm_node) }) : ""}${small}</div>`;
 }
 
 function renderNodes(list) {
@@ -349,15 +509,15 @@ function renderNodes(list) {
   $("nodes").innerHTML = rows.map(n => {
     const p = n.passport;
     const ram = (p.ram_mb / 1024).toFixed(1);
-    const free = n.mem_available_mb != null && n.status === "active" ? ` <span class="sub">(${(n.mem_available_mb / 1024).toFixed(1)} своб.)</span>` : "";
+    const free = n.mem_available_mb != null && n.status === "active" ? ` <span class="sub">${t("({n} своб.)", { n: (n.mem_available_mb / 1024).toFixed(1) })}</span>` : "";
     const disk = p.disks.reduce((a, d) => a + d.size_gb, 0);
     let act = n.status === "pending"
       ? `<input class="pair" id="pair-${esc(n.node_id)}" inputmode="numeric" maxlength="6" placeholder="код с узла" style="width:110px"> <button class="primary" data-act="approve" data-id="${esc(n.node_id)}">Одобрить</button>`
       : "";
     const h = n.host;
     if (h && n.status !== "pending") {
-      const seg = [["none", "Нет"], ["worker", "Рабочий"], ["control", "Главный"]].map(([r, t]) =>
-        `<button class="${h.role === r ? "on" : ""}" data-act="role" data-role="${r}" data-id="${esc(n.node_id)}">${t}</button>`).join("");
+      const seg = [["none", "Нет"], ["worker", "Рабочий"], ["control", "Главный"]].map(([r, tx]) =>
+        `<button class="${h.role === r ? "on" : ""}" data-act="role" data-role="${r}" data-id="${esc(n.node_id)}">${tx}</button>`).join("");
       act += `<span class="seg" title="Роль этого компьютера в ферме: на нём работает виртуальная машина фермы">${seg}</span> `;
       if (n.status === "active") act += `<button data-act="sleep" data-id="${esc(n.node_id)}">Усыпить</button>`;
     } else if (n.parent && n.status === "active" && n.control === "none")
@@ -371,14 +531,14 @@ function renderNodes(list) {
     if (!n.parent && (n.control === "control" || n.control === "promoting"))
       act += `<button class="danger" data-act="demote" data-id="${esc(n.node_id)}">Снять с главных</button>`;
     return `<tr>
-      <td><div class="mono">${esc(n.name)}${osBadge(p)}${CONTROL[n.control] ? `<span class="crown ${CONTROL[n.control][1]}">${CONTROL[n.control][0]}</span>` : ""}</div><div class="sub">${esc(p.vendor)} ${esc(p.model)}<span class="node-hw"> · ${esc(p.cpu_model)}</span></div>${hostLine(n)}${p.public_key ? `<div class="sub mono" title="Отпечаток ключа узла: сверьте с экраном узла перед одобрением">ключ ${esc(p.public_key.slice(0, 12))}</div>` : ""}</td>
+      <td><div class="mono">${esc(n.name)}${osBadge(p)}${CONTROL[n.control] ? `<span class="crown ${CONTROL[n.control][1]}">${CONTROL[n.control][0]}</span>` : ""}</div><div class="sub">${esc(p.vendor)} ${esc(p.model)}<span class="node-hw"> · ${esc(p.cpu_model)}</span></div>${hostLine(n)}${p.public_key ? `<div class="sub mono" title="Отпечаток ключа узла: сверьте с экраном узла перед одобрением">${t("ключ {k}", { k: esc(p.public_key.slice(0, 12)) })}</div>` : ""}</td>
       <td><span class="badge s-${n.asleep ? "asleep" : esc(n.status)}">${n.asleep ? "спит" : esc(STATUS[n.status] || n.status)}</span><div class="sub">${ago(n.last_seen)}</div></td>
       <td class="mono">${n.role === "host" ? "компьютер" : esc(n.role || "—")}</td>
       <td class="mono">${p.cpu_threads}</td>
-      <td class="mono">${ram} ГБ${free}</td>
+      <td class="mono">${ram} ${t("ГБ")}${free}</td>
       <td>${loadBar(n)}</td>
       <td class="mono${n.temp_c >= 80 ? " hot" : ""}">${n.temp_c != null && n.status === "active" ? Math.round(n.temp_c) : "—"}</td>
-      <td class="mono hide-sm">${disk} ГБ</td>
+      <td class="mono hide-sm">${disk} ${t("ГБ")}</td>
       <td class="mono hide-sm">${esc(n.address || "DHCP")}</td>
       <td style="white-space:nowrap">${act} <button class="danger" data-act="retire" data-id="${esc(n.node_id)}">Вывести</button></td>
     </tr>`;
@@ -389,17 +549,17 @@ function renderApps(apps) {
   $("apps").innerHTML = apps.map(a => {
     const url = `http://${location.hostname}:${a.node_port}`;
     const state = !a.installed ? '<span class="sub">не установлен</span>'
-      : a.ready ? `<span class="badge s-active">работает${a.node ? " на " + esc(a.node) : ""}</span>`
+      : a.ready ? `<span class="badge s-active">${a.node ? t("работает на {n}", { n: esc(a.node) }) : t("работает")}</span>`
       : '<span class="badge s-pending">запускается</span>';
     const btn = a.installed
       ? `<span><button data-act="logs" data-app="${esc(a.name)}">Логи</button> <button class="danger" data-act="remove" data-app="${esc(a.name)}">Удалить</button></span>`
       : `<button class="primary" data-act="install" data-app="${esc(a.name)}">Установить</button>`;
     return `<div class="card">
-      <h3>${esc(a.title)}</h3>
-      <p>${esc(a.description)}</p>
-      <div class="sub mono">от ${a.min_node_ram_gb} ГБ RAM${a.prefer_role ? " · роль " + esc(a.prefer_role) : ""}</div>
+      <h3>${esc(lang === "ru" && a.title_ru ? a.title_ru : a.title)}</h3>
+      <p>${esc(lang === "ru" && a.description_ru ? a.description_ru : t(a.description))}</p>
+      <div class="sub mono">${t("от {n} ГБ RAM", { n: a.min_node_ram_gb })}${a.prefer_role ? t(" · роль {r}", { r: esc(a.prefer_role) }) : ""}</div>
       <div class="row">${state}${btn}</div>
-      ${a.secrets ? Object.entries(a.secrets).map(([k, v]) => `<div class="sub mono">${esc(k.toLowerCase() === "password" ? "пароль" : k)}: <span class="secret" title="нажмите, чтобы показать">${esc(v)}</span></div>`).join("") : ""}
+      ${a.secrets ? Object.entries(a.secrets).map(([k, v]) => `<div class="sub mono">${esc(k.toLowerCase() === "password" ? t("пароль") : k)}: <span class="secret" title="${t("нажмите, чтобы показать")}">${esc(v)}</span></div>`).join("") : ""}
       ${a.installed ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>` : ""}
     </div>`;
   }).join("");
@@ -410,7 +570,7 @@ function renderUsb(nodes) {
   for (const n of nodes.filter(x => x.status === "active" && !x.host)) {
     for (const u of (n.passport.usb || [])) {
       const on = (n.usb_shared || []).includes(u.busid);
-      const ip = n.address ? n.address.split("/")[0] : (n.ip || "адрес-узла");
+      const ip = n.address ? n.address.split("/")[0] : (n.ip || t("адрес-узла"));
       rows.push(`<tr><td>${esc(u.name)}<div class="sub mono">${esc(u.id)} · ${esc(u.busid)}</div></td>
         <td class="mono">${esc(n.name)}</td>
         <td>${on ? `<code class="cmd">sudo usbip attach -r ${esc(ip)} -b ${esc(u.busid)}</code><div class="sub">Windows: usbip-win2, та же команда</div>` : '<span class="sub">не раздаётся</span>'}</td>
@@ -425,8 +585,8 @@ const TST = { running: ["работает", "s-pending"], waiting_approval: ["ж
 let brainFilled = false, openTask = null;
 function renderBrain(b) {
   $("brainTasks").innerHTML = b.tasks.length ? b.tasks.map(t => `<tr>
-      <td style="max-width:520px">${esc(t.goal.length > 140 ? t.goal.slice(0, 140) + "…" : t.goal)}<div class="sub">${ago(t.created_at)} · ${t.planner === "local" ? "внутренний ИИ" : "DeepSeek"}</div></td>
-      <td><span class="badge ${(TST[t.status] || [])[1] || ""}">${esc((TST[t.status] || [t.status])[0])}</span>${t.pending ? `<div class="sub">${esc(t.pending)}</div>` : ""}</td>
+      <td style="max-width:520px">${esc(t.goal.length > 140 ? t.goal.slice(0, 140) + "…" : t.goal)}<div class="sub">${ago(t.created_at)} · ${t.planner === "local" ? t_("внутренний ИИ") : "DeepSeek"}</div></td>
+      <td><span class="badge ${(TST[t.status] || [])[1] || ""}">${esc(t_((TST[t.status] || [t.status])[0]))}</span>${t.pending ? `<div class="sub">${esc(sv(t.pending))}</div>` : ""}</td>
       <td class="mono">${t.steps}</td><td class="mono hide-sm">${t.tokens_in + t.tokens_out}</td>
       <td><button data-act="task" data-task="${esc(t.id)}">Открыть</button></td></tr>`).join("")
     : `<tr><td colspan="5" class="empty">${b.configured ? "Задач пока нет: напишите, что сделать" : "Сначала укажите ключ DeepSeek в настройках мозга ниже (или включите «только внутренний ИИ»)"}</td></tr>`;
@@ -434,7 +594,8 @@ function renderBrain(b) {
     const f = $("brainForm"), s = b.settings;
     for (const k of ["base_url", "planner_model", "verifier", "verifier_model", "local_url", "local_model", "policy", "max_steps"]) f.elements[k].value = s[k];
     f.elements.local_only.value = s.local_only ? "1" : "0";
-    f.elements.api_key.placeholder = b.key_set ? "ключ задан; пусто = не менять" : "sk-…";
+    f.elements.api_key.__ru_placeholder = b.key_set ? "ключ задан; пусто = не менять" : "sk-…";
+    f.elements.api_key.placeholder = t(f.elements.api_key.__ru_placeholder);
     brainFilled = true;
   }
 }
@@ -442,17 +603,18 @@ async function showTask(id, quiet) {
   try {
     const t = await api(`/brain/tasks/${id}`);
     openTask = id;
-    $("taskTitle").textContent = (TST[t.status] || [t.status])[0] + " · " + (t.goal.length > 80 ? t.goal.slice(0, 80) + "…" : t.goal);
+    $("taskTitle").textContent = t_((TST[t.status] || [t.status])[0]) + " · " + (t.goal.length > 80 ? t.goal.slice(0, 80) + "…" : t.goal);
     $("taskActs").innerHTML = t.status === "waiting_approval"
       ? `<button class="primary" data-act="tapprove" data-task="${esc(id)}">Разрешить</button> <button class="danger" data-act="tdeny" data-task="${esc(id)}">Запретить</button>`
       : (["running", "verifying"].includes(t.status) ? `<button class="danger" data-act="tcancel" data-task="${esc(id)}">Остановить</button>` : "");
-    const KIND = { shell: "$", read: "читает", write: "пишет", note: "•", verdict: "проверка:" };
+    const KIND = { shell: "$", read: t_("читает"), write: t_("пишет"), note: "•", verdict: t_("проверка:"), mcp: "MCP" };
     $("taskBody").innerHTML = `<p>${esc(t.goal)}</p>` + t.steps.map(s => `<div class="step ${s.risky ? "risky" : ""} ${s.exit && s.exit !== 0 ? "bad" : ""}">
-        <div class="mono">${esc(KIND[s.kind] || s.kind)} ${esc(s.detail)}${s.exit != null ? ` <span class="sub">→ ${s.exit}</span>` : ""}</div>
-        ${s.purpose ? `<div class="sub">${esc(s.purpose)}</div>` : ""}${s.output ? `<pre>${esc(s.output)}</pre>` : ""}</div>`).join("")
-      + (t.pending ? `<div class="hint">Ждёт одобрения (${esc(t.pending.reason)}): <code>${esc(JSON.parse(t.pending.call.function.arguments || "{}").command || JSON.parse(t.pending.call.function.arguments || "{}").path || "")}</code></div>` : "")
-      + (t.summary ? `<h3>Итог</h3><p>${esc(t.summary)}</p>` : "")
-      + (t.verdict ? `<p class="sub">Проверяющий: ${esc(t.verdict)}</p>` : "");
+        <div class="mono">${esc(KIND[s.kind] || s.kind)} ${esc(sv(s.detail))}${s.exit != null ? ` <span class="sub">→ ${s.exit}</span>` : ""}</div>
+        ${s.purpose ? `<div class="sub">${esc(sv(s.purpose))}</div>` : ""}${s.output ? `<pre>${esc(s.output)}</pre>` : ""}</div>`).join("")
+      + (t.pending ? `<div class="hint">${t_("Ждёт одобрения ({r}):").replace("{r}", esc(sv(t.pending.reason)))} <code>${esc(JSON.parse(t.pending.call.function.arguments || "{}").command || JSON.parse(t.pending.call.function.arguments || "{}").path || "")}</code></div>` : "")
+      + (t.summary ? `<h3>${t_("Итог")}</h3><p>${esc(t.summary)}</p>` : "")
+      + (t.verdict ? `<p class="sub">${t_("Проверяющий: {v}").replace("{v}", esc(sv(t.verdict)))}</p>` : "");
+    translateStatic($("task"));
     $("task").hidden = false;
   } catch (e) { if (!quiet) toast(e.message, true); }
 }
@@ -460,7 +622,7 @@ $("taskClose").addEventListener("click", () => { $("task").hidden = true; openTa
 $("brainTask").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   try {
-    const r = await api("/brain/tasks", { method: "POST", body: JSON.stringify({ goal: new FormData(ev.target).get("goal") }) });
+    const r = await api("/brain/tasks", { method: "POST", body: JSON.stringify({ goal: new FormData(ev.target).get("goal"), lang }) });
     ev.target.reset(); toast("Задача запущена"); showTask(r.id);
   } catch (e) { toast(e.message, true); }
   refresh();
@@ -482,12 +644,12 @@ function renderRemote(r) {
     <div class="card"><h3>VPN (WireGuard)</h3>
       ${r.enabled ? `<p>Вход в ферму из интернета. Каждое устройство получает свой ключ (QR-код для приложения WireGuard); отключённое устройство больше не войдёт.</p>
         <div class="row"><input id="endpoint" value="${esc(r.endpoint || "")}" placeholder="myfarm.duckdns.org:${r.listen_port || 51820}" style="flex:1"> <button data-act="endpoint">Сохранить адрес</button></div>
-        <p class="sub">Адрес фермы в интернете (лучше DDNS-имя) и порт, проброшенный на роутере (UDP ${r.listen_port || 51820}).</p>
+        <p class="sub">${t("Адрес фермы в интернете (лучше DDNS-имя) и порт, проброшенный на роутере (UDP {p}).", { p: r.listen_port || 51820 })}</p>
         ${peers}`
       : `<p>Выключен. Запустите на главном узле <code class="cmd">sudo sh deploy/setup-remote.sh</code> и добавьте блок [remote] в registry.toml.</p>`}</div>
     <div class="card"><h3>Письмо «ферма в сети»</h3>
-      <p>${r.notify ? `Пишет на <b>${esc(r.notify.email)}</b> при включении${r.notify.daily ? " и раз в сутки" : ""}: внешний адрес, узлы, как войти.` : "Выключено. Укажите почту ниже — для Gmail нужен «пароль приложения»."}</p>
-      ${r.last_notify ? `<p class="sub">последнее письмо: ${ago(r.last_notify)}</p>` : ""}
+      <p>${r.notify ? t("Пишет на {e} при включении{d}: внешний адрес, узлы, как войти.", { e: `<b>${esc(r.notify.email)}</b>`, d: r.notify.daily ? t(" и раз в сутки") : "" }) : t("Выключено. Укажите почту ниже — для Gmail нужен «пароль приложения».")}</p>
+      ${r.last_notify ? `<p class="sub">${t("последнее письмо: {a}", { a: ago(r.last_notify) })}</p>` : ""}
       ${r.notify ? `<div class="row"><span></span><button data-act="testmail">Отправить проверочное</button></div>` : ""}</div>
     <div class="card"><h3>Рабочий стол, RustDesk, RDP</h3>
       <p>Через VPN открываются панель, сервисы и узлы фермы. В каталоге: «Рабочий стол» (Linux в браузере) и «Свой RustDesk» (аналог AnyDesk). К компьютерам с Windows — обычный «Удалённый рабочий стол».</p></div>`;
@@ -503,7 +665,7 @@ function renderRemote(r) {
 function renderSettings(st) {
   const dev = st.devices || [];
   $("devices").innerHTML = dev.length ? dev.map(d => `<tr>
-      <td class="mono">${esc(d.name)}</td><td>${esc(({nas:"NAS",printer:"принтер",camera:"камера",server:"сервер",other:"другое"})[d.kind] || d.kind)}</td>
+      <td class="mono">${esc(d.name)}</td><td>${esc(t(({nas:"NAS",printer:"принтер",camera:"камера",server:"сервер",other:"другое"})[d.kind] || d.kind))}</td>
       <td class="mono">${esc(d.address)}</td><td class="mono">${esc(d.ports.join(", "))}</td>
       <td class="mono">${esc(d.nfs_path || "—")}${st.storage_device === d.name ? ' <span class="crown">данные</span>' : ""}</td>
       <td style="white-space:nowrap">${d.nfs_path && st.storage_device !== d.name ? `<button data-act="usestorage" data-dev="${esc(d.name)}">Хранить данные здесь</button> ` : ""}<button class="danger" data-act="deldev" data-dev="${esc(d.name)}">Отключить</button></td>
@@ -515,12 +677,12 @@ function renderSettings(st) {
       <div class="seg"><button data-act="mode" data-mode="trusted" class="${trusted ? "on" : ""}">Без проверки</button><button data-act="mode" data-mode="strict" class="${trusted ? "" : "on"}">С проверкой</button></div>
       <p>${trusted ? "Plug and play: любой компьютер в сети фермы вступает сам. Держите ферму на своём свитче." : "Новый узел ждёт одобрения по 6-значному коду с его экрана."}</p></div>
     <div class="card"><h3>Хранилище данных приложений</h3>
-      <p>${st.storage === "nfs" ? "Общее (NFS" + (st.storage_device ? ": " + esc(st.storage_device) : "") + "): данные переезжают вместе с приложением." : "Локальный диск узла, на котором работает приложение."}</p>
+      <p>${st.storage === "nfs" ? t("Общее (NFS{d}): данные переезжают вместе с приложением.", { d: st.storage_device ? ": " + esc(st.storage_device) : "" }) : t("Локальный диск узла, на котором работает приложение.")}</p>
       ${st.storage_device ? `<div class="row"><span></span><button data-act="usestorage" data-dev="">Вернуть по умолчанию</button></div>` : ""}</div>
     <div class="card"><h3>Подключить обычный компьютер</h3>
       <p>Любой ПК или ноутбук с Linux (Debian/Ubuntu) — выполнить на нём:</p>
       ${st.join_command ? `<code class="cmd">${esc(st.join_command)}</code>` : `<p class="sub">Сначала настройте сетевую загрузку (pxe/setup-pxe.sh).</p>`}
-      <p class="sub mono">отпечаток центра сертификатов: ${esc(st.ca_fingerprint || "—")}</p></div>
+      <p class="sub mono">${t("отпечаток центра сертификатов: {f}", { f: esc(st.ca_fingerprint || "—") })}</p></div>
     <div class="card"><h3>Windows, macOS, FreeBSD</h3>
       <p>Плагин фермы: компьютер появится в списке, а роль («Рабочий» или «Главный») выбирается здесь, в панели. Ферма поднимет на нём небольшую виртуальную машину.</p>
       ${st.host_join_windows ? `<p class="sub">Windows (PowerShell от администратора; нужна Pro и Hyper-V):</p><code class="cmd">${esc(st.host_join_windows)}</code>
@@ -547,8 +709,9 @@ async function refresh() {
     renderBrain(br); if (openTask) showTask(openTask, true);
     renderTiles(c); renderNodes(n); renderUsb(n); renderApps(a); renderJobs(j); renderSettings(st); renderRemote(rm);
     const controls = renderControl(n);
-    $("leader").textContent = l.ha ? `главных: ${controls}, решает ${l.leader_id || "—"}` : "один управляющий узел";
-    $("updated").textContent = "обновлено " + new Date().toLocaleTimeString("ru-RU");
+    $("leader").textContent = l.ha ? t("главных: {n}, решает {l}", { n: controls, l: l.leader_id || "—" }) : t("один управляющий узел");
+    $("updated").textContent = t("обновлено {t}", { t: new Date().toLocaleTimeString(lang === "ru" ? "ru-RU" : "en-GB") });
+    translateStatic($("app"));
   } catch (e) { if (token) toast(e.message, true); }
 }
 
@@ -557,7 +720,7 @@ document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("button[data-act]"); if (!b) return;
   const act = b.dataset.act;
   if (b.classList.contains("danger") && !b.classList.contains("armed")) {
-    b.classList.add("armed"); const old = b.textContent; b.textContent = "Точно?";
+    b.classList.add("armed"); const old = b.textContent; b.textContent = t("Точно?");
     setTimeout(() => { b.classList.remove("armed"); b.textContent = old; }, 3000);
     return;
   }
@@ -590,7 +753,7 @@ document.addEventListener("click", async (ev) => {
     if (act === "logs") {
       const r = await fetch(`/api/v1/apps/${b.dataset.app}/logs?lines=300`, { headers: { "Authorization": "Bearer " + token } });
       const text = await r.text();
-      $("logsTitle").textContent = "Логи: " + b.dataset.app; $("logsBody").textContent = r.ok ? text : "Ошибка: " + text;
+      $("logsTitle").textContent = t("Логи: {a}", { a: b.dataset.app }); $("logsBody").textContent = r.ok ? text : t("Ошибка: {e}", { e: text });
       $("logs").hidden = false;
     }
     if (act === "role") {
@@ -632,11 +795,11 @@ $("peerForm").addEventListener("submit", async (ev) => {
     const p = await api("/remote/peers", { method: "POST", body: JSON.stringify({ name }) });
     const box = $("peerNew");
     // Shown once: the farm does not keep the device's key.
-    box.innerHTML = `<h3>${esc(p.name)} — отсканируйте в приложении WireGuard</h3>
+    box.innerHTML = `<h3>${t("{n} — отсканируйте в приложении WireGuard", { n: esc(p.name) })}</h3>
       <div style="background:#fff;display:inline-block;padding:8px;border-radius:8px">${p.qr_svg}</div>
-      <p class="hint">Показывается один раз: ферма не хранит ключ устройства.</p>
-      <p><a download="pentaframe-${esc(p.name)}.conf" href="data:text/plain;charset=utf-8,${encodeURIComponent(p.config)}">Скачать файл для ноутбука</a> ·
-      <button type="button" onclick="$('peerNew').hidden=true;$('peerNew').innerHTML=''">Готово, скрыть</button></p>`;
+      <p class="hint">${t("Показывается один раз: ферма не хранит ключ устройства.")}</p>
+      <p><a download="pentaframe-${esc(p.name)}.conf" href="data:text/plain;charset=utf-8,${encodeURIComponent(p.config)}">${t("Скачать файл для ноутбука")}</a> ·
+      <button type="button" onclick="$('peerNew').hidden=true;$('peerNew').innerHTML=''">${t("Готово, скрыть")}</button></p>`;
     box.hidden = false; ev.target.reset(); toast("Устройство добавлено в VPN");
   } catch (e) { toast(e.message, true); }
   refresh();
@@ -669,7 +832,7 @@ $("appForm").addEventListener("submit", async (ev) => {
   const f = new FormData(ev.target);
   const num = (k) => parseInt(f.get(k), 10);
   const body = {
-    name: f.get("name").trim(), title: f.get("title").trim(), description: "своё приложение",
+    name: f.get("name").trim(), title: f.get("title").trim(), description: "own app",
     image: f.get("image").trim(), container_port: num("container_port"), node_port: num("node_port"),
     data_path: (f.get("data_path") || "").trim() || null, min_node_ram_gb: num("min_node_ram_gb"),
     mem_mb: num("mem_mb"), cpu_millis: 250, prefer_role: null, env: {},
@@ -694,13 +857,14 @@ $("loginBtn").onclick = async () => {
     token = d.session;
     try { sessionStorage.setItem("pf_token", token); } catch (e) {}
     $("otp").value = ""; showApp();
-  } catch (e) { toast("Не удалось войти: " + e.message, true); }
+  } catch (e) { toast(t("Не удалось войти: {e}", { e: e.message }), true); }
 };
 $("otp").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn").click(); });
 $("tok").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn").click(); });
 $("logout").onclick = logout;
 $("logsClose").onclick = () => { $("logs").hidden = true; };
 
+translateStatic(document.body);
 if (token) showApp(); else $("login").hidden = false;
 setInterval(() => { if (token && !document.hidden) refresh(); }, 5000);
 </script>

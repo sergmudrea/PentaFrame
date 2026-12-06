@@ -1,11 +1,14 @@
-# Built-in service catalog. Add your own services as *.toml files in
+# Built-in service catalog (English, with title_ru/description_ru for the Russian panel).
+# Add your own services as *.toml files in
 # /etc/pf/catalog/ (orchestrator.catalog_dir) in the same format; a file entry
 # with the same name replaces the built-in one.
 
 [[app]]
 name = "files"
-title = "Файловое хранилище (NAS)"
-description = "File Browser: файлы фермы через браузер, загрузка и раздача"
+title = "Files (NAS)"
+title_ru = "Файловое хранилище (NAS)"
+description = "File Browser: the farm's files in the browser, upload and share"
+description_ru = "File Browser: файлы фермы через браузер, загрузка и раздача"
 image = "filebrowser/filebrowser:v2"
 container_port = 80
 node_port = 30080
@@ -17,8 +20,10 @@ prefer_role = "storage"
 
 [[app]]
 name = "media"
-title = "Медиасервер"
-description = "Jellyfin: фильмы и музыка на все устройства дома"
+title = "Media server"
+title_ru = "Медиасервер"
+description = "Jellyfin: movies and music on every device at home"
+description_ru = "Jellyfin: фильмы и музыка на все устройства дома"
 image = "jellyfin/jellyfin:10"
 container_port = 8096
 node_port = 30096
@@ -30,8 +35,10 @@ prefer_role = "storage"
 
 [[app]]
 name = "monitor"
-title = "Мониторинг"
-description = "Uptime Kuma: следит, что сайты и сервисы живы, шлёт уведомления"
+title = "Monitoring"
+title_ru = "Мониторинг"
+description = "Uptime Kuma: watches that sites and services are alive, sends alerts"
+description_ru = "Uptime Kuma: следит, что сайты и сервисы живы, шлёт уведомления"
 image = "louislam/uptime-kuma:1"
 container_port = 3001
 node_port = 30301
@@ -42,8 +49,10 @@ min_node_ram_gb = 2
 
 [[app]]
 name = "ai"
-title = "Локальная нейросеть"
-description = "Ollama: языковые модели без интернета и подписок"
+title = "Local AI"
+title_ru = "Локальная нейросеть"
+description = "Ollama: language models with no internet and no subscriptions"
+description_ru = "Ollama: языковые модели без интернета и подписок"
 image = "ollama/ollama:latest"
 container_port = 11434
 node_port = 31434
@@ -55,8 +64,10 @@ prefer_role = "heavy"
 
 [[app]]
 name = "dns"
-title = "Блокировщик рекламы"
-description = "AdGuard Home: DNS без рекламы и трекеров для всей сети"
+title = "Ad blocker"
+title_ru = "Блокировщик рекламы"
+description = "AdGuard Home: DNS without ads and trackers for the whole network"
+description_ru = "AdGuard Home: DNS без рекламы и трекеров для всей сети"
 image = "adguard/adguardhome:latest"
 container_port = 3000
 node_port = 30053
@@ -67,8 +78,10 @@ min_node_ram_gb = 1
 
 [[app]]
 name = "desktop"
-title = "Рабочий стол"
-description = "Удалённая рабочая машина: Linux-рабочий стол (XFCE) прямо в браузере. Файлы сохраняются. Открывать через VPN; логин pf, пароль в панели"
+title = "Desktop"
+title_ru = "Рабочий стол"
+description = "A remote workstation: a Linux desktop (XFCE) in the browser. Files persist. Open it through the VPN; user pf, password in the panel"
+description_ru = "Удалённая рабочая машина: Linux-рабочий стол (XFCE) прямо в браузере. Файлы сохраняются. Открывать через VPN; логин pf, пароль в панели"
 image = "lscr.io/linuxserver/webtop:debian-xfce"
 container_port = 3000
 node_port = 30300
@@ -86,8 +99,10 @@ TZ = "Etc/UTC"
 
 [[app]]
 name = "rustdesk"
-title = "Свой RustDesk"
-description = "Сервер RustDesk (аналог AnyDesk): удалённый экран, файлы и туннели к компьютерам через вашу ферму. Ключ сервера — в логах"
+title = "Own RustDesk"
+title_ru = "Свой RustDesk"
+description = "RustDesk server (an AnyDesk alternative): remote screen, files and tunnels to your computers through your farm. The server key is in the logs"
+description_ru = "Сервер RustDesk (аналог AnyDesk): удалённый экран, файлы и туннели к компьютерам через вашу ферму. Ключ сервера — в логах"
 image = "rustdesk/rustdesk-server-s6:latest"
 container_port = 21116
 node_port = 31116

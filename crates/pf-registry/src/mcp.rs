@@ -13,7 +13,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 /// [[brain.mcp]]
 /// name = "hexstrike"
 /// command = ["/opt/hexstrike-ai/venv/bin/python3", "/opt/hexstrike-ai/hexstrike_mcp.py", "--server", "http://127.0.0.1:30888"]
-/// approve = true   # every call waits for "Разрешить"
+/// approve = true   # every call waits for "Allow"
 /// ```
 #[derive(Debug, Clone, Deserialize)]
 pub struct McpServer {

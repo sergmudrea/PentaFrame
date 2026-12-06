@@ -8,8 +8,10 @@
 
 [[app]]
 name = "hexstrike"
-title = "HexStrike (пентест-инструменты для ИИ)"
-description = "MCP-сервер со 150+ инструментами пентеста: подключается к ИИ-агенту. Только для своей лаборатории"
+title = "HexStrike (pentest tools for the AI)"
+title_ru = "HexStrike (пентест-инструменты для ИИ)"
+description = "MCP server with 150+ pentest tools for an AI agent. Your own lab only"
+description_ru = "MCP-сервер со 150+ инструментами пентеста для ИИ-агента. Только для своей лаборатории"
 image = "dennisleetw/hexstrike-ai:latest"
 container_port = 8888
 node_port = 30888

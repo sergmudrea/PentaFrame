@@ -72,6 +72,11 @@ pub struct App {
     pub title: String,
     #[serde(default)]
     pub description: String,
+    /// Russian title and description for the panel (English is the base).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_ru: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description_ru: Option<String>,
     pub image: String,
     pub container_port: u16,
     pub node_port: u16,

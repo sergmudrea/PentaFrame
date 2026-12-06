@@ -152,7 +152,7 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 - **External tools over MCP**, e.g. **HexStrike** (150+ pentest tools) for your own lab; each call waits for approval.
 - **Why not OpenClaw:** it is a messenger assistant with a long vulnerability record, not a server orchestrator; HexStrike is a toolset, not a brain.
 
-> The panel is currently in Russian. An English UI is on the [roadmap](docs/roadmap.md).
+> The panel speaks **English and Russian** — the **EN / RU** button in its header switches, and the choice is remembered. The farm brain answers in the panel's language; the "farm is online" email comes in both.
 
 ## Getting started
 

@@ -58,7 +58,7 @@ echo "== 2. task: commands run here, risky step waits for the owner"
 ID=$(python3 -c "import json;print(json.load(open('$W/out'))['id'])")
 wait_status $ID waiting_approval
 grep -q hello "$W/work/hello.txt" || fail "first command should have run"
-task $ID | grep -q "массовое удаление" || fail "approval reason shown"
+task $ID | grep -q "mass file deletion" || fail "approval reason shown"
 [ -e "$W/work/notes.md" ] && fail "calls after a risky one wait too"
 pass "safe command ran; 'rm -rf' waits for approval"
 
@@ -70,7 +70,7 @@ grep -q fixed "$W/work/fixed.txt" || fail "the fix after the verifier's rejectio
 task $ID | python3 -c "
 import json,sys; t=json.load(sys.stdin)
 v=[s for s in t['steps'] if s['kind']=='verdict']
-assert len(v)==2 and 'не пройдена' in v[0]['detail'] and 'пройдена' in v[1]['detail'], v
+assert len(v)==2 and v[0]['detail']=='verification failed' and v[1]['detail']=='verification passed', v
 assert t['summary']=='Создал hello.txt и fixed.txt', t['summary']
 assert t['tokens_in']>0 and t['messages']==[], 'tokens counted, conversation not exposed'
 " || fail "verdicts and summary"
@@ -84,8 +84,8 @@ ID2=$(python3 -c "import json;print(json.load(open('$W/out'))['id'])")
 for i in $(seq 1 60); do task $ID2 | grep -q '"status":"\(waiting_approval\|done\)"' && break; sleep 0.5; done
 if task $ID2 | grep -q waiting_approval; then
   [ "$(code -X POST -d '{"allow":false}' $R/api/v1/brain/tasks/$ID2/approve)" = 204 ] || fail "deny"
-  for i in $(seq 1 60); do task $ID2 | grep -q "владелец запретил" && break; sleep 0.5; done
-  task $ID2 | grep -q "владелец запретил" || fail "denied step recorded"
+  for i in $(seq 1 60); do task $ID2 | grep -q "denied by the owner" && break; sleep 0.5; done
+  task $ID2 | grep -q "denied by the owner" || fail "denied step recorded"
 fi
 [ "$(code -X POST $R/api/v1/brain/tasks/$ID2/cancel)" = 204 ] || fail "cancel"
 pass "denied step recorded; task can be cancelled"
@@ -95,7 +95,7 @@ for i in $(seq 1 40); do curl -sf -H "$A" $R/api/v1/nodes | grep -q '"status":"a
 [ "$(code -X POST -d '{"goal":"MCP: просканируй 127.0.0.1 и отметь на узле"}' $R/api/v1/brain/tasks)" = 200 ] || fail "MCP task"
 ID3=$(python3 -c "import json;print(json.load(open('$W/out'))['id'])")
 wait_status $ID3 waiting_approval
-task $ID3 | grep -q "внешний инструмент hexfake: nmap_scan" || fail "MCP call needs approval"
+task $ID3 | grep -q "external tool hexfake: nmap_scan" || fail "MCP call needs approval"
 task $ID3 | grep -q "nuclei_scan" && fail "the tool list was filtered to nmap"
 task $ID3 | grep -q "nmap_scan(target)" || fail "tool list shown"
 [ "$(code -X POST -d '{"allow":true}' $R/api/v1/brain/tasks/$ID3/approve)" = 204 ] || fail "approve MCP call"

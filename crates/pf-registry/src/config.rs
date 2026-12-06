@@ -45,7 +45,7 @@ pub struct Config {
     pub pxe: Option<crate::pxe::PxeConfig>,
     /// Remote access: WireGuard entrance managed from the panel (deploy/setup-remote.sh).
     pub remote: Option<crate::remote::RemoteConfig>,
-    /// «Мозг фермы»: how its commands run on this control node.
+    /// The farm brain: how its commands run on this control node.
     #[serde(default)]
     pub brain: crate::brain::BrainConfig,
 }

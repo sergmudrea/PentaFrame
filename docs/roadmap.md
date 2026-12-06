@@ -47,14 +47,14 @@
 - [x] Power scheme (48 V bus + DC-DC per slot) and two physical networks
 
 **Docs and tests**
-- [x] Guides: [quickstart.md](quickstart.md), [first-unit.md](first-unit.md); English and Russian
+- [x] Guides: [quickstart.md](quickstart.md), [first-unit.md](first-unit.md); English and Russian docs, panel, catalog, drawings and status email
 - [x] CI: unit tests, end-to-end on real k3s, QEMU network install, host/remote/brain flows, plugin builds on Windows/macOS/FreeBSD/arm64, static binaries and .deb
 
 ## Next
 
 - **Real hardware:** M600 + 2–3 nodes, PXE on a real network, TPM.
 - **Real-world checks:** Hyper-V/Lima/bhyve plugins, WireGuard through a router, Gmail, USB/IP with a real device, DeepSeek and HexStrike.
-- **Panel in English** (it is Russian now) and other languages.
+- More panel languages (English and Russian are done).
 - **Brain:** scheduled tasks ("every night"), tasks by email or Telegram, memory between tasks.
 - **Plugins:** USB sharing from Windows/Mac hosts (usbipd-win); VPN on several control nodes at once.
 - Automatic sleep of idle nodes (now by button only).

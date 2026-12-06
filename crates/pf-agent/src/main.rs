@@ -451,7 +451,12 @@ async fn main() -> Result<()> {
     if platform::os() == "linux" && host.is_none() {
         let _ = sys.write(
             "/etc/issue.d/pentaframe.issue",
-            &format!("PENTAFRAME: код подтверждения узла {} {} (ключ {})\n\n", &code[..3], &code[3..], &pk[..12]),
+            &format!(
+            "PENTAFRAME: node pairing code / код подтверждения узла: {} {} (key / ключ {})\n\n",
+            &code[..3],
+            &code[3..],
+            &pk[..12]
+        ),
             0o644,
         );
     }

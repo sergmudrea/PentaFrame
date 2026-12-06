@@ -315,6 +315,9 @@ b.append(t(560, sk+100, "регистрируется как отдельное 
 W3, H3 = 1400, 1100
 s3 = svg(W3, H3, "".join(b) + frame(W3, H3, "питание, сеть, линейка", 3))
 
+# The drawings are authored in Russian (ru/); i18n.py makes the English ones next to this file.
+import os
+os.makedirs("ru", exist_ok=True)
 for name, s in [("sheet1-pf9.svg", s1), ("sheet2-tray.svg", s2), ("sheet3-power-family.svg", s3)]:
-    open(name, "w").write(s)
-print("ok")
+    open(os.path.join("ru", name), "w").write(s)
+print("ok: ru/*.svg; now run: python3 i18n.py")

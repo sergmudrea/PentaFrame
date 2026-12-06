@@ -45,29 +45,29 @@ impl Backend {
                 if ok.as_deref() == Some("yes") {
                     Ok(Backend::HyperV)
                 } else {
-                    Err("Hyper-V не включён (нужна Windows Pro/Enterprise; включи компонент Hyper-V и перезагрузи)".into())
+                    Err("Hyper-V is not enabled (needs Windows Pro/Enterprise: enable the Hyper-V feature and reboot)".into())
                 }
             }
             "lima" => {
                 let user = std::env::var("PF_VM_USER").unwrap_or_default();
                 if user.is_empty() {
-                    return Err("не задан PF_VM_USER (пользователь, от имени которого работает Lima)".into());
+                    return Err("PF_VM_USER is not set (the user Lima runs as)".into());
                 }
                 let limactl = LIMACTL_PATHS
                     .iter()
                     .find(|p| Path::new(p).exists())
                     .map(|p| p.to_string())
-                    .ok_or("Lima не найдена: brew install lima socket_vmnet")?;
+                    .ok_or("Lima not found: brew install lima socket_vmnet")?;
                 Ok(Backend::Lima { user, limactl })
             }
             "bhyve" => {
                 if Path::new("/usr/local/sbin/vm").exists() {
                     Ok(Backend::Bhyve)
                 } else {
-                    Err("vm-bhyve не найден: pkg install vm-bhyve bhyve-firmware".into())
+                    Err("vm-bhyve not found: pkg install vm-bhyve bhyve-firmware".into())
                 }
             }
-            other => Err(format!("нет гипервизора для этой ОС ({other})")),
+            other => Err(format!("no hypervisor for this OS ({other})")),
         }
     }
 

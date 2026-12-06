@@ -1325,7 +1325,7 @@ async fn share_usb(
     Ok(StatusCode::NO_CONTENT)
 }
 
-// ---------- «Мозг фермы»: AI tasks on the control node ----------
+// ---------- farm brain: AI tasks on the control node ----------
 
 #[derive(serde::Serialize)]
 struct BrainView {
@@ -1403,6 +1403,9 @@ async fn set_brain(State(st): State<Shared>, headers: HeaderMap, Json(mut b): Js
 #[derive(Deserialize)]
 struct NewTaskReq {
     goal: String,
+    /// Panel language: summaries come back in it.
+    #[serde(default)]
+    lang: String,
 }
 
 async fn new_brain_task(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<NewTaskReq>) -> ApiResult<serde_json::Value> {
@@ -1411,6 +1414,7 @@ async fn new_brain_task(State(st): State<Shared>, headers: HeaderMap, Json(r): J
     if s.api_key.is_empty() && !s.local_only {
         return Err(err(StatusCode::CONFLICT, "set the DeepSeek API key first (or switch to local only)"));
     }
+    let lang = if r.lang == "ru" { "ru".to_string() } else { "en".to_string() };
     let goal = r.goal.trim();
     if goal.is_empty() || goal.len() > 8000 {
         return Err(err(StatusCode::BAD_REQUEST, "describe the task (up to 8000 characters)"));
@@ -1421,7 +1425,7 @@ async fn new_brain_task(State(st): State<Shared>, headers: HeaderMap, Json(r): J
         status: brain::Status::Running,
         created_at: now(),
         updated_at: now(),
-        messages: vec![brain::system_message(), serde_json::json!({"role": "user", "content": format!("{goal}\n\n{}", farm_inventory(&st))})],
+        messages: vec![brain::system_message(&lang), serde_json::json!({"role": "user", "content": format!("{goal}\n\n{}", farm_inventory(&st))})],
         steps: vec![],
         pending: None,
         summary: String::new(),
@@ -1434,6 +1438,7 @@ async fn new_brain_task(State(st): State<Shared>, headers: HeaderMap, Json(r): J
         approved: vec![],
         turns: 0,
         nudges: 0,
+        lang,
     };
     st.db.lock().unwrap().brain_save(&t)?;
     tracing::info!(task = %t.id, "AI task started");
@@ -1469,7 +1474,7 @@ async fn approve_brain_task(State(st): State<Shared>, Path(id): Path<String>, he
         } else {
             t.messages.push(serde_json::json!({"role": "tool", "tool_call_id": call_id,
                 "content": "DENIED by the owner. Do not try this again; find another way or finish and explain."}));
-            t.steps.push(brain::Step { at: now(), kind: "note".into(), detail: "владелец запретил шаг".into(),
+            t.steps.push(brain::Step { at: now(), kind: "note".into(), detail: "denied by the owner".into(),
                 purpose: p.reason, exit: None, output: String::new(), risky: true });
             t.queue = p.rest;
         }
@@ -1505,7 +1510,7 @@ async fn brain_drive(st: Shared, id: String) {
         if let Ok(Some(mut t)) = db.brain_get(&id) {
             if !t.status.finished() {
                 t.status = brain::Status::Failed;
-                t.verdict = format!("ошибка: {e:#}");
+                t.verdict = format!("error: {e:#}");
                 t.updated_at = now();
                 let _ = db.brain_save(&t);
             }
@@ -1601,7 +1606,7 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
             if !t.approved.contains(&call_id) {
                 if let Some(reason) = brain::needs_approval(&s.policy, &name, &args, &st.cfg.brain.mcp) {
                     let what = args["command"].as_str().or(args["path"].as_str()).unwrap_or("").to_string();
-                    brain_step(&mut t, "note", &format!("ждёт одобрения: {what}"), &reason, None, "", true);
+                    brain_step(&mut t, "note", &format!("waits for approval: {what}"), &reason, None, "", true);
                     t.pending = Some(brain::Pending { call, rest: std::mem::take(&mut t.queue), reason });
                     t.status = brain::Status::WaitingApproval;
                     brain_store(st, &mut t)?;
@@ -1630,7 +1635,7 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
                     let content = args["content"].as_str().unwrap_or("");
                     let q = brain::sh_quote(path);
                     let (code, out) = brain_exec(st, node.as_deref(), &format!("mkdir -p -- \"$(dirname -- {q})\" && cat > {q}"), Some(content)).await;
-                    brain_step(&mut t, "write", &format!("{at}{path}"), &format!("{} байт", content.len()), Some(code), &out, risky);
+                    brain_step(&mut t, "write", &format!("{at}{path}"), &format!("{} bytes", content.len()), Some(code), &out, risky);
                     format!("exit {code}\n{out}")
                 }
                 "mcp_list" | "mcp_call" => {
@@ -1640,7 +1645,7 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
                         Some(m) if name == "mcp_list" => {
                             let filter = args["filter"].as_str().unwrap_or("");
                             let out = mcp::list(m, filter).await.unwrap_or_else(|e| format!("error: {e:#}"));
-                            brain_step(&mut t, "mcp", &format!("{server}: список инструментов {filter}"), "", None, &brain::tail(&out, 3000), false);
+                            brain_step(&mut t, "mcp", &format!("{server}: tool list {filter}"), "", None, &brain::tail(&out, 3000), false);
                             out
                         }
                         Some(m) => {
@@ -1686,7 +1691,7 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
         // 3. Ask the planner what to do next.
         if t.turns >= s.max_steps {
             t.status = brain::Status::Failed;
-            t.verdict = format!("превышен лимит шагов ({})", s.max_steps);
+            t.verdict = format!("step limit reached ({})", s.max_steps);
             brain_store(st, &mut t)?;
             return Ok(());
         }
@@ -1742,7 +1747,7 @@ async fn brain_verify(st: &AppState, s: &brain::BrainSettings, t: &mut brain::Ta
     t.tokens_in += tin;
     t.tokens_out += tout;
     let (pass, reasons, fix) = brain::parse_verdict(msg["content"].as_str().unwrap_or(""));
-    brain_step(t, "verdict", if pass { "проверка пройдена" } else { "проверка не пройдена" }, &m.model, None, &format!("{reasons}\n{fix}"), false);
+    brain_step(t, "verdict", if pass { "verification passed" } else { "verification failed" }, &m.model, None, &format!("{reasons}\n{fix}"), false);
     t.verdict = reasons.clone();
     if pass {
         t.status = brain::Status::Done;
@@ -1935,13 +1940,13 @@ async fn set_notify(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<
 async fn test_notify(State(st): State<Shared>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
     let n = st.settings.read().unwrap().notify.clone().ok_or_else(|| err(StatusCode::CONFLICT, "set the email first"))?;
-    let (subject, body) = status_mail(&st, "проверочное письмо").await;
+    let (subject, body) = status_mail(&st, ("test email", "проверочное письмо")).await;
     remote::send_mail(&n, &subject, &body).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// "The farm is online": address, nodes, how to get in.
-async fn status_mail(st: &AppState, reason: &str) -> (String, String) {
+/// "The farm is online": address, nodes, how to get in — in English and Russian.
+async fn status_mail(st: &AppState, reason: (&str, &str)) -> (String, String) {
     let ip = remote::public_ip().await;
     let (nodes, active, controls) = {
         let rows = st.db.lock().unwrap().list().unwrap_or_default();
@@ -1951,23 +1956,35 @@ async fn status_mail(st: &AppState, reason: &str) -> (String, String) {
         (live.len(), active, controls)
     };
     let s = st.settings.read().unwrap().clone();
-    let endpoint = s.remote_endpoint.unwrap_or_else(|| "не задан (Панель → Удалённый доступ)".into());
-    let panel = st.election.url.clone().unwrap_or_else(|| format!("{}://<адрес главного узла>:{}", st.cfg.scheme(), st.cfg.port()));
-    let subject = format!("PENTAFRAME: ферма в сети ({active} из {nodes} узлов)");
+    let endpoint = s.remote_endpoint.unwrap_or_else(|| "—".into());
+    let panel = st.election.url.clone().unwrap_or_else(|| format!("{}://<control-node>:{}", st.cfg.scheme(), st.cfg.port()));
+    let ip = ip.unwrap_or_else(|| "?".into());
+    let controls = if controls.is_empty() { "—".into() } else { controls.join(", ") };
+    let peers = s.vpn_peers.len();
+    let subject = format!("PENTAFRAME: farm online / ферма в сети ({active}/{nodes})");
     let body = format!(
-        "Ферма PENTAFRAME в сети ({reason}).\n\n\
-         Время (UTC, unix): {}\n\
-         Внешний адрес дома: {}\n\
+        "PENTAFRAME farm is online ({en}).\n\n\
+         Time (UTC, unix): {t}\n\
+         Home public address: {ip}\n\
+         VPN entrance (WireGuard): {endpoint}\n\
+         Nodes up: {active} of {nodes}\n\
+         Control nodes: {controls}\n\
+         VPN devices: {peers}\n\n\
+         To get in: turn on the PENTAFRAME VPN on your phone or laptop, open {panel}\n\
+         and sign in with the token and your 2FA code.\n\n\
+         ---\n\n\
+         Ферма PENTAFRAME в сети ({ru}).\n\n\
+         Время (UTC, unix): {t}\n\
+         Внешний адрес дома: {ip}\n\
          Вход VPN (WireGuard): {endpoint}\n\
          Узлы: {active} работают из {nodes}\n\
-         Главные узлы: {}\n\
-         VPN-устройств: {}\n\n\
-         Как зайти: включи VPN «PENTAFRAME» на телефоне или ноутбуке, открой панель {panel}\n\
-         и войди с токеном и кодом из приложения 2FA.\n",
-        now(),
-        ip.unwrap_or_else(|| "не удалось узнать".into()),
-        if controls.is_empty() { "—".into() } else { controls.join(", ") },
-        s.vpn_peers.len(),
+         Главные узлы: {controls}\n\
+         VPN-устройств: {peers}\n\n\
+         Как зайти: включи VPN «PENTAFRAME» на телефоне или ноутбуке, открой {panel}\n\
+         и войди с токеном и кодом 2FA.\n",
+        en = reason.0,
+        ru = reason.1,
+        t = now(),
     );
     (subject, body)
 }
@@ -1984,8 +2001,8 @@ async fn notify_loop(st: Shared) {
         let Some(n) = st.settings.read().unwrap().notify.clone() else { continue };
         let last = *st.last_notify.lock().unwrap();
         let reason = match last {
-            None => "ферма включилась или сменился главный узел",
-            Some(t) if n.daily && now().saturating_sub(t) >= 86_400 => "ежедневная проверка",
+            None => ("the farm started or the control node changed", "ферма включилась или сменился главный узел"),
+            Some(t) if n.daily && now().saturating_sub(t) >= 86_400 => ("daily check", "ежедневная проверка"),
             _ => continue,
         };
         let (subject, body) = status_mail(&st, reason).await;
@@ -2254,7 +2271,7 @@ async fn main() -> anyhow::Result<()> {
         for mut t in db.brain_list(500).unwrap_or_default() {
             if matches!(t.status, brain::Status::Running | brain::Status::Verifying) {
                 t.status = brain::Status::Failed;
-                t.verdict = "прервано перезапуском реестра".into();
+                t.verdict = "interrupted by a registry restart".into();
                 let _ = db.brain_save(&t);
             }
         }
