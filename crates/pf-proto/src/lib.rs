@@ -27,6 +27,19 @@ pub struct Passport {
     pub disks: Vec<Disk>,
     pub nics: Vec<Nic>,
     pub agent_version: String,
+    /// Node identity: Ed25519 public key (hex). Kept on the node's disk; a new
+    /// key for a known machine means a reinstall or an impostor, so the node
+    /// goes back to `pending` and must be approved again.
+    #[serde(default)]
+    pub public_key: Option<String>,
+}
+
+/// Messages a node signs with its identity key.
+pub fn ticket_message(node_id: &str, ts: u64) -> String {
+    format!("pf-ticket:{node_id}:{ts}")
+}
+pub fn redeem_message(node_id: &str, ticket: &str) -> String {
+    format!("pf-redeem:{node_id}:{ticket}")
 }
 
 impl Passport {
@@ -112,6 +125,9 @@ pub struct TicketResponse {
 pub struct RedeemRequest {
     pub node_id: String,
     pub ticket: String,
+    /// Ed25519 signature (hex) of [`redeem_message`] by the node's identity key.
+    #[serde(default)]
+    pub signature: String,
     /// Node already runs as a control node (the first, bootstrapped one).
     #[serde(default)]
     pub control: bool,

@@ -89,6 +89,7 @@ mod tests {
             disks: vec![Disk { name: "sda".into(), size_gb: 128, rotational: false }],
             nics: vec![],
             agent_version: "0.1.0".into(),
+            public_key: None,
         }
     }
 

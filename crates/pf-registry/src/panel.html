@@ -229,7 +229,7 @@ function renderNodes(list) {
     if (n.control === "control" || n.control === "promoting")
       act += `<button class="danger" data-act="demote" data-id="${esc(n.node_id)}">Снять с главных</button>`;
     return `<tr>
-      <td><div class="mono">${esc(n.name)}${CONTROL[n.control] ? `<span class="crown ${CONTROL[n.control][1]}">${CONTROL[n.control][0]}</span>` : ""}</div><div class="sub">${esc(p.vendor)} ${esc(p.model)}<span class="node-hw"> · ${esc(p.cpu_model)}</span></div></td>
+      <td><div class="mono">${esc(n.name)}${CONTROL[n.control] ? `<span class="crown ${CONTROL[n.control][1]}">${CONTROL[n.control][0]}</span>` : ""}</div><div class="sub">${esc(p.vendor)} ${esc(p.model)}<span class="node-hw"> · ${esc(p.cpu_model)}</span></div>${p.public_key ? `<div class="sub mono" title="Отпечаток ключа узла: сверьте с экраном узла перед одобрением">ключ ${esc(p.public_key.slice(0, 12))}</div>` : ""}</td>
       <td><span class="badge s-${esc(n.status)}">${esc(STATUS[n.status] || n.status)}</span><div class="sub">${ago(n.last_seen)}</div></td>
       <td class="mono">${esc(n.role || "—")}</td>
       <td class="mono">${p.cpu_threads}</td>

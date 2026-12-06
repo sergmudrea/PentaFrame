@@ -57,6 +57,24 @@ struct State {
     registries: Vec<String>,
 }
 
+fn now_secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
+}
+
+/// Loads the node identity key, creating it on first start. It must live on
+/// persistent storage: a new key makes the registry ask for approval again.
+fn load_identity(sys: &apply::System, path: &str) -> Result<ed25519_dalek::SigningKey> {
+    if let Some(hexkey) = sys.read(path) {
+        let bytes = hex::decode(hexkey.trim()).context("identity key is not hex")?;
+        let seed: [u8; 32] = bytes.as_slice().try_into().context("identity key must be 32 bytes")?;
+        return Ok(ed25519_dalek::SigningKey::from_bytes(&seed));
+    }
+    let key = ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng);
+    sys.write(path, &hex::encode(key.to_bytes()), 0o600)?;
+    tracing::info!("generated new node identity key");
+    Ok(key)
+}
+
 /// pf.registry=… from /proc/cmdline, set by the iPXE script.
 fn registry_from_cmdline() -> Option<String> {
     std::fs::read_to_string("/proc/cmdline")
@@ -67,6 +85,8 @@ fn registry_from_cmdline() -> Option<String> {
 
 struct Agent {
     http: reqwest::Client,
+    /// Node identity, kept on the node's disk in <state_dir>/identity.key.
+    key: ed25519_dalek::SigningKey,
     /// Known registry replicas; index of the one in use.
     bases: Mutex<(Vec<String>, usize)>,
     cli: Cli,
@@ -109,6 +129,11 @@ impl Agent {
         format!("{}/api/{API_VERSION}{path}", self.base().trim_end_matches('/'))
     }
 
+    fn sign(&self, msg: &str) -> String {
+        use ed25519_dalek::Signer;
+        hex::encode(self.key.sign(msg.as_bytes()).to_bytes())
+    }
+
     fn control_marker(&self) -> String {
         self.cli.state_dir.join("control").to_string_lossy().into_owned()
     }
@@ -129,10 +154,15 @@ impl Agent {
     async fn wait_ticket(&self, node_id: &str, machine_id: &str) -> Result<String> {
         let mut announced = false;
         loop {
+            let ts = now_secs();
             let r = self
                 .http
                 .get(self.url(&format!("/nodes/{node_id}/ticket")))
-                .query(&[("machine_id", machine_id)])
+                .query(&[
+                    ("machine_id", machine_id.to_string()),
+                    ("ts", ts.to_string()),
+                    ("sig", self.sign(&ticket_message(node_id, ts))),
+                ])
                 .send()
                 .await?;
             if !r.status().is_success() {
@@ -154,7 +184,8 @@ impl Agent {
     }
 
     async fn redeem(&self, node_id: &str, ticket: String) -> Result<JoinConfig> {
-        let req = RedeemRequest { node_id: node_id.into(), ticket, control: self.is_control() };
+        let signature = self.sign(&redeem_message(node_id, &ticket));
+        let req = RedeemRequest { node_id: node_id.into(), ticket, signature, control: self.is_control() };
         let r = self.http.post(self.url("/join/redeem")).json(&req).send().await?;
         if !r.status().is_success() {
             bail!("redeem: {} {}", r.status(), r.text().await.unwrap_or_default());
@@ -176,6 +207,7 @@ impl Agent {
         if let Some(id) = &self.cli.machine_id {
             p.machine_id = id.clone();
         }
+        p.public_key = Some(hex::encode(self.key.verifying_key().to_bytes()));
         tracing::info!(
             machine_id = %p.machine_id, model = %p.model, cpu = %p.cpu_model,
             threads = p.cpu_threads, ram_mb = p.ram_mb, "passport collected"
@@ -271,7 +303,11 @@ async fn main() -> Result<()> {
     let sys = apply::System::new(cli.dry_run, &cli.state_dir.join("dry-run"));
     // Followers answer 307 to the leader; reqwest follows it and keeps method and body.
     let http = reqwest::Client::builder().timeout(Duration::from_secs(15)).build()?;
-    let agent = Agent { http, bases: Mutex::new((bases, 0)), cli, sys };
+    let key = load_identity(&sys, &cli.state_dir.join("identity.key").to_string_lossy())?;
+    // Shown in the panel next to a pending node: compare before approving.
+    let pk = hex::encode(key.verifying_key().to_bytes());
+    tracing::info!(fingerprint = %&pk[..12], "node identity");
+    let agent = Agent { http, key, bases: Mutex::new((bases, 0)), cli, sys };
 
     if agent.cli.bootstrap_control {
         agent.sys.write(&agent.control_marker(), "1\n", 0o644)?;

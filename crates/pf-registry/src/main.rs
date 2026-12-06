@@ -111,13 +111,25 @@ fn require_admin(st: &AppState, headers: &HeaderMap) -> Result<(), AppError> {
     }
 }
 
+/// Verifies an Ed25519 signature (hex) of `msg` by `pubkey_hex`.
+fn verify_sig(pubkey_hex: &str, msg: &str, sig_hex: &str) -> bool {
+    use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+    let (Ok(pk), Ok(sig)) = (hex::decode(pubkey_hex), hex::decode(sig_hex)) else { return false };
+    let (Ok(pk), Ok(sig)) = (<[u8; 32]>::try_from(pk.as_slice()), <[u8; 64]>::try_from(sig.as_slice())) else {
+        return false;
+    };
+    let Ok(vk) = VerifyingKey::from_bytes(&pk) else { return false };
+    vk.verify(msg.as_bytes(), &Signature::from_bytes(&sig)).is_ok()
+}
+
 fn valid_passport(p: &Passport) -> Result<(), AppError> {
     let ok = !p.machine_id.is_empty()
         && p.machine_id.len() <= 128
         && p.model.len() <= 256
         && p.cpu_model.len() <= 256
         && p.disks.len() <= 64
-        && p.nics.len() <= 64;
+        && p.nics.len() <= 64
+        && p.public_key.as_ref().map_or(true, |k| k.len() == 64 && k.chars().all(|c| c.is_ascii_hexdigit()));
     if ok {
         Ok(())
     } else {
@@ -149,8 +161,19 @@ async fn register(State(st): State<Shared>, Json(p): Json<Passport>) -> ApiResul
     valid_passport(&p)?;
     let db = st.db.lock().unwrap();
     if let Some(existing) = db.by_machine(&p.machine_id)? {
-        // Known machine (reboot / came back): keep its identity and status.
+        // Known machine (reboot / came back): keep its identity and status...
+        let old_key = existing.passport.public_key.clone();
         db.update_passport(&existing.node_id, &p)?;
+        // ...unless it shows up with a different identity key: reinstall or impostor.
+        if old_key.is_some() && old_key != p.public_key && existing.status != NodeStatus::Retired {
+            db.set_status(&existing.node_id, NodeStatus::Pending)?;
+            tracing::warn!(node = %existing.name, "identity key changed: node needs approval again");
+            return Ok(Json(RegisterResponse {
+                node_id: existing.node_id,
+                name: existing.name,
+                status: NodeStatus::Pending,
+            }));
+        }
         tracing::info!(node = %existing.name, status = existing.status.as_str(), "node re-registered");
         return Ok(Json(RegisterResponse {
             node_id: existing.node_id,
@@ -189,7 +212,16 @@ async fn register(State(st): State<Shared>, Json(p): Json<Passport>) -> ApiResul
 #[derive(Deserialize)]
 struct TicketQuery {
     machine_id: String,
+    /// Unix seconds, signed together with the node id.
+    #[serde(default)]
+    ts: u64,
+    /// Ed25519 signature (hex) of `ticket_message(node_id, ts)`.
+    #[serde(default)]
+    sig: String,
 }
+
+/// How far a signed timestamp may be from the registry clock.
+const SIG_WINDOW_SECS: u64 = 300;
 
 async fn ticket(
     State(st): State<Shared>,
@@ -201,6 +233,13 @@ async fn ticket(
         .by_id(&node_id)?
         .filter(|n| n.machine_id == q.machine_id)
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
+    // Knowing the node id and machine id is not enough: prove possession of the node's key.
+    let Some(pk) = node.passport.public_key.as_deref() else {
+        return Err(err(StatusCode::FORBIDDEN, "node has no identity key: update pf-agent"));
+    };
+    if now().abs_diff(q.ts) > SIG_WINDOW_SECS || !verify_sig(pk, &ticket_message(&node_id, q.ts), &q.sig) {
+        return Err(err(StatusCode::FORBIDDEN, "bad signature or clock skew"));
+    }
     if !node.status.may_join() {
         return Ok(Json(TicketResponse { status: node.status, ticket: None, expires_at: None }));
     }
@@ -214,14 +253,24 @@ async fn redeem(State(st): State<Shared>, Json(req): Json<RedeemRequest>) -> Api
     let k3s_token = st.cfg.k3s_token().map_err(AppError::from)?;
     let db = st.db.lock().unwrap();
     let t = now();
-    if !db.consume_ticket(&sha256_hex(&req.ticket), &req.node_id, t)? {
-        return Err(err(StatusCode::FORBIDDEN, "invalid, used or expired ticket"));
-    }
     let node = db
         .by_id(&req.node_id)?
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
     if !node.status.may_join() {
         return Err(err(StatusCode::FORBIDDEN, "node may not join"));
+    }
+    // Check the signature before touching the ticket, so a sniffed ticket
+    // cannot even be burned by someone without the node's key.
+    let signed = node
+        .passport
+        .public_key
+        .as_deref()
+        .map_or(false, |pk| verify_sig(pk, &redeem_message(&req.node_id, &req.ticket), &req.signature));
+    if !signed {
+        return Err(err(StatusCode::FORBIDDEN, "redeem must be signed by the node's identity key"));
+    }
+    if !db.consume_ticket(&sha256_hex(&req.ticket), &req.node_id, t)? {
+        return Err(err(StatusCode::FORBIDDEN, "invalid, used or expired ticket"));
     }
 
     let role = rules::role_for(&node.passport, &st.cfg.rules);

@@ -25,6 +25,10 @@ impl System {
         self.root.join(p.trim_start_matches('/'))
     }
 
+    pub fn read(&self, p: &str) -> Option<String> {
+        fs::read_to_string(self.path(p)).ok()
+    }
+
     pub fn exists(&self, p: &str) -> bool {
         self.path(p).exists()
     }

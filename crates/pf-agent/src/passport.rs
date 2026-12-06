@@ -115,6 +115,7 @@ pub fn collect() -> Passport {
         disks: disks(),
         nics,
         agent_version: env!("CARGO_PKG_VERSION").into(),
+        public_key: None,
     }
 }
 
