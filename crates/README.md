@@ -28,6 +28,7 @@ pf-agent                                   pf-registry
 | `POST /api/v1/login` | вход: токен + код 2FA → сессия |
 | `GET /api/v1/nodes`, `/cluster`, `/leader`, `/settings` | состояние фермы |
 | `POST /api/v1/nodes/{id}/approve?code=` · `retire` · `promote` · `demote` · `sleep` · `wake` · `reinstall` | действия с узлом |
+| `POST /api/v1/nodes/{id}/role` `{"role":"none|worker|control"}` | роль компьютера с Windows/macOS/FreeBSD (его ВМ) |
 | `PUT /api/v1/settings/approval` · `/settings/storage` | режим подключения, хранилище |
 | `POST/DELETE /api/v1/devices` | внешние устройства (NAS, принтер, камера…) |
 | `POST/DELETE /api/v1/custom-apps` | свои приложения |

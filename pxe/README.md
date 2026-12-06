@@ -25,7 +25,9 @@
 | `dnsmasq-pentaframe.conf.in` | proxy-DHCP, если ферма в одной сети с домашним роутером |
 | `boot.ipxe.in` | первый скрипт iPXE: спросить реестр, что делать с этой машиной |
 | `build-image.sh` | сборка образа Debian 13 (mmdebstrap): k3s, pf-agent, pf-registry, центр сертификатов, юниты, GRUB |
-| `install-node.sh` | подключение обычного компьютера с Linux одной командой |
+| `install-node.sh` | подключение обычного компьютера с Linux одной командой (x86_64 и arm64) |
+| `install-host.ps1` | плагин для Windows: агент + Hyper-V ([docs/other-os.md](../docs/other-os.md)) |
+| `install-host.sh` | плагин для macOS (Lima) и FreeBSD (bhyve) |
 | `overlay/usr/local/sbin/pf-install` | установщик на диск. Пишет только на пустой диск или диск фермы, если не разрешено `wipe_foreign_disks` |
 | `overlay/usr/local/sbin/pf-disk` | раздел данных: LUKS2 с ключом в TPM 2.0 этой машины (без TPM — без шифрования, с предупреждением) |
 
