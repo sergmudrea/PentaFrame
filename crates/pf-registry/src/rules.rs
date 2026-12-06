@@ -91,6 +91,9 @@ mod tests {
             agent_version: "0.1.0".into(),
             public_key: None,
             installed: false,
+            os: "linux".into(),
+            os_version: String::new(),
+            vm_backend: None,
         }
     }
 
