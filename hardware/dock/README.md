@@ -81,7 +81,59 @@ station controller (RP2040 + W5500):
           supply DC_OK and remote on/off, OLED, slot LEDs, API for pf-registry
 ```
 
-Why a 48 V bus instead of 20 V: 2.4 times less current on the bus, and one industrial 48 V supply is cheaper and more reliable than nine laptop adapters. Each slot has its own DC-DC, so a slot can be switched, measured and power-cycled on its own — server-style power management: watts per node in the panel, a "power-cycle" button and the node's console.
+Each slot has its own DC-DC, so a slot can be switched, measured and power-cycled on its own — server-style power management: watts per node in the panel, a "power-cycle" button and the node's console.
+
+### Why 48 V
+
+48 V runs only on the bus inside the station. No node ever sees it: the DC-DC on its slot steps it down to the node's own voltage, the one printed on its original adapter (20 V for a Lenovo Tiny, 19–20 V for most laptops).
+
+- **Less current.** PF-9 peaks at ~600 W: ~12 A at 48 V, ~25 A at 24 V, ~30 A at 20 V. Half the current means thinner bus bars and wires, smaller connectors and fuses, and a quarter of the heat lost in them (losses grow with the square of the current).
+- **Headroom for a plain buck converter.** From 48 V a simple step-down DC-DC makes any output from 5 to 36 V with a wide margin, so one slot board serves 19, 20 and 23 V nodes. From 24 V there are only 1–4 V of headroom: at load or when the supply sags this is on the edge, and 23 V needs a dearer buck-boost.
+- **Still safe low voltage.** 48 V DC is below the 60 V limit of safety extra-low voltage (SELV): touch-safe, no mains rules for the bus.
+- **A standard.** Telecom and PoE run on 48 V, so industrial 48 V supplies (Mean Well RSP, HRP, UHP) are cheap, reliable and have DC_OK and remote on/off.
+- **One supply instead of nine adapters:** fewer parts that fail, one place to measure and switch.
+
+Why not 24 V: it works for a small PF-3 (3 × 65 W ≈ 200 W, ~8 A), but for PF-9 it doubles the current and leaves the converters no headroom.
+
+### Designing the rack: what to account for
+
+**Step-down converters (DC-DC 48 → node voltage)**
+
+- **Output voltage per slot.** Take the voltage from the node's original adapter. Make it adjustable (a trimmer or a feedback resistor set per tray) or fixed per tray type; never one voltage for all nodes.
+- **Current with margin.** Rate each converter at ≥1.3 × the node's adapter current: a 65 W Tiny at 20 V draws 3.25 A, so ≥5 A; a 90 W laptop at 20 V draws 4.5 A, so ≥6 A.
+- **Efficiency and heat.** Use synchronous buck modules with ≥92% efficiency at the typical load. At 8% loss nine slots make ~50 W of heat: the converters need airflow or a heatsink plate, and must not sit in the hot exhaust of the nodes.
+- **Input range.** The converter's maximum input must be well above 48 V (≥60 V, better 75–80 V) to survive spikes when loads switch off.
+- **Soft start and inrush.** Laptops and Tinys have big input capacitors. The eFuse (or hot-swap controller) on each slot limits inrush, so plugging a tray in does not trip the bus or spark the connector.
+- **Protection on the output:** over-voltage (a failed converter must not put 48 V into a node: OVP or a crowbar), over-current, reverse polarity, short circuit.
+- **Lenovo ID pin and laptop "smart" adapters.** Lenovo slim-tip and Dell/HP adapters tell the computer how many watts they can give through a third pin. Without it the node may throttle or refuse to charge. The slot board must emulate the ID (a resistor or a 1-Wire chip, per brand), or the tail cable must carry it. Check every node type on a bench supply first.
+- **USB-C PD nodes** (new laptops, Raspberry Pi 5) need a PD source controller on the slot instead of a plain DC output.
+
+**The 48 V bus**
+
+- Copper bars or wires sized for the full current plus 25%, short runs, star or ladder feed so the far slots do not sag.
+- A fuse or breaker per slot on the bus side and a main fuse after the supply.
+- Bulk capacitors on the bus near the slots; a TVS diode against spikes.
+- Ground: one reference point; separate the 48 V return from the signal ground of the controller and the networks.
+
+**Supply**
+
+- Size it for the peak of all nodes plus losses plus ~15% reserve (see the budget below). Use DC_OK and remote on/off from the controller.
+- Several supplies in parallel only with current sharing (models that support it) or OR-ing diodes.
+
+**Heat and airflow**
+
+- One direction: cold air in at the front, hot out at the back. Converters and the supply out of the nodes' exhaust.
+- Temperature sensors at the converter boards and the exhaust; the controller slows down or switches off slots when it is too hot.
+
+**Measurement and control**
+
+- A current/power sensor (INA226) per slot after the converter, so the panel shows real watts per node.
+- Each slot switched on its own; a node that hangs gets a power-cycle from the panel.
+
+**Safety**
+
+- The mains side (230 V) of the supply closed and earthed; only 48 V and below inside the trays.
+- Connectors that cannot be plugged the wrong way (keyed, XT30/XT60) and are rated for the slot current.
 
 Slot boards are identical and daisy-chained: PF-3 has 3 boards, PF-9 has 9.
 
