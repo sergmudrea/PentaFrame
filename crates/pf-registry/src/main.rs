@@ -2975,7 +2975,8 @@ fn client_ip(st: &AppState, headers: &HeaderMap, peer: SocketAddr) -> String {
 /// Followers transparently proxy every request to the leader. A redirect would
 /// not do: browsers and HTTP clients drop the Authorization header when a
 /// redirect goes to another host or port.
-/// Admin actions outside the console (app installs, settings, node buttons) go to the history too.
+/// Admin actions outside the console (app installs, settings, node buttons) go to the history
+/// too, in words: what was asked, for what, with the request's details and, on failure, why.
 async fn audit_actions(State(st): State<Shared>, req: Request, next: Next) -> Response {
     let path = req.uri().path().to_string();
     let method = req.method().clone();
@@ -2985,13 +2986,34 @@ async fn audit_actions(State(st): State<Shared>, req: Request, next: Next) -> Re
         || ["/heartbeat", "/register", "/redeem", "/login", "/logout", "/console", "/brain/files", "/sessions/"].iter().any(|x| path.contains(x))
         || (path.starts_with("/api/v1/nodes/") && path.ends_with("/passport"));
     let admin = req.headers().get(axum::http::header::AUTHORIZATION).is_some();
-    let res = next.run(req).await;
-    if !skip && admin && res.status() != StatusCode::UNAUTHORIZED {
-        let code = res.status();
-        audit::log(&st, "panel", "in", "farm", &format!("{method} {}", path.trim_start_matches("/api/v1")), None, None);
-        audit::log(&st, "panel", "out", "farm", &format!("{}", code), Some(code.is_success()), None);
+    if skip || !admin {
+        return next.run(req).await;
     }
-    res
+    // Small JSON bodies are kept (masked) so the log says what exactly was asked.
+    let (parts, body) = req.into_parts();
+    let bytes = axum::body::to_bytes(body, 64 * 1024).await.unwrap_or_default();
+    let detail = audit::body_summary(&bytes);
+    let req = Request::from_parts(parts, axum::body::Body::from(bytes));
+    let res = next.run(req).await;
+    let code = res.status();
+    if code == StatusCode::UNAUTHORIZED {
+        return res;
+    }
+    let what = audit::describe(&st, method.as_str(), path.trim_start_matches("/api/v1"));
+    audit::log(&st, "panel", "in", "farm", &if detail.is_empty() { what } else { format!("{what}\n{detail}") }, None, None);
+    let (parts, body) = res.into_parts();
+    let bytes = axum::body::to_bytes(body, 256 * 1024).await.unwrap_or_default();
+    let answer = if code.is_success() {
+        format!("✅ {} ({})", audit::ok_word(code), code.as_u16())
+    } else {
+        let why = serde_json::from_slice::<serde_json::Value>(&bytes)
+            .ok()
+            .and_then(|v| v["error"].as_str().map(String::from))
+            .unwrap_or_else(|| String::from_utf8_lossy(&bytes).chars().take(400).collect());
+        format!("⚠️ {} ({}): {}", audit::fail_word(code), code.as_u16(), if why.trim().is_empty() { "—".into() } else { why })
+    };
+    audit::log(&st, "panel", "out", "farm", &answer, Some(code.is_success()), None);
+    Response::from_parts(parts, axum::body::Body::from(bytes))
 }
 
 async fn follow_leader(State(st): State<Shared>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {

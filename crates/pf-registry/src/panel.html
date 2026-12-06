@@ -526,6 +526,7 @@
           <select id="logVia"><option value="">все каналы</option><option value="panel">панель</option><option value="telegram">Telegram</option></select>
           <select id="logTo"><option value="">всё</option><option value="farm">ферме</option><option value="pc">компьютерам</option><option value="ai">ИИ</option><option value="err">только ошибки</option></select>
           <button type="button" id="logReload">Обновить</button>
+          <span class="seg"><button type="button" data-export="txt" title="Скачать как текст">TXT</button><button type="button" data-export="csv" title="Скачать таблицей (Excel, Google Таблицы)">CSV</button><button type="button" data-export="pdf" title="Откроется для печати — выберите «Сохранить как PDF»">PDF</button></span>
         </div>
         <div id="logList" class="loglist"></div>
       </div>
@@ -890,6 +891,9 @@ const EN = {
   "Это личный компьютер владельца: команды фермы на нём выключены. Чтобы работать в нём отсюда, переустановите на нём плагин фермы с PF_ALLOW_COMMANDS=1. Или подключитесь к его экрану:": "The owner's own computer: farm commands are off there. To work in it from here, reinstall the farm plugin on it with PF_ALLOW_COMMANDS=1. Or connect to its screen:",
   "Компьютер сейчас не на связи: команды дойдут, когда он вернётся. Разбудить — кнопкой ниже в таблице.": "The computer is offline now: commands reach it when it is back. Wake it with the button in the table below.",
   "Например: df -h · apt install -y htop · /help — что работает на этом компьютере": "E.g. df -h · apt install -y htop · /help for what works on this computer", "команда для этого компьютера, Enter — выполнить": "a command for this computer, Enter runs it",
+  "запрос": "request", "ответ": "answer", "время": "time", "канал": "channel", "направление": "direction", "куда": "to", "результат": "result", "текст": "text", "записей": "entries", "куда / результат": "to / result",
+  "Журнал пуст — нечего выгружать": "The log is empty: nothing to export", "Браузер не дал открыть окно для PDF": "The browser blocked the PDF window",
+  "Скачать как текст": "Download as text", "Скачать таблицей (Excel, Google Таблицы)": "Download as a table (Excel, Google Sheets)", "Откроется для печати — выберите «Сохранить как PDF»": "Opens for printing: choose Save as PDF",
   "Обновление": "Updates", "Обновить сейчас": "Update now", "Обновляется…": "Updating…", "Ещё не проверялось": "Not checked yet",
   "Последняя проверка: {w}": "Last check: {w}", "Последняя проверка не удалась: {w}": "Last check failed: {w}", "версия {v}": "version {v}",
   "Журнал последнего обновления": "Log of the last update", "Обновление запущено: программы перезапустятся сами": "Update started: the programs restart by themselves",
@@ -1554,6 +1558,7 @@ async function renderLog() {
     if (flt === "pc") return (to || "").startsWith("pc:");
     return !flt || to === flt;
   });
+  logShown = keep;
   const el = $("logList");
   el.innerHTML = keep.length ? keep.slice(-400).map(e => {
     const via = e.via === "panel" ? t("панель") : "Telegram " + e.via.slice(9);
@@ -1564,6 +1569,42 @@ async function renderLog() {
     return `<div class="lg ${cls}"><div class="meta">${meta}</div><pre>${esc(body)}</pre></div>`;
   }).join("") : `<p class="sub">${t("Пока пусто: всё, что вы напишете в консоли или боту, появится здесь.")}</p>`;
 }
+// ---------- export of what the log shows (after the filters) ----------
+let logShown = [];
+function logRows() {
+  return logShown.map(e => ({
+    time: TS(e.ts), via: e.via === "panel" ? t("панель") : "Telegram " + e.via.slice(9),
+    dir: e.dir === "in" ? t("запрос") : t("ответ"), to: e.dir === "in" ? toLabel(e.to).replace("→ ", "") : "",
+    result: e.dir === "in" ? "" : e.ok === false ? t("ошибка") : e.ok ? t("выполнено") : "",
+    text: e.text + (e.task_summary && e.task_summary !== e.text ? "\n" + t("Итог задачи:") + " " + e.task_summary : ""),
+  }));
+}
+function download(name, type, data) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-export]"); if (!b) return;
+  const rows = logRows(), stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+  if (!rows.length) { toast(t("Журнал пуст — нечего выгружать"), true); return; }
+  if (b.dataset.export === "txt") {
+    download(`pentaframe-log-${stamp}.txt`, "text/plain;charset=utf-8", rows.map(r => `${r.time}  ${r.via}  ${r.dir}${r.to ? " → " + r.to : ""}${r.result ? "  [" + r.result + "]" : ""}\n${r.text.replace(/^/gm, "    ")}`).join("\n\n") + "\n");
+  } else if (b.dataset.export === "csv") {
+    const q = v => '"' + String(v).replace(/"/g, '""') + '"';
+    const head = [t("время"), t("канал"), t("направление"), t("куда"), t("результат"), t("текст")];
+    download(`pentaframe-log-${stamp}.csv`, "text/csv;charset=utf-8", "\ufeff" + [head, ...rows.map(r => [r.time, r.via, r.dir, r.to, r.result, r.text])].map(r => r.map(q).join(";")).join("\r\n"));
+  } else {
+    const w = window.open("", "_blank"); if (!w) { toast(t("Браузер не дал открыть окно для PDF"), true); return; }
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>PENTAFRAME — ${esc(t("Журнал"))} ${esc(stamp)}</title>
+      <style>body{font:12px/1.45 system-ui,sans-serif;margin:24px;color:#111}h1{font-size:18px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:4px 6px;vertical-align:top;text-align:left}
+      td pre{margin:0;white-space:pre-wrap;word-break:break-word;font:11px/1.4 ui-monospace,monospace}tr.bad td{background:#fde8e8}tr.in td{background:#f3f6fa}</style></head><body>
+      <h1>PENTAFRAME — ${esc(t("Журнал"))}</h1><p>${esc(new Date().toLocaleString())} · ${rows.length} ${esc(t("записей"))}</p>
+      <table><tr><th>${esc(t("время"))}</th><th>${esc(t("канал"))}</th><th>${esc(t("куда / результат"))}</th><th>${esc(t("текст"))}</th></tr>
+      ${rows.map(r => `<tr class="${r.dir === t("запрос") ? "in" : r.result === t("ошибка") ? "bad" : ""}"><td>${esc(r.time)}</td><td>${esc(r.via)}</td><td>${esc(r.dir)} ${esc(r.to || r.result)}</td><td><pre>${esc(r.text)}</pre></td></tr>`).join("")}
+      </table><script>window.onload=()=>window.print()<\/script></body></html>`);
+    w.document.close();
+  }
+});
 document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-go-btn]"); if (b) { go(b.dataset.goBtn); window.scrollTo(0, 0); } });
 $("logReload").onclick = renderLog; $("logVia").onchange = renderLog; $("logTo").onchange = renderLog;
 let logT; $("logQ").addEventListener("input", () => { clearTimeout(logT); logT = setTimeout(renderLog, 300); });

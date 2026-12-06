@@ -99,6 +99,107 @@ pub fn log(st: &AppState, via: &str, dir: &str, to: &str, text: &str, ok: Option
     }
 }
 
+/// A panel action in words: "PUT /nodes/15704f…/label" → "Короткое имя компьютеру pf-virtualbox-15704f".
+pub fn describe(st: &AppState, method: &str, path: &str) -> String {
+    let seg: Vec<&str> = path.trim_matches('/').split('/').collect();
+    let node = |id: &str| st.db.lock().unwrap().by_id(id).ok().flatten().map(|n| n.name).unwrap_or_else(|| id.to_string());
+    let text = match (method, seg.as_slice()) {
+        ("POST", ["apps", a, "install"]) => format!("Установить приложение «{a}»"),
+        ("POST", ["apps", a, "remove"]) => format!("Удалить приложение «{a}»"),
+        ("PUT", ["nodes", id, "label"]) => format!("Короткое имя компьютеру {}", node(id)),
+        ("POST", ["nodes", id, "approve"]) => format!("Одобрить компьютер {}", node(id)),
+        ("POST", ["nodes", id, "retire"]) => format!("Вывести компьютер {} из фермы", node(id)),
+        ("POST", ["nodes", id, "promote"]) => format!("Сделать {} главным", node(id)),
+        ("POST", ["nodes", id, "demote"]) => format!("Снять {} с главных", node(id)),
+        ("POST", ["nodes", id, "role"]) => format!("Роль компьютера {}", node(id)),
+        ("POST", ["nodes", id, "usb"]) => format!("USB по сети на {}", node(id)),
+        ("POST", ["nodes", id, "sleep"]) => format!("Усыпить {}", node(id)),
+        ("POST", ["nodes", id, "wake"]) => format!("Разбудить {}", node(id)),
+        ("POST", ["nodes", id, "reinstall"]) => format!("Переустановить {}", node(id)),
+        ("PUT", ["brain", "settings"]) => "Сохранить настройки ассистента и ИИ".into(),
+        ("POST", ["brain", "tasks"]) => "Новая задача ИИ".into(),
+        ("POST", ["brain", "tasks", id, "approve"]) => format!("Решение по шагу задачи {id}"),
+        ("POST", ["brain", "tasks", id, "cancel"]) => format!("Остановить задачу {id}"),
+        ("POST", ["brain", "tasks", id, "message"]) => format!("Сообщение в задачу {id}"),
+        ("POST", ["brain", "pull"]) => "Скачать модель в ИИ фермы".into(),
+        ("POST", ["chat", "keys"]) => "Создать ключ для чат-приложения".into(),
+        ("DELETE", ["chat", "keys", k]) => format!("Удалить ключ чата «{k}»"),
+        ("PUT", ["telegram"]) => "Подключить бота Telegram".into(),
+        ("DELETE", ["telegram", "chats", c]) => format!("Отвязать чат Telegram {c}"),
+        ("PUT", ["remote", "endpoint"]) => "Адрес фермы в интернете (VPN)".into(),
+        ("POST", ["remote", "enable"]) => "Включить VPN".into(),
+        ("POST", ["remote", "peers"]) => "Добавить устройство в VPN".into(),
+        ("DELETE", ["remote", "peers", p]) => format!("Отключить устройство VPN «{p}»"),
+        ("PUT", ["remote", "notify"]) => "Настройки письма «ферма в сети»".into(),
+        ("POST", ["remote", "notify", "test"]) => "Проверочное письмо".into(),
+        ("PUT", ["settings", "approval"]) => "Подключение новых узлов (с проверкой или без)".into(),
+        ("PUT", ["settings", "storage"]) => "Хранилище данных приложений".into(),
+        ("POST", ["devices"]) => "Добавить внешнее устройство".into(),
+        ("DELETE", ["devices", d]) => format!("Убрать устройство «{d}»"),
+        ("POST", ["custom-apps"]) => "Добавить своё приложение".into(),
+        ("DELETE", ["custom-apps", a]) => format!("Убрать своё приложение «{a}»"),
+        ("POST", ["jobs"]) => "Новое вычисление".into(),
+        ("DELETE", ["jobs", j]) => format!("Удалить вычисление «{j}»"),
+        ("POST", ["update"]) => "Обновить ферму".into(),
+        ("POST", ["sessions"]) => "Запустить программу в окне".into(),
+        ("POST", ["auth", "2fa", "setup"]) => "Двухфакторный вход: новый QR-код".into(),
+        ("POST", ["auth", "2fa", "enable"]) => "Двухфакторный вход: включить".into(),
+        ("POST", ["auth", "2fa", "disable"]) => "Двухфакторный вход: выключить".into(),
+        _ => String::new(),
+    };
+    if text.is_empty() {
+        format!("{method} {path}")
+    } else {
+        format!("{text}  ·  {method} {path}")
+    }
+}
+
+/// A request's JSON in one masked line: `label: pc · lite: true`.
+pub fn body_summary(bytes: &[u8]) -> String {
+    let Ok(serde_json::Value::Object(m)) = serde_json::from_slice::<serde_json::Value>(bytes) else { return String::new() };
+    let secret = |k: &str| ["key", "token", "password", "secret", "code", "api_key", "smtp_password"].iter().any(|x| k.to_lowercase().contains(x));
+    let mut parts = vec![];
+    for (k, v) in m.iter().take(12) {
+        let val = if secret(k) {
+            if v.as_str().is_some_and(|x| x.is_empty()) {
+                "(пусто)".to_string()
+            } else {
+                "•••".to_string()
+            }
+        } else {
+            match v {
+                serde_json::Value::String(x) => x.chars().take(120).collect(),
+                serde_json::Value::Array(a) => format!("[{} шт.]", a.len()),
+                serde_json::Value::Object(_) => "{…}".into(),
+                x => x.to_string(),
+            }
+        };
+        parts.push(format!("{k}: {val}"));
+    }
+    parts.join(" · ")
+}
+
+pub fn ok_word(code: StatusCode) -> &'static str {
+    match code.as_u16() {
+        202 => "принято, выполняется в фоне",
+        204 => "сделано",
+        201 => "создано",
+        _ => "готово",
+    }
+}
+
+pub fn fail_word(code: StatusCode) -> &'static str {
+    match code.as_u16() {
+        400 => "не принято: неверные данные",
+        403 => "запрещено",
+        404 => "не найдено",
+        409 => "сейчас нельзя",
+        502 => "не получилось выполнить",
+        503 => "ферма занята или меняется главный",
+        _ => "ошибка",
+    }
+}
+
 /// Where a typed line goes, as the history shows it.
 pub fn dest(text: &str) -> String {
     match tgcmd::route(text) {

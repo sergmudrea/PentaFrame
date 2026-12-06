@@ -1330,8 +1330,33 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
             let node = if node.is_empty() { sessions::default_node(st) } else { node };
             // Nobody can answer "Do you want to continue? [Y/n]" here: say yes up front.
             let command = auto_yes(&command);
-            let (code, out) = brain_exec(st, (!node.is_empty()).then_some(node.as_str()), &command, None).await;
-            let at = if node.is_empty() { String::new() } else { format!("[{node}] ") };
+            // Each line runs in a fresh shell; the console remembers the folder per computer,
+            // so "cd .." works like in a terminal.
+            let key = resolve_node(st, &node);
+            let cwd = CWD.lock().unwrap().get(&key).cloned();
+            let go = cwd.as_deref().map(|d| format!("cd {} 2>/dev/null; ", brain::sh_quote(d))).unwrap_or_default();
+            let is_cd = command == "cd" || command.starts_with("cd ");
+            let script = if is_cd {
+                let to = command[2..].trim();
+                format!("{go}cd {} && pwd", if to.is_empty() { "~".to_string() } else { to.to_string() })
+            } else {
+                format!("{go}{command}")
+            };
+            let (code, out) = brain_exec(st, (!node.is_empty()).then_some(node.as_str()), &script, None).await;
+            if is_cd && code == 0 {
+                let dir = out.trim().lines().last().unwrap_or("").to_string();
+                if dir.starts_with('/') {
+                    CWD.lock().unwrap().insert(key.clone(), dir.clone());
+                    let at = if node.is_empty() { String::new() } else { format!("[{node}] ") };
+                    return format!("{at}📁 {dir}");
+                }
+            }
+            let place = CWD.lock().unwrap().get(&key).cloned().map(|d| format!(":{d}")).unwrap_or_default();
+            let at = match (node.is_empty(), place.is_empty()) {
+                (true, true) => String::new(),
+                (true, false) => format!("[{}] ", &place[1..]),
+                _ => format!("[{node}{place}] "),
+            };
             let why = match (code, out.trim().is_empty()) {
                 (0, _) => String::new(),
                 (200..=243, true) => {
@@ -1854,3 +1879,6 @@ mod yes_tests {
         assert_eq!(auto_yes("df -h"), "df -h");
     }
 }
+
+/// The console's current folder on each computer ("cd" between lines).
+static CWD: std::sync::LazyLock<Mutex<std::collections::HashMap<String, String>>> = std::sync::LazyLock::new(Default::default);

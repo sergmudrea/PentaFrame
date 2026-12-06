@@ -62,6 +62,9 @@ Panel → **Farm** (at the bottom of the menu): a tile per computer with its sta
 Everything sent from the panel console and from Telegram is kept with its answer: when, from where (panel or which chat), where it went (farm, which computer, the AI), the reply and whether it worked (✅/❌; an AI task shows how it ended and opens with its steps). Panel buttons that change something (install an app, save settings, node buttons) are there too. Keys, tokens and 2FA codes are masked before anything is written.
 - Panel: **Log** in the menu or **📜 Log** in the console; search, channel, "errors only".
 - Telegram: `/log` (last 15), `/log 50 nmap` (50 lines with "nmap").
+- Panel actions are written in words ("Install the app «files»", "Short name for computer …") with what was sent and, on failure, the reason from the farm.
+- **TXT**, **CSV** (opens in Excel and Google Sheets) and **PDF** (print → Save as PDF) export what the filters show.
+- `cd` works between console lines: the console remembers the folder on each computer.
 - It is `history.jsonl` next to the farm's database; the oldest half goes past 8 MB.
 
 ## AIs: who works, who checks
