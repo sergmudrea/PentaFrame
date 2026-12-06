@@ -357,7 +357,19 @@ async fn approve(State(st): State<Shared>, Path(id): Path<String>, headers: Head
 }
 
 async fn retire(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
-    set_status(&st, &headers, &id, NodeStatus::Retired).await
+    require_admin(&st, &headers)?;
+    let name = {
+        let db = st.db.lock().unwrap();
+        let node = db.by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
+        if node.control_desired {
+            return Err(err(StatusCode::CONFLICT, "demote this control node before retiring it"));
+        }
+        node.name
+    };
+    let code = set_status(&st, &headers, &id, NodeStatus::Retired).await?;
+    // Take it out of k3s too: its pods are rescheduled on the remaining nodes.
+    st.kube.delete_node(&name).await.map_err(kube_error)?;
+    Ok(code)
 }
 
 // ---------- cluster summary ----------
