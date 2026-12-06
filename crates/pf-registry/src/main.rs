@@ -2044,6 +2044,11 @@ async fn brain_exec(st: &AppState, node: Option<&str>, script: &str, stdin: Opti
         }
         return host_exec(st, &h.node_id, n, script).await;
     }
+    // This very computer (the control node the panel runs on): no detour through a pod,
+    // which would need its image pulled first (slow on a fresh or nearly full disk).
+    if std::fs::read_to_string("/etc/hostname").is_ok_and(|h| h.trim().eq_ignore_ascii_case(n)) && !st.cfg.brain.runner.is_empty() {
+        return brain::run(&st.cfg.brain, script, stdin).await.unwrap_or_else(|e| (-1, format!("could not run: {e:#}")));
+    }
     let ok = st.db.lock().unwrap().list().map(|l| l.iter().any(|x| x.name == n && x.status == NodeStatus::Active && x.host.is_none())).unwrap_or(false);
     if !ok {
         return (-1, format!("no active Linux node named {n}; see the node list"));

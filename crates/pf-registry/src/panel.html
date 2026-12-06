@@ -135,7 +135,7 @@
 
   /* forms: a grid of labelled fields */
   form.job { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 14px; }
-  form.job label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--muted); font-weight: 500; }
+  form.job label { display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; font-size: 12.5px; color: var(--muted); font-weight: 500; }
   form.job .wide { grid-column: span 2; } form.job .full { grid-column: 1 / -1; }
   form.job .actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
   fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 16px 0 4px; grid-column: 1 / -1;
@@ -862,6 +862,7 @@ const EN = {
   "Всё, что отправлено ферме, компьютерам и ИИ — из панели и из Telegram, — и что ответили. Ключи, токены и коды 2FA скрыты.": "Everything sent to the farm, computers and the AI, from the panel and Telegram, and the answers. Keys, tokens and 2FA codes are hidden.",
   "все каналы": "all channels", "всё": "everything", "ферме": "farm", "компьютерам": "computers", "только ошибки": "errors only", "Обновить": "Refresh", "поиск: nmap, pc1, install…": "search: nmap, pc1, install…",
   "Всё, что отправлено ферме, компьютерам и ИИ — из панели и Telegram — и что ответили": "Everything sent to the farm, computers and the AI, from the panel and Telegram, and the answers",
+  "Запускаю… (первый раз до пары минут)": "Starting… (the first time up to a couple of minutes)", "Не запустилось: {e}": "Did not start: {e}",
   "Обновление": "Updates", "Обновить сейчас": "Update now", "Обновляется…": "Updating…", "Ещё не проверялось": "Not checked yet",
   "Последняя проверка: {w}": "Last check: {w}", "Последняя проверка не удалась: {w}": "Last check failed: {w}", "версия {v}": "version {v}",
   "Журнал последнего обновления": "Log of the last update", "Обновление запущено: программы перезапустятся сами": "Update started: the programs restart by themselves",
@@ -1802,10 +1803,15 @@ $("progForm").addEventListener("submit", async (ev) => {
   const command = (f.get("command") || "").trim();
   if (!command && !f.get("distro")) { toast(t("Напишите команду"), true); return; }
   if (/АДРЕС/.test(command)) { toast(t("Замените АДРЕС на адрес компьютера"), true); return; }
+  // The first start on a computer installs tmux (and a distro its image): show that it is working.
+  const btn = ev.target.querySelector("button[type=submit]"), label = btn.textContent;
+  btn.disabled = true; btn.textContent = t("Запускаю… (первый раз до пары минут)");
   try {
     const s = await api("/sessions", { method: "POST", body: JSON.stringify({ node: f.get("node") || "", distro: f.get("distro") || "", command, title: (f.get("title") || "").trim() }) });
     toast(t("Запущено: {t}", { t: s.title })); await renderPrograms(); openWin(s.id, s.node || "-");
-  } catch (e) { toast(e.message, true); }
+    $("progWin").scrollIntoView({ block: "center", behavior: "smooth" });
+  } catch (e) { toast(t("Не запустилось: {e}", { e: e.message }), true); }
+  btn.disabled = false; btn.textContent = label;
 });
 
 // ---------- AI services and MCP tools from ready lists ----------

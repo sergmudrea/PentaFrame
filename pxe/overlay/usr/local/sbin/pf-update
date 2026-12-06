@@ -57,7 +57,8 @@ run() {
     systemctl daemon-reload 2>/dev/null || true
   fi
   for prog in $changed; do
-    if systemctl is-active -q "$prog"; then systemctl restart "$prog" && echo "$prog: restarted"; fi
+    # --no-block: this service runs before them (ordering), a blocking restart would wait for itself.
+    if systemctl is-active -q "$prog"; then systemctl restart --no-block "$prog" && echo "$prog: restarts in a moment"; fi
   done
   echo "[$(date -u +%FT%TZ)] done"
 }
