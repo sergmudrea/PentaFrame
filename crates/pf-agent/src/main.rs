@@ -317,7 +317,14 @@ async fn main() -> Result<()> {
     let key = load_identity(&sys, &cli.state_dir.join("identity.key").to_string_lossy())?;
     // Shown in the panel next to a pending node: compare before approving.
     let pk = hex::encode(key.verifying_key().to_bytes());
-    tracing::info!(fingerprint = %&pk[..12], "node identity");
+    let code = pairing_code(&pk).unwrap_or_default();
+    tracing::info!(fingerprint = %&pk[..12], pairing_code = %code, "node identity: enter this code in the panel to approve");
+    // Also on the node's own login screen (monitor or serial console).
+    let _ = sys.write(
+        "/etc/issue.d/pentaframe.issue",
+        &format!("PENTAFRAME: код подтверждения узла {} {} (ключ {})\n\n", &code[..3], &code[3..], &pk[..12]),
+        0o644,
+    );
     let agent = Agent { http, key, bases: Mutex::new((bases, 0)), cli, sys };
 
     if agent.cli.bootstrap_control {

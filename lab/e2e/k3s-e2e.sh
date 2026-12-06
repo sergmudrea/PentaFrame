@@ -5,7 +5,7 @@ set -euo pipefail
 W=/tmp/pf-e2e; rm -rf "$W"; mkdir -p "$W"
 B=target/debug
 TOKEN=admintoken-0123456789abcdef
-A="Authorization: Bearer $TOKEN"
+A=""  # set after 2FA login
 J="content-type: application/json"
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 sudo cat /var/lib/rancher/k3s/server/node-token > "$W/node-token"
@@ -13,6 +13,7 @@ sudo cat /var/lib/rancher/k3s/server/node-token > "$W/node-token"
 pass() { echo "PASS  $*"; }
 fail() { echo "FAIL  $*"; exit 1; }
 
+SEC=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
 cfg() { # id port
 cat > "$W/$1.toml" <<CFG
 listen = "127.0.0.1:$2"
@@ -32,15 +33,28 @@ lease_secs = 6
 [tls]
 ca_cert = "$W/ca.crt"
 ca_key = "$W/ca.key"
+[admin]
+totp_secret = "$SEC"
 CFG
 }
 cfg a 7701; cfg b 7702
 $B/pf-registry -c "$W/a.toml" --init-ca
 curl() { command curl --cacert "$W/ca.crt" "$@"; }
+login() { # port -> session, with token + TOTP (second factor)
+  curl -s -X POST -H "$J" -d "{\"token\":\"$TOKEN\",\"code\":\"$(python3 lab/e2e/totp.py $SEC $2)\"}" \
+    https://127.0.0.1:$1/api/v1/login | python3 -c 'import sys,json;print(json.load(sys.stdin)["session"])'
+}
 $B/pf-registry -c "$W/a.toml" --id reg-a --advertise-url https://127.0.0.1:7701 > "$W/a.log" 2>&1 & echo $! > "$W/a.pid"
 sleep 4
 $B/pf-registry -c "$W/b.toml" --id reg-b --advertise-url https://127.0.0.1:7702 > "$W/b.log" 2>&1 & echo $! > "$W/b.pid"
 sleep 6
+
+echo "== 0. two-factor admin login"
+code=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $TOKEN" https://127.0.0.1:7701/api/v1/nodes)
+[ "$code" = 401 ] || fail "bare admin token must be refused with 2FA on, got $code"
+SESSION=$(login 7701 0)
+A="Authorization: Bearer $SESSION"
+pass "admin token alone refused; token + TOTP gives a session"
 
 echo "== 1. leader election on a real Lease"
 curl -s https://127.0.0.1:7701/api/v1/leader | grep -q '"is_leader":true' || fail "A should lead"
@@ -62,7 +76,11 @@ done
 code=$(curl -s -o /dev/null -w "%{http_code}" "https://127.0.0.1:7702/api/v1/nodes/$ID/ticket?machine_id=ci-node-1")
 [ "$code" = 403 ] || fail "unsigned ticket request should be 403, got $code"
 pass "ticket without the node's signature is refused"
-curl -sf -X POST -H "$A" https://127.0.0.1:7702/api/v1/nodes/$ID/approve
+PAIR=$(sed 's/\x1b\[[0-9;]*m//g' "$W/agent.log" | grep -o 'pairing_code=[0-9]*' | head -1 | cut -d= -f2)
+code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "$A" "https://127.0.0.1:7702/api/v1/nodes/$ID/approve?code=000000")
+[ "$code" = 403 ] || fail "approve with a wrong pairing code should be 403, got $code"
+curl -sf -X POST -H "$A" "https://127.0.0.1:7702/api/v1/nodes/$ID/approve?code=$PAIR"
+pass "approval needs the pairing code shown on the node ($PAIR)"
 wait $AG || fail "agent failed: $(tail -5 $W/agent.log)"
 grep -q 'token: "K10' "$W/node1/dry-run/etc/rancher/k3s/config.yaml" || fail "no k3s token in node config"
 grep -q 'pf/ram-gb=' "$W/node1/dry-run/etc/rancher/k3s/config.yaml" || fail "no labels"
@@ -111,6 +129,7 @@ for i in $(seq 1 20); do
 done
 curl -s https://127.0.0.1:7702/api/v1/leader | grep -q '"is_leader":true' || fail "B did not take over"
 pass "B became leader after ${i}s"
+A="Authorization: Bearer $(login 7702 1)"
 curl -s -H "$A" https://127.0.0.1:7702/api/v1/nodes | python3 -c 'import sys,json;n=json.load(sys.stdin);assert any(x["passport"]["machine_id"]=="ci-node-1" for x in n),n;print("  nodes on new leader:",[x["name"] for x in n])'
 pass "new leader restored node table from the cluster"
 kubectl -n pf-system get lease pf-registry -o jsonpath='{.spec.holderIdentity} transitions={.spec.leaseTransitions}'; echo

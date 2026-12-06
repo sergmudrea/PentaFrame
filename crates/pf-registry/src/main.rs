@@ -4,6 +4,7 @@
 //! join tickets to approved nodes and exchanges them for a full [`JoinConfig`]
 //! (hostname, address, role, labels, k3s join data).
 
+mod auth;
 mod config;
 mod db;
 mod leader;
@@ -45,6 +46,9 @@ struct Cli {
     /// Create the farm CA (tls.ca_cert / tls.ca_key from the config) and exit.
     #[arg(long)]
     init_ca: bool,
+    /// Print a new TOTP secret for two-factor admin login and exit.
+    #[arg(long)]
+    init_totp: bool,
 }
 
 struct AppState {
@@ -55,6 +59,8 @@ struct AppState {
     election: leader::Election,
     /// For proxying requests to the leader.
     http: reqwest::Client,
+    sessions: auth::Sessions,
+    totp: Option<Vec<u8>>,
 }
 type Shared = Arc<AppState>;
 
@@ -109,10 +115,75 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
 }
 
 fn require_admin(st: &AppState, headers: &HeaderMap) -> Result<(), AppError> {
-    match bearer(headers) {
-        Some(t) if secret_eq(t, &st.cfg.admin_token) => Ok(()),
-        _ => Err(err(StatusCode::UNAUTHORIZED, "admin token required")),
+    let ok = match bearer(headers) {
+        Some(t) if t.starts_with("pfs_") => st.sessions.valid(t, now()),
+        // With two-factor on, the bare admin token is not enough.
+        Some(t) => st.totp.is_none() && secret_eq(t, &st.cfg.admin_token),
+        None => false,
+    };
+    if ok {
+        Ok(())
+    } else if st.totp.is_some() {
+        Err(err(StatusCode::UNAUTHORIZED, "login with admin token and 2FA code required"))
+    } else {
+        Err(err(StatusCode::UNAUTHORIZED, "admin token required"))
     }
+}
+
+#[derive(Deserialize)]
+struct LoginRequest {
+    token: String,
+    #[serde(default)]
+    code: String,
+}
+
+#[derive(serde::Serialize)]
+struct LoginReply {
+    session: String,
+    expires_at: u64,
+}
+
+#[derive(serde::Serialize)]
+struct AuthInfo {
+    totp: bool,
+    pairing_code: bool,
+}
+
+async fn auth_info(State(st): State<Shared>) -> Json<AuthInfo> {
+    Json(AuthInfo { totp: st.totp.is_some(), pairing_code: st.cfg.admin.require_pairing_code })
+}
+
+async fn login(State(st): State<Shared>, Json(req): Json<LoginRequest>) -> ApiResult<LoginReply> {
+    let token_ok = secret_eq(&req.token, &st.cfg.admin_token);
+    let Some(secret) = &st.totp else {
+        // No 2FA configured: the token itself is the credential.
+        return if token_ok {
+            Ok(Json(LoginReply { session: req.token, expires_at: 0 }))
+        } else {
+            Err(err(StatusCode::UNAUTHORIZED, "wrong admin token"))
+        };
+    };
+    match st.sessions.login(secret, &req.code, token_ok, now()) {
+        Ok((session, expires_at)) => {
+            tracing::info!("admin logged in with 2FA");
+            Ok(Json(LoginReply { session, expires_at }))
+        }
+        Err(auth::LoginError::Locked(s)) => Err(AppError(
+            StatusCode::TOO_MANY_REQUESTS,
+            format!("too many failed attempts, wait {s} s"),
+        )),
+        Err(auth::LoginError::Bad) => {
+            tracing::warn!("failed admin login");
+            Err(err(StatusCode::UNAUTHORIZED, "wrong admin token or 2FA code"))
+        }
+    }
+}
+
+async fn logout(State(st): State<Shared>, headers: HeaderMap) -> StatusCode {
+    if let Some(t) = bearer(&headers) {
+        st.sessions.logout(t);
+    }
+    StatusCode::NO_CONTENT
 }
 
 /// Verifies an Ed25519 signature (hex) of `msg` by `pubkey_hex`.
@@ -407,7 +478,29 @@ async fn set_status(
     }
 }
 
-async fn approve(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+#[derive(Deserialize)]
+struct ApproveQuery {
+    #[serde(default)]
+    code: String,
+}
+
+async fn approve(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+    Query(q): Query<ApproveQuery>,
+    headers: HeaderMap,
+) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    if st.cfg.admin.require_pairing_code {
+        // Second factor for nodes: the code shown on the node itself.
+        let pk = st.db.lock().unwrap().by_id(&id)?.and_then(|n| n.passport.public_key);
+        let expected = pk.as_deref().and_then(pairing_code);
+        match expected {
+            Some(code) if secret_eq(q.code.trim(), &code) => {}
+            Some(_) => return Err(err(StatusCode::FORBIDDEN, "wrong pairing code: read it on the node's screen")),
+            None => return Err(err(StatusCode::CONFLICT, "node has no identity key yet")),
+        }
+    }
     set_status(&st, &headers, &id, NodeStatus::Approved).await
 }
 
@@ -680,6 +773,9 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/nodes/{id}/promote", post(promote))
         .route("/api/v1/nodes/{id}/demote", post(demote))
         .route("/api/v1/leader", get(leader_info))
+        .route("/api/v1/auth", get(auth_info))
+        .route("/api/v1/login", post(login))
+        .route("/api/v1/logout", post(logout))
         .layer(axum::middleware::from_fn_with_state(state.clone(), follow_leader))
         .with_state(state)
 }
@@ -695,6 +791,13 @@ async fn main() -> anyhow::Result<()> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let cli = Cli::parse();
     let (cfg, cfg_text) = Config::load(&cli.config)?;
+    if cli.init_totp {
+        let sec = auth::new_secret();
+        println!("Add to /etc/pf/registry.toml:\n\n[admin]\ntotp_secret = \"{sec}\"\n");
+        println!("Then add it to a phone authenticator (scan as QR or type the secret):");
+        println!("otpauth://totp/PENTAFRAME:admin?secret={sec}&issuer=PENTAFRAME&digits=6&period=30");
+        return Ok(());
+    }
     if cli.init_ca {
         tls::init_ca(std::path::Path::new(&cfg.tls.ca_cert), std::path::Path::new(&cfg.tls.ca_key))?;
         println!("farm CA created: {} (public, goes into node images) and {} (secret)", cfg.tls.ca_cert, cfg.tls.ca_key);
@@ -744,7 +847,20 @@ async fn main() -> anyhow::Result<()> {
         http = http.tls_built_in_root_certs(false).add_root_certificate(reqwest::Certificate::from_pem(ca.as_bytes())?);
     }
     let http = http.build()?;
-    let state = Arc::new(AppState { cfg, cfg_text, db: Mutex::new(db), kube, election, http });
+    let totp = cfg.admin.totp_secret.as_deref().and_then(auth::decode_secret);
+    if totp.is_none() {
+        tracing::warn!("two-factor admin login is off: set admin.totp_secret (pf-registry --init-totp)");
+    }
+    let state = Arc::new(AppState {
+        cfg,
+        cfg_text,
+        db: Mutex::new(db),
+        kube,
+        election,
+        http,
+        sessions: auth::Sessions::default(),
+        totp,
+    });
 
     if state.election.ha {
         tokio::spawn(ha_loop(state.clone()));

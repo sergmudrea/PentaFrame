@@ -96,6 +96,7 @@
   <h1>PENTA<b style="color:var(--accent)">FRAME</b></h1>
   <div class="muted">Введите токен администратора из <span class="mono">/etc/pf/registry.toml</span></div>
   <input id="tok" type="password" placeholder="admin_token" autocomplete="current-password">
+  <input id="otp" inputmode="numeric" maxlength="6" placeholder="код 2FA из приложения" autocomplete="one-time-code" hidden>
   <button class="primary" id="loginBtn">Войти</button>
 </div>
 
@@ -222,7 +223,7 @@ function renderNodes(list) {
     const free = n.mem_available_mb != null && n.status === "active" ? ` <span class="sub">(${(n.mem_available_mb / 1024).toFixed(1)} своб.)</span>` : "";
     const disk = p.disks.reduce((a, d) => a + d.size_gb, 0);
     let act = n.status === "pending"
-      ? `<button class="primary" data-act="approve" data-id="${esc(n.node_id)}">Одобрить</button>`
+      ? `<input class="pair" id="pair-${esc(n.node_id)}" inputmode="numeric" maxlength="6" placeholder="код с узла" style="width:110px"> <button class="primary" data-act="approve" data-id="${esc(n.node_id)}">Одобрить</button>`
       : "";
     if (n.status === "active" && n.control === "none")
       act += `<button data-act="promote" data-id="${esc(n.node_id)}">Сделать главным</button>`;
@@ -295,7 +296,11 @@ document.addEventListener("click", async (ev) => {
   }
   b.disabled = true;
   try {
-    if (act === "approve") { await api(`/nodes/${b.dataset.id}/approve`, { method: "POST" }); toast("Узел одобрен — вступает в кластер"); }
+    if (act === "approve") {
+      const code = (document.getElementById("pair-" + b.dataset.id)?.value || "").replace(/\s/g, "");
+      await api(`/nodes/${b.dataset.id}/approve?code=${encodeURIComponent(code)}`, { method: "POST" });
+      toast("Узел одобрен — вступает в кластер");
+    }
     if (act === "retire")  { await api(`/nodes/${b.dataset.id}/retire`, { method: "POST" }); toast("Узел выведен из фермы"); }
     if (act === "promote") { await api(`/nodes/${b.dataset.id}/promote`, { method: "POST" }); toast("Узел становится главным — займёт около минуты"); }
     if (act === "demote")  { await api(`/nodes/${b.dataset.id}/demote`, { method: "POST" }); toast("Узел снимается с главных и станет рабочим"); }
@@ -325,14 +330,23 @@ $("jobForm").addEventListener("submit", async (ev) => {
 
 function showApp() { $("login").hidden = true; $("app").hidden = false; refresh(); }
 function logout() {
+  if (token) fetch("/api/v1/logout", { method: "POST", headers: { "Authorization": "Bearer " + token } }).catch(() => {});
   token = null; try { sessionStorage.removeItem("pf_token"); } catch (e) {}
   $("app").hidden = true; $("login").hidden = false;
 }
+fetch("/api/v1/auth").then(r => r.json()).then(a => { if (a.totp) $("otp").hidden = false; }).catch(() => {});
 $("loginBtn").onclick = async () => {
-  token = $("tok").value.trim();
-  try { await api("/cluster"); try { sessionStorage.setItem("pf_token", token); } catch (e) {} showApp(); }
-  catch (e) { toast("Не удалось войти: " + e.message, true); }
+  try {
+    const r = await fetch("/api/v1/login", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: $("tok").value.trim(), code: $("otp").value.trim() }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.status);
+    token = d.session;
+    try { sessionStorage.setItem("pf_token", token); } catch (e) {}
+    $("otp").value = ""; showApp();
+  } catch (e) { toast("Не удалось войти: " + e.message, true); }
 };
+$("otp").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn").click(); });
 $("tok").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn").click(); });
 $("logout").onclick = logout;
 

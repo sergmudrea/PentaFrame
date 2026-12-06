@@ -49,3 +49,8 @@ enabled = true
 ca_cert = "/etc/pf/ca.crt"
 ca_key = "/etc/pf/ca.key"
 # extra_sans = ["192.168.1.250"]   # e.g. the virtual IP
+
+# Two-factor admin login: admin_token + 6-digit code. Create: pf-registry --init-totp
+[admin]
+# totp_secret = "BASE32SECRET"
+require_pairing_code = true   # approving a node needs the code shown on that node

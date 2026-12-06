@@ -39,6 +39,18 @@ pub struct Config {
     pub ha: HaConfig,
     #[serde(default)]
     pub tls: TlsConfig,
+    #[serde(default)]
+    pub admin: AdminConfig,
+}
+
+/// Two-factor login for the panel/API (see `pf-registry --init-totp`).
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct AdminConfig {
+    /// Base32 TOTP secret. Set -> admin token + 6-digit code required.
+    pub totp_secret: Option<String>,
+    /// Approving a node requires the 6-digit code shown on that node.
+    #[serde(default = "yes")]
+    pub require_pairing_code: bool,
 }
 
 /// HTTPS with the farm's own CA (see `pf-registry --init-ca`).
@@ -163,6 +175,11 @@ impl Config {
         if let Some(p) = &cfg.address_pool {
             if u32::from(p.first) > u32::from(p.last) || p.prefix_len > 32 {
                 bail!("address_pool: first must be <= last and prefix_len <= 32");
+            }
+        }
+        if let Some(sec) = &cfg.admin.totp_secret {
+            if crate::auth::decode_secret(sec).is_none() {
+                bail!("admin.totp_secret is not valid base32 (create one with --init-totp)");
             }
         }
         if cfg.ha.enabled && cfg.orchestrator.dry_run_dir.is_some() {

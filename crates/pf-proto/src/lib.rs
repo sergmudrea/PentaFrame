@@ -34,6 +34,18 @@ pub struct Passport {
     pub public_key: Option<String>,
 }
 
+/// Second factor for approving a node: a 6-digit code derived from its identity
+/// key. The node shows it on its own screen/console; the admin types it in the
+/// panel. Approving a node you cannot physically see is then impossible, and an
+/// impostor's key yields a different code.
+pub fn pairing_code(public_key_hex: &str) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let raw = hex::decode(public_key_hex).ok()?;
+    let h = Sha256::digest([b"pf-pairing:".as_slice(), &raw].concat());
+    let n = u32::from_be_bytes([h[0], h[1], h[2], h[3]]) % 1_000_000;
+    Some(format!("{n:06}"))
+}
+
 /// Messages a node signs with its identity key.
 pub fn ticket_message(node_id: &str, ts: u64) -> String {
     format!("pf-ticket:{node_id}:{ts}")

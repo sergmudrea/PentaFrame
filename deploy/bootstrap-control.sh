@@ -55,6 +55,11 @@ ca_key = "/etc/pf/ca.key"
 CFG
   chmod 600 /etc/pf/registry.toml
   echo "admin token for the panel: $TOKEN"
+  # second factor for the panel: 6-digit code from a phone authenticator
+  /usr/local/bin/pf-registry --config /etc/pf/registry.toml --init-totp > /tmp/pf-totp.txt
+  SEC="$(grep totp_secret /tmp/pf-totp.txt | cut -d'"' -f2)"
+  printf '\n[admin]\ntotp_secret = "%s"\n' "$SEC" >> /etc/pf/registry.toml
+  echo "add to your authenticator app:"; grep otpauth /tmp/pf-totp.txt; rm -f /tmp/pf-totp.txt
 fi
 # the farm CA: ca.crt goes into node images, ca.key never leaves control nodes
 [ -f /etc/pf/ca.crt ] || /usr/local/bin/pf-registry --config /etc/pf/registry.toml --init-ca

@@ -26,3 +26,6 @@ axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 sha2 = "0.10"
 ed25519-dalek = "2"
+hmac = "0.12"
+sha1 = "0.10"
+data-encoding = "2"
