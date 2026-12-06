@@ -6,6 +6,7 @@
 
 mod config;
 mod db;
+mod orchestrator;
 mod rules;
 
 use anyhow::Context;
@@ -37,6 +38,7 @@ struct Cli {
 struct AppState {
     cfg: Config,
     db: Mutex<Db>,
+    kube: orchestrator::Kube,
 }
 type Shared = Arc<AppState>;
 
@@ -159,6 +161,8 @@ async fn register(State(st): State<Shared>, Json(p): Json<Passport>) -> ApiResul
         address: None,
         node_key_hash: None,
         last_seen: None,
+        load1: None,
+        mem_available_mb: None,
         passport: p,
     };
     db.insert(&row, now())?;
@@ -255,7 +259,7 @@ async fn heartbeat(
     if node.status == NodeStatus::Retired {
         return Err(err(StatusCode::GONE, "node retired"));
     }
-    db.touch(&node_id, now())?;
+    db.touch(&node_id, now(), hb.load1, hb.mem_available_mb)?;
     tracing::debug!(node = %node.name, load1 = hb.load1, mem_mb = hb.mem_available_mb, "heartbeat");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -292,6 +296,103 @@ async fn retire(State(st): State<Shared>, Path(id): Path<String>, headers: Heade
     set_status(&st, &headers, &id, NodeStatus::Retired).await
 }
 
+// ---------- cluster summary ----------
+
+#[derive(serde::Serialize)]
+struct ClusterSummary {
+    nodes_total: usize,
+    nodes_active: usize,
+    nodes_pending: usize,
+    nodes_offline: usize,
+    cpu_threads: u64,
+    ram_gb: u64,
+    ram_free_gb: f64,
+    disk_gb: u64,
+    approval: &'static str,
+}
+
+async fn cluster(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<ClusterSummary> {
+    require_admin(&st, &headers)?;
+    let nodes = st.db.lock().unwrap().list()?;
+    let active: Vec<_> = nodes.iter().filter(|n| n.status == NodeStatus::Active).collect();
+    let count = |s: NodeStatus| nodes.iter().filter(|n| n.status == s).count();
+    Ok(Json(ClusterSummary {
+        nodes_total: nodes.iter().filter(|n| n.status != NodeStatus::Retired).count(),
+        nodes_active: active.len(),
+        nodes_pending: count(NodeStatus::Pending),
+        nodes_offline: count(NodeStatus::Offline),
+        cpu_threads: active.iter().map(|n| n.passport.cpu_threads as u64).sum(),
+        ram_gb: active.iter().map(|n| n.passport.ram_gb()).sum(),
+        ram_free_gb: active.iter().filter_map(|n| n.mem_available_mb).sum::<u64>() as f64 / 1024.0,
+        disk_gb: active.iter().map(|n| n.passport.disk_total_gb()).sum(),
+        approval: match st.cfg.approval {
+            ApprovalMode::Strict => "strict",
+            ApprovalMode::Trusted => "trusted",
+        },
+    }))
+}
+
+// ---------- orchestrator endpoints ----------
+
+fn bad_request(e: anyhow::Error) -> AppError {
+    AppError(StatusCode::BAD_REQUEST, format!("{e:#}"))
+}
+fn kube_error(e: anyhow::Error) -> AppError {
+    tracing::error!("orchestrator: {e:#}");
+    AppError(StatusCode::BAD_GATEWAY, format!("{e:#}"))
+}
+
+async fn list_apps(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Vec<orchestrator::AppStatus>> {
+    require_admin(&st, &headers)?;
+    Ok(Json(st.kube.app_statuses().await.map_err(kube_error)?))
+}
+
+async fn install_app(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let app = orchestrator::find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
+    st.kube.install_app(app).await.map_err(kube_error)?;
+    tracing::info!(app = app.name, "app installed");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn remove_app(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let app = orchestrator::find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
+    st.kube.remove_app(app).await.map_err(kube_error)?;
+    tracing::info!(app = app.name, "app removed");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn list_jobs(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Vec<orchestrator::JobStatus>> {
+    require_admin(&st, &headers)?;
+    Ok(Json(st.kube.job_statuses().await.map_err(kube_error)?))
+}
+
+async fn create_job(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(j): Json<orchestrator::JobRequest>,
+) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    orchestrator::validate_job(&j).map_err(bad_request)?;
+    st.kube.run_job(&j).await.map_err(kube_error)?;
+    tracing::info!(job = %j.name, pieces = j.completions, parallel = j.parallelism, "job started");
+    Ok(StatusCode::CREATED)
+}
+
+async fn delete_job(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    if !orchestrator::valid_k8s_name(&name) {
+        return Err(err(StatusCode::BAD_REQUEST, "bad job name"));
+    }
+    st.kube.delete_job(&name).await.map_err(kube_error)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn panel() -> axum::response::Html<&'static str> {
+    axum::response::Html(include_str!("panel.html"))
+}
+
 async fn health() -> &'static str {
     "ok"
 }
@@ -300,7 +401,14 @@ async fn health() -> &'static str {
 
 fn app(state: Shared) -> Router {
     Router::new()
+        .route("/", get(panel))
         .route("/healthz", get(health))
+        .route("/api/v1/cluster", get(cluster))
+        .route("/api/v1/apps", get(list_apps))
+        .route("/api/v1/apps/{name}/install", post(install_app))
+        .route("/api/v1/apps/{name}/remove", post(remove_app))
+        .route("/api/v1/jobs", get(list_jobs).post(create_job))
+        .route("/api/v1/jobs/{name}", axum::routing::delete(delete_job))
         .route("/api/v1/nodes/register", post(register))
         .route("/api/v1/nodes/{id}/ticket", get(ticket))
         .route("/api/v1/join/redeem", post(redeem))
@@ -323,7 +431,8 @@ async fn main() -> anyhow::Result<()> {
     let db = Db::open(&cfg.db_path).context("opening database")?;
     let listen = cfg.listen.clone();
     let hb = cfg.heartbeat_secs;
-    let state = Arc::new(AppState { cfg, db: Mutex::new(db) });
+    let kube = orchestrator::Kube::new(cfg.orchestrator.clone());
+    let state = Arc::new(AppState { cfg, db: Mutex::new(db), kube });
 
     // Offline watcher: 3 missed heartbeats -> offline.
     let watcher = state.clone();

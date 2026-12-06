@@ -36,3 +36,9 @@ match = { min_disk_gb = 1000 }
 name = "strong machines do heavy work"
 role = "heavy"
 match = { min_ram_gb = 16, min_cpu_threads = 8 }
+
+# Orchestrator: k3s schedules, pf-registry decides what runs and where it may run.
+[orchestrator]
+kubectl = ["k3s", "kubectl"]
+data_root = "/var/lib/pf-data"   # app data on each node's local disk
+# dry_run_dir = "/tmp/pf-manifests"  # write manifests instead of applying (testing without k3s)

@@ -159,6 +159,9 @@ pub struct NodeInfo {
     pub role: Option<String>,
     pub address: Option<String>,
     pub last_seen: Option<u64>,
+    /// From the latest heartbeat.
+    pub load1: Option<f64>,
+    pub mem_available_mb: Option<u64>,
     pub passport: Passport,
 }
 

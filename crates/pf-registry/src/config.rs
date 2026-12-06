@@ -33,6 +33,8 @@ pub struct Config {
     pub address_pool: Option<AddressPool>,
     #[serde(default)]
     pub rules: Vec<Rule>,
+    #[serde(default)]
+    pub orchestrator: crate::orchestrator::OrchestratorConfig,
 }
 
 #[derive(Debug, Clone, Deserialize)]

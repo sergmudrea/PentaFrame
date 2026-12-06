@@ -16,6 +16,8 @@ pub struct NodeRow {
     pub address: Option<String>,
     pub node_key_hash: Option<String>,
     pub last_seen: Option<u64>,
+    pub load1: Option<f64>,
+    pub mem_available_mb: Option<u64>,
     pub passport: Passport,
 }
 
@@ -28,13 +30,15 @@ impl NodeRow {
             role: self.role.clone(),
             address: self.address.clone(),
             last_seen: self.last_seen,
+            load1: self.load1,
+            mem_available_mb: self.mem_available_mb,
             passport: self.passport.clone(),
         }
     }
 }
 
-const COLS: &str =
-    "node_id, machine_id, name, status, role, address, node_key_hash, last_seen, passport";
+const COLS: &str = "node_id, machine_id, name, status, role, address, node_key_hash, last_seen, \
+                    passport, load1, mem_available_mb";
 
 fn row_to_node(r: &rusqlite::Row) -> rusqlite::Result<NodeRow> {
     let status: String = r.get(3)?;
@@ -48,6 +52,8 @@ fn row_to_node(r: &rusqlite::Row) -> rusqlite::Result<NodeRow> {
         address: r.get(5)?,
         node_key_hash: r.get(6)?,
         last_seen: r.get::<_, Option<i64>>(7)?.map(|v| v as u64),
+        load1: r.get(9)?,
+        mem_available_mb: r.get::<_, Option<i64>>(10)?.map(|v| v as u64),
         passport: serde_json::from_str(&passport).map_err(|e| {
             rusqlite::Error::FromSqlConversionFailure(8, rusqlite::types::Type::Text, Box::new(e))
         })?,
@@ -75,7 +81,9 @@ impl Db {
                  node_key_hash TEXT,
                  last_seen     INTEGER,
                  passport      TEXT NOT NULL,
-                 created_at    INTEGER NOT NULL
+                 created_at    INTEGER NOT NULL,
+                 load1         REAL,
+                 mem_available_mb INTEGER
              );
              CREATE TABLE IF NOT EXISTS tickets (
                  ticket_hash TEXT PRIMARY KEY,
@@ -84,6 +92,10 @@ impl Db {
                  used        INTEGER NOT NULL DEFAULT 0
              );",
         )?;
+        // Upgrade databases created before heartbeat stats existed.
+        for col in ["load1 REAL", "mem_available_mb INTEGER"] {
+            let _ = conn.execute(&format!("ALTER TABLE nodes ADD COLUMN {col}"), []);
+        }
         Ok(Self { conn })
     }
 
@@ -162,12 +174,12 @@ impl Db {
         Ok(())
     }
 
-    pub fn touch(&self, node_id: &str, now: u64) -> Result<()> {
+    pub fn touch(&self, node_id: &str, now: u64, load1: f64, mem_mb: u64) -> Result<()> {
         self.conn.execute(
-            "UPDATE nodes SET last_seen = ?2,
+            "UPDATE nodes SET last_seen = ?2, load1 = ?3, mem_available_mb = ?4,
                     status = CASE WHEN status = 'offline' THEN 'active' ELSE status END
              WHERE node_id = ?1",
-            params![node_id, now as i64],
+            params![node_id, now as i64, load1, mem_mb as i64],
         )?;
         Ok(())
     }
