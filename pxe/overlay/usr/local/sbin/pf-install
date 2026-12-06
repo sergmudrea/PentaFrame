@@ -9,7 +9,9 @@
 # with pf.disk=wipe on the kernel command line is written.
 set -eu
 log() { echo "pf-install: $*"; echo "pf-install: $*" > /dev/kmsg 2>/dev/null || true; }
-fail() { log "FAILED: $*"; log "staying in RAM mode"; exit 1; }
+fail() { trap - EXIT; log "FAILED: $*"; log "staying in RAM mode"; exit 1; }
+# Any unexpected error (set -e) is reported too, with the line it happened on.
+trap 'rc=$?; [ $rc -eq 0 ] || log "FAILED (exit $rc) near line ${LINENO:-?}: staying in RAM mode"' EXIT
 CMD="$(cat /proc/cmdline)"
 arg() { for a in $CMD; do case "$a" in "$1="*) echo "${a#*=}";; esac; done; }
 REGISTRY="$(arg pf.registry)"; PXE="$(arg pf.pxe)"
@@ -67,13 +69,17 @@ GRUB_TERMINAL="console serial"
 GRUB
 for m in dev proc sys run; do mount --bind "/$m" "$T/$m"; done
 log "installing the boot loader"
+# Messages from the chroot go to the kernel log so they show on the console.
 chroot "$T" sh -c "
-  grub-install --target=i386-pc '$DISK' >/dev/null 2>&1 || echo 'pf-install: no BIOS boot loader' > /dev/kmsg;
-  grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram >/dev/null 2>&1 || echo 'pf-install: no EFI boot loader' > /dev/kmsg;
-  grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1" || fail "boot loader"
+  grub-install --target=i386-pc '$DISK' > /tmp/grub-bios.log 2>&1 && echo 'pf-install: BIOS boot loader ok' > /dev/kmsg || { echo 'pf-install: BIOS boot loader failed:' > /dev/kmsg; tail -3 /tmp/grub-bios.log > /dev/kmsg; }
+  grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram > /tmp/grub-efi.log 2>&1 && echo 'pf-install: EFI boot loader ok' > /dev/kmsg || { echo 'pf-install: EFI boot loader failed:' > /dev/kmsg; tail -3 /tmp/grub-efi.log > /dev/kmsg; }
+  grub-mkconfig -o /boot/grub/grub.cfg > /tmp/grub-cfg.log 2>&1 || { tail -3 /tmp/grub-cfg.log > /dev/kmsg; exit 1; }
+  rm -f /tmp/grub-*.log" || fail "grub-mkconfig"
 [ -f "$T/boot/grub/grub.cfg" ] || fail "no grub.cfg"
-for m in run sys proc dev; do umount "$T/$m"; done
-umount "$T/boot/efi" "$T"
+for m in run sys proc dev; do umount -l "$T/$m" || true; done
+sync
+umount "$T/boot/efi" || umount -l "$T/boot/efi" || true
+umount "$T" || umount -l "$T" || true
 
 if [ -n "$PXE" ]; then
   for nic in /sys/class/net/*; do
