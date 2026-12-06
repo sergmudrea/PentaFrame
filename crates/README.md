@@ -1,0 +1,53 @@
+# Rust workspace
+
+| Крейт | Где работает | Что делает |
+|---|---|---|
+| `pf-proto` | везде | общие типы: паспорт узла, API |
+| `pf-registry` | управляющий узел | регистрация, одобрение, одноразовые токены, выдача конфигурации |
+| `pf-agent` | каждый рабочий узел | паспорт железа → регистрация → токен → вступление в k3s → heartbeat |
+
+## Поток вступления
+
+```
+pf-agent                                   pf-registry
+   │ POST /api/v1/nodes/register (паспорт)    │  → pending (strict) / approved (trusted)
+   │ GET  /api/v1/nodes/{id}/ticket  … ждёт ← │  админ: POST /api/v1/nodes/{id}/approve
+   │ ← одноразовый токен (10 мин)             │
+   │ POST /api/v1/join/redeem                 │  токен сгорает
+   │ ← JoinConfig: имя, адрес, роль, метки,   │
+   │   k3s server+token, ключ узла            │
+   │ применяет: hostname, systemd-networkd,   │
+   │   /etc/rancher/k3s/config.yaml, k3s-agent│
+   │ POST /api/v1/nodes/{id}/heartbeat (30 с) │  3 пропуска → offline
+```
+
+## Сборка
+
+```bash
+cargo build --release
+cargo test
+```
+
+Под старые Tiny лучше собирать статический бинарник на основном компьютере:
+
+```bash
+rustup target add x86_64-unknown-linux-musl
+cargo build --release --target x86_64-unknown-linux-musl
+```
+
+## Проверка без железа
+
+```bash
+# терминал 1
+cp deploy/registry.example.toml /tmp/reg.toml   # поправить пути и admin_token
+target/release/pf-registry -c /tmp/reg.toml
+
+# терминал 2 — агент ничего не меняет в системе, пишет файлы в ./state/dry-run
+target/release/pf-agent --registry http://127.0.0.1:7700 --dry-run --state-dir ./state --once
+
+# терминал 3 — одобрить узел
+curl -H "Authorization: Bearer <admin_token>" http://127.0.0.1:7700/api/v1/nodes
+curl -X POST -H "Authorization: Bearer <admin_token>" http://127.0.0.1:7700/api/v1/nodes/<id>/approve
+```
+
+Паспорт железа текущей машины: `pf-agent --passport`.

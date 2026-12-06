@@ -19,6 +19,8 @@ PENTAFRAME Pre-Model решает это так:
 
 | Папка | Что внутри |
 |---|---|
+| `crates/` | код на Rust: `pf-registry`, `pf-agent`, `pf-proto` |
+| `deploy/` | пример конфига, systemd-юниты |
 | `docs/` | архитектура, дорожная карта, решения |
 | `pxe/` | сетевая загрузка и образ узла |
 | `orchestrator/` | оркестратор, авторегистрация узлов, API |
@@ -27,7 +29,7 @@ PENTAFRAME Pre-Model решает это так:
 
 ## Статус
 
-Стадия 0 — концепция. Первый стенд: Lenovo ThinkCentre M600 Tiny + 2–3 Tiny-ПК + свитч.
+Этап 2 в работе: работает каркас регистрации узлов (паспорт → одобрение → одноразовый токен → вступление в k3s → heartbeat), проверен в dry-run. Первый стенд: Lenovo ThinkCentre M600 Tiny + 2–3 Tiny-ПК + свитч.
 
 См. [docs/roadmap.md](docs/roadmap.md) и [docs/architecture.md](docs/architecture.md).
 

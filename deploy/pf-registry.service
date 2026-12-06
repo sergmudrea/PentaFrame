@@ -1,0 +1,18 @@
+[Unit]
+Description=PENTAFRAME node registry
+After=network-online.target k3s.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/pf-registry --config /etc/pf/registry.toml
+Restart=on-failure
+DynamicUser=no
+StateDirectory=pf-registry
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pf-registry
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

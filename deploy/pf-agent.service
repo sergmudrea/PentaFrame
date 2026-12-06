@@ -1,0 +1,15 @@
+[Unit]
+Description=PENTAFRAME node agent (passport, join, heartbeat)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Registry URL comes from the kernel command line (pf.registry=http://...),
+# set by the iPXE script, or from PF_REGISTRY below.
+#Environment=PF_REGISTRY=http://192.168.1.10:7700
+ExecStart=/usr/local/bin/pf-agent
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

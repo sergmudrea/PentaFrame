@@ -1,0 +1,38 @@
+# /etc/pf/registry.toml — pf-registry config (control node)
+
+listen = "0.0.0.0:7700"
+db_path = "/var/lib/pf-registry/registry.db"
+
+# strict  — new nodes wait as "pending" until approved (default)
+# trusted — new nodes join immediately (only on an isolated, trusted LAN)
+approval = "strict"
+
+# Admin API token (list / approve / retire). Generate: openssl rand -hex 32
+admin_token = "CHANGE-ME-openssl-rand-hex-32"
+
+ticket_ttl_secs = 600     # one-time join ticket lifetime
+heartbeat_secs = 30       # 3 missed heartbeats -> offline
+hostname_prefix = "pf"
+
+[k3s]
+server_url = "https://192.168.1.10:6443"
+token_file = "/var/lib/rancher/k3s/server/node-token"
+
+# Optional: give nodes static addresses. Remove this block to keep DHCP.
+[address_pool]
+first = "192.168.1.100"
+last = "192.168.1.149"
+prefix_len = 24
+gateway = "192.168.1.1"
+dns = ["192.168.1.1"]
+
+# udev-style rules: the first match decides the role. No match -> "compute".
+[[rules]]
+name = "big disks become storage"
+role = "storage"
+match = { min_disk_gb = 1000 }
+
+[[rules]]
+name = "strong machines do heavy work"
+role = "heavy"
+match = { min_ram_gb = 16, min_cpu_threads = 8 }
