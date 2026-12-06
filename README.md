@@ -249,3 +249,5 @@ License: [Apache-2.0](LICENSE).
 ## Relation to PENTAFRAME
 
 Pre-Model is the first step of the bigger PENTAFRAME idea: modular computers a person assembles with simple moves. Here the same idea is tested on hardware that already exists, without custom electronics.
+
+The device itself — the CM5 carrier board, Penta OS and the snap-on modules — is **[PentaFrame 2.0](https://github.com/sergmudrea/PentaFrame)**.

@@ -248,3 +248,5 @@ English versions: [README.md](README.md) and [docs/](docs/).
 ## Связь с PENTAFRAME
 
 Pre-Model — первый шаг большой идеи PENTAFRAME: модульные компьютеры, которые человек собирает сам простыми движениями. Здесь та же идея проверяется на уже существующем железе, без своей электроники.
+
+Само устройство — несущая плата под CM5, Penta OS и модули-«лего» — это **[PentaFrame 2.0](https://github.com/sergmudrea/PentaFrame)**.
