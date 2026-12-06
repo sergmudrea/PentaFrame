@@ -43,7 +43,13 @@ Step ("Windows {0}, PowerShell {1}, user {2}\{3}, computer {4}" -f [Environment]
 
 try {
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if ($admin -and $env:PF_ALLOW_ADMIN -ne '1') {
+# Elevated by choice ("Run as administrator") vs. always elevated (UAC off, or the built-in
+# Administrator account): only the first one hides the VM from the normal VirtualBox window.
+$lua = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -ErrorAction SilentlyContinue).EnableLUA
+$builtin = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value -like '*-500'
+$alwaysAdmin = ($lua -eq 0) -or $builtin
+Step "  administrator: $admin; UAC: $(if ($lua -eq 0) { 'off' } else { 'on' }); built-in Administrator: $builtin"
+if ($admin -and -not $alwaysAdmin -and $env:PF_ALLOW_ADMIN -ne '1') {
   throw 'Run this in a normal PowerShell, not as administrator: VirtualBox hides the VMs of an elevated session from its window, so you could not see or stop the VM. (Installing VirtualBox asks for permission by itself.)'
 }
 
