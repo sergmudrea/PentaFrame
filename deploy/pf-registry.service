@@ -12,7 +12,7 @@ DynamicUser=no
 StateDirectory=pf-registry
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/var/lib/pf-registry
+ReadWritePaths=/var/lib/pf-registry -/etc/wireguard
 # kubectl (via k3s) needs the kubeconfig for leader election and the orchestrator.
 ReadOnlyPaths=/etc/rancher/k3s
 ProtectHome=yes

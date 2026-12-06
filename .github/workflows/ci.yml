@@ -16,6 +16,8 @@ jobs:
       - run: cargo build --release --workspace
       - name: Windows/macOS/FreeBSD hosts (fake hypervisor)
         run: B=target/release bash lab/e2e/host-e2e.sh
+      - name: Farm brain (AI tasks with a scripted fake AI)
+        run: B=target/release bash lab/e2e/brain-e2e.sh
       - name: Remote access (VPN devices, email, app passwords)
         run: B=target/release bash lab/e2e/remote-e2e.sh
 

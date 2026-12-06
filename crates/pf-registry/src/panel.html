@@ -61,6 +61,13 @@
   .seg button { border: 0; border-radius: 0; margin: 0; }
   .seg button.on { background: var(--accent); color: #1a1206; font-weight: 700; }
   .vm-err { color: var(--bad); }
+  #task { position: fixed; inset: 6vh 4vw; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+          z-index: 4; display: flex; flex-direction: column; }
+  #task header { position: static; }
+  .step { border-left: 3px solid var(--line); padding: 4px 10px; margin: 8px 0; }
+  .step.risky { border-color: var(--accent); }
+  .step.bad { border-color: var(--bad); }
+  .step pre { margin: 4px 0 0; white-space: pre-wrap; font: 12px/1.45 var(--mono); color: var(--muted); max-height: 240px; overflow: auto; }
   .secret { filter: blur(5px); cursor: pointer; transition: filter .15s; }
   .secret:hover, .secret:active { filter: none; }
   @keyframes pulse { 50% { opacity: .35; } }
@@ -129,6 +136,30 @@
   <main>
     <div class="tiles" id="tiles"></div>
     <div class="hint" id="quorum" hidden></div>
+
+    <h2>Мозг фермы</h2>
+    <form class="job" id="brainTask">
+      <label class="wide" style="flex:1 1 100%">Задача для ИИ<textarea name="goal" rows="2" placeholder="Например: поставь Nextcloud и настрой его на данные в /srv/cloud; или: собери из файлов в /srv/reports один отчёт в docx" required style="width:100%;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
+      <label style="justify-content:flex-end"><button class="primary" type="submit">Выполнить</button></label>
+    </form>
+    <div class="scroll" style="margin-top:12px"><table>
+      <thead><tr><th>Задача</th><th>Состояние</th><th>Шаги</th><th class="hide-sm">Токены</th><th></th></tr></thead>
+      <tbody id="brainTasks"></tbody>
+    </table></div>
+    <details style="margin-top:12px"><summary class="sub">Настройки мозга (ключ DeepSeek, проверяющий, безопасность)</summary>
+    <form class="job" id="brainForm" style="margin-top:8px">
+      <label>Ключ API<input name="api_key" type="password" placeholder="пусто = не менять"></label>
+      <label>Адрес API<input name="base_url" value="https://api.deepseek.com"></label>
+      <label>Модель-исполнитель<input name="planner_model" value="deepseek-flash"></label>
+      <label>Проверяющий<select name="verifier"><option value="external">внешний ИИ</option><option value="local">внутренний ИИ фермы</option><option value="off">без проверки</option></select></label>
+      <label>Модель-проверяющий<input name="verifier_model" value="deepseek-v4-pro"></label>
+      <label>Внутренний ИИ (адрес)<input name="local_url" value="http://127.0.0.1:31434/v1"></label>
+      <label>Внутренняя модель<input name="local_model" value="qwen3:4b"></label>
+      <label>Только внутренний ИИ<select name="local_only"><option value="0">нет</option><option value="1">да, ничего не отправлять наружу</option></select></label>
+      <label>Одобрение шагов<select name="policy"><option value="safe_auto">спрашивать только опасные</option><option value="ask_all">спрашивать всё</option><option value="auto_all">ничего не спрашивать</option></select></label>
+      <label>Лимит шагов<input name="max_steps" type="number" value="40"></label>
+      <label style="justify-content:flex-end"><button class="primary" type="submit">Сохранить</button></label>
+    </form></details>
 
     <h2>Узлы</h2>
     <div class="scroll"><table>
@@ -220,6 +251,10 @@
 <div id="logs" hidden>
   <header><span class="brand" id="logsTitle"></span><button id="logsClose">Закрыть</button></header>
   <pre id="logsBody"></pre>
+</div>
+<div id="task" hidden>
+  <header><span class="brand" id="taskTitle"></span><span><span id="taskActs"></span> <button id="taskClose">Закрыть</button></span></header>
+  <div id="taskBody" style="overflow:auto;flex:1;padding:14px"></div>
 </div>
 <div id="toast"></div>
 
@@ -385,6 +420,61 @@ function renderUsb(nodes) {
   $("usb").innerHTML = rows.length ? rows.join("") : `<tr><td colspan="4" class="empty">USB-устройств на узлах нет</td></tr>`;
 }
 
+const TST = { running: ["работает", "s-pending"], waiting_approval: ["ждёт вашего «да»", "s-approved"], verifying: ["проверяется", "s-pending"],
+              done: ["готово", "s-active"], failed: ["не удалось", "s-offline"], cancelled: ["отменено", ""] };
+let brainFilled = false, openTask = null;
+function renderBrain(b) {
+  $("brainTasks").innerHTML = b.tasks.length ? b.tasks.map(t => `<tr>
+      <td style="max-width:520px">${esc(t.goal.length > 140 ? t.goal.slice(0, 140) + "…" : t.goal)}<div class="sub">${ago(t.created_at)} · ${t.planner === "local" ? "внутренний ИИ" : "DeepSeek"}</div></td>
+      <td><span class="badge ${(TST[t.status] || [])[1] || ""}">${esc((TST[t.status] || [t.status])[0])}</span>${t.pending ? `<div class="sub">${esc(t.pending)}</div>` : ""}</td>
+      <td class="mono">${t.steps}</td><td class="mono hide-sm">${t.tokens_in + t.tokens_out}</td>
+      <td><button data-act="task" data-task="${esc(t.id)}">Открыть</button></td></tr>`).join("")
+    : `<tr><td colspan="5" class="empty">${b.configured ? "Задач пока нет: напишите, что сделать" : "Сначала укажите ключ DeepSeek в настройках мозга ниже (или включите «только внутренний ИИ»)"}</td></tr>`;
+  if (!brainFilled) {
+    const f = $("brainForm"), s = b.settings;
+    for (const k of ["base_url", "planner_model", "verifier", "verifier_model", "local_url", "local_model", "policy", "max_steps"]) f.elements[k].value = s[k];
+    f.elements.local_only.value = s.local_only ? "1" : "0";
+    f.elements.api_key.placeholder = b.key_set ? "ключ задан; пусто = не менять" : "sk-…";
+    brainFilled = true;
+  }
+}
+async function showTask(id, quiet) {
+  try {
+    const t = await api(`/brain/tasks/${id}`);
+    openTask = id;
+    $("taskTitle").textContent = (TST[t.status] || [t.status])[0] + " · " + (t.goal.length > 80 ? t.goal.slice(0, 80) + "…" : t.goal);
+    $("taskActs").innerHTML = t.status === "waiting_approval"
+      ? `<button class="primary" data-act="tapprove" data-task="${esc(id)}">Разрешить</button> <button class="danger" data-act="tdeny" data-task="${esc(id)}">Запретить</button>`
+      : (["running", "verifying"].includes(t.status) ? `<button class="danger" data-act="tcancel" data-task="${esc(id)}">Остановить</button>` : "");
+    const KIND = { shell: "$", read: "читает", write: "пишет", note: "•", verdict: "проверка:" };
+    $("taskBody").innerHTML = `<p>${esc(t.goal)}</p>` + t.steps.map(s => `<div class="step ${s.risky ? "risky" : ""} ${s.exit && s.exit !== 0 ? "bad" : ""}">
+        <div class="mono">${esc(KIND[s.kind] || s.kind)} ${esc(s.detail)}${s.exit != null ? ` <span class="sub">→ ${s.exit}</span>` : ""}</div>
+        ${s.purpose ? `<div class="sub">${esc(s.purpose)}</div>` : ""}${s.output ? `<pre>${esc(s.output)}</pre>` : ""}</div>`).join("")
+      + (t.pending ? `<div class="hint">Ждёт одобрения (${esc(t.pending.reason)}): <code>${esc(JSON.parse(t.pending.call.function.arguments || "{}").command || JSON.parse(t.pending.call.function.arguments || "{}").path || "")}</code></div>` : "")
+      + (t.summary ? `<h3>Итог</h3><p>${esc(t.summary)}</p>` : "")
+      + (t.verdict ? `<p class="sub">Проверяющий: ${esc(t.verdict)}</p>` : "");
+    $("task").hidden = false;
+  } catch (e) { if (!quiet) toast(e.message, true); }
+}
+$("taskClose").addEventListener("click", () => { $("task").hidden = true; openTask = null; });
+$("brainTask").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  try {
+    const r = await api("/brain/tasks", { method: "POST", body: JSON.stringify({ goal: new FormData(ev.target).get("goal") }) });
+    ev.target.reset(); toast("Задача запущена"); showTask(r.id);
+  } catch (e) { toast(e.message, true); }
+  refresh();
+});
+$("brainForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const body = Object.fromEntries(["api_key", "base_url", "planner_model", "verifier", "verifier_model", "local_url", "local_model", "policy"].map(k => [k, (f.get(k) || "").trim()]));
+  body.local_only = f.get("local_only") === "1"; body.max_steps = parseInt(f.get("max_steps"), 10) || 40;
+  try { await api("/brain/settings", { method: "PUT", body: JSON.stringify(body) }); ev.target.elements.api_key.value = ""; brainFilled = false; toast("Настройки мозга сохранены"); }
+  catch (e) { toast(e.message, true); }
+  refresh();
+});
+
 let notifyFilled = false;
 function renderRemote(r) {
   const peers = r.peers.length ? r.peers.map(p => `<div class="row"><span class="mono">${esc(p.name)} · ${esc(p.ip)}</span><button class="danger" data-act="delpeer" data-peer="${esc(p.name)}">Отключить</button></div>`).join("") : `<p class="sub">Устройств пока нет.</p>`;
@@ -453,7 +543,8 @@ function renderJobs(jobs) {
 
 async function refresh() {
   try {
-    const [c, n, a, j, l, st, rm] = await Promise.all([api("/cluster"), api("/nodes"), api("/apps"), api("/jobs"), api("/leader"), api("/settings"), api("/remote")]);
+    const [c, n, a, j, l, st, rm, br] = await Promise.all([api("/cluster"), api("/nodes"), api("/apps"), api("/jobs"), api("/leader"), api("/settings"), api("/remote"), api("/brain")]);
+    renderBrain(br); if (openTask) showTask(openTask, true);
     renderTiles(c); renderNodes(n); renderUsb(n); renderApps(a); renderJobs(j); renderSettings(st); renderRemote(rm);
     const controls = renderControl(n);
     $("leader").textContent = l.ha ? `главных: ${controls}, решает ${l.leader_id || "—"}` : "один управляющий узел";
@@ -480,6 +571,10 @@ document.addEventListener("click", async (ev) => {
     if (act === "retire")  { await api(`/nodes/${b.dataset.id}/retire`, { method: "POST" }); toast("Узел выведен из фермы"); }
     if (act === "mode") { await api("/settings/approval", { method: "PUT", body: JSON.stringify({ approval: b.dataset.mode }) }); toast(b.dataset.mode === "trusted" ? "Узлы подключаются сами" : "Новые узлы ждут одобрения"); }
     if (act === "usestorage") { await api("/settings/storage", { method: "PUT", body: JSON.stringify({ device: b.dataset.dev || null }) }); toast("Хранилище изменено — для приложений, установленных после этого"); }
+    if (act === "task") { await showTask(b.dataset.task); }
+    if (act === "tapprove") { await api(`/brain/tasks/${b.dataset.task}/approve`, { method: "POST", body: JSON.stringify({ allow: true }) }); toast("Разрешено — задача продолжается"); }
+    if (act === "tdeny") { await api(`/brain/tasks/${b.dataset.task}/approve`, { method: "POST", body: JSON.stringify({ allow: false }) }); toast("Запрещено — ИИ поищет другой путь"); }
+    if (act === "tcancel") { await api(`/brain/tasks/${b.dataset.task}/cancel`, { method: "POST" }); toast("Задача остановлена"); }
     if (act === "usb") {
       await api(`/nodes/${b.dataset.id}/usb`, { method: "POST", body: JSON.stringify({ busid: b.dataset.busid, share: b.dataset.share === "1" }) });
       toast(b.dataset.share === "1" ? "Устройство раздаётся — подключите его командой из таблицы" : "Устройство больше не раздаётся");

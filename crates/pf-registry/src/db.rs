@@ -208,6 +208,11 @@ impl Db {
                  mac          TEXT PRIMARY KEY,
                  installed_at INTEGER NOT NULL
              );
+             CREATE TABLE IF NOT EXISTS brain_tasks (
+                 id         TEXT PRIMARY KEY,
+                 created_at INTEGER NOT NULL,
+                 data       TEXT NOT NULL
+             );
              CREATE TABLE IF NOT EXISTS tickets (
                  ticket_hash TEXT PRIMARY KEY,
                  node_id     TEXT NOT NULL REFERENCES nodes(node_id) ON DELETE CASCADE,
@@ -349,6 +354,29 @@ impl Db {
             params![node_id, now as i64, load1, mem_mb as i64, control as i64, ip, temp_c],
         )?;
         Ok(())
+    }
+
+    pub fn brain_save(&self, t: &crate::brain::Task) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO brain_tasks (id, created_at, data) VALUES (?1, ?2, ?3)
+             ON CONFLICT(id) DO UPDATE SET data = ?3",
+            params![t.id, t.created_at as i64, serde_json::to_string(t)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn brain_get(&self, id: &str) -> Result<Option<crate::brain::Task>> {
+        let d: Option<String> = self
+            .conn
+            .query_row("SELECT data FROM brain_tasks WHERE id = ?1", params![id], |r| r.get(0))
+            .optional()?;
+        Ok(d.and_then(|d| serde_json::from_str(&d).ok()))
+    }
+
+    pub fn brain_list(&self, limit: u32) -> Result<Vec<crate::brain::Task>> {
+        let mut st = self.conn.prepare("SELECT data FROM brain_tasks ORDER BY created_at DESC LIMIT ?1")?;
+        let rows = st.query_map(params![limit], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows.iter().filter_map(|d| serde_json::from_str(d).ok()).collect())
     }
 
     pub fn get_setting(&self, key: &str) -> Result<Option<String>> {

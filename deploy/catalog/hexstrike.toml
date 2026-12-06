@@ -1,0 +1,19 @@
+# HexStrike AI: an MCP server with 150+ offensive-security tools (nmap, nuclei,
+# sqlmap...). Copy into /etc/pf/catalog/ to offer it in the panel.
+#
+# Only for your own lab or an authorised engagement: these tools attack.
+# The image below is a community build, not the author's: review it (or build
+# your own from https://github.com/0x4m4/hexstrike-ai) before you trust it.
+# Its API has no login: reach it only over the farm network or the VPN.
+
+[[app]]
+name = "hexstrike"
+title = "HexStrike (пентест-инструменты для ИИ)"
+description = "MCP-сервер со 150+ инструментами пентеста: подключается к ИИ-агенту. Только для своей лаборатории"
+image = "dennisleetw/hexstrike-ai:latest"
+container_port = 8888
+node_port = 30888
+data_path = "/data"
+cpu_millis = 1000
+mem_mb = 2048
+min_node_ram_gb = 4

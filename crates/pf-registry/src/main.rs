@@ -5,6 +5,7 @@
 //! (hostname, address, role, labels, k3s join data).
 
 mod auth;
+mod brain;
 mod config;
 mod db;
 mod leader;
@@ -68,6 +69,10 @@ struct AppState {
     settings: std::sync::RwLock<settings::Settings>,
     /// When this replica last sent "the farm is online" (unix secs).
     last_notify: Mutex<Option<u64>>,
+    /// AI tasks being driven right now (one runner per task).
+    brain_active: Mutex<std::collections::HashSet<String>>,
+    /// Plain HTTPS client with public roots (AI APIs).
+    web: reqwest::Client,
 }
 
 impl AppState {
@@ -1316,6 +1321,378 @@ async fn share_usb(
     Ok(StatusCode::NO_CONTENT)
 }
 
+// ---------- «Мозг фермы»: AI tasks on the control node ----------
+
+#[derive(serde::Serialize)]
+struct BrainView {
+    configured: bool,
+    key_set: bool,
+    settings: brain::BrainSettings,
+    tasks: Vec<BrainTaskBrief>,
+}
+
+#[derive(serde::Serialize)]
+struct BrainTaskBrief {
+    id: String,
+    goal: String,
+    status: brain::Status,
+    created_at: u64,
+    updated_at: u64,
+    steps: usize,
+    tokens_in: u64,
+    tokens_out: u64,
+    pending: Option<String>,
+    planner: String,
+}
+
+fn brain_settings(st: &AppState) -> brain::BrainSettings {
+    st.settings.read().unwrap().brain.clone().unwrap_or_default()
+}
+
+async fn get_brain(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<BrainView> {
+    require_admin(&st, &headers)?;
+    let mut s = brain_settings(&st);
+    let key_set = !s.api_key.is_empty();
+    s.api_key = String::new(); // never leaves the registry
+    let tasks = st
+        .db
+        .lock()
+        .unwrap()
+        .brain_list(50)?
+        .into_iter()
+        .map(|t| BrainTaskBrief {
+            pending: t.pending.as_ref().map(|p| p.reason.clone()),
+            steps: t.steps.len(),
+            id: t.id,
+            goal: t.goal,
+            status: t.status,
+            created_at: t.created_at,
+            updated_at: t.updated_at,
+            tokens_in: t.tokens_in,
+            tokens_out: t.tokens_out,
+            planner: t.planner,
+        })
+        .collect();
+    Ok(Json(BrainView { configured: key_set || s.local_only, key_set, settings: s, tasks }))
+}
+
+async fn set_brain(State(st): State<Shared>, headers: HeaderMap, Json(mut b): Json<brain::BrainSettings>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let url_ok = |u: &str| (u.starts_with("https://") || u.starts_with("http://")) && !u.chars().any(char::is_whitespace) && u.len() < 300;
+    let name_ok = |m: &str| !m.is_empty() && m.len() < 100 && !m.chars().any(char::is_whitespace);
+    if !url_ok(&b.base_url) || !url_ok(&b.local_url) || !name_ok(&b.planner_model) || !name_ok(&b.verifier_model) || !name_ok(&b.local_model) {
+        return Err(err(StatusCode::BAD_REQUEST, "check the API addresses and model names"));
+    }
+    if !["external", "local", "off"].contains(&b.verifier.as_str()) || !["safe_auto", "ask_all", "auto_all"].contains(&b.policy.as_str()) {
+        return Err(err(StatusCode::BAD_REQUEST, "verifier: external|local|off; policy: safe_auto|ask_all|auto_all"));
+    }
+    b.max_steps = b.max_steps.clamp(5, 200);
+    let mut s = st.settings.read().unwrap().clone();
+    if b.api_key.is_empty() {
+        b.api_key = s.brain.as_ref().map(|o| o.api_key.clone()).unwrap_or_default(); // empty keeps the key
+    }
+    s.brain = Some(b);
+    st.save_settings(s)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct NewTaskReq {
+    goal: String,
+}
+
+async fn new_brain_task(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<NewTaskReq>) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let s = brain_settings(&st);
+    if s.api_key.is_empty() && !s.local_only {
+        return Err(err(StatusCode::CONFLICT, "set the DeepSeek API key first (or switch to local only)"));
+    }
+    let goal = r.goal.trim();
+    if goal.is_empty() || goal.len() > 8000 {
+        return Err(err(StatusCode::BAD_REQUEST, "describe the task (up to 8000 characters)"));
+    }
+    let t = brain::Task {
+        id: random_hex(6),
+        goal: goal.into(),
+        status: brain::Status::Running,
+        created_at: now(),
+        updated_at: now(),
+        messages: vec![brain::system_message(), serde_json::json!({"role": "user", "content": goal})],
+        steps: vec![],
+        pending: None,
+        summary: String::new(),
+        verdict: String::new(),
+        rounds: 0,
+        tokens_in: 0,
+        tokens_out: 0,
+        planner: if s.local_only { "local".into() } else { "external".into() },
+        queue: vec![],
+        approved: vec![],
+        turns: 0,
+        nudges: 0,
+    };
+    st.db.lock().unwrap().brain_save(&t)?;
+    tracing::info!(task = %t.id, "AI task started");
+    tokio::spawn(brain_drive(st.clone(), t.id.clone()));
+    Ok(Json(serde_json::json!({ "id": t.id })))
+}
+
+async fn get_brain_task(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let mut t = st.db.lock().unwrap().brain_get(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "no such task"))?;
+    t.messages.clear(); // large, and holds the model's reasoning: not for the panel
+    Ok(Json(serde_json::to_value(&t).map_err(anyhow::Error::from)?))
+}
+
+#[derive(Deserialize)]
+struct ApproveReq {
+    allow: bool,
+}
+
+async fn approve_brain_task(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap, Json(r): Json<ApproveReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    {
+        let db = st.db.lock().unwrap();
+        let mut t = db.brain_get(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "no such task"))?;
+        let p = match (&t.status, t.pending.take()) {
+            (brain::Status::WaitingApproval, Some(p)) => p,
+            _ => return Err(err(StatusCode::CONFLICT, "nothing waits for approval")),
+        };
+        let call_id = p.call["id"].as_str().unwrap_or("").to_string();
+        if r.allow {
+            t.approved.push(call_id);
+            t.queue = std::iter::once(p.call).chain(p.rest).collect();
+        } else {
+            t.messages.push(serde_json::json!({"role": "tool", "tool_call_id": call_id,
+                "content": "DENIED by the owner. Do not try this again; find another way or finish and explain."}));
+            t.steps.push(brain::Step { at: now(), kind: "note".into(), detail: "владелец запретил шаг".into(),
+                purpose: p.reason, exit: None, output: String::new(), risky: true });
+            t.queue = p.rest;
+        }
+        t.status = brain::Status::Running;
+        t.updated_at = now();
+        db.brain_save(&t)?;
+    }
+    tokio::spawn(brain_drive(st.clone(), id));
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn cancel_brain_task(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let db = st.db.lock().unwrap();
+    let mut t = db.brain_get(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "no such task"))?;
+    if !t.status.finished() {
+        t.status = brain::Status::Cancelled;
+        t.pending = None;
+        t.updated_at = now();
+        db.brain_save(&t)?;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// One runner per task: drives it until it finishes or waits for the owner.
+async fn brain_drive(st: Shared, id: String) {
+    if !st.brain_active.lock().unwrap().insert(id.clone()) {
+        return;
+    }
+    if let Err(e) = brain_loop(&st, &id).await {
+        tracing::warn!(task = %id, "AI task failed: {e:#}");
+        let db = st.db.lock().unwrap();
+        if let Ok(Some(mut t)) = db.brain_get(&id) {
+            if !t.status.finished() {
+                t.status = brain::Status::Failed;
+                t.verdict = format!("ошибка: {e:#}");
+                t.updated_at = now();
+                let _ = db.brain_save(&t);
+            }
+        }
+    }
+    st.brain_active.lock().unwrap().remove(&id);
+}
+
+fn brain_load(st: &AppState, id: &str) -> anyhow::Result<brain::Task> {
+    st.db.lock().unwrap().brain_get(id)?.context("task vanished")
+}
+
+/// Saves unless the owner cancelled meanwhile; returns false then.
+fn brain_store(st: &AppState, t: &mut brain::Task) -> anyhow::Result<bool> {
+    let db = st.db.lock().unwrap();
+    if db.brain_get(&t.id)?.map_or(false, |cur| cur.status == brain::Status::Cancelled) {
+        return Ok(false);
+    }
+    t.updated_at = now();
+    db.brain_save(t)?;
+    Ok(true)
+}
+
+fn brain_step(t: &mut brain::Task, kind: &str, detail: &str, purpose: &str, exit: Option<i32>, output: &str, risky: bool) {
+    t.steps.push(brain::Step {
+        at: now(),
+        kind: kind.into(),
+        detail: brain::tail(detail, 4000),
+        purpose: purpose.into(),
+        exit,
+        output: brain::tail(output, 20_000),
+        risky,
+    });
+}
+
+async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
+    let s = brain_settings(st);
+    let tools = brain::tools();
+    loop {
+        let mut t = brain_load(st, id)?;
+        if t.status != brain::Status::Running {
+            return Ok(());
+        }
+        // 1. Run the tool calls of the latest model turn.
+        if !t.queue.is_empty() {
+            let call = t.queue.remove(0);
+            let call_id = call["id"].as_str().unwrap_or("").to_string();
+            let name = call["function"]["name"].as_str().unwrap_or("").to_string();
+            let args: serde_json::Value = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or("{}")).unwrap_or_default();
+            if !t.approved.contains(&call_id) {
+                if let Some(reason) = brain::needs_approval(&s.policy, &name, &args) {
+                    let what = args["command"].as_str().or(args["path"].as_str()).unwrap_or("").to_string();
+                    brain_step(&mut t, "note", &format!("ждёт одобрения: {what}"), &reason, None, "", true);
+                    t.pending = Some(brain::Pending { call, rest: std::mem::take(&mut t.queue), reason });
+                    t.status = brain::Status::WaitingApproval;
+                    brain_store(st, &mut t)?;
+                    tracing::info!(task = %t.id, "AI task waits for approval");
+                    return Ok(());
+                }
+            }
+            let risky = t.approved.contains(&call_id);
+            let reply = match name.as_str() {
+                "run_shell" => {
+                    let cmd = args["command"].as_str().unwrap_or("");
+                    let (code, out) = match brain::run(&st.cfg.brain, cmd, None).await {
+                        Ok(r) => r,
+                        Err(e) => (-1, format!("could not run: {e:#}")),
+                    };
+                    brain_step(&mut t, "shell", cmd, args["purpose"].as_str().unwrap_or(""), Some(code), &out, risky);
+                    format!("exit {code}\n{}", brain::tail(&out, 6000))
+                }
+                "read_file" => {
+                    let path = args["path"].as_str().unwrap_or("");
+                    let (code, out) = brain::run(&st.cfg.brain, &format!("head -c 20000 -- {}", brain::sh_quote(path)), None)
+                        .await
+                        .unwrap_or_else(|e| (-1, format!("{e:#}")));
+                    brain_step(&mut t, "read", path, "", Some(code), &brain::tail(&out, 2000), false);
+                    format!("exit {code}\n{out}")
+                }
+                "write_file" => {
+                    let path = args["path"].as_str().unwrap_or("");
+                    let content = args["content"].as_str().unwrap_or("");
+                    let q = brain::sh_quote(path);
+                    let (code, out) = brain::run(&st.cfg.brain, &format!("mkdir -p -- \"$(dirname -- {q})\" && cat > {q}"), Some(content))
+                        .await
+                        .unwrap_or_else(|e| (-1, format!("{e:#}")));
+                    brain_step(&mut t, "write", path, &format!("{} байт", content.len()), Some(code), &out, risky);
+                    format!("exit {code}\n{out}")
+                }
+                "finish" => {
+                    t.summary = args["summary"].as_str().unwrap_or("").to_string();
+                    // Every call of the turn needs an answer before the next request.
+                    for rest in std::mem::take(&mut t.queue) {
+                        t.messages.push(serde_json::json!({"role": "tool", "tool_call_id": rest["id"], "content": "skipped: finish was called"}));
+                    }
+                    "ok".into()
+                }
+                other => format!("unknown tool {other}"),
+            };
+            t.messages.push(serde_json::json!({"role": "tool", "tool_call_id": call_id, "content": reply}));
+            if name == "finish" {
+                // 2. The planner says it is done: let the verifier judge.
+                t.status = brain::Status::Verifying;
+                if !brain_store(st, &mut t)? {
+                    return Ok(());
+                }
+                brain_verify(st, &s, &mut t).await?;
+                if !brain_store(st, &mut t)? {
+                    return Ok(());
+                }
+                continue;
+            }
+            if !brain_store(st, &mut t)? {
+                return Ok(());
+            }
+            continue;
+        }
+        // 3. Ask the planner what to do next.
+        if t.turns >= s.max_steps {
+            t.status = brain::Status::Failed;
+            t.verdict = format!("превышен лимит шагов ({})", s.max_steps);
+            brain_store(st, &mut t)?;
+            return Ok(());
+        }
+        let model = if t.planner == "local" {
+            brain::Model { url: s.local_url.clone(), key: String::new(), model: s.local_model.clone() }
+        } else {
+            brain::planner(&s)
+        };
+        let (msg, tin, tout) = brain::chat(&st.web, &model, &t.messages, Some(&tools)).await?;
+        let mut t2 = brain_load(st, id)?;
+        if t2.status != brain::Status::Running {
+            return Ok(()); // cancelled while the model was thinking
+        }
+        t2.turns += 1;
+        t2.tokens_in += tin;
+        t2.tokens_out += tout;
+        let calls: Vec<serde_json::Value> = msg["tool_calls"].as_array().cloned().unwrap_or_default();
+        let text = msg["content"].as_str().unwrap_or("").to_string();
+        t2.messages.push(msg);
+        if calls.is_empty() {
+            t2.nudges += 1;
+            if t2.nudges > 2 {
+                // It keeps talking instead of acting: take the text as its summary.
+                t2.summary = text;
+                t2.status = brain::Status::Verifying;
+                brain_store(st, &mut t2)?;
+                brain_verify(st, &s, &mut t2).await?;
+            } else {
+                if !text.is_empty() {
+                    brain_step(&mut t2, "note", &text, "", None, "", false);
+                }
+                t2.messages.push(serde_json::json!({"role": "user", "content": "Use the tools to act, or call finish with the summary."}));
+            }
+        } else {
+            t2.queue = calls;
+        }
+        if !brain_store(st, &mut t2)? {
+            return Ok(());
+        }
+    }
+}
+
+async fn brain_verify(st: &AppState, s: &brain::BrainSettings, t: &mut brain::Task) -> anyhow::Result<()> {
+    let Some(m) = (if t.planner == "local" && s.verifier != "off" {
+        Some(brain::Model { url: s.local_url.clone(), key: String::new(), model: s.local_model.clone() })
+    } else {
+        brain::verifier(s)
+    }) else {
+        t.status = brain::Status::Done;
+        return Ok(());
+    };
+    let (msg, tin, tout) = brain::chat(&st.web, &m, &brain::verify_prompt(t), None).await?;
+    t.tokens_in += tin;
+    t.tokens_out += tout;
+    let (pass, reasons, fix) = brain::parse_verdict(msg["content"].as_str().unwrap_or(""));
+    brain_step(t, "verdict", if pass { "проверка пройдена" } else { "проверка не пройдена" }, &m.model, None, &format!("{reasons}\n{fix}"), false);
+    t.verdict = reasons.clone();
+    if pass {
+        t.status = brain::Status::Done;
+    } else if t.rounds < 2 {
+        t.rounds += 1;
+        t.status = brain::Status::Running;
+        t.messages.push(serde_json::json!({"role": "user", "content": format!(
+            "The verifier did not accept the work: {reasons}\nWhat to fix: {fix}\nFix it, check it, then call finish again.")}));
+    } else {
+        t.status = brain::Status::Failed;
+    }
+    Ok(())
+}
+
 // ---------- remote access: VPN devices and "farm is online" email ----------
 
 #[derive(serde::Serialize)]
@@ -1679,6 +2056,12 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/nodes/{id}/promote", post(promote))
         .route("/api/v1/nodes/{id}/role", post(set_role))
         .route("/api/v1/nodes/{id}/usb", post(share_usb))
+        .route("/api/v1/brain", get(get_brain))
+        .route("/api/v1/brain/settings", axum::routing::put(set_brain))
+        .route("/api/v1/brain/tasks", post(new_brain_task))
+        .route("/api/v1/brain/tasks/{id}", get(get_brain_task))
+        .route("/api/v1/brain/tasks/{id}/approve", post(approve_brain_task))
+        .route("/api/v1/brain/tasks/{id}/cancel", post(cancel_brain_task))
         .route("/api/v1/remote", get(get_remote))
         .route("/api/v1/remote/endpoint", axum::routing::put(set_remote_endpoint))
         .route("/api/v1/remote/peers", post(add_vpn_peer))
@@ -1793,7 +2176,20 @@ async fn main() -> anyhow::Result<()> {
         sessions: auth::Sessions::default(),
         totp,
         last_notify: Mutex::new(None),
+        brain_active: Mutex::new(Default::default()),
+        web: reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build()?,
     });
+    // Tasks cut off by a restart are not resumed blindly: the owner restarts them.
+    {
+        let db = state.db.lock().unwrap();
+        for mut t in db.brain_list(500).unwrap_or_default() {
+            if matches!(t.status, brain::Status::Running | brain::Status::Verifying) {
+                t.status = brain::Status::Failed;
+                t.verdict = "прервано перезапуском реестра".into();
+                let _ = db.brain_save(&t);
+            }
+        }
+    }
     tokio::spawn(notify_loop(state.clone()));
 
     if state.election.ha {

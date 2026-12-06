@@ -31,6 +31,9 @@ pub struct Settings {
     #[serde(default)]
     pub notify: Option<crate::remote::Notify>,
     /// Generated passwords of installed apps (app -> env var -> value).
+    /// AI orchestrator: API key, models, verifier, approval policy.
+    #[serde(default)]
+    pub brain: Option<crate::brain::BrainSettings>,
     /// USB devices shared over the network (USB/IP).
     #[serde(default)]
     pub usb_shares: Vec<UsbShare>,

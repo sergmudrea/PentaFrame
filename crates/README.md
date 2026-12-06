@@ -30,6 +30,7 @@ pf-agent                                   pf-registry
 | `POST /api/v1/nodes/{id}/approve?code=` · `retire` · `promote` · `demote` · `sleep` · `wake` · `reinstall` | действия с узлом |
 | `POST /api/v1/nodes/{id}/role` `{"role":"none|worker|control"}` | роль компьютера с Windows/macOS/FreeBSD (его ВМ) |
 | `POST /api/v1/nodes/{id}/usb` `{"busid","share"}` | раздать USB-устройство узла по сети |
+| `GET /api/v1/brain` · `PUT .../settings` · `POST .../tasks` · `GET .../tasks/{id}` · `POST .../tasks/{id}/approve` `{"allow"}` · `.../cancel` | мозг фермы: ИИ-задачи |
 | `GET /api/v1/remote` · `PUT .../endpoint` · `POST/DELETE .../peers` · `PUT .../notify` · `POST .../notify/test` | удалённый доступ: VPN-устройства, письмо |
 | `PUT /api/v1/settings/approval` · `/settings/storage` | режим подключения, хранилище |
 | `POST/DELETE /api/v1/devices` | внешние устройства (NAS, принтер, камера…) |
