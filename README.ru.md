@@ -1,11 +1,11 @@
-# PENTAFRAME Pre-Model
+# PENTAFRAME
 
 [English](README.md) · **Русский**
 
 **Самовосстанавливающаяся домашняя лаборатория из списанных офисных ПК примерно за $200.**
 Втыкаешь компьютер в свитч фермы, и он сам ставит систему и вступает в неё. Даёшь ферме задачу словами, и её ИИ её выполняет.
 
-[![ci](https://github.com/sergmudrea/pentaframe-pre-model/actions/workflows/ci.yml/badge.svg)](https://github.com/sergmudrea/pentaframe-pre-model/actions)
+[![ci](https://github.com/sergmudrea/PentaFrame/actions/workflows/ci.yml/badge.svg)](https://github.com/sergmudrea/PentaFrame/actions)
 
 ---
 
@@ -186,10 +186,10 @@
 8. **Окна чата и свой ПК:** ключи для Open WebUI и других приложений, бот в Telegram, личный агент на компьютере ([personal-agent.md](docs/ru/personal-agent.md)).
 
 **Нужен только ИИ-агент на одном компьютере, без фермы?** `sudo sh deploy/install-standalone.sh` — см. [personal-agent.md](docs/ru/personal-agent.md).
-**Самый быстрый старт на любом компьютере — готовая ферма в ВМ** (VirtualBox/VMware, Windows 10/11 Home или Pro, Linux, Mac на Intel): `irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-vm.ps1 | iex` — см. [vm.md](docs/ru/vm.md).
-**Начинаешь с ноутбука на Windows?** `irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-windows.ps1 | iex` в PowerShell от администратора — см. [windows.md](docs/ru/windows.md).
+**Самый быстрый старт на любом компьютере — готовая ферма в ВМ** (VirtualBox/VMware, Windows 10/11 Home или Pro, Linux, Mac на Intel): `irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.ps1 | iex` — см. [vm.md](docs/ru/vm.md).
+**Начинаешь с ноутбука на Windows?** `irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-windows.ps1 | iex` в PowerShell от администратора — см. [windows.md](docs/ru/windows.md).
 
-Бинарники и пакеты: **[последний релиз](https://github.com/sergmudrea/pentaframe-pre-model/releases/tag/latest)** (пересобирается каждым зелёным прогоном CI на main): программы для Linux x86_64/arm64, плагины для Windows/macOS/FreeBSD, корневая система для WSL, `install-windows.ps1`, контрольные суммы. Образ узла — артефакт последнего прогона в [Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions).
+Бинарники и пакеты: **[последний релиз](https://github.com/sergmudrea/PentaFrame/releases/tag/latest)** (пересобирается каждым зелёным прогоном CI на main): программы для Linux x86_64/arm64, плагины для Windows/macOS/FreeBSD, корневая система для WSL, `install-windows.ps1`, контрольные суммы. Образ узла — артефакт последнего прогона в [Actions](https://github.com/sergmudrea/PentaFrame/actions).
 
 ## Документация
 
@@ -227,7 +227,7 @@ English versions: [README.md](README.md) and [docs/](docs/).
 
 ## Состояние и проверки
 
-Каждый пуш проверяется в [GitHub Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions):
+Каждый пуш проверяется в [GitHub Actions](https://github.com/sergmudrea/PentaFrame/actions):
 
 - юнит-тесты;
 - **сквозной тест на настоящем k3s:** 2FA, выборы лидера, подписанное вступление, сервисы, задачи, правила размещения, смена лидера, команда мозга на узле от root;
@@ -248,5 +248,3 @@ English versions: [README.md](README.md) and [docs/](docs/).
 ## Связь с PENTAFRAME
 
 Pre-Model — первый шаг большой идеи PENTAFRAME: модульные компьютеры, которые человек собирает сам простыми движениями. Здесь та же идея проверяется на уже существующем железе, без своей электроники.
-
-Само устройство — несущая плата под CM5, Penta OS и модули-«лего» — это **[PentaFrame 2.0](https://github.com/sergmudrea/PentaFrame)**.

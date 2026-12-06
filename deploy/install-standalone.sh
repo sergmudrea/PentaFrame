@@ -26,7 +26,7 @@ else
 fi
 
 # 1. The binary: given, downloaded from the latest release, or built from this repository.
-RELEASE=${RELEASE:-https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest}
+RELEASE=${RELEASE:-https://github.com/sergmudrea/PentaFrame/releases/download/latest}
 if [ -z "${BIN:-}" ] && [ "${PF_BUILD:-0}" != 1 ] && [ "$OS" = Linux ]; then
   case "$(uname -m)" in x86_64) A=x86_64 ;; aarch64|arm64) A=aarch64 ;; *) A= ;; esac
   if [ -n "$A" ] && curl -sfL -o /tmp/pf-registry.dl "$RELEASE/pf-registry-linux-$A"; then

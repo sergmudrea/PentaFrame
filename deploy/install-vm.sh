@@ -2,10 +2,10 @@
 # A ready PENTAFRAME farm as a VirtualBox VM on Linux or macOS (Intel).
 # The VM joins your home network as its own computer and becomes the farm's
 # first control node by itself.
-#   curl -sfL https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-vm.sh | sh
+#   curl -sfL https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.sh | sh
 # Options: PF_VM_RAM_MB, PF_VM_CPUS. Needs VirtualBox (virtualbox.org) and unzip.
 set -eu
-REL=${REL:-https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest}
+REL=${REL:-https://github.com/sergmudrea/PentaFrame/releases/download/latest}
 DIR=${PF_VM_DIR:-$HOME/PENTAFRAME-VM}
 NAME=PENTAFRAME
 command -v VBoxManage >/dev/null || { echo "install VirtualBox first (virtualbox.org), then run this again"; exit 1; }

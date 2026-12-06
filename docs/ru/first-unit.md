@@ -19,7 +19,7 @@
 
 1. **Подготовить машину:** 8 ГБ DDR3L, SSD, для свитча станции — USB-Ethernet переходник (вторая сеть).
 2. **Поставить Debian 13** с флешки: минимальная установка и SSH-сервер.
-3. **Скачать и поставить программы фермы** (.deb из [Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions) → `pentaframe-binaries`) и k3s.
+3. **Скачать и поставить программы фермы** (.deb из [Actions](https://github.com/sergmudrea/PentaFrame/actions) → `pentaframe-binaries`) и k3s.
 4. **Запустить три скрипта:**
    ```bash
    sudo sh deploy/bootstrap-control.sh 192.168.1.10              # ферма, ключи, панель

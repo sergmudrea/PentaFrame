@@ -9,13 +9,13 @@
 **Windows**, PowerShell **от администратора**:
 
 ```powershell
-irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-vm.ps1 | iex
+irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.ps1 | iex
 ```
 
 **Linux / Mac на Intel** (с установленным VirtualBox):
 
 ```bash
-curl -sfL https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-vm.sh | sh
+curl -sfL https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.sh | sh
 ```
 
 Что происходит:

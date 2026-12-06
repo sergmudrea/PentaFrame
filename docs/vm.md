@@ -9,13 +9,13 @@ The fastest start on a computer you already use: download a ready VM, and it bec
 **Windows**, PowerShell **as administrator**:
 
 ```powershell
-irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-vm.ps1 | iex
+irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.ps1 | iex
 ```
 
 **Linux / Intel Mac** (VirtualBox installed):
 
 ```bash
-curl -sfL https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-vm.sh | sh
+curl -sfL https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.sh | sh
 ```
 
 What happens:

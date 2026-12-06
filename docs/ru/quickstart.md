@@ -18,12 +18,12 @@
    - **After Power Loss → Power On**;
    - **TPM 2.0**, если есть;
    - **Wake-on-LAN**.
-3. Возьми готовые бинарники: на странице [Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions) открой последний зелёный прогон и скачай артефакт `pentaframe-binaries`. В нём лежат `pf-agent`, `pf-registry` и .deb-пакеты.
+3. Возьми готовые бинарники: на странице [Actions](https://github.com/sergmudrea/PentaFrame/actions) открой последний зелёный прогон и скачай артефакт `pentaframe-binaries`. В нём лежат `pf-agent`, `pf-registry` и .deb-пакеты.
 4. Установи:
    ```bash
    sudo dpkg -i pentaframe-registry_*.deb pentaframe-agent_*.deb
    curl -sfL https://github.com/k3s-io/k3s/releases/latest/download/k3s -o /tmp/k3s && sudo install /tmp/k3s /usr/local/bin/k3s
-   git clone https://github.com/sergmudrea/pentaframe-pre-model && cd pentaframe-pre-model
+   git clone https://github.com/sergmudrea/PentaFrame && cd PentaFrame
    ```
 5. Подними ферму. Плавающий адрес и имя сетевой карты указывать необязательно:
    ```bash

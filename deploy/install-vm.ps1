@@ -4,12 +4,12 @@
 # and becomes the farm's first control node by itself.
 #
 # PowerShell as administrator:
-#   irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-vm.ps1 | iex
+#   irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.ps1 | iex
 # Options: $env:PF_HYPERVISOR = 'virtualbox' | 'vmware'; $env:PF_VM_RAM_MB, $env:PF_VM_CPUS.
 # Remove (VirtualBox): VBoxManage unregistervm PENTAFRAME --delete
 
 $ErrorActionPreference = 'Stop'
-$Rel = 'https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest'
+$Rel = 'https://github.com/sergmudrea/PentaFrame/releases/download/latest'
 $Dir = Join-Path $env:USERPROFILE 'PENTAFRAME-VM'
 $Name = 'PENTAFRAME'
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)

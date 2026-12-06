@@ -23,7 +23,7 @@ The farm brain also runs **on one ordinary computer**, without a farm. It become
 Linux (Debian, Ubuntu, Fedora, Arch). **On Windows** (Home too) use the one-line installer: see [windows.md](windows.md). macOS is supported by the script but not tested yet.
 
 ```bash
-git clone https://github.com/sergmudrea/pentaframe-pre-model && cd pentaframe-pre-model
+git clone https://github.com/sergmudrea/PentaFrame && cd PentaFrame
 sudo sh deploy/install-standalone.sh                         # panel only on this computer: http://127.0.0.1:8443
 sudo LISTEN=0.0.0.0:8443 sh deploy/install-standalone.sh     # reachable from the LAN or VPN (HTTPS, own CA)
 ```

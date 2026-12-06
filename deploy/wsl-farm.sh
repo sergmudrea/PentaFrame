@@ -5,7 +5,7 @@
 # Other computers join with install-node.sh (network boot is not served from WSL).
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-RELEASE=${RELEASE:-https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest}
+RELEASE=${RELEASE:-https://github.com/sergmudrea/PentaFrame/releases/download/latest}
 MODE=$(wslinfo --networking-mode 2>/dev/null || echo unknown)
 if [ "$MODE" != mirrored ]; then
   echo "WSL networking is '$MODE', not 'mirrored': other computers could not reach the farm."

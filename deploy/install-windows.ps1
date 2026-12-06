@@ -4,15 +4,15 @@
 #   farm            - the FIRST control node of a farm (Windows 11 22H2+, mirrored networking).
 #
 # PowerShell as administrator:
-#   irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-windows.ps1 | iex
-#   $env:PF_MODE='farm'; irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-windows.ps1 | iex
+#   irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-windows.ps1 | iex
+#   $env:PF_MODE='farm'; irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-windows.ps1 | iex
 #
 # Remove: wsl --unregister Pentaframe; Unregister-ScheduledTask -TaskName 'PENTAFRAME (WSL)'
 
 $ErrorActionPreference = 'Stop'
 $Mode = if ($env:PF_MODE) { $env:PF_MODE.ToLower() } else { 'agent' }
-$Rel = 'https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest'
-$Repo = 'https://github.com/sergmudrea/pentaframe-pre-model'
+$Rel = 'https://github.com/sergmudrea/PentaFrame/releases/download/latest'
+$Repo = 'https://github.com/sergmudrea/PentaFrame'
 $Dir = Join-Path $env:ProgramData 'Pentaframe'
 $Distro = 'Pentaframe'
 if ($Mode -notin @('agent', 'farm')) { throw "PF_MODE must be agent or farm, not '$Mode'" }

@@ -17,13 +17,13 @@ WSL2 is the Linux built into Windows 10 and 11, in every edition including Home.
 **Personal agent (default).** PowerShell **as administrator**:
 
 ```powershell
-irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-windows.ps1 | iex
+irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-windows.ps1 | iex
 ```
 
 **First control node of a farm** (Windows 11 22H2 or newer):
 
 ```powershell
-$env:PF_MODE='farm'; irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-windows.ps1 | iex
+$env:PF_MODE='farm'; irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-windows.ps1 | iex
 ```
 
 What it does, step by step:

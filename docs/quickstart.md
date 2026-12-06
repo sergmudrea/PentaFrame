@@ -20,12 +20,12 @@ From one used Tiny PC to a farm that other computers join on their own.
    - **Wake-on-LAN**.
 
    Menu by menu for the M600: [first-unit.md](first-unit.md).
-3. Get the binaries: on the [Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions) page open the latest green run and download the `pentaframe-binaries` artifact (`pf-agent`, `pf-registry` and .deb packages).
+3. Get the binaries: on the [Actions](https://github.com/sergmudrea/PentaFrame/actions) page open the latest green run and download the `pentaframe-binaries` artifact (`pf-agent`, `pf-registry` and .deb packages).
 4. Install:
    ```bash
    sudo dpkg -i pentaframe-registry_*.deb pentaframe-agent_*.deb
    curl -sfL https://github.com/k3s-io/k3s/releases/latest/download/k3s -o /tmp/k3s && sudo install /tmp/k3s /usr/local/bin/k3s
-   git clone https://github.com/sergmudrea/pentaframe-pre-model && cd pentaframe-pre-model
+   git clone https://github.com/sergmudrea/PentaFrame && cd PentaFrame
    ```
 5. Bootstrap the farm. The floating address and the NIC name are optional:
    ```bash

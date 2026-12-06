@@ -1,11 +1,11 @@
-# PENTAFRAME Pre-Model
+# PENTAFRAME
 
 **English** · [Русский](README.ru.md)
 
 **A self-healing home lab from retired office PCs for about $200.**
 Plug a computer into the farm switch and it installs itself and joins. Give the farm a task in plain words and its AI does it.
 
-[![ci](https://github.com/sergmudrea/pentaframe-pre-model/actions/workflows/ci.yml/badge.svg)](https://github.com/sergmudrea/pentaframe-pre-model/actions)
+[![ci](https://github.com/sergmudrea/PentaFrame/actions/workflows/ci.yml/badge.svg)](https://github.com/sergmudrea/PentaFrame/actions)
 
 ---
 
@@ -186,10 +186,10 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 8. **Chat windows and your PC:** chat keys for Open WebUI & co, a Telegram bot, the personal agent on your computer ([personal-agent.md](docs/personal-agent.md)).
 
 **Only want the AI agent on one computer, no farm?** `sudo sh deploy/install-standalone.sh` — see [personal-agent.md](docs/personal-agent.md).
-**Fastest start on any computer — a ready farm VM** (VirtualBox/VMware, Windows 10/11 Home or Pro, Linux, Intel Mac): `irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-vm.ps1 | iex` — see [vm.md](docs/vm.md).
-**Starting on a Windows laptop?** `irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-windows.ps1 | iex` in PowerShell as administrator — see [windows.md](docs/windows.md).
+**Fastest start on any computer — a ready farm VM** (VirtualBox/VMware, Windows 10/11 Home or Pro, Linux, Intel Mac): `irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.ps1 | iex` — see [vm.md](docs/vm.md).
+**Starting on a Windows laptop?** `irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-windows.ps1 | iex` in PowerShell as administrator — see [windows.md](docs/windows.md).
 
-Binaries and packages: the **[latest release](https://github.com/sergmudrea/pentaframe-pre-model/releases/tag/latest)** (rebuilt by every green CI run on main): Linux x86_64/arm64 programs, plugins for Windows/macOS/FreeBSD, the WSL root filesystem, `install-windows.ps1`, checksums. The node image is an artifact of the latest [Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions) run.
+Binaries and packages: the **[latest release](https://github.com/sergmudrea/PentaFrame/releases/tag/latest)** (rebuilt by every green CI run on main): Linux x86_64/arm64 programs, plugins for Windows/macOS/FreeBSD, the WSL root filesystem, `install-windows.ps1`, checksums. The node image is an artifact of the latest [Actions](https://github.com/sergmudrea/PentaFrame/actions) run.
 
 ## Documentation
 
@@ -228,7 +228,7 @@ Russian versions of everything: [docs/ru/](docs/ru/) · [README.ru.md](README.ru
 
 ## Status and testing
 
-Every push is checked in [GitHub Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions):
+Every push is checked in [GitHub Actions](https://github.com/sergmudrea/PentaFrame/actions):
 
 - unit tests;
 - **end-to-end on a real k3s:** 2FA, leader election, signed join, services, jobs, placement, leader failover, the brain's command on a node as root;
@@ -249,5 +249,3 @@ License: [Apache-2.0](LICENSE).
 ## Relation to PENTAFRAME
 
 Pre-Model is the first step of the bigger PENTAFRAME idea: modular computers a person assembles with simple moves. Here the same idea is tested on hardware that already exists, without custom electronics.
-
-The device itself — the CM5 carrier board, Penta OS and the snap-on modules — is **[PentaFrame 2.0](https://github.com/sergmudrea/PentaFrame)**.

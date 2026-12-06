@@ -6,7 +6,7 @@ members = ["crates/pf-proto", "crates/pf-registry", "crates/pf-agent"]
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
-repository = "https://github.com/sergmudrea/pentaframe-pre-model"
+repository = "https://github.com/sergmudrea/PentaFrame"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

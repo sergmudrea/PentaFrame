@@ -23,7 +23,7 @@
 Linux (Debian, Ubuntu, Fedora, Arch). **На Windows** (и Home тоже) — установщик одной строкой, см. [windows.md](windows.md). macOS скрипт поддерживает, но там пока не проверено.
 
 ```bash
-git clone https://github.com/sergmudrea/pentaframe-pre-model && cd pentaframe-pre-model
+git clone https://github.com/sergmudrea/PentaFrame && cd PentaFrame
 sudo sh deploy/install-standalone.sh                         # панель только на этом компьютере: http://127.0.0.1:8443
 sudo LISTEN=0.0.0.0:8443 sh deploy/install-standalone.sh     # доступ из локальной сети или по VPN (HTTPS, свой сертификат)
 ```

@@ -17,13 +17,13 @@ WSL2 — это Linux, встроенный в Windows 10 и 11 во всех р
 **Личный агент (по умолчанию).** PowerShell **от администратора**:
 
 ```powershell
-irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-windows.ps1 | iex
+irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-windows.ps1 | iex
 ```
 
 **Первый главный узел фермы** (Windows 11 22H2 и новее):
 
 ```powershell
-$env:PF_MODE='farm'; irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-windows.ps1 | iex
+$env:PF_MODE='farm'; irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-windows.ps1 | iex
 ```
 
 Что делает установщик по шагам:

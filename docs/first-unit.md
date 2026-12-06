@@ -19,7 +19,7 @@ Details: [quickstart.md](quickstart.md), section 1. In short:
 
 1. **Prepare the machine:** 8 GB DDR3L, an SSD, a USB-Ethernet adapter for the station switch (second network).
 2. **Install Debian 13** from a USB stick: minimal install plus SSH server.
-3. **Install the farm software** (.deb from [Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions) → `pentaframe-binaries`) and k3s.
+3. **Install the farm software** (.deb from [Actions](https://github.com/sergmudrea/PentaFrame/actions) → `pentaframe-binaries`) and k3s.
 4. **Run three scripts:**
    ```bash
    sudo sh deploy/bootstrap-control.sh 192.168.1.10              # farm, keys, panel
