@@ -316,6 +316,15 @@ pub const MCP: &[McpPreset] = &[
         Auth::Env("PERPLEXITY_API_KEY"),
         "perplexity.ai/settings/api",
     ),
+    prog(
+        "hexstrike",
+        "HexStrike",
+        "150+ инструментов пентеста для ассистента (сначала поставьте приложение HexStrike)",
+        "150+ pentest tools for the assistant (install the HexStrike app first)",
+        "sh /opt/pentaframe/deploy/hexstrike-mcp.sh",
+        Auth::None,
+        "",
+    ),
     McpPreset {
         env: "KUBECONFIG=/etc/rancher/k3s/k3s.yaml",
         ..prog(

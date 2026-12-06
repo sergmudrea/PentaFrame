@@ -59,6 +59,10 @@ On another computer, open the panel over RustDesk or the VPN, or set `LISTEN=0.0
 - Models: `pentaframe` (the worker chain) and `pentaframe-local` (the local model only).
 - With a farm CA (HTTPS on the LAN), the app must trust `/etc/pf/ca.crt`. Alternatively keep the agent on `127.0.0.1` and run the chat app on the same computer.
 
+### The farm console
+
+The panel opens on one screen for everything: type `/command` to manage the farm (the same commands as the Telegram bot: `/status`, `/apps`, `/install`, `/logs`, `/run`, `/programs`…), `$ command` to run a Linux command on the farm (`@node $ command` on a given computer), or anything else as a task for the assistant. Answers, buttons and the assistant's replies appear right there, and the program windows sit below.
+
 ### Programs in windows
 
 Panel → **Programs** starts a program in its own window on any farm computer: a shell, nmap, a tshark capture, htop, Python or your own command. Each one runs on its own (in tmux on that computer), keeps running when you close the panel, and the farm lists every window with the computer it runs on. Click a window to watch its output and type into it (Ctrl+C, Tab, arrows). The assistant has the same abilities (`program_start`, `program_output`, `program_input`, `program_list`, `program_stop`), so "run nmap on node 1 and tshark on node 2, tell me what you see" works from any chat. In Telegram, `/programs` lists the windows and `/programs id` shows one's screen. Graphical programs (Wireshark itself) run in the Desktop app.

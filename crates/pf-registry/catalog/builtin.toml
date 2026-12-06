@@ -194,3 +194,17 @@ min_node_ram_gb = 1
 streams:
   # door: rtsp://user:password@192.168.1.64:554/stream1
 """
+
+[[app]]
+name = "hexstrike"
+title = "HexStrike (pentest tools for the AI)"
+title_ru = "HexStrike (пентест-инструменты для ИИ)"
+description = "150+ pentest tools (nmap, nuclei, sqlmap...) the assistant can use: install, then connect the MCP tool 'hexstrike'. Community image; your own lab or an authorised engagement only; no login, reach it over the farm network or VPN"
+description_ru = "150+ инструментов пентеста (nmap, nuclei, sqlmap…) для ассистента: поставьте, затем подключите MCP-инструмент «hexstrike». Образ от сообщества; только своя лаборатория или разрешённый пентест; без входа — открывать только из сети фермы или VPN"
+image = "dennisleetw/hexstrike-ai:latest"
+container_port = 8888
+node_port = 30888
+data_path = "/data"
+cpu_millis = 1000
+mem_mb = 2048
+min_node_ram_gb = 4

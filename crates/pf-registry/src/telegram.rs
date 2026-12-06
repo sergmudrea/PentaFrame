@@ -133,26 +133,15 @@ async fn try_code(st: &Shared, t: &settings::Telegram, chat: i64, ru: bool, text
     }
     WAITING_CODE.lock().unwrap().retain(|(c, _, _)| *c != chat);
     tracing::info!(chat, action = ?d, "telegram: dangerous action confirmed with 2FA");
-    match d {
-        tgcmd::Danger::Approve(id) => match brain_decide(st, &id, true) {
-            Ok(()) => {
-                send(st, t, chat, "✅", None).await;
-                answer_later(st.clone(), chat, id);
-            }
-            Err(AppError(_, e)) => send(st, t, chat, &format!("⚠️ {e}"), None).await,
-        },
-        tgcmd::Danger::RemoveApp(name) => {
-            let r = match st.find_app(&name) {
-                Some(app) => st.kube.remove_app(&app).await.map_err(|e| format!("{e:#}")),
-                None => Err("no such app".into()),
-            };
-            let msg = match (r, ru) {
-                (Ok(()), true) => format!("🗑 {name} удалено, данные на диске сохранены."),
-                (Ok(()), false) => format!("🗑 {name} removed; its data stays on disk."),
-                (Err(e), _) => format!("⚠️ {e}"),
-            };
-            send(st, t, chat, &msg, None).await;
-        }
+    let approve_id = match &d {
+        tgcmd::Danger::Approve(id) => Some(id.clone()),
+        _ => None,
+    };
+    let msg = tgcmd::do_danger(st, d, ru).await;
+    let ok = !msg.starts_with('⚠');
+    send(st, t, chat, &msg, None).await;
+    if let (Some(id), true) = (approve_id, ok) {
+        answer_later(st.clone(), chat, id);
     }
     true
 }

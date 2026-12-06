@@ -10,6 +10,8 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("nodes", "Компьютеры фермы", "The farm's computers"),
     ("tasks", "Последние задачи", "Recent tasks"),
     ("programs", "Программы в окнах на компьютерах фермы", "Programs in windows on the farm's computers"),
+    ("run", "Запустить программу в окне: /run команда", "Start a program in a window: /run command"),
+    ("logs", "Логи приложения или окна: /logs имя", "Logs of an app or window: /logs name"),
     ("apps", "Приложения: что стоит, что можно поставить", "Apps: installed and available"),
     ("ais", "Подключённые ИИ", "Connected AIs"),
     ("mcps", "Инструменты MCP", "MCP tools"),
@@ -56,7 +58,8 @@ pub fn help(ru: bool) -> String {
         format!(
             "Пиши задачу обычным текстом — ассистент сделает её на ферме.\n\n\
              Разговор: /new — новый, /stop — остановить.\n\
-             Ферма: /status, /nodes, /tasks, /apps, /install имя, /remove имя, /devices, /access, /settings, /update.\n\
+             Ферма: /status, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.\n\
+             Программы: /run [@узел] команда — в окне; /programs — окна; /programs id — экран; /kill id — закрыть; /sh [@узел] команда — выполнить разово.\n\
              🔐 Опасное (разрешить шаг, /remove) — только с двухфакторным входом: каждый раз спрошу код из приложения.\n\n\
              🤖 ИИ — проще всего по шагам: /ai без параметров (я спрошу сервис, ключ и модель; сообщение с ключом сотру).\n\
              Или одной строкой:\n\
@@ -78,7 +81,8 @@ pub fn help(ru: bool) -> String {
     } else {
         format!(
             "Write a task in plain text and the assistant does it on the farm.\n\n\
-             Conversation: /new, /stop.\nFarm: /status, /nodes, /tasks, /apps, /install name, /remove name, /devices, /access, /settings, /update.\n\
+             Conversation: /new, /stop.\nFarm: /status, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.\n\
+             Programs: /run [@node] command in a window; /programs — windows; /programs id — screen; /kill id — close; /sh [@node] command — run once.\n\
              🔐 Dangerous things (allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.\n\n\
              🤖 AI — easiest step by step: /ai alone (I ask for the service, key and model; I delete the key message).\n\
              Or in one line:\n\
@@ -145,6 +149,8 @@ pub struct Reply {
     pub keyboard: Option<serde_json::Value>,
     /// A dangerous action: done only after a 2FA code from the authenticator app.
     pub danger: Option<Danger>,
+    /// A program window to show (node, id): the panel opens it.
+    pub open: Option<(String, String)>,
 }
 
 /// Actions that need a fresh 2FA code when they come from Telegram.
@@ -154,6 +160,10 @@ pub enum Danger {
     Approve(String),
     /// Remove an installed app (its data stays on disk).
     RemoveApp(String),
+    /// Run a shell command on a farm computer (from Telegram).
+    Shell { node: String, command: String },
+    /// Start a program in a window.
+    Run { node: String, command: String },
 }
 
 impl Danger {
@@ -163,6 +173,10 @@ impl Danger {
             (Danger::Approve(_), false) => "allow the risky step".into(),
             (Danger::RemoveApp(a), true) => format!("удалить приложение {a}"),
             (Danger::RemoveApp(a), false) => format!("remove the app {a}"),
+            (Danger::Shell { command, .. }, true) => format!("выполнить «{command}»"),
+            (Danger::Shell { command, .. }, false) => format!("run \"{command}\""),
+            (Danger::Run { command, .. }, true) => format!("запустить в окне «{command}»"),
+            (Danger::Run { command, .. }, false) => format!("start \"{command}\" in a window"),
         }
     }
 }
@@ -173,11 +187,11 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
     let cmd = words.next()?.trim_start_matches('/').split('@').next().unwrap_or("").to_lowercase();
     let args: Vec<&str> = words.collect();
     let say = |r: &str, e: &str| if ru { r.to_string() } else { e.to_string() };
-    let plain = |text: String| Some(Reply { text, secret: false, keyboard: None, danger: None });
+    let plain = |text: String| Some(Reply { text, secret: false, keyboard: None, danger: None, open: None });
     match cmd.as_str() {
         "help" | "commands" => plain(help(ru)),
         "menu" | "start" => {
-            Some(Reply { text: say("Что показать?", "What to show?"), secret: false, keyboard: Some(menu_keyboard(ru)), danger: None })
+            Some(Reply { text: say("Что показать?", "What to show?"), secret: false, keyboard: Some(menu_keyboard(ru)), danger: None, open: None })
         }
         "nodes" => plain(nodes(st, ru)),
         "devices" => plain(devices(st, ru)),
@@ -190,7 +204,7 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
                 b.api_key = k;
                 Ok(say("✅ Ключ DeepSeek сохранён. Можно писать задачу.", "✅ DeepSeek key saved. You can write a task."))
             });
-            Some(Reply { text: r.unwrap_or_else(|e| format!("⚠️ {e}")), secret: true, keyboard: None, danger: None })
+            Some(Reply { text: r.unwrap_or_else(|e| format!("⚠️ {e}")), secret: true, keyboard: None, danger: None, open: None })
         }
         "ai" if args.is_empty() => Some(wiz_start(chat, Wiz::AiPick, ru)),
         "mcp" if args.is_empty() => Some(wiz_start(chat, Wiz::McpPick, ru)),
@@ -204,6 +218,7 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
                         {"text": "🇬🇧 English (en)", "callback_data": "m:lang en"}
                     ]]})),
                     danger: None,
+                    open: None,
                 });
             };
             if code != "ru" && code != "en" {
@@ -224,9 +239,10 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
                 secret: false,
                 keyboard: Some(menu_keyboard(ru)),
                 danger: None,
+                open: None,
             })
         }
-        "ai" => Some(Reply { text: add_ai(st, &args, ru).unwrap_or_else(|e| format!("⚠️ {e}")), secret: true, keyboard: None, danger: None }),
+        "ai" => Some(Reply { text: add_ai(st, &args, ru).unwrap_or_else(|e| format!("⚠️ {e}")), secret: true, keyboard: None, danger: None, open: None }),
         "ais" => {
             let b = brain_settings(st);
             let mut out = vec![format!("main (DeepSeek): {} · {}", mask(&b.api_key), b.planner_model)];
@@ -291,7 +307,7 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
                     )
                 )),
             };
-            Some(Reply { text: r.unwrap_or_else(|e| format!("⚠️ {e}")), secret, keyboard: None, danger: None })
+            Some(Reply { text: r.unwrap_or_else(|e| format!("⚠️ {e}")), secret, keyboard: None, danger: None, open: None })
         }
         "mcps" => {
             let mut out: Vec<String> = all_mcp(st)
@@ -381,7 +397,7 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
                 .map(|a| serde_json::json!({"text": format!("➕ {}", a.name), "callback_data": format!("i:{}", a.name)}))
                 .collect();
             let kb = (!free.is_empty()).then(|| serde_json::json!({ "inline_keyboard": free.chunks(2).map(|c| c.to_vec()).collect::<Vec<_>>() }));
-            Some(Reply { text: out.join("\n"), secret: false, keyboard: kb, danger: None })
+            Some(Reply { text: out.join("\n"), secret: false, keyboard: kb, danger: None, open: None })
         }
         "install" => {
             let Some(n) = args.first() else { return plain(say("Пример: /install cctv", "Example: /install cctv")) };
@@ -389,6 +405,51 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
             plain(match install_app_named(st, n, lite).await {
                 Ok(()) => say("📦 Ставлю — ферма сама выберет узел. Проверить: /apps", "📦 Installing; the farm picks the node. Check: /apps"),
                 Err(AppError(_, e)) => format!("⚠️ {e}"),
+            })
+        }
+        "run" => {
+            let (node, cmd) = at_node(&args);
+            if cmd.is_empty() {
+                return plain(say("Пример: /run nmap -sV 192.168.1.1 или /run @узел htop", "Example: /run nmap -sV 192.168.1.1 or /run @node htop"));
+            }
+            Some(Reply { text: String::new(), secret: false, keyboard: None, danger: Some(Danger::Run { node, command: cmd }), open: None })
+        }
+        "sh" => {
+            let (node, cmd) = at_node(&args);
+            if cmd.is_empty() {
+                return plain(say(
+                    "Пример: /sh df -h или /sh @узел ip a. Долгие программы — через /run.",
+                    "Example: /sh df -h or /sh @node ip a. Long programs: /run.",
+                ));
+            }
+            Some(Reply { text: String::new(), secret: false, keyboard: None, danger: Some(Danger::Shell { node, command: cmd }), open: None })
+        }
+        "logs" => {
+            let Some(n) = args.first() else {
+                return plain(say(
+                    "Пример: /logs cctv (приложение) или /logs pf-1a2b3c (окно программы)",
+                    "Example: /logs cctv (an app) or /logs pf-1a2b3c (a program window)",
+                ));
+            };
+            if sessions::valid_id(n) {
+                return Box::pin(handle(st, chat, &format!("/programs {n}"), ru)).await;
+            }
+            let Some(app) = st.find_app(n) else {
+                return plain(say("Нет такого приложения или окна. /apps, /programs", "No such app or window. /apps, /programs"));
+            };
+            plain(match st.kube.app_logs(&app, 60).await {
+                Ok(l) if l.trim().is_empty() => say("Логов пока нет.", "No logs yet."),
+                Ok(l) => format!("📜 {n}\n\n{}", brain::tail(&l, 3500)),
+                Err(e) => format!("⚠️ {e:#}"),
+            })
+        }
+        "kill" => {
+            let Some(id) = args.first() else { return plain(say("Пример: /kill pf-1a2b3c", "Example: /kill pf-1a2b3c")) };
+            let list = sessions::list(st).await;
+            let Some(x) = list.iter().find(|x| x.id == *id) else { return plain(say("Нет такого окна. /programs", "No such window. /programs")) };
+            plain(match sessions::stop(st, if x.node.is_empty() { "-" } else { &x.node }, id).await {
+                Ok(()) => say("🗑 Окно закрыто.", "🗑 Window closed."),
+                Err(e) => format!("⚠️ {e}"),
             })
         }
         "programs" => {
@@ -432,7 +493,7 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
             if st.find_app(n).is_none() {
                 return plain(say("Нет такого приложения. Список: /apps", "No such app. List: /apps"));
             }
-            Some(Reply { text: String::new(), secret: false, keyboard: None, danger: Some(Danger::RemoveApp(n.to_string())) })
+            Some(Reply { text: String::new(), secret: false, keyboard: None, danger: Some(Danger::RemoveApp(n.to_string())), open: None })
         }
         _ => None,
     }
@@ -825,7 +886,7 @@ pub fn wiz_cancel(chat: i64) -> bool {
 }
 
 fn reply(text: String, keyboard: Option<serde_json::Value>, secret: bool) -> Reply {
-    Reply { text, secret, keyboard, danger: None }
+    Reply { text, secret, keyboard, danger: None, open: None }
 }
 
 fn wiz_start(chat: i64, w: Wiz, ru: bool) -> Reply {
@@ -1141,4 +1202,49 @@ pub fn wiz_input(st: &AppState, chat: i64, ru: bool, input: &str) -> Option<Repl
 /// A program tool started with npx or uvx (needs Node.js or uv on the farm).
 fn m_needs(line: &str) -> bool {
     line.split_whitespace().nth(1).is_some_and(|w| w == "npx" || w == "uvx")
+}
+
+/// "@node rest of the command" or just the command.
+fn at_node(args: &[&str]) -> (String, String) {
+    match args.first() {
+        Some(a) if a.starts_with('@') && a.len() > 1 => (a[1..].to_string(), args[1..].join(" ")),
+        _ => (String::new(), args.join(" ")),
+    }
+}
+
+/// Does a dangerous action (after the 2FA code in Telegram; right away in the panel).
+pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
+    match d {
+        Danger::Approve(id) => match brain_decide(st, &id, true) {
+            Ok(()) => "✅".into(),
+            Err(AppError(_, e)) => format!("⚠️ {e}"),
+        },
+        Danger::RemoveApp(name) => {
+            let r = match st.find_app(&name) {
+                Some(app) => st.kube.remove_app(&app).await.map_err(|e| format!("{e:#}")),
+                None => Err("no such app".into()),
+            };
+            match (r, ru) {
+                (Ok(()), true) => format!("🗑 {name} удалено, данные на диске сохранены."),
+                (Ok(()), false) => format!("🗑 {name} removed; its data stays on disk."),
+                (Err(e), _) => format!("⚠️ {e}"),
+            }
+        }
+        Danger::Run { node, command } => match sessions::start(st, &node, &command, "").await {
+            Ok(x) => {
+                if ru {
+                    format!("▶ Запущено в окне {} на {}. Экран: /programs {}", x.id, if x.node.is_empty() { "этом компьютере" } else { &x.node }, x.id)
+                } else {
+                    format!("▶ Started in window {} on {}. Screen: /programs {}", x.id, if x.node.is_empty() { "this computer" } else { &x.node }, x.id)
+                }
+            }
+            Err(e) => format!("⚠️ {e}"),
+        },
+        Danger::Shell { node, command } => {
+            let node = if node.is_empty() { sessions::default_node(st) } else { node };
+            let (code, out) = brain_exec(st, (!node.is_empty()).then_some(node.as_str()), &command, None).await;
+            let at = if node.is_empty() { String::new() } else { format!("[{node}] ") };
+            format!("{at}$ {command}\n{}{}", brain::tail(&out, 3500), if code == 0 { String::new() } else { format!("\n(exit {code})") })
+        }
+    }
 }

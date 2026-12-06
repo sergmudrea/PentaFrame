@@ -8,6 +8,7 @@ mod auth;
 mod brain;
 mod chat;
 mod config;
+mod console;
 mod db;
 mod files;
 mod leader;
@@ -2797,6 +2798,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/auth", get(auth_info))
         .route("/api/v1/login", post(login))
         .route("/api/v1/update", get(get_update).post(post_update))
+        .route("/api/v1/console", post(console::run))
         .route("/api/v1/sessions", get(sessions::api_list).post(sessions::api_start))
         .route("/api/v1/sessions/{node}/{id}", get(sessions::api_read).delete(sessions::api_stop))
         .route("/api/v1/sessions/{node}/{id}/input", post(sessions::api_input))
