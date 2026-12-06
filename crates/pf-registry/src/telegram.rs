@@ -29,6 +29,7 @@ pub async fn call(st: &AppState, t: &settings::Telegram, method: &str, body: ser
 
 /// A message with any inline buttons.
 pub async fn send_kb(st: &AppState, t: &settings::Telegram, chat: i64, text: &str, keyboard: Option<serde_json::Value>) {
+    audit::log(st, &format!("telegram:{chat}"), "out", "", text, audit::ok_of(text), None);
     let mut body = serde_json::json!({"chat_id": chat, "text": cut(text)});
     if let Some(k) = keyboard {
         body["reply_markup"] = k;
@@ -39,6 +40,7 @@ pub async fn send_kb(st: &AppState, t: &settings::Telegram, chat: i64, text: &st
 }
 
 async fn send(st: &AppState, t: &settings::Telegram, chat: i64, text: &str, approve_id: Option<&str>) {
+    audit::log(st, &format!("telegram:{chat}"), "out", "", text, audit::ok_of(text), approve_id);
     let mut body = serde_json::json!({"chat_id": chat, "text": cut(text)});
     if let Some(id) = approve_id {
         body["reply_markup"] = serde_json::json!({"inline_keyboard": [[
@@ -170,6 +172,9 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
         None => chat::lang_of(text) == "ru" || (text.starts_with('/') && tg_lang.starts_with("ru")),
     };
     let ui_ru = fixed.as_ref().map(|l| l == "ru").unwrap_or(ru || tg_lang.starts_with("ru"));
+    if t.chats.contains(&chat) {
+        audit::log(st, &format!("telegram:{chat}"), "in", &audit::dest(text), text, None, None);
+    }
     if !t.chats.contains(&chat) {
         let code = text.trim_start_matches("/start").trim();
         if !t.pair_code.is_empty() && secret_eq(code, &t.pair_code) {
@@ -320,6 +325,7 @@ async fn on_button(st: &Shared, t: &settings::Telegram, q: &serde_json::Value) {
     if !paired(st, chat) {
         return;
     }
+    audit::log(st, &format!("telegram:{chat}"), "in", "button", &format!("[{data}]"), None, None);
     let ru = match t.lang.get(&chat.to_string()) {
         Some(l) => l == "ru",
         None => q["from"]["language_code"].as_str().unwrap_or("").starts_with("ru"),

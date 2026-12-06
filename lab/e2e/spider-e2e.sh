@@ -279,6 +279,14 @@ code -X POST -d '{"text":"echo routed $((6*7))"}' $R/api/v1/console >/dev/null; 
 code -X POST -d '{"text":"@nosuchpc /help"}' $R/api/v1/console >/dev/null; grep -q 'nosuchpc' "$W/out" || fail "@computer /help answers about that computer"
 code -X POST -d '{"text":"/help"}' $R/api/v1/console >/dev/null; grep -q '@' "$W/out" || fail "/help explains where lines go"
 pass "the console sends /commands to the farm, Linux commands to a computer"
+code -X POST -d '{"text":"/ai e2emask https://example.invalid/v1 sk-e2esecret0123456789abcdef m1"}' $R/api/v1/console >/dev/null
+code -X POST -d '{"text":"/delai e2emask"}' $R/api/v1/console >/dev/null
+code "$R/api/v1/history?limit=50" >/dev/null
+grep -q 'routed 42' "$W/out" || fail "the log keeps the answer"
+grep -q '"to":"pc:"' "$W/out" || fail "the log says where a line went"
+grep -q 'e2esecret' "$W/out" && fail "a key reached the log"
+code "$R/api/v1/history?q=nosuchpc" >/dev/null; grep -q '"ok":false' "$W/out" || fail "a failed line is marked"
+pass "the log: every line, where it went, the answer and whether it worked; keys masked"
 
 echo "== 12. dangerous actions from Telegram: a fresh 2FA code every time"
 totp() { python3 -c "import hmac,hashlib,struct,time,base64,sys;k=base64.b32decode(sys.argv[1]+'='*(-len(sys.argv[1])%8));c=int(time.time()//30)+int(sys.argv[2]);h=hmac.new(k,struct.pack('>Q',c),hashlib.sha1).digest();o=h[19]&15;print('%06d'%((struct.unpack('>I',h[o:o+4])[0]&0x7fffffff)%1000000))" "$1" "$2"; }
@@ -300,4 +308,7 @@ tg_wait "Wrong code"
 inject "{\"message\":{\"chat\":{\"id\":556},\"text\":\"$(totp $SEC 1)\"}}"
 tg_wait "risky done"
 pass "2FA turned on in the panel; a risky step allowed from Telegram only with a fresh code"
+inject '{"message":{"chat":{"id":556},"text":"/log 5"}}'
+tg_wait "Журнал"
+
 echo "ALL SPIDER CHECKS PASSED"

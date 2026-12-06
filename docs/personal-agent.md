@@ -50,6 +50,13 @@ The panel's main page is the **farm console**, and the Telegram bot reads lines 
 
 Text with Cyrillic letters always goes to the AI ("ip адрес фермы?" is a question, not the `ip` program). Computer commands and farm commands work with no AI connected. In Telegram every computer command asks for a fresh 2FA code; the panel is already signed in. Windows and Mac computers take commands only when their owner allowed it ([remote-access.md](remote-access.md#6-windows-computers-of-the-farm)).
 
+### The log
+
+Everything sent from the panel console and from Telegram is kept with its answer: when, from where (panel or which chat), where it went (farm, which computer, the AI), the reply and whether it worked (✅/❌; an AI task shows how it ended and opens with its steps). Panel buttons that change something (install an app, save settings, node buttons) are there too. Keys, tokens and 2FA codes are masked before anything is written.
+- Panel: **Log** in the menu or **📜 Log** in the console; search, channel, "errors only".
+- Telegram: `/log` (last 15), `/log 50 nmap` (50 lines with "nmap").
+- It is `history.jsonl` next to the farm's database; the oldest half goes past 8 MB.
+
 ## AIs: who works, who checks
 
 Panel → Settings → **Who works**: the worker, the verifier and the fallback each pick a service and a model.

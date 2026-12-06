@@ -9,6 +9,7 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("status", "Состояние фермы", "Farm status"),
     ("nodes", "Компьютеры фермы", "The farm's computers"),
     ("tasks", "Последние задачи", "Recent tasks"),
+    ("log", "Журнал: что отправлено и что ответили", "Log: what was sent and the answers"),
     ("programs", "Программы в окнах на компьютерах фермы", "Programs in windows on the farm's computers"),
     ("run", "Запустить программу в окне: /run команда", "Start a program in a window: /run command"),
     ("logs", "Логи приложения или окна: /logs имя", "Logs of an app or window: /logs name"),
@@ -44,6 +45,7 @@ const BUTTONS: &[(&str, &str, &str)] = &[
     ("settings", "⚙️ Настройки", "⚙️ Settings"),
     ("ai", "➕ Подключить ИИ", "➕ Connect an AI"),
     ("mcp", "➕ Подключить MCP", "➕ Connect MCP"),
+    ("log", "📜 Журнал", "📜 Log"),
     ("lang", "🌐 Язык", "🌐 Language"),
     ("help", "❔ Помощь", "❔ Help"),
 ];
@@ -67,6 +69,7 @@ pub fn help(ru: bool) -> String {
              • обычный текст — задача ИИ: «поставь Nextcloud на /srv/cloud»\n\n\
              Разговор с ИИ: /new — новый, /stop — остановить.\n\
              Ферма: /status, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.\n\
+             Журнал: /log — что отправлено ферме, компьютерам и ИИ и что ответили; /log 50 nmap — 50 строк со словом nmap.\n\
              Программы: /run [@узел] команда — в окне; /run kali: команда или /shell kali — внутри Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh [@узел] команда — выполнить разово.\n\
              Камеры: /recorder — видеорегистратор (место, режим, камеры).\n\
              🔐 Опасное (команды компьютерам, разрешить шаг, /remove) — в Telegram только с двухфакторным входом: каждый раз спрошу код из приложения.\n\n\
@@ -97,6 +100,7 @@ pub fn help(ru: bool) -> String {
              • /install files @pc1 — an app on the computer you pick\n\
              • plain text — a task for the AI: \"install Nextcloud on /srv/cloud\"\n\n\
              AI conversation: /new, /stop.\nFarm: /status, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.\n\
+             Log: /log — what was sent to the farm, computers and the AI, and the answers; /log 50 nmap — 50 lines with nmap.\n\
              Programs: /run [@node] command in a window; /run kali: command or /shell kali — inside Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh [@node] command — run once.\n\
              Cameras: /recorder — the camera recorder (space, mode, cameras).\n\
              🔐 Dangerous things (commands for computers, allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.\n\n\
@@ -515,6 +519,7 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
             plain(out.join("\n"))
         }
         "recorder" => Some(recorder_cmd(st, &args, ru).await),
+        "log" | "history" => plain(history_text(st, &args, ru)),
         "update" => {
             if args.first() == Some(&"log") {
                 let u = update_state(st);
@@ -1354,8 +1359,8 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
-    "help", "commands", "menu", "start", "nodes", "devices", "access", "settings", "key", "ai", "ais", "delai", "mcp", "mcps", "delmcp", "lang", "status",
-    "tasks", "apps", "install", "remove", "update", "programs", "run", "shell", "sh", "logs", "kill", "recorder", "cancel", "new", "stop",
+    "log", "history", "help", "commands", "menu", "start", "nodes", "devices", "access", "settings", "key", "ai", "ais", "delai", "mcp", "mcps", "delmcp",
+    "lang", "status", "tasks", "apps", "install", "remove", "update", "programs", "run", "shell", "sh", "logs", "kill", "recorder", "cancel", "new", "stop",
 ];
 
 /// First words that are programs on a computer, not a request to the AI.
@@ -1651,4 +1656,57 @@ mod route_tests {
         assert_eq!(route("поставь nextcloud"), Route::Ai("поставь nextcloud".into()));
         assert_eq!(route("/nosuch"), Route::Farm("/nosuch".into()));
     }
+}
+
+/// "/log [N] [word]": the latest lines sent to the farm and its answers, from every channel.
+fn history_text(st: &AppState, args: &[&str], ru: bool) -> String {
+    let n = args.first().and_then(|a| a.parse::<usize>().ok()).unwrap_or(15).clamp(1, 60);
+    let q = args.iter().filter(|a| a.parse::<usize>().is_err()).copied().collect::<Vec<_>>().join(" ");
+    let list = audit::read(st, n * 2, &q, "");
+    if list.is_empty() {
+        return if ru { "Журнал пуст.".into() } else { "The log is empty.".into() };
+    }
+    let mut out = String::from(if ru {
+        "📜 Журнал, время UTC (новое внизу; весь — в панели, кнопка «Журнал»):\n"
+    } else {
+        "📜 Log, times in UTC (newest last; all of it in the panel, the Log button):\n"
+    });
+    for e in list.iter().rev().take(n * 2).collect::<Vec<_>>().into_iter().rev() {
+        let ts = e["ts"].as_u64().unwrap_or(0);
+        let time = format!("{:02}:{:02}", ts / 3600 % 24, ts / 60 % 60);
+        let via = e["via"].as_str().unwrap_or("");
+        let via = if via == "panel" { "🖥" } else { "✈️" };
+        let to = e["to"].as_str().unwrap_or("");
+        let text = e["text"].as_str().unwrap_or("");
+        let first: String = text.lines().next().unwrap_or("").chars().take(140).collect();
+        let more = if text.lines().count() > 1 { " …" } else { "" };
+        if e["dir"] == "in" {
+            let to = match to {
+                "ai" => "→ ИИ".to_string(),
+                "farm" => "→ ферма".to_string(),
+                "button" => "→ кнопка".to_string(),
+                x if x.starts_with("pc:") => format!(
+                    "→ {}",
+                    if x.len() > 3 {
+                        &x[3..]
+                    } else if ru {
+                        "главный"
+                    } else {
+                        "main"
+                    }
+                ),
+                x => x.to_string(),
+            };
+            out.push_str(&format!("\n{time} {via} {to}: {first}{more}"));
+        } else {
+            let mark = match e["ok"].as_bool() {
+                Some(true) => "✅",
+                Some(false) => "❌",
+                None => "↩",
+            };
+            let task = e["task_status"].as_str().map(|s| format!(" [{s}]")).unwrap_or_default();
+            out.push_str(&format!("\n      {mark} {first}{more}{task}"));
+        }
+    }
+    out
 }

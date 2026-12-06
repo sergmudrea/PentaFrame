@@ -4,6 +4,7 @@
 //! join tickets to approved nodes and exchanges them for a full [`JoinConfig`]
 //! (hostname, address, role, labels, k3s join data).
 
+mod audit;
 mod auth;
 mod brain;
 mod chat;
@@ -2896,6 +2897,25 @@ fn client_ip(st: &AppState, headers: &HeaderMap, peer: SocketAddr) -> String {
 /// Followers transparently proxy every request to the leader. A redirect would
 /// not do: browsers and HTTP clients drop the Authorization header when a
 /// redirect goes to another host or port.
+/// Admin actions outside the console (app installs, settings, node buttons) go to the history too.
+async fn audit_actions(State(st): State<Shared>, req: Request, next: Next) -> Response {
+    let path = req.uri().path().to_string();
+    let method = req.method().clone();
+    let skip = method == axum::http::Method::GET
+        || method == axum::http::Method::HEAD
+        || !path.starts_with("/api/v1/")
+        || ["/heartbeat", "/register", "/redeem", "/login", "/logout", "/console", "/brain/files", "/sessions/"].iter().any(|x| path.contains(x))
+        || (path.starts_with("/api/v1/nodes/") && path.ends_with("/passport"));
+    let admin = req.headers().get(axum::http::header::AUTHORIZATION).is_some();
+    let res = next.run(req).await;
+    if !skip && admin && res.status() != StatusCode::UNAUTHORIZED {
+        let code = res.status();
+        audit::log(&st, "panel", "in", "farm", &format!("{method} {}", path.trim_start_matches("/api/v1")), None, None);
+        audit::log(&st, "panel", "out", "farm", &format!("{}", code), Some(code.is_success()), None);
+    }
+    res
+}
+
 async fn follow_leader(State(st): State<Shared>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
     let path = req.uri().path().to_string();
     if !st.election.ha || st.election.is_leader() || path == "/healthz" || path == "/api/v1/leader" || path == "/" {
@@ -3012,6 +3032,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/auth", get(auth_info))
         .route("/api/v1/login", post(login))
         .route("/api/v1/update", get(get_update).post(post_update))
+        .route("/api/v1/history", get(audit::api))
         .route("/api/v1/console", post(console::run).get(console::words))
         .route("/api/v1/sessions", get(sessions::api_list).post(sessions::api_start))
         .route("/api/v1/sessions/{node}/{id}", get(sessions::api_read).delete(sessions::api_stop))
@@ -3024,6 +3045,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/auth/2fa/enable", post(twofa_enable))
         .route("/api/v1/auth/2fa/disable", post(twofa_disable))
         .route("/api/v1/logout", post(logout))
+        .layer(axum::middleware::from_fn_with_state(state.clone(), audit_actions))
         .layer(axum::middleware::from_fn_with_state(state.clone(), follow_leader))
         .with_state(state)
 }

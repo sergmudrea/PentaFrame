@@ -35,8 +35,23 @@ fn from(r: tgcmd::Reply) -> Out {
     Out { text: r.text, keyboard: r.keyboard, open: r.open, task: None }
 }
 
+/// Every line and every answer goes to the admin's history.
 pub async fn run(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<Req>) -> ApiResult<Out> {
     require_admin(&st, &headers)?;
+    let (to, shown) = if r.button.is_empty() { (audit::dest(&r.text), r.text.trim().to_string()) } else { ("button".to_string(), format!("[{}]", r.button)) };
+    if !shown.is_empty() {
+        audit::log(&st, "panel", "in", &to, &shown, None, None);
+    }
+    let res = run_inner(st.clone(), r).await;
+    match &res {
+        Ok(Json(o)) if !o.text.is_empty() || o.task.is_some() => audit::log(&st, "panel", "out", &to, &o.text, audit::ok_of(&o.text), o.task.as_deref()),
+        Err(AppError(code, e)) => audit::log(&st, "panel", "out", &to, &format!("⚠️ {code}: {e}"), Some(false), None),
+        _ => {}
+    }
+    res
+}
+
+async fn run_inner(st: Shared, r: Req) -> ApiResult<Out> {
     let ru = r.lang != "en";
     // Buttons: menu sections, installs, setup steps, approvals.
     if let Some((kind, v)) = r.button.split_once(':') {
