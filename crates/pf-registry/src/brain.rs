@@ -47,7 +47,8 @@ fn default_runner() -> Vec<String> {
         "-p",
         "RuntimeMaxSec=900",
         "-p",
-        "WorkingDirectory=/var/lib/pf-brain",
+        // "-": a missing folder is not an error (systemd would exit with 200 before the command runs).
+        "WorkingDirectory=-/var/lib/pf-brain",
         "--setenv=DEBIAN_FRONTEND=noninteractive",
         "--setenv=HOME=/var/lib/pf-brain",
         "bash",
@@ -768,6 +769,7 @@ pub async fn chat(http: &reqwest::Client, m: &Model, messages: &[Value], tools: 
 /// Runs one command through the runner; returns (exit code, output).
 pub async fn run(cfg: &BrainConfig, script: &str, stdin: Option<&str>) -> Result<(i32, String)> {
     use tokio::io::AsyncWriteExt;
+    let _ = std::fs::create_dir_all("/var/lib/pf-brain");
     let (cmd, pre) = cfg.runner.split_first().context("brain.runner is empty")?;
     let mut child = tokio::process::Command::new(cmd)
         .args(pre)

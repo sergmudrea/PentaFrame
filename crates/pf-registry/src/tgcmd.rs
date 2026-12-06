@@ -1328,9 +1328,36 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
         },
         Danger::Shell { node, command } => {
             let node = if node.is_empty() { sessions::default_node(st) } else { node };
+            // Nobody can answer "Do you want to continue? [Y/n]" here: say yes up front.
+            let command = auto_yes(&command);
             let (code, out) = brain_exec(st, (!node.is_empty()).then_some(node.as_str()), &command, None).await;
             let at = if node.is_empty() { String::new() } else { format!("[{node}] ") };
-            format!("{at}$ {command}\n{}{}", brain::tail(&out, 3500), if code == 0 { String::new() } else { format!("\n(exit {code})") })
+            let why = match (code, out.trim().is_empty()) {
+                (0, _) => String::new(),
+                (200..=243, true) => {
+                    if ru {
+                        format!("\n(exit {code}: команда не запустилась — ошибка запуска на стороне фермы, не самой команды; обнови ферму)")
+                    } else {
+                        format!("\n(exit {code}: the command did not start — a farm-side start error, not the command's; update the farm)")
+                    }
+                }
+                (100, _) if command.contains("apt") => {
+                    if ru {
+                        format!("\n(exit {code}: apt не нашёл пакет или не смог поставить; поиск: apt search слово)")
+                    } else {
+                        format!("\n(exit {code}: apt could not find or install it; search: apt search word)")
+                    }
+                }
+                (127, _) => {
+                    if ru {
+                        "\n(exit 127: такой программы нет на этом компьютере)".into()
+                    } else {
+                        "\n(exit 127: no such program on this computer)".into()
+                    }
+                }
+                _ => format!("\n(exit {code})"),
+            };
+            format!("{at}$ {command}\n{}{why}", brain::tail(&out, 3500))
         }
     }
 }
@@ -1793,4 +1820,37 @@ fn history_text(st: &AppState, args: &[&str], ru: bool) -> String {
         }
     }
     out
+}
+
+/// "apt install x" → "apt install -y x" (and dnf/yum/apt-get/zypper; pacman --noconfirm).
+pub fn auto_yes(cmd: &str) -> String {
+    let t = cmd.trim();
+    let w: Vec<&str> = t.split_whitespace().collect();
+    let (pre, rest) = if w.first() == Some(&"sudo") { ("sudo ", &w[1..]) } else { ("", &w[..]) };
+    let has = |f: &str| rest.contains(&f);
+    match rest {
+        [m @ ("apt" | "apt-get" | "dnf" | "yum" | "zypper"), sub @ ("install" | "remove" | "purge" | "upgrade" | "dist-upgrade" | "full-upgrade" | "autoremove" | "update"), args @ ..]
+            if !has("-y") && !has("--yes") && !has("--assume-yes") && *sub != "update" || (*m == "dnf" && *sub == "update" && !has("-y")) =>
+        {
+            format!("{pre}{m} {sub} -y {}", args.join(" ")).trim_end().to_string()
+        }
+        ["pacman", flag, args @ ..] if flag.starts_with("-S") && !has("--noconfirm") => {
+            format!("{pre}pacman {flag} --noconfirm {}", args.join(" ")).trim_end().to_string()
+        }
+        _ => t.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod yes_tests {
+    use super::auto_yes;
+    #[test]
+    fn installs_do_not_wait_for_a_yes() {
+        assert_eq!(auto_yes("apt install htop"), "apt install -y htop");
+        assert_eq!(auto_yes("sudo apt-get install -y htop"), "sudo apt-get install -y htop");
+        assert_eq!(auto_yes("apt update"), "apt update");
+        assert_eq!(auto_yes("dnf install nmap"), "dnf install -y nmap");
+        assert_eq!(auto_yes("pacman -S htop"), "pacman -S --noconfirm htop");
+        assert_eq!(auto_yes("df -h"), "df -h");
+    }
 }
