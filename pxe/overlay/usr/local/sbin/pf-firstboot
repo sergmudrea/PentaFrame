@@ -27,8 +27,12 @@ done
 [ -n "${IP:-}" ] || { log "no network address: is the VM's network adapter bridged?"; exit 1; }
 log "becoming the farm's control node at $IP"
 
-PF_ADMIN_TOKEN="$TOKEN" PF_NO_TOTP=1 sh /opt/pentaframe/deploy/bootstrap-control.sh "$IP"
-sh /opt/pentaframe/pxe/setup-pxe.sh SERVER="$IP" MODE=http || log "file server for install-node.sh not set up (no internet?)"
+PF_ADMIN_TOKEN="$TOKEN" PF_NO_TOTP=1 sh /opt/pentaframe/deploy/bootstrap-control.sh "$IP" > /var/log/pf-firstboot.log 2>&1 \
+  || { log "control node setup failed:"; tail -n 15 /var/log/pf-firstboot.log > /dev/kmsg; exit 1; }
+sh /opt/pentaframe/pxe/setup-pxe.sh SERVER="$IP" MODE=http >> /var/log/pf-firstboot.log 2>&1 \
+  || { log "file server for install-node.sh not set up:"; tail -n 5 /var/log/pf-firstboot.log > /dev/kmsg; }
+for i in $(seq 1 60); do curl -sfk -o /dev/null "https://127.0.0.1:7700/healthz" && break; sleep 2; done
+curl -sfk -o /dev/null "https://127.0.0.1:7700/healthz" || { log "the registry did not start:"; journalctl -u pf-registry -n 15 --no-pager > /dev/kmsg 2>&1; }
 
 MSG="PENTAFRAME farm: panel https://$IP:7700/ (or https://pentaframe.local:7700/)"
 [ "$SHOW" = yes ] && MSG="$MSG  admin token: $TOKEN"

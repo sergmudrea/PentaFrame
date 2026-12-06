@@ -66,6 +66,8 @@ if [ "$APPLIANCE" = yes ]; then
   echo pentaframe > "$T/etc/hostname"
   # Every copy of the VM must get its own identity.
   : > "$T/etc/machine-id"; rm -f "$T/etc/ssh/ssh_host_"*
+  # Its farm gets its own CA on first boot (the image carries the build farm's certificate).
+  rm -f "$T/etc/pf/ca.crt" "$T/etc/pf/ca.key"
 else
   printf 'PF_REGISTRY=%s\n' "$REGISTRY" > "$T/etc/default/pf-agent"
 fi

@@ -18,6 +18,7 @@ MODE="${MODE:-farm}"
 REGISTRY="${REGISTRY:-https://$SERVER:7700}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
+apt-get update -qq || true
 if [ "$MODE" = http ]; then
   apt-get install -y nginx-light
   mkdir -p /srv/pf-pxe/http
