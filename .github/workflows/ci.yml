@@ -47,7 +47,7 @@ jobs:
       - name: Brain's hands on a real node (privileged exec pod + nsenter)
         run: |
           NODE=$(kubectl get nodes -o jsonpath='{.items[0].metadata.name}')
-          printf 'admin_token = "exec-test-token-0123456789"\n[k3s]\nserver_url = "x"\ntoken_file = "x"\n[orchestrator]\nkubectl = ["kubectl"]\n' > /tmp/exec.toml
+          printf 'admin_token = "exec-test-token-0123456789"\ndb_path = "/tmp/exec.db"\n[tls]\nenabled = false\n[k3s]\nserver_url = "x"\ntoken_file = "x"\n[orchestrator]\nkubectl = ["kubectl"]\n' > /tmp/exec.toml
           OUT=$(target/debug/pf-registry -c /tmp/exec.toml --brain-exec-test "$NODE")
           echo "$OUT"
           echo "$OUT" | head -1 | grep -qx 0 || { echo "should run as root on the host"; exit 1; }
