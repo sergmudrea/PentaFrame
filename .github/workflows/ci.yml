@@ -44,6 +44,14 @@ jobs:
           kubectl get nodes -o wide --show-labels
       - name: End-to-end
         run: bash lab/e2e/k3s-e2e.sh
+      - name: Brain's hands on a real node (privileged exec pod + nsenter)
+        run: |
+          NODE=$(kubectl get nodes -o jsonpath='{.items[0].metadata.name}')
+          printf 'admin_token = "x"\n[k3s]\nserver_url = "x"\ntoken_file = "x"\n[orchestrator]\nkubectl = ["kubectl"]\n' > /tmp/exec.toml
+          OUT=$(target/debug/pf-registry -c /tmp/exec.toml --brain-exec-test "$NODE")
+          echo "$OUT"
+          echo "$OUT" | head -1 | grep -qx 0 || { echo "should run as root on the host"; exit 1; }
+          echo "$OUT" | grep -q "$(cat /etc/hostname)" || { echo "should see the host's hostname"; exit 1; }
       - name: Logs on failure
         if: failure()
         run: |

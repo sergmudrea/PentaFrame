@@ -25,9 +25,11 @@ class H(BaseHTTPRequestHandler):
         if self.headers.get("authorization") != "Bearer sk-test":
             return self.reply(401, {"error": {"message": "bad key"}})
         msgs = body["messages"]
+        first_user = next(m["content"] for m in msgs if m["role"] == "user")
+        mcp = "MCP" in first_user
         if "tools" not in body:  # verifier
             state["verifies"] += 1
-            ok = state["verifies"] >= 2
+            ok = state["verifies"] >= 2 or mcp
             text = json.dumps({"pass": ok, "reasons": "файл fixed.txt есть" if ok else "нет файла fixed.txt", "fix": "" if ok else "создай fixed.txt"})
             return self.reply(200, {"choices": [{"message": {"role": "assistant", "content": text}}], "usage": {"prompt_tokens": 50, "completion_tokens": 20}})
         for m in msgs:
@@ -42,6 +44,17 @@ class H(BaseHTTPRequestHandler):
             [call(5, "run_shell", {"command": f"echo fixed > {W}/work/fixed.txt", "purpose": "исправление"})],
             [call(6, "finish", {"summary": "Создал hello.txt и fixed.txt"})],
         ]
+        if mcp:
+            import re
+            node = re.search(r"^- (\S+) \|", first_user, re.M).group(1)
+            names = [t["function"]["name"] for t in body["tools"]]
+            assert "mcp_call" in names, names
+            script = [
+                [call(11, "mcp_list", {"server": "hexfake", "filter": "nmap"})],
+                [call(12, "mcp_call", {"server": "hexfake", "tool": "nmap_scan", "arguments": {"target": "127.0.0.1"}})],
+                [call(13, "run_shell", {"node": node, "command": f"echo on-node > {W}/work/node.txt", "purpose": "на узле"})],
+                [call(14, "finish", {"summary": "Скан и запись на узле"})],
+            ]
         calls = script[min(n, len(script) - 1)]
         return self.reply(200, {"choices": [{"message": {"role": "assistant", "content": "", "reasoning_content": f"thinking {n}", "tool_calls": calls}}],
                                 "usage": {"prompt_tokens": 100, "completion_tokens": 30}})

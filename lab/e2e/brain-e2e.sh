@@ -35,6 +35,10 @@ enabled = false
 [brain]
 runner = ["bash", "-c"]
 command_timeout_secs = 30
+[[brain.mcp]]
+name = "hexfake"
+command = ["python3", "lab/e2e/fake-mcp.py"]
+approve = true
 CFG
 $B/pf-registry -c "$W/reg.toml" > "$W/reg.log" 2>&1 &
 for i in $(seq 1 30); do curl -sf $R/healthz >/dev/null && break; sleep 0.3; done
@@ -85,4 +89,20 @@ if task $ID2 | grep -q waiting_approval; then
 fi
 [ "$(code -X POST $R/api/v1/brain/tasks/$ID2/cancel)" = 204 ] || fail "cancel"
 pass "denied step recorded; task can be cancelled"
+echo "== 5. tools of an MCP server (HexStrike stand-in) and work on another node"
+$B/pf-agent --registry $R --machine-id brain-node-1 --state-dir "$W/agent" --dry-run > "$W/agent.log" 2>&1 &
+for i in $(seq 1 40); do curl -sf -H "$A" $R/api/v1/nodes | grep -q '"status":"active"' && break; sleep 0.5; done
+[ "$(code -X POST -d '{"goal":"MCP: просканируй 127.0.0.1 и отметь на узле"}' $R/api/v1/brain/tasks)" = 200 ] || fail "MCP task"
+ID3=$(python3 -c "import json;print(json.load(open('$W/out'))['id'])")
+wait_status $ID3 waiting_approval
+task $ID3 | grep -q "внешний инструмент hexfake: nmap_scan" || fail "MCP call needs approval"
+task $ID3 | grep -q "nuclei_scan" && fail "the tool list was filtered to nmap"
+task $ID3 | grep -q "nmap_scan(target)" || fail "tool list shown"
+[ "$(code -X POST -d '{"allow":true}' $R/api/v1/brain/tasks/$ID3/approve)" = 204 ] || fail "approve MCP call"
+wait_status $ID3 done
+grep -q '"target": "127.0.0.1"' "$W/mcp.log" || fail "the MCP tool should have been called"
+task $ID3 | grep -q "22/tcp open ssh" || fail "MCP output recorded"
+grep -q on-node "$W/work/node.txt" || fail "command for the node should have run (dry-run: locally)"
+task $ID3 | grep -q '\[pf-' || fail "step shows the node it ran on"
+pass "MCP tools listed and called after approval; command ran on a named node"
 echo "ALL BRAIN CHECKS PASSED"

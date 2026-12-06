@@ -9,6 +9,7 @@ mod brain;
 mod config;
 mod db;
 mod leader;
+mod mcp;
 mod orchestrator;
 mod pxe;
 mod remote;
@@ -53,6 +54,9 @@ struct Cli {
     /// Print a new TOTP secret for two-factor admin login and exit.
     #[arg(long)]
     init_totp: bool,
+    /// Check the brain's hands on a node: run `id -u; hostname` there as root and exit.
+    #[arg(long, value_name = "NODE")]
+    brain_exec_test: Option<String>,
 }
 
 struct AppState {
@@ -1417,7 +1421,7 @@ async fn new_brain_task(State(st): State<Shared>, headers: HeaderMap, Json(r): J
         status: brain::Status::Running,
         created_at: now(),
         updated_at: now(),
-        messages: vec![brain::system_message(), serde_json::json!({"role": "user", "content": goal})],
+        messages: vec![brain::system_message(), serde_json::json!({"role": "user", "content": format!("{goal}\n\n{}", farm_inventory(&st))})],
         steps: vec![],
         pending: None,
         summary: String::new(),
@@ -1510,6 +1514,49 @@ async fn brain_drive(st: Shared, id: String) {
     st.brain_active.lock().unwrap().remove(&id);
 }
 
+/// Node list for the planner: where it may run things.
+fn farm_inventory(st: &AppState) -> String {
+    let rows = st.db.lock().unwrap().list().unwrap_or_default();
+    let mut s = String::from("Farm nodes (name, role, threads, RAM GB, notes):\n");
+    for n in rows.iter().filter(|n| n.status == NodeStatus::Active) {
+        let note = if n.host.is_some() {
+            format!("{} computer, not runnable (its VM is a separate node)", n.passport.os)
+        } else if n.control_actual {
+            "control node".into()
+        } else if n.parent.is_some() {
+            "VM on a host computer".into()
+        } else {
+            String::new()
+        };
+        s.push_str(&format!("- {} | {} | {} | {} | {}\n", n.name, n.role.as_deref().unwrap_or("-"), n.passport.cpu_threads, n.passport.ram_gb(), note));
+    }
+    if !st.cfg.brain.mcp.is_empty() {
+        s.push_str(&format!("External tool servers (mcp_list/mcp_call): {}\n", st.cfg.brain.mcp.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ")));
+    }
+    s
+}
+
+/// Runs a script on the control node (no node) or on a Linux node of the farm.
+async fn brain_exec(st: &AppState, node: Option<&str>, script: &str, stdin: Option<&str>) -> (i32, String) {
+    let Some(n) = node else {
+        return brain::run(&st.cfg.brain, script, stdin).await.unwrap_or_else(|e| (-1, format!("could not run: {e:#}")));
+    };
+    let ok = st
+        .db
+        .lock()
+        .unwrap()
+        .list()
+        .map(|l| l.iter().any(|x| x.name == n && x.status == NodeStatus::Active && x.host.is_none()))
+        .unwrap_or(false);
+    if !ok {
+        return (-1, format!("no active Linux node named {n}; see the node list"));
+    }
+    st.kube
+        .exec_on_node(n, script, stdin, st.cfg.brain.command_timeout_secs)
+        .await
+        .unwrap_or_else(|e| (-1, format!("could not run on {n}: {e:#}")))
+}
+
 fn brain_load(st: &AppState, id: &str) -> anyhow::Result<brain::Task> {
     st.db.lock().unwrap().brain_get(id)?.context("task vanished")
 }
@@ -1539,7 +1586,7 @@ fn brain_step(t: &mut brain::Task, kind: &str, detail: &str, purpose: &str, exit
 
 async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
     let s = brain_settings(st);
-    let tools = brain::tools();
+    let tools = brain::tools(&st.cfg.brain.mcp);
     loop {
         let mut t = brain_load(st, id)?;
         if t.status != brain::Status::Running {
@@ -1552,7 +1599,7 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
             let name = call["function"]["name"].as_str().unwrap_or("").to_string();
             let args: serde_json::Value = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or("{}")).unwrap_or_default();
             if !t.approved.contains(&call_id) {
-                if let Some(reason) = brain::needs_approval(&s.policy, &name, &args) {
+                if let Some(reason) = brain::needs_approval(&s.policy, &name, &args, &st.cfg.brain.mcp) {
                     let what = args["command"].as_str().or(args["path"].as_str()).unwrap_or("").to_string();
                     brain_step(&mut t, "note", &format!("ждёт одобрения: {what}"), &reason, None, "", true);
                     t.pending = Some(brain::Pending { call, rest: std::mem::take(&mut t.queue), reason });
@@ -1563,33 +1610,50 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
                 }
             }
             let risky = t.approved.contains(&call_id);
+            let node = args["node"].as_str().filter(|n| !n.is_empty()).map(str::to_string);
+            let at = node.as_ref().map(|n| format!("[{n}] ")).unwrap_or_default();
             let reply = match name.as_str() {
                 "run_shell" => {
                     let cmd = args["command"].as_str().unwrap_or("");
-                    let (code, out) = match brain::run(&st.cfg.brain, cmd, None).await {
-                        Ok(r) => r,
-                        Err(e) => (-1, format!("could not run: {e:#}")),
-                    };
-                    brain_step(&mut t, "shell", cmd, args["purpose"].as_str().unwrap_or(""), Some(code), &out, risky);
+                    let (code, out) = brain_exec(st, node.as_deref(), cmd, None).await;
+                    brain_step(&mut t, "shell", &format!("{at}{cmd}"), args["purpose"].as_str().unwrap_or(""), Some(code), &out, risky);
                     format!("exit {code}\n{}", brain::tail(&out, 6000))
                 }
                 "read_file" => {
                     let path = args["path"].as_str().unwrap_or("");
-                    let (code, out) = brain::run(&st.cfg.brain, &format!("head -c 20000 -- {}", brain::sh_quote(path)), None)
-                        .await
-                        .unwrap_or_else(|e| (-1, format!("{e:#}")));
-                    brain_step(&mut t, "read", path, "", Some(code), &brain::tail(&out, 2000), false);
+                    let (code, out) = brain_exec(st, node.as_deref(), &format!("head -c 20000 -- {}", brain::sh_quote(path)), None).await;
+                    brain_step(&mut t, "read", &format!("{at}{path}"), "", Some(code), &brain::tail(&out, 2000), risky);
                     format!("exit {code}\n{out}")
                 }
                 "write_file" => {
                     let path = args["path"].as_str().unwrap_or("");
                     let content = args["content"].as_str().unwrap_or("");
                     let q = brain::sh_quote(path);
-                    let (code, out) = brain::run(&st.cfg.brain, &format!("mkdir -p -- \"$(dirname -- {q})\" && cat > {q}"), Some(content))
-                        .await
-                        .unwrap_or_else(|e| (-1, format!("{e:#}")));
-                    brain_step(&mut t, "write", path, &format!("{} байт", content.len()), Some(code), &out, risky);
+                    let (code, out) = brain_exec(st, node.as_deref(), &format!("mkdir -p -- \"$(dirname -- {q})\" && cat > {q}"), Some(content)).await;
+                    brain_step(&mut t, "write", &format!("{at}{path}"), &format!("{} байт", content.len()), Some(code), &out, risky);
                     format!("exit {code}\n{out}")
+                }
+                "mcp_list" | "mcp_call" => {
+                    let server = args["server"].as_str().unwrap_or("");
+                    match st.cfg.brain.mcp.iter().find(|m| m.name == server) {
+                        None => format!("no tool server named {server}"),
+                        Some(m) if name == "mcp_list" => {
+                            let filter = args["filter"].as_str().unwrap_or("");
+                            let out = mcp::list(m, filter).await.unwrap_or_else(|e| format!("error: {e:#}"));
+                            brain_step(&mut t, "mcp", &format!("{server}: список инструментов {filter}"), "", None, &brain::tail(&out, 3000), false);
+                            out
+                        }
+                        Some(m) => {
+                            let tool = args["tool"].as_str().unwrap_or("");
+                            let targs = args.get("arguments").cloned().unwrap_or(serde_json::json!({}));
+                            let (code, out) = match mcp::call(m, tool, &targs, st.cfg.brain.command_timeout_secs).await {
+                                Ok((err, out)) => (if err { 1 } else { 0 }, out),
+                                Err(e) => (-1, format!("error: {e:#}")),
+                            };
+                            brain_step(&mut t, "mcp", &format!("{server}.{tool} {targs}"), "", Some(code), &out, risky);
+                            format!("exit {code}\n{}", brain::tail(&out, 8000))
+                        }
+                    }
                 }
                 "finish" => {
                     t.summary = args["summary"].as_str().unwrap_or("").to_string();
@@ -2117,6 +2181,11 @@ async fn main() -> anyhow::Result<()> {
     let listen = cfg.listen.clone();
     let hb = cfg.heartbeat_secs;
     let kube = orchestrator::Kube::new(cfg.orchestrator.clone()).context("loading the service catalog")?;
+    if let Some(node) = &cli.brain_exec_test {
+        let (code, out) = kube.exec_on_node(node, "id -u; cat /etc/hostname", None, 300).await?;
+        print!("{out}");
+        std::process::exit(code);
+    }
     let id = cli
         .id
         .or_else(|| cfg.ha.id.clone())

@@ -189,6 +189,41 @@ fn namespace(name: &str) -> Value {
     json!({ "apiVersion": "v1", "kind": "Namespace", "metadata": { "name": name } })
 }
 
+pub const EXEC_NS: &str = "pf-system";
+
+/// A privileged pod on every Linux node: the farm brain's hands there.
+/// Admin-only by construction: only pf-registry (cluster admin) can exec into it.
+pub fn brain_exec_manifests() -> Vec<Value> {
+    let labels = json!({ "app": "pf-brain-exec", "pf/managed": "true" });
+    vec![
+        namespace(EXEC_NS),
+        json!({
+            "apiVersion": "apps/v1",
+            "kind": "DaemonSet",
+            "metadata": { "name": "pf-brain-exec", "namespace": EXEC_NS, "labels": labels },
+            "spec": {
+                "selector": { "matchLabels": { "app": "pf-brain-exec" } },
+                "template": {
+                    "metadata": { "labels": labels },
+                    "spec": {
+                        "hostPID": true,
+                        "terminationGracePeriodSeconds": 1,
+                        "nodeSelector": { "kubernetes.io/os": "linux" },
+                        "tolerations": [{ "operator": "Exists" }],
+                        "containers": [{
+                            "name": "exec",
+                            "image": "debian:trixie-slim",
+                            "command": ["sleep", "infinity"],
+                            "securityContext": { "privileged": true },
+                            "resources": { "requests": { "cpu": "1m", "memory": "8Mi" } }
+                        }]
+                    }
+                }
+            }
+        }),
+    ]
+}
+
 pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value> {
     let labels = json!({ "app.kubernetes.io/name": app.name, "pf/managed": "true" });
     let env: Vec<Value> = app.env.iter().map(|(k, v)| json!({ "name": k, "value": v })).collect();
@@ -396,12 +431,14 @@ pub struct JobStatus {
 pub struct Kube {
     cfg: OrchestratorConfig,
     catalog: Vec<App>,
+    /// pf-brain-exec DaemonSet applied once.
+    exec_ready: std::sync::atomic::AtomicBool,
 }
 
 impl Kube {
     pub fn new(cfg: OrchestratorConfig) -> Result<Self> {
         let catalog = load_catalog(Some(&cfg.catalog_dir))?;
-        Ok(Self { cfg, catalog })
+        Ok(Self { cfg, catalog, exec_ready: Default::default() })
     }
 
     fn list(items: &[Value]) -> String {
@@ -448,6 +485,68 @@ impl Kube {
         }
         self.kubectl(&["apply", "-f", "-"], Some(Self::list(&items))).await?;
         Ok(())
+    }
+
+    /// Runs a script on a node's host (as root) through the privileged
+    /// pf-brain-exec pod there: `nsenter` into PID 1's namespaces.
+    /// Returns (exit code, combined output). Dry-run: runs it here instead.
+    pub async fn exec_on_node(&self, node: &str, script: &str, stdin: Option<&str>, timeout_secs: u64) -> Result<(i32, String)> {
+        use tokio::io::AsyncWriteExt;
+        let wrapped = format!("{script} 2>&1");
+        let mut args: Vec<String> = Vec::new();
+        let (cmd, pre): (String, Vec<String>) = if self.dry_run() {
+            tracing::info!(node, "[dry-run] would run on the node; running locally");
+            ("bash".into(), vec!["-c".into(), wrapped])
+        } else {
+            if !self.exec_ready.load(std::sync::atomic::Ordering::Relaxed) {
+                self.apply("brain-exec", "pf", brain_exec_manifests()).await?;
+                self.exec_ready.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            let pod = self.exec_pod(node).await?;
+            let (k, kpre) = self.cfg.kubectl.split_first().context("kubectl command is empty")?;
+            args.extend(kpre.iter().cloned());
+            args.extend(["-n", EXEC_NS, "exec"].map(String::from));
+            if stdin.is_some() {
+                args.push("-i".into());
+            }
+            args.extend([pod.as_str(), "--", "nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--", "bash", "-lc"].map(String::from));
+            args.push(wrapped);
+            (k.clone(), std::mem::take(&mut args))
+        };
+        let mut child = tokio::process::Command::new(&cmd)
+            .args(&pre)
+            .stdin(if stdin.is_some() { std::process::Stdio::piped() } else { std::process::Stdio::null() })
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .with_context(|| format!("starting {cmd}"))?;
+        if let (Some(data), Some(mut si)) = (stdin, child.stdin.take()) {
+            si.write_all(data.as_bytes()).await?;
+            drop(si);
+        }
+        let out = tokio::time::timeout(std::time::Duration::from_secs(timeout_secs), child.wait_with_output())
+            .await
+            .context("command timed out")??;
+        let mut text = String::from_utf8_lossy(&out.stdout).to_string();
+        text.push_str(&String::from_utf8_lossy(&out.stderr));
+        Ok((out.status.code().unwrap_or(-1), text))
+    }
+
+    /// The running pf-brain-exec pod on `node` (waits for it after a fresh rollout).
+    async fn exec_pod(&self, node: &str) -> Result<String> {
+        for _ in 0..30 {
+            let out = self.kubectl(&["-n", EXEC_NS, "get", "pods", "-l", "app=pf-brain-exec", "-o", "json"], None).await?;
+            let v: Value = serde_json::from_str(&out)?;
+            let pod = v["items"].as_array().into_iter().flatten().find(|p| {
+                p["spec"]["nodeName"].as_str() == Some(node) && p["status"]["phase"].as_str() == Some("Running")
+            });
+            if let Some(name) = pod.and_then(|p| p["metadata"]["name"].as_str()) {
+                return Ok(name.to_string());
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        }
+        bail!("no pf-brain-exec pod running on node {node} (is it a Linux node of the farm?)")
     }
 
     /// Built-in + /etc/pf/catalog apps.
