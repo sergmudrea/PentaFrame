@@ -43,18 +43,18 @@ curl -s 127.0.0.1:7702/api/v1/leader | grep -q '"leader_id":"reg-a"' || fail "B 
 kubectl -n pf-system get lease pf-registry -o jsonpath='{.spec.holderIdentity}' | grep -q reg-a || fail "lease holder"
 pass "A leads, B follows, Lease holder is reg-a"
 code=$(curl -s -o /dev/null -w "%{http_code}" -H "$A" 127.0.0.1:7702/api/v1/nodes)
-[ "$code" = 307 ] || fail "follower should redirect, got $code"
-pass "follower redirects with 307"
+[ "$code" = 200 ] || fail "follower should proxy to the leader, got $code"
+pass "follower proxies API calls to the leader (auth header kept)"
 
 echo "== 2. node join through the follower"
-REG=$(curl -sL -X POST -H "$J" -d '{"machine_id":"ci-node-1","vendor":"LENOVO","model":"ThinkCentre M600","cpu_model":"J3710","cpu_threads":4,"ram_mb":7900,"disks":[{"name":"sda","size_gb":128,"rotational":false}],"nics":[],"agent_version":"ci"}' 127.0.0.1:7702/api/v1/nodes/register)
+REG=$(curl -s -X POST -H "$J" -d '{"machine_id":"ci-node-1","vendor":"LENOVO","model":"ThinkCentre M600","cpu_model":"J3710","cpu_threads":4,"ram_mb":7900,"disks":[{"name":"sda","size_gb":128,"rotational":false}],"nics":[],"agent_version":"ci"}' 127.0.0.1:7702/api/v1/nodes/register)
 ID=$(echo "$REG" | python3 -c 'import sys,json;print(json.load(sys.stdin)["node_id"])')
-curl -sfL -X POST -H "$A" 127.0.0.1:7702/api/v1/nodes/$ID/approve
-TK=$(curl -sL "127.0.0.1:7702/api/v1/nodes/$ID/ticket?machine_id=ci-node-1" | python3 -c 'import sys,json;print(json.load(sys.stdin)["ticket"])')
-JC=$(curl -sL -X POST -H "$J" -d "{\"node_id\":\"$ID\",\"ticket\":\"$TK\"}" 127.0.0.1:7702/api/v1/join/redeem)
+curl -sf -X POST -H "$A" 127.0.0.1:7702/api/v1/nodes/$ID/approve
+TK=$(curl -s "127.0.0.1:7702/api/v1/nodes/$ID/ticket?machine_id=ci-node-1" | python3 -c 'import sys,json;print(json.load(sys.stdin)["ticket"])')
+JC=$(curl -s -X POST -H "$J" -d "{\"node_id\":\"$ID\",\"ticket\":\"$TK\"}" 127.0.0.1:7702/api/v1/join/redeem)
 echo "$JC" | python3 -c 'import sys,json;d=json.load(sys.stdin);assert d["k3s"]["token"].startswith("K10"),d;assert d["labels"]["pf/ram-gb"]=="8";print("  hostname",d["hostname"],"labels",d["labels"])'
 pass "node registered via follower, approved, joined with the real k3s token"
-code=$(curl -sL -o /dev/null -w "%{http_code}" -X POST -H "$J" -d "{\"node_id\":\"$ID\",\"ticket\":\"$TK\"}" 127.0.0.1:7702/api/v1/join/redeem)
+code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "$J" -d "{\"node_id\":\"$ID\",\"ticket\":\"$TK\"}" 127.0.0.1:7702/api/v1/join/redeem)
 [ "$code" = 403 ] || fail "ticket reuse should be 403, got $code"
 pass "one-time ticket cannot be reused"
 

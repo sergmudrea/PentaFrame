@@ -49,6 +49,8 @@ struct AppState {
     db: Mutex<Db>,
     kube: orchestrator::Kube,
     election: leader::Election,
+    /// For proxying requests to the leader.
+    http: reqwest::Client,
 }
 type Shared = Arc<AppState>;
 
@@ -299,7 +301,7 @@ async fn heartbeat(
     if node.status == NodeStatus::Retired {
         return Err(err(StatusCode::GONE, "node retired"));
     }
-    let ip = peer.ip().to_string();
+    let ip = client_ip(&st, &headers, peer);
     db.touch(&node_id, now(), hb.load1, hb.mem_available_mb, hb.control, &ip)?;
     tracing::debug!(node = %node.name, load1 = hb.load1, mem_mb = hb.mem_available_mb, "heartbeat");
 
@@ -516,19 +518,82 @@ async fn leader_info(State(st): State<Shared>) -> Json<LeaderInfo> {
     })
 }
 
-/// Followers send every request to the leader (307 keeps method and body).
-async fn follow_leader(State(st): State<Shared>, req: Request, next: Next) -> Response {
-    let path = req.uri().path();
-    if !st.election.ha || st.election.is_leader() || path == "/healthz" || path == "/api/v1/leader" {
+const FWD_AUTH: &str = "x-pf-forward-auth";
+const FWD_CLIENT: &str = "x-pf-client-ip";
+
+/// Proof that a request was forwarded by another replica of this registry
+/// (all replicas share admin_token). Lets the leader trust the client IP header.
+fn forward_proof(st: &AppState) -> String {
+    sha256_hex(&format!("pf-forward:{}", st.cfg.admin_token))
+}
+
+/// Real client IP: the forwarding replica's header if the forward is authentic.
+fn client_ip(st: &AppState, headers: &HeaderMap, peer: SocketAddr) -> String {
+    let authentic = headers
+        .get(FWD_AUTH)
+        .and_then(|v| v.to_str().ok())
+        .map_or(false, |v| secret_eq(v, &forward_proof(st)));
+    if authentic {
+        if let Some(ip) = headers.get(FWD_CLIENT).and_then(|v| v.to_str().ok()) {
+            if ip.parse::<std::net::IpAddr>().is_ok() {
+                return ip.to_string();
+            }
+        }
+    }
+    peer.ip().to_string()
+}
+
+/// Followers transparently proxy every request to the leader. A redirect would
+/// not do: browsers and HTTP clients drop the Authorization header when a
+/// redirect goes to another host or port.
+async fn follow_leader(
+    State(st): State<Shared>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let path = req.uri().path().to_string();
+    if !st.election.ha || st.election.is_leader() || path == "/healthz" || path == "/api/v1/leader" || path == "/" {
         return next.run(req).await;
     }
-    match st.election.snapshot().leader_url {
-        Some(url) => {
-            let pq = req.uri().path_and_query().map(|p| p.as_str()).unwrap_or("/");
-            let loc = format!("{}{}", url.trim_end_matches('/'), pq);
-            (StatusCode::TEMPORARY_REDIRECT, [("location", loc)]).into_response()
+    if req.headers().contains_key(FWD_AUTH) {
+        // Already forwarded once and we are not leader either: stale view, don't loop.
+        return err(StatusCode::SERVICE_UNAVAILABLE, "leader is changing, retry in a few seconds").into_response();
+    }
+    let Some(leader) = st.election.snapshot().leader_url else {
+        return err(StatusCode::SERVICE_UNAVAILABLE, "no leader elected yet, retry in a few seconds").into_response();
+    };
+    let pq = req.uri().path_and_query().map(|p| p.as_str().to_string()).unwrap_or(path);
+    let url = format!("{}{}", leader.trim_end_matches('/'), pq);
+    let ip = client_ip(&st, req.headers(), peer);
+    let (parts, body) = req.into_parts();
+    let Ok(body) = axum::body::to_bytes(body, 1 << 20).await else {
+        return err(StatusCode::PAYLOAD_TOO_LARGE, "request too large").into_response();
+    };
+    let mut fwd = st.http.request(parts.method.clone(), &url).body(body);
+    for (k, v) in parts.headers.iter() {
+        let n = k.as_str();
+        if n != "host" && n != "content-length" && n != "connection" && n != FWD_CLIENT {
+            fwd = fwd.header(k, v);
         }
-        None => err(StatusCode::SERVICE_UNAVAILABLE, "no leader elected yet, retry in a few seconds").into_response(),
+    }
+    fwd = fwd.header(FWD_AUTH, forward_proof(&st)).header(FWD_CLIENT, ip);
+    match fwd.send().await {
+        Ok(resp) => {
+            let status = resp.status();
+            let ctype = resp.headers().get("content-type").cloned();
+            let bytes = resp.bytes().await.unwrap_or_default();
+            let mut out = Response::new(axum::body::Body::from(bytes));
+            *out.status_mut() = status;
+            if let Some(c) = ctype {
+                out.headers_mut().insert("content-type", c);
+            }
+            out
+        }
+        Err(e) => {
+            tracing::warn!(%leader, "forward to leader failed: {e}");
+            err(StatusCode::BAD_GATEWAY, "leader unreachable, retry in a few seconds").into_response()
+        }
     }
 }
 
@@ -589,7 +654,11 @@ async fn main() -> anyhow::Result<()> {
         anyhow::bail!("ha.enabled needs advertise_url (or PF_ADVERTISE_URL)");
     }
     let election = leader::Election::new(cfg.ha.enabled, id, url, cfg.ha.lease_secs);
-    let state = Arc::new(AppState { cfg, cfg_text, db: Mutex::new(db), kube, election });
+    let http = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(20))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()?;
+    let state = Arc::new(AppState { cfg, cfg_text, db: Mutex::new(db), kube, election, http });
 
     if state.election.ha {
         tokio::spawn(ha_loop(state.clone()));
