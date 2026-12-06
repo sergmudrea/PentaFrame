@@ -5,305 +5,518 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PENTAFRAME · ферма</title>
 <style>
+  /* ISA-101 style: a quiet grey control room; colour is kept for states that need attention. */
   :root {
-    --bg: #0e1113; --panel: #161a1d; --line: #262c31; --text: #e6e8ea; --muted: #8a949c;
-    --accent: #e8a33d; --ok: #4fbf7f; --warn: #e8a33d; --bad: #e05d5d; --idle: #5b6670;
-    --mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+    --bg: #d9dee2; --side: #cdd3d8; --surface: #eef1f3; --field: #fbfcfc; --ink: #1d2730; --muted: #56636e;
+    --line: #bcc4cb; --soft: #e2e6e9; --act: #24578a; --act-ink: #ffffff; --act-soft: #dbe6f0;
+    --ok: #2f8a55; --warn: #a8700f; --bad: #b8362a; --sleep: #4f7bb8; --accent: var(--warn);
+    --shadow: 0 1px 0 rgba(29,39,48,.06);
+    --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --r: 6px;
+    color-scheme: light;
   }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg: #1c2228; --side: #171c21; --surface: #242b32; --field: #1a2026; --ink: #e3e8eb; --muted: #97a3ad;
+    --line: #3a444d; --soft: #2b333a; --act: #6fa3d6; --act-ink: #0f1820; --act-soft: #263646;
+    --ok: #55c085; --warn: #e0a43a; --bad: #e46b5e; --sleep: #7ea6dc; color-scheme: dark; } }
+  :root[data-theme="dark"] {
+    --bg: #1c2228; --side: #171c21; --surface: #242b32; --field: #1a2026; --ink: #e3e8eb; --muted: #97a3ad;
+    --line: #3a444d; --soft: #2b333a; --act: #6fa3d6; --act-ink: #0f1820; --act-soft: #263646;
+    --ok: #55c085; --warn: #e0a43a; --bad: #e46b5e; --sleep: #7ea6dc; color-scheme: dark; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 16px;
-           padding: 14px 24px; border-bottom: 1px solid var(--line); position: sticky; top: 0;
-           background: rgba(14,17,19,.92); backdrop-filter: blur(6px); z-index: 2; }
-  .brand { font-family: var(--mono); font-weight: 700; letter-spacing: .12em; }
-  .brand b { color: var(--accent); }
-  .brand small { color: var(--muted); font-weight: 400; letter-spacing: .02em; margin-left: 10px; }
-  main { max-width: 1200px; margin: 0 auto; padding: 20px 24px 60px; }
-  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .14em; color: var(--muted);
-       margin: 32px 0 12px; font-weight: 600; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
-  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
-  .tile .v { font-family: var(--mono); font-size: 26px; font-weight: 600; }
-  .tile .v small { font-size: 14px; color: var(--muted); font-weight: 400; }
-  .tile .k { color: var(--muted); font-size: 12px; margin-top: 2px; }
-  .tile.alert { border-color: var(--accent); }
-  .tile.alert .v { color: var(--accent); }
-  .scroll { overflow-x: auto; border-radius: 10px; }
-  table { width: 100%; border-collapse: collapse; background: var(--panel);
-          border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-  th { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 600; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", sans-serif;
+         font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
+  a { color: var(--act); }
+
+  /* ---------- frame: side navigation + content ---------- */
+  #app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
+  .side { background: var(--side); border-right: 1px solid var(--line); position: sticky; top: 0; height: 100vh;
+          display: flex; flex-direction: column; padding: 18px 12px; gap: 18px; }
+  .brand { font-weight: 700; font-size: 17px; letter-spacing: .06em; padding: 0 10px; }
+  .brand b { color: var(--act); font-weight: 700; }
+  .farmstate { padding: 0 10px; font-size: 12px; color: var(--muted); line-height: 1.45; }
+  .farmstate .lamp { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: 1px; }
+  nav.menu { display: flex; flex-direction: column; gap: 2px; }
+  nav.menu a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r); color: var(--ink);
+               text-decoration: none; font-weight: 500; }
+  nav.menu a svg { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; opacity: .8; }
+  nav.menu a:hover { background: var(--soft); }
+  nav.menu a[aria-current="page"] { background: var(--surface); box-shadow: inset 3px 0 0 var(--act); color: var(--ink); }
+  nav.menu .count { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--warn); color: #fff;
+                    font-size: 11px; font-weight: 700; text-align: center; line-height: 18px; }
+  .side .foot { margin-top: auto; display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px; }
+  .side .foot .sub { width: 100%; padding: 0 6px; }
+
+  main { padding: 28px 36px 80px; max-width: 1180px; width: 100%; }
+  .view-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+  .view-head h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.01em; }
+  .view-head p { margin: 4px 0 0; color: var(--muted); max-width: 70ch; }
+
+  .block { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; margin-bottom: 18px; box-shadow: var(--shadow); }
+  .block > h2, .block-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
+  .block-head { margin-bottom: 12px; }
+  .block > h2 { margin-bottom: 12px; }
+  .block p.lead, .block-head p { margin: 3px 0 0; color: var(--muted); font-size: 13px; max-width: 75ch; }
+  .flat { background: transparent; border: 0; box-shadow: none; padding: 0; }
+
+  /* ---------- readouts (the instrument row) ---------- */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); background: var(--surface);
+           border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 18px; }
+  .tile { padding: 14px 18px 12px; position: relative; box-shadow: 1px 0 0 var(--line), 0 1px 0 var(--line); }
+  .tile .v { font-size: 30px; font-weight: 600; line-height: 1.1; letter-spacing: -.02em; }
+  .tile .v small { font-size: 14px; color: var(--muted); font-weight: 400; letter-spacing: 0; }
+  .tile .k { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  .tile.alert { box-shadow: inset 4px 0 0 var(--warn); }
+  .tile.alert .v { color: var(--warn); }
+  .hint { background: color-mix(in srgb, var(--warn) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line));
+          border-radius: var(--r); padding: 10px 14px; margin: 0 0 18px; font-size: 13px; }
+
+  /* ---------- tables ---------- */
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--soft); vertical-align: middle; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  tbody tr:hover td { background: color-mix(in srgb, var(--act-soft) 40%, transparent); }
   tr:last-child td { border-bottom: 0; }
-  td.mono, .mono { font-family: var(--mono); font-size: 13px; }
-  .sub { color: var(--muted); font-size: 12px; }
-  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-family: var(--mono); }
-  .badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--idle); }
-  .s-active::before { background: var(--ok); box-shadow: 0 0 0 3px rgba(79,191,127,.15); }
-  .s-pending::before { background: var(--warn); animation: pulse 1.6s infinite; }
-  .s-approved::before { background: var(--accent); }
-  .s-offline::before { background: var(--bad); }
-  .s-asleep::before { background: #5b8bd9; }
+  td.mono, .mono { font-family: var(--mono); font-size: 12.5px; }
+  .sub { color: var(--muted); font-size: 12.5px; }
+  .muted { color: var(--muted); }
+  .empty { color: var(--muted); padding: 22px; text-align: center; }
   td.hot { color: var(--bad); font-weight: 700; }
-  #logs { position: fixed; inset: 8vh 6vw; background: #0b0d0f; border: 1px solid var(--line); border-radius: 10px;
-          z-index: 4; display: flex; flex-direction: column; }
-  #logs header { position: static; }
-  #logs pre { margin: 0; padding: 14px; overflow: auto; flex: 1; font: 12px/1.5 var(--mono); white-space: pre-wrap; }
-  .crown { display: inline-block; font-family: var(--mono); font-size: 10px; letter-spacing: .08em;
-           color: #1a1206; background: var(--accent); border-radius: 4px; padding: 1px 6px; margin-left: 6px;
-           vertical-align: 2px; text-transform: uppercase; }
-  .crown.soft { background: transparent; color: var(--accent); border: 1px dashed var(--accent); }
-  .hint { color: var(--accent); font-size: 12px; margin-top: 8px; }
-  .os { display: inline-block; font-family: var(--mono); font-size: 10px; letter-spacing: .06em; border: 1px solid var(--line);
-        color: var(--muted); border-radius: 4px; padding: 1px 6px; margin-left: 6px; vertical-align: 2px; text-transform: uppercase; }
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; vertical-align: middle; }
-  .seg button { border: 0; border-radius: 0; margin: 0; }
-  .seg button.on { background: var(--accent); color: #1a1206; font-weight: 700; }
+
+  .badge { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; white-space: nowrap; }
+  .badge::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+  .s-active::before { background: var(--ok); }
+  .s-pending::before { background: var(--warn); animation: pulse 1.6s infinite; }
+  .s-approved::before { background: var(--warn); }
+  .s-offline::before { background: var(--bad); }
+  .s-offline { color: var(--bad); }
+  .s-asleep::before { background: var(--sleep); }
+  @keyframes pulse { 50% { opacity: .3; } }
+  @media (prefers-reduced-motion: reduce) { .s-pending::before { animation: none; } }
+  .crown { display: inline-block; font-size: 11px; font-weight: 600; color: var(--act-ink); background: var(--act);
+           border-radius: 4px; padding: 0 6px; margin-left: 6px; vertical-align: 1px; }
+  .crown.soft { background: transparent; color: var(--act); border: 1px dashed var(--act); }
+  .os { display: inline-block; font-size: 11px; border: 1px solid var(--line); color: var(--muted); border-radius: 4px;
+        padding: 0 6px; margin-left: 6px; vertical-align: 1px; }
   .vm-err { color: var(--bad); }
-  #task { position: fixed; inset: 6vh 4vw; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-          z-index: 4; display: flex; flex-direction: column; }
-  #task header { position: static; }
-  .step { border-left: 3px solid var(--line); padding: 4px 10px; margin: 8px 0; }
-  .step.risky { border-color: var(--accent); }
-  .step.bad { border-color: var(--bad); }
-  .bubble { padding: 8px 12px; border-radius: 12px; margin: 10px 0; max-width: 85%; white-space: pre-wrap; }
-  .bubble.me { background: var(--line); margin-left: auto; }
-  .bubble.ai { border: 1px solid var(--line); }
-  body.standalone [data-farm] { display: none !important; }
-  .step pre { margin: 4px 0 0; white-space: pre-wrap; font: 12px/1.45 var(--mono); color: var(--muted); max-height: 240px; overflow: auto; }
+  .bar { width: 90px; height: 6px; background: var(--soft); border-radius: 3px; overflow: hidden; display: inline-block; vertical-align: middle; }
+  .bar i { display: block; height: 100%; background: var(--muted); }
+  .bar i.hi { background: var(--warn); } .bar i.max { background: var(--bad); }
   .secret { filter: blur(5px); cursor: pointer; transition: filter .15s; }
   .secret:hover, .secret:active { filter: none; }
-  @keyframes pulse { 50% { opacity: .35; } }
-  .bar { width: 90px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; display: inline-block; vertical-align: middle; }
-  .bar i { display: block; height: 100%; background: var(--ok); }
-  .bar i.hi { background: var(--warn); } .bar i.max { background: var(--bad); }
-  button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 7px; cursor: pointer;
-           border: 1px solid var(--line); background: #1e2327; color: var(--text); }
+
+  /* ---------- controls ---------- */
+  button { font: inherit; font-size: 13px; font-weight: 500; padding: 6px 12px; border-radius: var(--r); cursor: pointer;
+           border: 1px solid var(--line); background: var(--field); color: var(--ink); white-space: nowrap; }
   button:hover { border-color: var(--muted); }
-  button.primary { background: var(--accent); color: #1a1206; border-color: var(--accent); font-weight: 600; }
+  button.primary { background: var(--act); color: var(--act-ink); border-color: var(--act); font-weight: 600; }
+  button.primary:hover { filter: brightness(1.08); }
   button.danger { color: var(--bad); }
   button.danger.armed { background: var(--bad); color: #fff; border-color: var(--bad); }
+  button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+  button.ghost:hover { color: var(--ink); background: var(--soft); }
   button:disabled { opacity: .5; cursor: default; }
-  .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px;
-          display: flex; flex-direction: column; gap: 8px; }
-  .card h3 { margin: 0; font-size: 15px; }
-  .card p { margin: 0; color: var(--muted); font-size: 13px; flex: 1; }
-  .card .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .card a { color: var(--accent); font-family: var(--mono); font-size: 12px; }
-  form.job { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; background: var(--panel);
-             border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 12px; }
-  form.job label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; vertical-align: middle; }
+  .seg button { border: 0; border-radius: 0; margin: 0; background: var(--field); }
+  .seg button.on { background: var(--act); color: var(--act-ink); font-weight: 600; }
+  input, select, textarea { font: inherit; font-size: 13.5px; background: var(--field); color: var(--ink);
+          border: 1px solid var(--line); border-radius: var(--r); padding: 7px 10px; width: 100%; }
+  textarea { resize: vertical; line-height: 1.45; }
+  textarea.code, input.code { font-family: var(--mono); font-size: 12.5px; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--act); box-shadow: 0 0 0 3px var(--act-soft); }
+  code.cmd { display: block; font: 12px var(--mono); background: var(--field); border: 1px solid var(--line);
+             border-radius: var(--r); padding: 8px 10px; word-break: break-all; user-select: all; }
+
+  /* forms: a grid of labelled fields */
+  form.job { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 14px; }
+  form.job label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--muted); font-weight: 500; }
   form.job .wide { grid-column: span 2; } form.job .full { grid-column: 1 / -1; }
-  input { font: inherit; font-family: var(--mono); font-size: 13px; background: var(--bg); color: var(--text);
-          border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; width: 100%; }
-  input:focus, select:focus { outline: none; border-color: var(--accent); }
-  select { font: inherit; font-size: 13px; background: var(--bg); color: var(--text); border: 1px solid var(--line);
-           border-radius: 7px; padding: 7px 9px; width: 100%; }
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-  .seg button { border: 0; border-radius: 0; }
-  .seg button.on { background: var(--accent); color: #1a1206; font-weight: 600; }
-  code.cmd { display: block; font: 12px var(--mono); background: var(--bg); border: 1px solid var(--line);
-             border-radius: 7px; padding: 8px; word-break: break-all; user-select: all; }
-  .empty { color: var(--muted); padding: 18px; text-align: center; }
-  #login { max-width: 380px; margin: 14vh auto; background: var(--panel); border: 1px solid var(--line);
-           border-radius: 12px; padding: 26px; display: flex; flex-direction: column; gap: 12px; }
-  #login h1 { margin: 0 0 4px; font-family: var(--mono); font-size: 18px; letter-spacing: .1em; }
-  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #2a3035;
-           border: 1px solid var(--line); padding: 10px 16px; border-radius: 8px; display: none; z-index: 5; }
-  #toast.err { border-color: var(--bad); color: #ffb3b3; }
-  .muted { color: var(--muted); }
-  @media (max-width: 800px) {
-    main { padding: 14px; } header { padding: 12px 14px; }
-    .hide-sm { display: none; } .node-hw { display: none; }
-    th, td { padding: 9px 8px; } form.job { grid-template-columns: 1fr 1fr; }
-    form.job .wide { grid-column: span 2; }
+  form.job .actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+  fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 16px 0 4px; grid-column: 1 / -1;
+             display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 14px; }
+  fieldset:first-of-type { border-top: 0; padding-top: 0; }
+  legend { font-weight: 600; font-size: 14px; color: var(--ink); padding: 0; float: left; width: 100%; grid-column: 1 / -1; margin-bottom: 0; }
+  legend + .note { grid-column: 1 / -1; margin: -6px 0 0; color: var(--muted); font-size: 12.5px; }
+  fieldset label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--muted); font-weight: 500; }
+
+  details.add { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 12px; }
+  details.add > summary { cursor: pointer; color: var(--act); font-weight: 600; list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+  details.add > summary::-webkit-details-marker { display: none; }
+  details.add > summary::before { content: "+"; font-size: 16px; line-height: 1; }
+  details.add[open] > summary::before { content: "−"; }
+  details.add > form, details.add > div { margin-top: 12px; }
+
+  /* cards inside blocks */
+  .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+  .card { background: var(--field); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px;
+          display: flex; flex-direction: column; gap: 8px; }
+  .card h3 { margin: 0; font-size: 14.5px; font-weight: 600; }
+  .card p { margin: 0; color: var(--muted); font-size: 13px; flex: 1; }
+  .card .seg { align-self: flex-start; }
+  .card .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .card a { font-family: var(--mono); font-size: 12px; }
+
+  /* ---------- assistant composer ---------- */
+  .composer { border: 1px solid var(--line); border-radius: 8px; background: var(--field); padding: 10px 12px; }
+  .composer:focus-within { border-color: var(--act); box-shadow: 0 0 0 3px var(--act-soft); }
+  .composer textarea { border: 0; padding: 4px 2px; background: transparent; box-shadow: none !important; font-size: 15px; min-height: 64px; }
+  .composer .tools { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+  .composer .tools .grow { flex: 1; }
+  .composer.drop { border-style: dashed; border-color: var(--act); background: var(--act-soft); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface);
+          border-radius: 14px; padding: 2px 4px 2px 10px; font-size: 12.5px; max-width: 280px; }
+  .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip .sz { color: var(--muted); flex: none; }
+  .chip button { border: 0; background: transparent; padding: 0 6px; color: var(--muted); font-size: 15px; line-height: 1; }
+  .chip.up { opacity: .6; } .chip.fail { border-color: var(--bad); color: var(--bad); }
+
+  /* ---------- overlays ---------- */
+  .overlay-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px;
+                  border-bottom: 1px solid var(--line); }
+  .overlay-head .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #logs, #task { position: fixed; z-index: 4; background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+                 display: flex; flex-direction: column; box-shadow: 0 18px 60px rgba(0,0,0,.28); }
+  #logs { inset: 7vh 6vw; }
+  #logs pre { margin: 0; padding: 14px 16px; overflow: auto; flex: 1; font: 12px/1.5 var(--mono); white-space: pre-wrap; }
+  #task { top: 0; right: 0; bottom: 0; width: min(760px, 100vw); border-radius: 0; border-width: 0 0 0 1px; }
+  #taskBody { overflow: auto; flex: 1; padding: 16px 18px; }
+  #taskReply { padding: 10px 14px; border-top: 1px solid var(--line); }
+  .step { border-left: 3px solid var(--line); padding: 4px 10px; margin: 8px 0; }
+  .step.risky { border-color: var(--warn); }
+  .step.bad { border-color: var(--bad); }
+  .step pre { margin: 4px 0 0; white-space: pre-wrap; font: 12px/1.45 var(--mono); color: var(--muted); max-height: 240px; overflow: auto; }
+  .bubble { padding: 9px 13px; border-radius: 12px; margin: 10px 0; max-width: 85%; white-space: pre-wrap; }
+  .bubble.me { background: var(--act-soft); margin-left: auto; }
+  .bubble.ai { background: var(--field); border: 1px solid var(--line); }
+  #task .hint { margin-top: 10px; }
+
+  #login { max-width: 400px; margin: 14vh auto; background: var(--surface); border: 1px solid var(--line);
+           border-radius: 10px; padding: 28px; display: flex; flex-direction: column; gap: 12px; }
+  #login h1 { margin: 0 0 4px; font-size: 20px; letter-spacing: .06em; }
+  #login h1 b { color: var(--act); }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--surface);
+           padding: 10px 16px; border-radius: var(--r); display: none; z-index: 6; max-width: 90vw; }
+  #toast.err { background: var(--bad); color: #fff; }
+
+  body.standalone [data-farm] { display: none !important; }
+
+  @media (max-width: 860px) {
+    #app { grid-template-columns: minmax(0, 1fr); }
+    .side { position: sticky; top: 0; z-index: 3; height: auto; flex-direction: row; align-items: center; padding: 8px 10px; gap: 10px;
+            border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+    .farmstate, .side .foot .sub { display: none; }
+    nav.menu { flex-direction: row; }
+    nav.menu a { padding: 6px 9px; white-space: nowrap; }
+    nav.menu a span.lbl { display: none; }
+    nav.menu a[aria-current="page"] span.lbl { display: inline; }
+    nav.menu a[aria-current="page"] { box-shadow: inset 0 -3px 0 var(--act); }
+    .side .foot { margin: 0 0 0 auto; flex-wrap: nowrap; }
+    main { padding: 18px 14px 60px; }
+    .block { padding: 14px; }
+    .hide-sm, .node-hw { display: none; }
+    th, td { padding: 9px 8px; }
+    form.job, fieldset { grid-template-columns: 1fr 1fr; }
+    form.job .wide, fieldset .wide { grid-column: span 2; }
   }
 </style>
 </head>
 <body>
 
 <div id="login" hidden>
-  <h1>PENTA<b style="color:var(--accent)">FRAME</b></h1>
+  <h1>PENTA<b>FRAME</b></h1>
   <div class="muted">Введите токен администратора из <span class="mono">/etc/pf/registry.toml</span></div>
   <input id="tok" type="password" placeholder="admin_token" autocomplete="current-password">
   <input id="otp" inputmode="numeric" maxlength="6" placeholder="код 2FA из приложения" autocomplete="one-time-code" hidden>
   <button class="primary" id="loginBtn">Войти</button>
-  <button class="lang" data-lang-toggle>EN / RU</button>
+  <button class="ghost" data-lang-toggle>English</button>
 </div>
 
 <div id="app" hidden>
-  <header>
-    <div class="brand">PENTA<b>FRAME</b><small>ферма · <span id="mode"></span> · <span id="leader"></span></small></div>
-    <div><span class="sub" id="updated"></span> <button class="lang" data-lang-toggle>EN / RU</button> <button id="logout">Выйти</button></div>
-  </header>
+  <aside class="side">
+    <div class="brand">PENTA<b>FRAME</b></div>
+    <div class="farmstate"><span class="lamp"></span><span id="mode"></span><br><span id="leader"></span></div>
+    <nav class="menu" id="menu" aria-label="Разделы">
+      <a href="#assistant" data-go="assistant"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg><span class="lbl" id="navAssistant">Ассистент</span><span class="count" id="cntAssistant" hidden></span></a>
+      <a href="#farm" data-go="farm" data-farm><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg><span class="lbl">Ферма</span><span class="count" id="cntFarm" hidden></span></a>
+      <a href="#apps" data-go="apps" data-farm><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span class="lbl">Приложения</span></a>
+      <a href="#jobs" data-go="jobs" data-farm><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/><path d="M17 15l3 3-3 3"/></svg><span class="lbl">Вычисления</span></a>
+      <a href="#devices" data-go="devices" data-farm><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="10" rx="1"/><path d="M9 20h6M12 14v6"/></svg><span class="lbl">Устройства</span></a>
+      <a href="#access" data-go="access"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span class="lbl">Доступ</span></a>
+      <a href="#settings" data-go="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span class="lbl">Настройки</span></a>
+    </nav>
+    <div class="foot">
+      <span class="sub" id="updated"></span>
+      <button class="ghost" data-lang-toggle title="Язык">EN / RU</button>
+      <button class="ghost" id="themeBtn" title="Светлая или тёмная тема" aria-label="Светлая или тёмная тема"><svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:-3px"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
+      <button class="ghost" id="logout">Выйти</button>
+    </div>
+  </aside>
+
   <main>
-    <div class="tiles" id="tiles" data-farm></div>
-    <div class="hint" id="quorum" hidden></div>
+    <!-- ================= Assistant ================= -->
+    <section class="view" data-view="assistant">
+      <div class="view-head"><div><h1 id="brainTitle">Ассистент фермы</h1>
+        <p>Напишите, что нужно сделать: ассистент выполнит это на ферме, а второй ИИ проверит результат. Опасные шаги он сначала спросит у вас.</p></div></div>
+      <div class="block">
+        <form id="brainTask">
+          <div class="composer" id="composer">
+            <textarea name="goal" rows="3" required placeholder="Например: поставь Nextcloud и настрой его на данные в /srv/cloud; или: собери из файлов в /srv/reports один отчёт в docx"></textarea>
+            <div class="chips" id="taskFiles"></div>
+            <div class="tools">
+              <button type="button" class="ghost" data-attach="taskFiles" title="Приложить файлы">📎 Приложить файлы</button>
+              <span class="sub grow">или перетащите их сюда</span>
+              <button class="primary" type="submit">Выполнить</button>
+            </div>
+          </div>
+        </form>
+      </div>
+      <div class="block">
+        <div class="block-head"><h2>Задачи ассистента</h2></div>
+        <div class="scroll"><table>
+          <thead><tr><th>Задача</th><th>Состояние</th><th>Шаги</th><th class="hide-sm">Токены</th><th></th></tr></thead>
+          <tbody id="brainTasks"></tbody>
+        </table></div>
+      </div>
+      <div class="block">
+        <div class="block-head"><h2>Где ещё говорить с ассистентом</h2>
+          <p>Open WebUI, LibreChat, Chatbox и другие чат-приложения подключаются по ключу; Telegram — через своего бота.</p></div>
+        <div class="apps" id="chat"></div>
+        <details class="add"><summary>Создать ключ для чат-приложения</summary>
+          <form class="job" id="keyForm">
+            <label class="wide">Имя ключа<input name="name" placeholder="webui" pattern="[A-Za-z0-9_-]{1,40}" required></label>
+            <div class="actions"><button class="primary" type="submit">Создать ключ для чата</button></div>
+          </form>
+        </details>
+        <div id="keyNew" hidden class="card" style="margin-top:12px"></div>
+        <details class="add"><summary>Подключить бота Telegram</summary>
+          <form class="job" id="tgForm">
+            <label class="full">Токен бота Telegram (от @BotFather)<input name="token" type="password" placeholder="123456:ABC…"></label>
+            <div class="actions"><button class="primary" type="submit">Подключить бота</button></div>
+          </form>
+        </details>
+      </div>
+    </section>
 
-    <h2 id="brainTitle">Мозг фермы</h2>
-    <form class="job" id="brainTask">
-      <label class="wide" style="flex:1 1 100%">Задача для ИИ<textarea name="goal" rows="2" placeholder="Например: поставь Nextcloud и настрой его на данные в /srv/cloud; или: собери из файлов в /srv/reports один отчёт в docx" required style="width:100%;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
-      <label style="justify-content:flex-end"><button class="primary" type="submit">Выполнить</button></label>
-    </form>
-    <div class="scroll" style="margin-top:12px"><table>
-      <thead><tr><th>Задача</th><th>Состояние</th><th>Шаги</th><th class="hide-sm">Токены</th><th></th></tr></thead>
-      <tbody id="brainTasks"></tbody>
-    </table></div>
-    <details style="margin-top:12px"><summary class="sub">Настройки мозга (ключ DeepSeek, проверяющий, безопасность)</summary>
-    <form class="job" id="brainForm" style="margin-top:8px">
-      <label>Ключ API<input name="api_key" type="password" placeholder="пусто = не менять"></label>
-      <label>Адрес API<input name="base_url" value="https://api.deepseek.com"></label>
-      <label>Модель-исполнитель<input name="planner_model" value="deepseek-flash"></label>
-      <label>Проверяющий<select name="verifier"><option value="external">внешний ИИ</option><option value="local">внутренний ИИ фермы</option><option value="off">без проверки</option></select></label>
-      <label>Модель-проверяющий<input name="verifier_model" value="deepseek-v4-pro"></label>
-      <label>Внутренний ИИ (адрес)<input name="local_url" value="http://127.0.0.1:31434/v1"></label>
-      <label>Внутренняя модель<input name="local_model" value="qwen3:4b"></label>
-      <label>Только внутренний ИИ<select name="local_only"><option value="0">нет</option><option value="1">да, ничего не отправлять наружу</option></select></label>
-      <label>Одобрение шагов<select name="policy"><option value="safe_auto">спрашивать только опасные</option><option value="ask_all">спрашивать всё</option><option value="auto_all">ничего не спрашивать</option></select></label>
-      <label>Лимит шагов<input name="max_steps" type="number" value="40"></label>
-      <label class="full">Другие ИИ: по строке «имя адрес ключ» (OpenAI, OpenRouter, Groq, ещё один DeepSeek…)
-        <textarea name="providers" rows="2" placeholder="openrouter https://openrouter.ai/api/v1 sk-or-…" style="width:100%;font:12px var(--mono);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
-      <label class="wide">Цепочка исполнителей<input name="planner_chain" placeholder="main/deepseek-flash, openrouter/qwen/qwen3-coder, local/qwen3:4b"></label>
-      <label class="wide">Цепочка проверяющих<input name="verifier_chain" placeholder="main/deepseek-v4-pro, openrouter/anthropic/claude-sonnet-4.5"></label>
-      <label class="full">Другие фермы для поручений: по строке «имя адрес токен»
-        <textarea name="farms" rows="2" placeholder="home https://192.168.1.10:8443 admin-token" style="width:100%;font:12px var(--mono);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
-      <label class="full">Задачи по расписанию: по строке «когда | что сделать». Когда: 03:00, пн,пт 03:00 или каждые 6 ч
-        <textarea name="schedules" rows="3" placeholder="03:00 | проверь, что ночной бэкап на NAS прошёл, и пришли итог
-каждые 6 ч | проверь свободное место на дисках" style="width:100%;font:12px var(--mono);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
-      <label class="full">Память: что агент помнит между разговорами (по строке; он дополняет сам)
-        <textarea name="memory" rows="3" placeholder="NAS: nas.pf-ext, данные в /srv" style="width:100%;font:12px var(--mono);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
-      <label class="wide">Распознавание речи (адрес, для голосовых в Telegram)<input name="stt_url" placeholder="http://127.0.0.1:30800/v1"></label>
-      <label>Ключ распознавания<input name="stt_key" type="password" placeholder="пусто = не менять"></label>
-      <label>Модель распознавания<input name="stt_model" value="Systran/faster-whisper-small"></label>
-      <label class="full">Инструменты MCP: по строке «имя адрес» или «имя команда». Ключи: ИМЯ=значение, заголовки: bearer=токен; noask — без подтверждения
-        <textarea name="mcp" rows="3" placeholder="canva npx -y mcp-remote https://mcp.canva.com/mcp
+    <!-- ================= Farm ================= -->
+    <section class="view" data-view="farm" data-farm hidden>
+      <div class="view-head"><div><h1>Ферма</h1><p>Все компьютеры фермы и их состояние.</p></div></div>
+      <div class="tiles" id="tiles"></div>
+      <div class="hint" id="quorum" hidden></div>
+      <div class="block">
+        <div class="block-head"><h2>Узлы</h2></div>
+        <div class="scroll"><table>
+          <thead><tr>
+            <th>Узел</th><th>Статус</th><th>Роль</th><th>Потоки</th><th>Память</th>
+            <th>Нагрузка</th><th>°C</th><th class="hide-sm">Диск</th><th class="hide-sm">Адрес</th><th></th>
+          </tr></thead>
+          <tbody id="nodes"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ================= Apps ================= -->
+    <section class="view" data-view="apps" data-farm hidden>
+      <div class="view-head"><div><h1>Приложения</h1><p>Установка в один клик: ферма сама выберет подходящий компьютер и перенесёт приложение, если он выключится.</p></div></div>
+      <div class="block flat"><div class="apps" id="apps"></div></div>
+      <div class="block">
+        <div class="block-head"><h2>Своё приложение</h2><p>Любой образ Docker как пункт каталога.</p></div>
+        <details class="add"><summary>Добавить своё приложение</summary>
+          <form class="job" id="appForm">
+            <label class="wide">Название (латиницей)<input name="name" placeholder="nextcloud" required pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?" maxlength="50"></label>
+            <label class="wide">Заголовок<input name="title" placeholder="Облако" required></label>
+            <label class="wide">Образ Docker<input name="image" placeholder="nextcloud:stable" required></label>
+            <label>Порт внутри<input name="container_port" type="number" min="1" max="65535" value="80"></label>
+            <label>Порт фермы<input name="node_port" type="number" min="30000" max="32767" value="30500"></label>
+            <label class="wide">Папка данных<input name="data_path" placeholder="/var/www/html"></label>
+            <label>Мин. RAM, ГБ<input name="min_node_ram_gb" type="number" min="0" value="1"></label>
+            <label>Память, МБ<input name="mem_mb" type="number" min="16" value="512"></label>
+            <div class="actions"><button class="primary" type="submit">Добавить в каталог</button></div>
+          </form>
+        </details>
+      </div>
+    </section>
+
+    <!-- ================= Jobs ================= -->
+    <section class="view" data-view="jobs" data-farm hidden>
+      <div class="view-head"><div><h1>Вычисления</h1><p>Большая работа, разрезанная на части: каждая часть идёт на свободный компьютер фермы.</p></div></div>
+      <div class="block">
+        <div class="block-head"><h2>Запущенные</h2></div>
+        <div class="scroll"><table>
+          <thead><tr><th>Задача</th><th>Образ</th><th>Прогресс</th><th>Идут</th><th>Ошибки</th><th></th></tr></thead>
+          <tbody id="jobs"></tbody>
+        </table></div>
+        <details class="add"><summary>Новая задача</summary>
+          <form class="job" id="jobForm">
+            <label class="wide">Название<input name="name" placeholder="render-1" required pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?" maxlength="50"></label>
+            <label class="wide">Образ<input name="image" placeholder="alpine:3" required></label>
+            <label>Частей<input name="completions" type="number" min="1" max="1000" value="4"></label>
+            <label>Одновременно<input name="parallelism" type="number" min="1" max="100" value="2"></label>
+            <label class="full">Команда (каждая часть получает свой номер в $JOB_COMPLETION_INDEX)
+              <input name="cmd" class="code" placeholder='echo "часть $JOB_COMPLETION_INDEX на $(hostname)"'></label>
+            <label>CPU, милли<input name="cpu_millis" type="number" min="10" value="500"></label>
+            <label>Память, МБ<input name="mem_mb" type="number" min="16" value="256"></label>
+            <label>Мин. RAM узла, ГБ<input name="min_node_ram_gb" type="number" min="0" value="0"></label>
+            <label>Предпочитать роль<input name="prefer_role" placeholder="compute"></label>
+            <div class="actions"><button class="primary" type="submit">Запустить на ферме</button></div>
+          </form>
+        </details>
+      </div>
+    </section>
+
+    <!-- ================= Devices ================= -->
+    <section class="view" data-view="devices" data-farm hidden>
+      <div class="view-head"><div><h1>Устройства</h1><p>Что подключено к ферме, но само в неё не входит.</p></div></div>
+      <div class="block">
+        <div class="block-head"><h2>Внешние устройства</h2>
+          <p>NAS, принтеры, камеры, серверы в сети. Приложения фермы видят их по имени <span class="mono">имя.pf-ext.svc.cluster.local</span>.</p></div>
+        <div class="scroll"><table>
+          <thead><tr><th>Имя</th><th>Тип</th><th>Адрес</th><th>Порты</th><th>NFS</th><th></th></tr></thead>
+          <tbody id="devices"></tbody>
+        </table></div>
+        <details class="add"><summary>Подключить устройство</summary>
+          <form class="job" id="devForm">
+            <label class="wide">Имя<input name="name" placeholder="synology" required pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?"></label>
+            <label>Тип<select name="kind"><option value="nas">NAS</option><option value="printer">принтер</option><option value="camera">камера</option><option value="server">сервер</option><option value="other">другое</option></select></label>
+            <label class="wide">IP-адрес<input name="address" placeholder="10.77.0.20" required></label>
+            <label>Порты через запятую<input name="ports" placeholder="2049, 5000" required></label>
+            <label class="wide">Папка NFS (для NAS)<input name="nfs_path" placeholder="/volume1/pf"></label>
+            <div class="actions"><button class="primary" type="submit">Подключить</button></div>
+          </form>
+        </details>
+      </div>
+      <div class="block">
+        <div class="block-head"><h2>USB по сети</h2>
+          <p>USB-устройства узлов (флешки, ключи, программаторы, адаптеры). Раздайте устройство, и на ноутбуке в сети фермы или по VPN оно подключится как вставленное в него (USB/IP).</p></div>
+        <div class="scroll"><table>
+          <thead><tr><th>Устройство</th><th>Узел</th><th>Как подключить</th><th></th></tr></thead>
+          <tbody id="usb"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ================= Access ================= -->
+    <section class="view" data-view="access" hidden>
+      <div class="view-head"><div><h1>Доступ</h1><p>Вход в ферму из интернета и письма о том, что она в сети.</p></div></div>
+      <div class="block flat"><div class="apps" id="remote"></div></div>
+      <div class="block">
+        <div class="block-head"><h2>Устройства в VPN</h2><p>Телефон или ноутбук получит свой ключ и QR-код для приложения WireGuard.</p></div>
+        <form class="job" id="peerForm">
+          <label class="wide">Устройство<input name="name" placeholder="my-phone" pattern="[a-z0-9-]{1,32}" required></label>
+          <div class="actions" style="grid-column:auto / span 4;align-items:flex-end"><button class="primary" type="submit">Добавить устройство в VPN</button></div>
+        </form>
+        <div id="peerNew" hidden class="card" style="margin-top:12px"></div>
+      </div>
+      <div class="block">
+        <div class="block-head"><h2>Почта</h2><p>Куда писать, что ферма включилась, и как в неё войти.</p></div>
+        <form class="job" id="notifyForm">
+          <label class="wide">Почтовый сервис отправителя<select id="mailPreset"></select></label>
+          <label class="wide">Логин почты<input name="smtp_user" placeholder="farm.sender@gmail.com"></label>
+          <label class="wide">Пароль приложения<input name="smtp_password" type="password" placeholder="пусто = не менять"></label>
+          <p class="sub full" id="mailHint" style="margin:-4px 0 0"></p>
+          <label class="wide">Куда писать<input name="email" type="email" placeholder="me@example.org"></label>
+          <label class="wide">SMTP-сервер<input name="smtp_host" placeholder="smtp.gmail.com"></label>
+          <label>Порт<input name="smtp_port" type="number" value="587"></label>
+          <label>Раз в сутки<select name="daily"><option value="1">да</option><option value="0">только при включении</option></select></label>
+          <div class="actions"><button class="primary" type="submit">Сохранить почту</button></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ================= Settings ================= -->
+    <section class="view" data-view="settings" hidden>
+      <div class="view-head"><div><h1>Настройки</h1><p>Ассистент, модели ИИ и правила фермы.</p></div></div>
+      <div class="block">
+        <div class="block-head"><h2>Ассистент</h2></div>
+        <form class="job" id="brainForm">
+          <fieldset>
+            <legend>Основной ИИ</legend>
+            <p class="note">По умолчанию DeepSeek: исполнитель делает, проверяющий проверяет результат.</p>
+            <label class="wide">Ключ API<input name="api_key" type="password" placeholder="пусто = не менять"></label>
+            <label class="wide">Адрес API<input name="base_url" value="https://api.deepseek.com"></label>
+            <label>Модель-исполнитель<input name="planner_model" value="deepseek-flash"></label>
+            <label>Модель-проверяющий<input name="verifier_model" value="deepseek-v4-pro"></label>
+            <label class="wide">Проверяющий<select name="verifier"><option value="external">внешний ИИ</option><option value="local">внутренний ИИ фермы</option><option value="off">без проверки</option></select></label>
+            <label class="wide">Одобрение шагов<select name="policy"><option value="safe_auto">спрашивать только опасные</option><option value="ask_all">спрашивать всё</option><option value="auto_all">ничего не спрашивать</option></select></label>
+            <label>Лимит шагов<input name="max_steps" type="number" value="40"></label>
+          </fieldset>
+          <fieldset>
+            <legend>Внутренний ИИ фермы</legend>
+            <label class="wide">Внутренний ИИ (адрес)<input name="local_url" value="http://127.0.0.1:31434/v1"></label>
+            <label class="wide">Внутренняя модель<input name="local_model" value="qwen3:4b"></label>
+            <label class="wide">Только внутренний ИИ<select name="local_only"><option value="0">нет</option><option value="1">да, ничего не отправлять наружу</option></select></label>
+          </fieldset>
+          <fieldset>
+            <legend>Другие ИИ и запасные варианты</legend>
+            <label class="full">Другие ИИ: по строке «имя адрес ключ» (OpenAI, OpenRouter, Groq, ещё один DeepSeek…)
+              <textarea name="providers" class="code" rows="2" placeholder="openrouter https://openrouter.ai/api/v1 sk-or-…"></textarea></label>
+            <label class="full">Цепочка исполнителей<input name="planner_chain" class="code" placeholder="main/deepseek-flash, openrouter/qwen/qwen3-coder, local/qwen3:4b"></label>
+            <label class="full">Цепочка проверяющих<input name="verifier_chain" class="code" placeholder="main/deepseek-v4-pro, openrouter/anthropic/claude-sonnet-4.5"></label>
+          </fieldset>
+          <fieldset>
+            <legend>Расписание и память</legend>
+            <label class="full">Задачи по расписанию: по строке «когда | что сделать». Когда: 03:00, пн,пт 03:00 или каждые 6 ч
+              <textarea name="schedules" class="code" rows="3" placeholder="03:00 | проверь, что ночной бэкап на NAS прошёл, и пришли итог
+каждые 6 ч | проверь свободное место на дисках"></textarea></label>
+            <label class="full">Память: что агент помнит между разговорами (по строке; он дополняет сам)
+              <textarea name="memory" class="code" rows="3" placeholder="NAS: nas.pf-ext, данные в /srv"></textarea></label>
+          </fieldset>
+          <fieldset>
+            <legend>Голосовые сообщения</legend>
+            <label class="wide">Распознавание речи (адрес, для голосовых в Telegram)<input name="stt_url" placeholder="http://127.0.0.1:30800/v1"></label>
+            <label class="wide">Ключ распознавания<input name="stt_key" type="password" placeholder="пусто = не менять"></label>
+            <label class="wide">Модель распознавания<input name="stt_model" value="Systran/faster-whisper-small"></label>
+          </fieldset>
+          <fieldset>
+            <legend>Инструменты MCP</legend>
+            <label class="full">Инструменты MCP: по строке «имя адрес» или «имя команда». Ключи: ИМЯ=значение, заголовки: bearer=токен; noask — без подтверждения
+              <textarea name="mcp" class="code" rows="3" placeholder="canva npx -y mcp-remote https://mcp.canva.com/mcp
 elevenlabs uvx elevenlabs-mcp ELEVENLABS_API_KEY=sk_…
-github https://api.githubcopilot.com/mcp/ bearer=ghp_…" style="width:100%;font:12px var(--mono);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
-      <label class="full">Сертификат этих ферм (PEM из /etc/pf/ca.crt), если они на своём центре сертификатов
-        <textarea name="farm_ca" rows="2" placeholder="-----BEGIN CERTIFICATE-----" style="width:100%;font:12px var(--mono);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
-      <label style="justify-content:flex-end"><button class="primary" type="submit">Сохранить</button></label>
-    </form></details>
-    <details style="margin-top:12px"><summary class="sub">Окна чата: Open WebUI, LibreChat, Chatbox, Telegram</summary>
-      <div class="apps" id="chat" style="margin-top:8px"></div>
-      <form class="job" id="keyForm" style="margin-top:8px">
-        <label>Имя ключа<input name="name" placeholder="webui" pattern="[A-Za-z0-9_-]{1,40}" required></label>
-        <label style="justify-content:flex-end"><button class="primary" type="submit">Создать ключ для чата</button></label>
-      </form>
-      <div id="keyNew" hidden class="card" style="margin-top:8px"></div>
-      <form class="job" id="tgForm" style="margin-top:8px">
-        <label class="wide">Токен бота Telegram (от @BotFather)<input name="token" type="password" placeholder="123456:ABC…"></label>
-        <label style="justify-content:flex-end"><button class="primary" type="submit">Подключить бота</button></label>
-      </form>
-    </details>
-
-    <div data-farm>
-    <h2>Узлы</h2>
-    <div class="scroll"><table>
-      <thead><tr>
-        <th>Узел</th><th>Статус</th><th>Роль</th><th>Потоки</th><th>Память</th>
-        <th>Нагрузка</th><th>°C</th><th class="hide-sm">Диск</th><th class="hide-sm">Адрес</th><th></th>
-      </tr></thead>
-      <tbody id="nodes"></tbody>
-    </table></div>
-
-    <h2>Сервисы</h2>
-    <div class="apps" id="apps"></div>
-
-    <h2>Свои приложения</h2>
-    <form class="job" id="appForm">
-      <label class="wide">Название (латиницей)<input name="name" placeholder="nextcloud" required pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?" maxlength="50"></label>
-      <label class="wide">Заголовок<input name="title" placeholder="Облако" required></label>
-      <label class="wide">Образ Docker<input name="image" placeholder="nextcloud:stable" required></label>
-      <label>Порт внутри<input name="container_port" type="number" min="1" max="65535" value="80"></label>
-      <label>Порт фермы<input name="node_port" type="number" min="30000" max="32767" value="30500"></label>
-      <label class="wide">Папка данных<input name="data_path" placeholder="/var/www/html"></label>
-      <label>Мин. RAM, ГБ<input name="min_node_ram_gb" type="number" min="0" value="1"></label>
-      <label>Память, МБ<input name="mem_mb" type="number" min="16" value="512"></label>
-      <label class="wide" style="justify-content:flex-end"><button class="primary" type="submit">Добавить в каталог</button></label>
-    </form>
-
-    <h2>Внешние устройства</h2>
-    <div class="sub" style="margin-bottom:8px">NAS, принтеры, камеры, серверы в сети. Приложения фермы видят их по имени <span class="mono">имя.pf-ext.svc.cluster.local</span>.</div>
-    <div class="scroll"><table>
-      <thead><tr><th>Имя</th><th>Тип</th><th>Адрес</th><th>Порты</th><th>NFS</th><th></th></tr></thead>
-      <tbody id="devices"></tbody>
-    </table></div>
-    <form class="job" id="devForm" style="margin-top:12px">
-      <label class="wide">Имя<input name="name" placeholder="synology" required pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?"></label>
-      <label>Тип<select name="kind"><option value="nas">NAS</option><option value="printer">принтер</option><option value="camera">камера</option><option value="server">сервер</option><option value="other">другое</option></select></label>
-      <label>IP-адрес<input name="address" placeholder="10.77.0.20" required></label>
-      <label class="wide">Порты через запятую<input name="ports" placeholder="2049, 5000" required></label>
-      <label class="wide">Папка NFS (для NAS)<input name="nfs_path" placeholder="/volume1/pf"></label>
-      <label class="wide" style="justify-content:flex-end"><button class="primary" type="submit">Подключить</button></label>
-    </form>
-
-    <h2>Настройки фермы</h2>
-    <div class="apps" id="settings"></div>
-
-    </div>
-    <h2>Удалённый доступ</h2>
-    <div class="apps" id="remote"></div>
-    <form class="job" id="peerForm" style="margin-top:12px">
-      <label>Устройство<input name="name" placeholder="my-phone" pattern="[a-z0-9-]{1,32}" required></label>
-      <label style="justify-content:flex-end"><button class="primary" type="submit">Добавить устройство в VPN</button></label>
-    </form>
-    <div id="peerNew" hidden class="card" style="margin-top:12px"></div>
-    <div data-farm>
-    <h3 style="margin-top:18px">USB по сети</h3>
-    <p class="sub">USB-устройства узлов (флешки, ключи, программаторы, адаптеры). Раздайте устройство, и на ноутбуке в сети фермы или по VPN оно подключится как вставленное в него (USB/IP).</p>
-    <div class="scroll"><table>
-      <thead><tr><th>Устройство</th><th>Узел</th><th>Как подключить</th><th></th></tr></thead>
-      <tbody id="usb"></tbody>
-    </table></div>
-    </div>
-    <form class="job" id="notifyForm" style="margin-top:12px">
-      <label>Куда писать<input name="email" type="email" placeholder="me@example.org"></label>
-      <label>SMTP-сервер<input name="smtp_host" placeholder="smtp.gmail.com"></label>
-      <label>Порт<input name="smtp_port" type="number" value="587"></label>
-      <label>Логин почты<input name="smtp_user" placeholder="farm.sender@gmail.com"></label>
-      <label>Пароль приложения<input name="smtp_password" type="password" placeholder="пусто = не менять"></label>
-      <label>Раз в сутки<select name="daily"><option value="1">да</option><option value="0">только при включении</option></select></label>
-      <label style="justify-content:flex-end"><button class="primary" type="submit">Сохранить почту</button></label>
-    </form>
-
-    <div data-farm>
-    <h2>Задачи</h2>
-    <form class="job" id="jobForm">
-      <label class="wide">Название<input name="name" placeholder="render-1" required pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?" maxlength="50"></label>
-      <label class="wide">Образ<input name="image" placeholder="alpine:3" required></label>
-      <label>Частей<input name="completions" type="number" min="1" max="1000" value="4"></label>
-      <label>Одновременно<input name="parallelism" type="number" min="1" max="100" value="2"></label>
-      <label class="full">Команда (каждая часть получает свой номер в $JOB_COMPLETION_INDEX)
-        <input name="cmd" placeholder='echo "часть $JOB_COMPLETION_INDEX на $(hostname)"'></label>
-      <label>CPU, милли<input name="cpu_millis" type="number" min="10" value="500"></label>
-      <label>Память, МБ<input name="mem_mb" type="number" min="16" value="256"></label>
-      <label>Мин. RAM узла, ГБ<input name="min_node_ram_gb" type="number" min="0" value="0"></label>
-      <label>Предпочитать роль<input name="prefer_role" placeholder="compute"></label>
-      <label class="wide" style="justify-content:flex-end"><button class="primary" type="submit">Запустить на ферме</button></label>
-    </form>
-    <div class="scroll"><table>
-      <thead><tr><th>Задача</th><th>Образ</th><th>Прогресс</th><th>Идут</th><th>Ошибки</th><th></th></tr></thead>
-      <tbody id="jobs"></tbody>
-    </table></div>
-    </div>
+github https://api.githubcopilot.com/mcp/ bearer=ghp_…"></textarea></label>
+          </fieldset>
+          <fieldset>
+            <legend>Другие фермы</legend>
+            <label class="full">Другие фермы для поручений: по строке «имя адрес токен»
+              <textarea name="farms" class="code" rows="2" placeholder="home https://192.168.1.10:8443 admin-token"></textarea></label>
+            <label class="full">Сертификат этих ферм (PEM из /etc/pf/ca.crt), если они на своём центре сертификатов
+              <textarea name="farm_ca" class="code" rows="2" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
+          </fieldset>
+          <div class="actions"><button class="primary" type="submit">Сохранить</button></div>
+        </form>
+      </div>
+      <div class="block" data-farm>
+        <div class="block-head"><h2>Ферма</h2></div>
+        <div class="apps" id="settings"></div>
+      </div>
+    </section>
   </main>
 </div>
 
 <div id="logs" hidden>
-  <header><span class="brand" id="logsTitle"></span><button id="logsClose">Закрыть</button></header>
+  <div class="overlay-head"><span class="title" id="logsTitle"></span><button id="logsClose">Закрыть</button></div>
   <pre id="logsBody"></pre>
 </div>
-<div id="task" hidden>
-  <header><span class="brand" id="taskTitle"></span><span><span id="taskActs"></span> <button id="taskClose">Закрыть</button></span></header>
-  <div id="taskBody" style="overflow:auto;flex:1;padding:14px"></div>
-  <form id="taskReply" style="display:flex;padding:10px 14px;border-top:1px solid var(--line);gap:8px;align-items:center">
-    <input name="text" placeholder="Ответить или уточнить…" autocomplete="off" style="flex:1;min-width:0;width:auto">
-    <button class="primary" type="submit">Отправить</button>
+<div id="task" hidden role="dialog" aria-modal="true">
+  <div class="overlay-head"><span class="title" id="taskTitle"></span><span style="display:flex;gap:6px;flex:none"><span id="taskActs"></span><button id="taskClose">Закрыть</button></span></div>
+  <div id="taskBody"></div>
+  <form id="taskReply">
+    <div class="composer" id="replyBox" style="padding:6px 8px">
+      <div class="chips" id="replyFiles"></div>
+      <div style="display:flex;gap:6px;align-items:center">
+        <button type="button" class="ghost" data-attach="replyFiles" title="Приложить файлы">📎</button>
+        <input name="text" placeholder="Ответить или уточнить…" autocomplete="off" style="flex:1;min-width:0;width:auto;border:0;box-shadow:none;background:transparent">
+        <button class="primary" type="submit">Отправить</button>
+      </div>
+    </div>
   </form>
 </div>
-<div id="toast"></div>
+<input type="file" id="filePick" multiple hidden>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script>
 "use strict";
@@ -433,6 +646,47 @@ const EN = {
   "Задача удалена": "Job deleted", "Задача отправлена на ферму": "Job sent to the farm", "Устройство добавлено в VPN": "Device added to the VPN",
   "Почта сохранена": "Email saved", "Письма выключены": "Emails off", "Устройство подключено к ферме": "Device connected to the farm",
   "Добавлено в каталог — установите его в «Сервисах»": "Added to the catalog — install it under Services",
+  // layout (sections, navigation, attachments)
+  "Разделы": "Sections", "Ассистент": "Assistant", "Ассистент фермы": "Farm assistant", "Ферма": "Farm", "Приложения": "Apps", "Вычисления": "Compute",
+  "Устройства": "Devices", "Доступ": "Access", "Настройки": "Settings", "Язык": "Language", "Светлая или тёмная тема": "Light or dark theme", "English": "Русский",
+  "Напишите, что нужно сделать: ассистент выполнит это на ферме, а второй ИИ проверит результат. Опасные шаги он сначала спросит у вас.": "Write what needs doing: the assistant does it on the farm and a second AI checks the result. It asks you before risky steps.",
+  "📎 Приложить файлы": "📎 Attach files", "Приложить файлы": "Attach files", "или перетащите их сюда": "or drop them here", "Задачи ассистента": "Assistant tasks",
+  "Где ещё говорить с ассистентом": "Other places to talk to the assistant",
+  "Open WebUI, LibreChat, Chatbox и другие чат-приложения подключаются по ключу; Telegram — через своего бота.": "Open WebUI, LibreChat, Chatbox and other chat apps connect with a key; Telegram through your own bot.",
+  "Создать ключ для чат-приложения": "Create a key for a chat app", "Подключить бота Telegram": "Connect a Telegram bot",
+  "Все компьютеры фермы и их состояние.": "All the farm's computers and how they are doing.",
+  "Установка в один клик: ферма сама выберет подходящий компьютер и перенесёт приложение, если он выключится.": "One-click install: the farm picks a fitting computer and moves the app if it goes down.",
+  "Своё приложение": "Your own app", "Любой образ Docker как пункт каталога.": "Any Docker image as a catalog entry.", "Добавить своё приложение": "Add your own app",
+  "Большая работа, разрезанная на части: каждая часть идёт на свободный компьютер фермы.": "Big work cut into parts: each part runs on a free computer of the farm.",
+  "Запущенные": "Running", "Новая задача": "New job", "Что подключено к ферме, но само в неё не входит.": "Things connected to the farm that are not part of it.",
+  "Подключить устройство": "Connect a device", "Вход в ферму из интернета и письма о том, что она в сети.": "Reaching the farm from the internet, and emails that it is online.",
+  "Устройства в VPN": "Devices in the VPN", "Телефон или ноутбук получит свой ключ и QR-код для приложения WireGuard.": "A phone or laptop gets its own key and a QR code for the WireGuard app.",
+  "Почта": "Email", "Куда писать, что ферма включилась, и как в неё войти.": "Where to write that the farm is up, and how to get in.",
+  "Ассистент, модели ИИ и правила фермы.": "The assistant, AI models and farm rules.", "Основной ИИ": "Main AI",
+  "По умолчанию DeepSeek: исполнитель делает, проверяющий проверяет результат.": "DeepSeek by default: the worker does, the verifier checks the result.",
+  "Внутренний ИИ фермы": "The farm's local AI", "Другие ИИ и запасные варианты": "Other AIs and fallbacks", "Расписание и память": "Schedule and memory",
+  "Голосовые сообщения": "Voice messages", "Инструменты MCP": "MCP tools", "Другие фермы": "Other farms",
+  "Сначала укажите ключ DeepSeek в «Настройках» (или включите «только внутренний ИИ»)": "First enter the DeepSeek key in Settings (or turn on “local AI only”)",
+  "Открыть настройки": "Open settings", "Файл ещё загружается": "A file is still uploading", "Не удалось загрузить {n}: {e}": "Could not upload {n}: {e}",
+  "Приложенные файлы (лежат на ферме):": "Attached files (stored on the farm):", "Убрать": "Remove",
+  "Почтовый сервис отправителя": "Sender's mail service", "Свой вариант": "Other (enter yourself)", "Microsoft 365 (рабочая почта)": "Microsoft 365 (work mail)",
+  "Яндекс Почта": "Yandex Mail", "Рамблер": "Rambler", "Proton Mail (через Bridge)": "Proton Mail (via Bridge)",
+  "Укажите SMTP-сервер и порт своей почты (465 — шифрование сразу, 587 — STARTTLS).": "Enter your mail's SMTP server and port (465: TLS from the start, 587: STARTTLS).",
+  "Нужен «пароль приложения» из настроек безопасности почты (включите двухэтапный вход), не обычный пароль.": "Use an “app password” from the mail's security settings (turn on 2-step sign-in), not your normal password.",
+  "Google: Аккаунт → Безопасность → Пароли приложений. Нужен «пароль приложения» из настроек безопасности почты (включите двухэтапный вход), не обычный пароль.": "Google: Account → Security → App passwords. Use an app password, not your normal password.",
+  "Администратор должен разрешить SMTP-вход для ящика. Нужен «пароль приложения» из настроек безопасности почты (включите двухэтапный вход), не обычный пароль.": "An admin must allow SMTP sign-in for the mailbox. Use an app password, not your normal password.",
+  "Apple ID → Вход и безопасность → Пароли приложений.": "Apple ID → Sign-In and Security → App-Specific Passwords.",
+  "Яндекс ID → Безопасность → Пароли приложений (тип «Почта»).": "Yandex ID → Security → App passwords (type “Mail”).",
+  "Настройки → Безопасность → Пароли для внешних приложений.": "Settings → Security → Passwords for external apps.",
+  "Включите в настройках доступ почтовых программ и создайте пароль приложения.": "Turn on access for mail programs in the settings and create an app password.",
+  "Включите в настройках доступ по IMAP/SMTP; пароль — для внешних программ.": "Turn on IMAP/SMTP access in the settings; use the password for external programs.",
+  "Для европейских ящиков сервер smtp.zoho.eu. Нужен «пароль приложения» из настроек безопасности почты (включите двухэтапный вход), не обычный пароль.": "EU mailboxes use smtp.zoho.eu. Use an app password, not your normal password.",
+  "Нужна программа Proton Mail Bridge на ферме; адрес и пароль покажет Bridge.": "Needs Proton Mail Bridge running on the farm; Bridge shows the address and password.",
+  "Включите в настройках доступ по POP3/IMAP/SMTP.": "Turn on POP3/IMAP/SMTP access in the settings.",
+  "Нужен отдельный «пароль для почтовых программ».": "Needs a separate password for mail programs.", "Нужен платный тариф с доступом по SMTP.": "Needs a paid plan with SMTP access.",
+  "Логин — слово apikey, пароль — API-ключ SendGrid.": "Login is the word apikey, password is a SendGrid API key.",
+  "Логин и SMTP-ключ — в Brevo: SMTP и API.": "Login and SMTP key: Brevo → SMTP & API.", "Логин и пароль SMTP — в настройках домена Mailgun.": "SMTP login and password: Mailgun domain settings.",
+  "Подставьте свой регион в адрес сервера; логин и пароль — SMTP-учётные данные SES.": "Put your region into the server address; login and password are SES SMTP credentials.",
 };
 // Texts that come from the farm itself (agent, brain) in English, shown in Russian.
 const RU_SERVER = {
@@ -486,6 +740,7 @@ function translateStatic(root) {
 function setLang(l) {
   lang = l; try { localStorage.setItem("pf_lang", l); } catch (e) {}
   translateStatic(document.body);
+  fillMailPresets(); mailHint();
   if (token) refresh();
 }
 document.addEventListener("click", (ev) => { if (ev.target.closest("[data-lang-toggle]")) setLang(lang === "ru" ? "en" : "ru"); });
@@ -542,6 +797,7 @@ function renderTiles(c) {
     { v: `${c.ram_free_gb.toFixed(1)}<small> / ${c.ram_gb} ${t("ГБ")}</small>`, k: "свободно памяти" },
     { v: `${c.disk_gb}<small> ${t("ГБ")}</small>`, k: "дисков" },
   ];
+  $("cntFarm").hidden = !(c.nodes_pending || c.nodes_offline); $("cntFarm").textContent = (c.nodes_pending || 0) + (c.nodes_offline || 0);
   if (c.nodes_pending) tiles.push({ v: c.nodes_pending, k: "ждут одобрения", alert: true });
   if (c.nodes_offline) tiles.push({ v: c.nodes_offline, k: "без связи", alert: true });
   $("tiles").innerHTML = tiles.map(t =>
@@ -632,7 +888,7 @@ function renderNodes(list) {
 
 function renderApps(apps) {
   $("apps").innerHTML = apps.map(a => {
-    const url = `http://${location.hostname}:${a.node_port}`;
+    const url = `${a.tls ? "https" : "http"}://${location.hostname}:${a.node_port}`;
     const state = !a.installed ? '<span class="sub">не установлен</span>'
       : a.ready ? `<span class="badge s-active">${a.node ? t("работает на {n}", { n: esc(a.node) }) : t("работает")}</span>`
       : '<span class="badge s-pending">запускается</span>';
@@ -714,7 +970,9 @@ function renderBrain(b) {
       <td><span class="badge ${(TST[t.status] || [])[1] || ""}">${esc(t_((TST[t.status] || [t.status])[0]))}</span>${t.pending ? `<div class="sub">${esc(sv(t.pending))}</div>` : ""}</td>
       <td class="mono">${t.steps}</td><td class="mono hide-sm">${t.tokens_in + t.tokens_out}</td>
       <td><button data-act="task" data-task="${esc(t.id)}">Открыть</button></td></tr>`).join("")
-    : `<tr><td colspan="5" class="empty">${b.configured ? "Задач пока нет: напишите, что сделать" : "Сначала укажите ключ DeepSeek в настройках мозга ниже (или включите «только внутренний ИИ»)"}</td></tr>`;
+    : `<tr><td colspan="5" class="empty">${b.configured ? "Задач пока нет: напишите, что сделать" : `Сначала укажите ключ DeepSeek в «Настройках» (или включите «только внутренний ИИ») <a href="#settings">Открыть настройки</a>`}</td></tr>`;
+  const waiting = b.tasks.filter(x => x.status === "waiting_approval").length;
+  $("cntAssistant").hidden = !waiting; $("cntAssistant").textContent = waiting;
   if (!brainFilled) {
     const f = $("brainForm"), s = b.settings;
     for (const k of ["base_url", "planner_model", "verifier", "verifier_model", "local_url", "local_model", "policy", "max_steps"]) f.elements[k].value = s[k];
@@ -763,8 +1021,10 @@ async function showTask(id, quiet) {
 $("taskClose").addEventListener("click", () => { $("task").hidden = true; openTask = null; });
 $("taskReply").addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  const text = ev.target.elements.text.value.trim(); if (!text || !openTask) return;
-  try { await api(`/brain/tasks/${openTask}/message`, { method: "POST", body: JSON.stringify({ text }) }); ev.target.reset(); showTask(openTask); }
+  const typed = ev.target.elements.text.value.trim();
+  if (busy("replyFiles")) { toast("Файл ещё загружается", true); return; }
+  const text = (typed + filesNote("replyFiles")).trim(); if (!text || !openTask) return;
+  try { await api(`/brain/tasks/${openTask}/message`, { method: "POST", body: JSON.stringify({ text }) }); ev.target.reset(); clearFiles("replyFiles"); showTask(openTask); }
   catch (e) { toast(e.message, true); }
 });
 function renderChat(k, tg) {
@@ -796,8 +1056,10 @@ $("tgForm").addEventListener("submit", async (ev) => {
 $("brainTask").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   try {
-    const r = await api("/brain/tasks", { method: "POST", body: JSON.stringify({ goal: new FormData(ev.target).get("goal"), lang }) });
-    ev.target.reset(); toast("Задача запущена"); showTask(r.id);
+    if (busy("taskFiles")) { toast("Файл ещё загружается", true); return; }
+    const goal = (new FormData(ev.target).get("goal") || "").trim() + filesNote("taskFiles");
+    const r = await api("/brain/tasks", { method: "POST", body: JSON.stringify({ goal, lang }) });
+    ev.target.reset(); clearFiles("taskFiles"); toast("Задача запущена"); showTask(r.id);
   } catch (e) { toast(e.message, true); }
   refresh();
 });
@@ -843,6 +1105,7 @@ function renderRemote(r) {
   const f = $("notifyForm");
   if (r.notify && !notifyFilled) {
     for (const k of ["email", "smtp_host", "smtp_port", "smtp_user"]) f.elements[k].value = r.notify[k];
+    pickMail(presetFor(r.notify.smtp_host, r.notify.smtp_user), false);
     f.elements.daily.value = r.notify.daily ? "1" : "0";
     notifyFilled = true;
   }
@@ -1036,7 +1299,7 @@ $("appForm").addEventListener("submit", async (ev) => {
   catch (e) { toast(e.message, true); }
 });
 
-function showApp() { $("login").hidden = true; $("app").hidden = false; refresh(); }
+function showApp() { $("login").hidden = true; $("app").hidden = false; go(firstView()); refresh(); }
 function logout() {
   if (token) fetch("/api/v1/logout", { method: "POST", headers: { "Authorization": "Bearer " + token } }).catch(() => {});
   token = null; try { sessionStorage.removeItem("pf_token"); } catch (e) {}
@@ -1045,7 +1308,7 @@ function logout() {
 let standalone = false;
 fetch("/api/v1/auth").then(r => r.json()).then(a => {
   if (a.totp) $("otp").hidden = false;
-  if (a.standalone) { standalone = true; document.body.classList.add("standalone"); $("brainTitle").textContent = "ИИ-агент"; translateStatic($("brainTitle").parentNode); }
+  if (a.standalone) { standalone = true; document.body.classList.add("standalone"); $("brainTitle").textContent = "ИИ-агент"; translateStatic($("brainTitle").parentNode); if (token) go(firstView()); }
 }).catch(() => {});
 $("loginBtn").onclick = async () => {
   try {
@@ -1062,6 +1325,125 @@ $("otp").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn")
 $("tok").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn").click(); });
 $("logout").onclick = logout;
 $("logsClose").onclick = () => { $("logs").hidden = true; };
+
+// ---------- email: ready settings of popular mail services ----------
+const APPPW = "Нужен «пароль приложения» из настроек безопасности почты (включите двухэтапный вход), не обычный пароль.";
+const MAIL = [
+  ["gmail", "Gmail", "smtp.gmail.com", 587, ["gmail.com", "googlemail.com"], "Google: Аккаунт → Безопасность → Пароли приложений. " + APPPW],
+  ["outlook", "Outlook.com / Hotmail / Live", "smtp-mail.outlook.com", 587, ["outlook.com", "hotmail.com", "live.com", "msn.com"], APPPW],
+  ["m365", "Microsoft 365 (рабочая почта)", "smtp.office365.com", 587, [], "Администратор должен разрешить SMTP-вход для ящика. " + APPPW],
+  ["yahoo", "Yahoo", "smtp.mail.yahoo.com", 465, ["yahoo.com", "ymail.com"], APPPW],
+  ["icloud", "iCloud", "smtp.mail.me.com", 587, ["icloud.com", "me.com", "mac.com"], "Apple ID → Вход и безопасность → Пароли приложений."],
+  ["aol", "AOL", "smtp.aol.com", 465, ["aol.com"], APPPW],
+  ["yandex", "Яндекс Почта", "smtp.yandex.ru", 465, ["yandex.ru", "ya.ru", "yandex.com"], "Яндекс ID → Безопасность → Пароли приложений (тип «Почта»)."],
+  ["mailru", "Mail.ru", "smtp.mail.ru", 465, ["mail.ru", "inbox.ru", "list.ru", "bk.ru", "internet.ru"], "Настройки → Безопасность → Пароли для внешних приложений."],
+  ["rambler", "Рамблер", "smtp.rambler.ru", 465, ["rambler.ru", "lenta.ru", "ro.ru"], "Включите в настройках доступ почтовых программ и создайте пароль приложения."],
+  ["ukrnet", "Ukr.net", "smtp.ukr.net", 465, ["ukr.net"], "Включите в настройках доступ по IMAP/SMTP; пароль — для внешних программ."],
+  ["zoho", "Zoho Mail", "smtp.zoho.com", 465, ["zohomail.com", "zoho.com"], "Для европейских ящиков сервер smtp.zoho.eu. " + APPPW],
+  ["proton", "Proton Mail (через Bridge)", "127.0.0.1", 1025, ["proton.me", "protonmail.com"], "Нужна программа Proton Mail Bridge на ферме; адрес и пароль покажет Bridge."],
+  ["fastmail", "Fastmail", "smtp.fastmail.com", 465, ["fastmail.com", "fastmail.fm"], APPPW],
+  ["gmx", "GMX", "mail.gmx.net", 587, ["gmx.net", "gmx.de", "gmx.com"], "Включите в настройках доступ по POP3/IMAP/SMTP."],
+  ["webde", "WEB.DE", "smtp.web.de", 587, ["web.de"], "Включите в настройках доступ по POP3/IMAP/SMTP."],
+  ["tonline", "T-Online", "securesmtp.t-online.de", 465, ["t-online.de"], "Нужен отдельный «пароль для почтовых программ»."],
+  ["mailcom", "Mail.com", "smtp.mail.com", 587, ["mail.com", "email.com"], "Нужен платный тариф с доступом по SMTP."],
+  ["orange", "Orange", "smtp.orange.fr", 465, ["orange.fr", "wanadoo.fr"], ""],
+  ["libero", "Libero", "smtp.libero.it", 465, ["libero.it"], ""],
+  ["seznam", "Seznam", "smtp.seznam.cz", 465, ["seznam.cz", "email.cz"], ""],
+  ["sendgrid", "SendGrid", "smtp.sendgrid.net", 587, [], "Логин — слово apikey, пароль — API-ключ SendGrid."],
+  ["brevo", "Brevo (Sendinblue)", "smtp-relay.brevo.com", 587, [], "Логин и SMTP-ключ — в Brevo: SMTP и API."],
+  ["mailgun", "Mailgun", "smtp.mailgun.org", 587, [], "Логин и пароль SMTP — в настройках домена Mailgun."],
+  ["ses", "Amazon SES", "email-smtp.eu-west-1.amazonaws.com", 587, [], "Подставьте свой регион в адрес сервера; логин и пароль — SMTP-учётные данные SES."],
+];
+function fillMailPresets() {
+  const sel = $("mailPreset"), cur = sel.value;
+  sel.innerHTML = MAIL.map(m => `<option value="${m[0]}">${esc(t(m[1]))}</option>`).join("") + `<option value="custom">${esc(t("Свой вариант"))}</option>`;
+  sel.value = cur || "gmail";
+}
+function mailHint() { const m = MAIL.find(x => x[0] === $("mailPreset").value); $("mailHint").textContent = m ? t(m[5]) : t("Укажите SMTP-сервер и порт своей почты (465 — шифрование сразу, 587 — STARTTLS)."); }
+function pickMail(id, setFields) {
+  $("mailPreset").value = id;
+  const m = MAIL.find(x => x[0] === id), f = $("notifyForm");
+  if (m && setFields) { f.elements.smtp_host.value = m[2]; f.elements.smtp_port.value = m[3]; }
+  mailHint();
+}
+function presetFor(host, user) {
+  const byHost = MAIL.find(m => m[2] === host); if (byHost) return byHost[0];
+  const dom = (user || "").split("@")[1] || ""; const byDom = MAIL.find(m => m[4].includes(dom.toLowerCase()));
+  return byDom ? byDom[0] : (host ? "custom" : "gmail");
+}
+fillMailPresets(); pickMail("gmail", true);
+$("mailPreset").addEventListener("change", (e) => pickMail(e.target.value, true));
+$("notifyForm").elements.smtp_user.addEventListener("change", (e) => {
+  // A login like name@yandex.ru picks Yandex by itself; the recipient defaults to the same address.
+  const f = $("notifyForm"), dom = (e.target.value.split("@")[1] || "").toLowerCase();
+  const m = MAIL.find(x => x[4].includes(dom)); if (m) pickMail(m[0], true);
+  if (!f.elements.email.value && e.target.value.includes("@")) f.elements.email.value = e.target.value;
+});
+
+// ---------- sections: one view at a time, remembered, linkable (#farm, #settings…) ----------
+const FARM_VIEWS = ["farm", "apps", "jobs", "devices"];
+function go(v) {
+  if (!document.querySelector(`.view[data-view="${v}"]`) || (standalone && FARM_VIEWS.includes(v))) v = standalone ? "assistant" : "farm";
+  for (const sec of document.querySelectorAll(".view")) sec.hidden = sec.dataset.view !== v;
+  for (const a of document.querySelectorAll("#menu a")) { if (a.dataset.go === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+  try { localStorage.setItem("pf_view", v); } catch (e) {}
+  if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
+}
+function firstView() { let v = location.hash.slice(1); if (!v) { try { v = localStorage.getItem("pf_view") || ""; } catch (e) {} } return v; }
+$("menu").addEventListener("click", (ev) => { const a = ev.target.closest("a[data-go]"); if (!a) return; ev.preventDefault(); go(a.dataset.go); window.scrollTo(0, 0); });
+window.addEventListener("hashchange", () => go(location.hash.slice(1)));
+
+// ---------- theme: follows the system; the button pins light or dark ----------
+function applyTheme(th) { if (th) document.documentElement.dataset.theme = th; else delete document.documentElement.dataset.theme; }
+try { applyTheme(localStorage.getItem("pf_theme") || ""); } catch (e) {}
+$("themeBtn").onclick = () => {
+  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  const th = dark ? "light" : "dark"; applyTheme(th); try { localStorage.setItem("pf_theme", th); } catch (e) {}
+};
+
+// ---------- files for the assistant: uploaded to the farm, their paths go into the message ----------
+const attached = { taskFiles: [], replyFiles: [] };
+let pickFor = "taskFiles";
+const fmtSize = (n) => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(0) + " KB" : (n / 1048576).toFixed(1) + " MB";
+function drawFiles(box) {
+  $(box).innerHTML = attached[box].map((f, i) => `<span class="chip ${f.state === "up" ? "up" : f.state === "fail" ? "fail" : ""}" title="${esc(f.path || f.name)}">
+    <span>${esc(f.name)}</span><span class="sz">${f.state === "up" ? "…" : fmtSize(f.size)}</span>
+    <button type="button" data-unattach="${box}" data-i="${i}" title="${esc(t("Убрать"))}" aria-label="${esc(t("Убрать"))}">×</button></span>`).join("");
+}
+const busy = (box) => attached[box].some(f => f.state === "up");
+function clearFiles(box) { attached[box] = []; drawFiles(box); }
+function filesNote(box) {
+  const ok = attached[box].filter(f => f.state === "ok");
+  return ok.length ? "\n\n" + t("Приложенные файлы (лежат на ферме):") + "\n" + ok.map(f => `- ${f.path} (${fmtSize(f.size)})`).join("\n") : "";
+}
+async function addFiles(box, list) {
+  const day = new Date().toISOString().slice(0, 10);
+  for (const file of Array.from(list || [])) {
+    const item = { name: file.name, size: file.size, path: null, state: "up" };
+    attached[box].push(item); drawFiles(box);
+    const clean = (file.name.replace(/[^\p{L}\p{N}._-]/gu, "_").replace(/^\.+/, "") || "file").slice(-100);
+    const rel = `chat-${day}/${Date.now().toString(36)}-${clean}`;
+    try {
+      const r = await fetch("/api/v1/brain/files/" + rel.split("/").map(encodeURIComponent).join("/"),
+        { method: "PUT", headers: { "Authorization": "Bearer " + token }, body: file });
+      if (!r.ok) { let m = r.status + ""; try { m = (await r.json()).error || m; } catch (e) {} throw new Error(m); }
+      item.path = (await r.json()).path; item.state = "ok";
+    } catch (e) { item.state = "fail"; toast(t("Не удалось загрузить {n}: {e}", { n: file.name, e: e.message }), true); }
+    drawFiles(box);
+  }
+}
+document.addEventListener("click", (ev) => {
+  const a = ev.target.closest("[data-attach]"); if (a) { pickFor = a.dataset.attach; $("filePick").click(); return; }
+  const u = ev.target.closest("[data-unattach]"); if (u) { attached[u.dataset.unattach].splice(+u.dataset.i, 1); drawFiles(u.dataset.unattach); }
+});
+$("filePick").addEventListener("change", (ev) => { addFiles(pickFor, ev.target.files); ev.target.value = ""; });
+for (const [zone, box] of [["composer", "taskFiles"], ["replyBox", "replyFiles"]]) {
+  const z = $(zone);
+  z.addEventListener("dragover", (e) => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); z.classList.add("drop"); } });
+  z.addEventListener("dragleave", () => z.classList.remove("drop"));
+  z.addEventListener("drop", (e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); z.classList.remove("drop"); addFiles(box, e.dataTransfer.files); });
+  z.addEventListener("paste", (e) => { if (e.clipboardData && e.clipboardData.files.length) { e.preventDefault(); addFiles(box, e.clipboardData.files); } });
+}
 
 translateStatic(document.body);
 if (token) showApp(); else $("login").hidden = false;

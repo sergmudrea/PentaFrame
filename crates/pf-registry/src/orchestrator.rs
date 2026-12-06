@@ -106,6 +106,16 @@ pub struct App {
     /// Env vars the farm fills with a generated password at install; shown in the panel.
     #[serde(default)]
     pub secret_env: Vec<String>,
+    /// More container paths to keep (each its own folder next to data_path's): recordings, media.
+    #[serde(default)]
+    pub extra_data: Vec<String>,
+    /// Files written into data_path on the first start, only if they are not there yet
+    /// (a starter config the user edits later).
+    #[serde(default)]
+    pub init_files: std::collections::BTreeMap<String, String>,
+    /// The app serves HTTPS on its port (the panel links with https://).
+    #[serde(default)]
+    pub tls: bool,
 }
 
 fn default_app_cpu() -> u32 {
@@ -252,21 +262,38 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
         mounts.push(json!({ "name": "shm", "mountPath": "/dev/shm" }));
         volumes.push(json!({ "name": "shm", "emptyDir": { "medium": "Memory", "sizeLimit": format!("{}Mi", app.shm_mb) } }));
     }
-    if let Some(path) = &app.data_path {
+    // data_path keeps the folder named after the app; extra_data paths get "<app>-2", "<app>-3"...
+    let mut keep: Vec<(String, String)> = app.data_path.iter().map(|p| (p.clone(), app.name.clone())).collect();
+    keep.extend(app.extra_data.iter().enumerate().map(|(i, p)| (p.clone(), format!("{}-{}", app.name, i + 2))));
+    for (n, (path, dir)) in keep.iter().enumerate() {
+        let vol = if n == 0 { "data".to_string() } else { format!("data{}", n + 1) };
         match storage {
             Storage::Local => {
-                mounts.push(json!({ "name": "data", "mountPath": path }));
+                mounts.push(json!({ "name": vol, "mountPath": path }));
                 volumes.push(json!({
-                    "name": "data",
-                    "hostPath": { "path": format!("{data_root}/{}", app.name), "type": "DirectoryOrCreate" }
+                    "name": vol,
+                    "hostPath": { "path": format!("{data_root}/{dir}"), "type": "DirectoryOrCreate" }
                 }));
             }
             Storage::Nfs { server, path: export } => {
-                // subPath: kubelet creates <export>/<app> on first use.
-                mounts.push(json!({ "name": "data", "mountPath": path, "subPath": app.name }));
-                volumes.push(json!({ "name": "data", "nfs": { "server": server, "path": export } }));
+                // subPath: kubelet creates <export>/<dir> on first use.
+                mounts.push(json!({ "name": vol, "mountPath": path, "subPath": dir }));
+                volumes.push(json!({ "name": vol, "nfs": { "server": server, "path": export } }));
             }
         }
+    }
+    // Starter files: written by a tiny init container, never over the user's own edits.
+    let mut init = vec![];
+    if !app.init_files.is_empty() && app.data_path.is_some() {
+        let mut script = String::new();
+        for (name, body) in &app.init_files {
+            let enc = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, body);
+            script.push_str(&format!("[ -e '/pf-data/{name}' ] || echo '{enc}' | base64 -d > '/pf-data/{name}'; "));
+        }
+        let data_mount = mounts.iter().find(|m| m["name"] == "data").cloned().unwrap_or_default();
+        let mut m = data_mount;
+        m["mountPath"] = json!("/pf-data");
+        init.push(json!({ "name": "pf-init-files", "image": "busybox:1.36", "command": ["sh", "-c", script], "volumeMounts": [m] }));
     }
     // The graphics card stays in its node: the app is placed on that node and
     // the card's device files are handed into the container.
@@ -312,6 +339,7 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
                 "metadata": { "labels": labels },
                 "spec": {
                     "affinity": affinity(app.min_node_ram_gb, app.prefer_role.as_deref(), app.prefer_gpu),
+                    "initContainers": init,
                     "containers": [container],
                     "volumes": volumes
                 }
@@ -768,6 +796,21 @@ mod tests {
         assert_eq!(aff["preferredDuringSchedulingIgnoredDuringExecution"][0]["preference"]["matchExpressions"][0]["values"][0], "heavy");
         assert_eq!(m[1]["spec"]["template"]["spec"]["volumes"][0]["hostPath"]["path"], "/var/lib/pf-data/ai");
         assert_eq!(m[2]["spec"]["ports"][0]["nodePort"], 31434);
+    }
+
+    #[test]
+    fn cctv_keeps_recordings_and_writes_a_starter_config_once() {
+        let cat = load_catalog(None).unwrap();
+        let m = app_manifests(cat.iter().find(|a| a.name == "cctv").unwrap(), "/var/lib/pf-data", &Storage::Local);
+        let spec = &m[1]["spec"]["template"]["spec"];
+        assert_eq!(spec["volumes"][1]["hostPath"]["path"], "/var/lib/pf-data/cctv");
+        assert_eq!(spec["volumes"][2]["hostPath"]["path"], "/var/lib/pf-data/cctv-2");
+        let mounts = spec["containers"][0]["volumeMounts"].as_array().unwrap();
+        assert!(mounts.iter().any(|v| v["mountPath"] == "/media/frigate" && v["name"] == "data2"));
+        let script = spec["initContainers"][0]["command"][2].as_str().unwrap();
+        assert!(script.starts_with("[ -e '/pf-data/config.yml' ] ||"), "{script}");
+        assert_eq!(spec["initContainers"][0]["volumeMounts"][0]["name"], "data");
+        assert!(cat.iter().find(|a| a.name == "cctv").unwrap().tls);
     }
 
     #[test]

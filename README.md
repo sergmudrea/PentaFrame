@@ -152,12 +152,15 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
   | Ad blocker | AdGuard Home | 30053 |
   | Desktop | Linux desktop (XFCE) in the browser, generated password | 30300 |
   | Own RustDesk | RustDesk server (an AnyDesk alternative) | host network |
+  | Speech to text | Speaches (Whisper) | 30800 |
+  | Video surveillance | Frigate: recorder and viewer for IP cameras, motion and object detection | 30971 (https) |
+  | Camera viewer | go2rtc: live view of IP cameras, light enough for a Raspberry Pi | 31984 |
 
 - **Your own apps:** any Docker image from the panel, or TOML files in `/etc/pf/catalog/` ([examples](deploy/catalog/)).
 - **Distributed jobs:** N pieces, M at a time, across nodes.
 - **External devices:** NAS, printers, cameras, servers reachable by name from farm services; service data on an external NAS (NFS).
 - **Sleep and wake:** **Sleep** moves the work away and powers a node off; **Wake** uses Wake-on-LAN.
-- **Panel:** nodes, load, temperature, service logs, Prometheus metrics. Design notes: [docs/stage3-orchestrator-panel.md](docs/stage3-orchestrator-panel.md)
+- **Panel:** sections for the assistant (with file attachments), farm, apps, compute, devices, access and settings; light and dark theme; ready mail settings for 24 services. Nodes, load, temperature, service logs, Prometheus metrics. Design notes: [docs/stage3-orchestrator-panel.md](docs/stage3-orchestrator-panel.md)
 
 ### Reliability
 - **Any node becomes a control node** with one button. With three, the farm survives the loss of any one; a new leader is elected in ~10 seconds.

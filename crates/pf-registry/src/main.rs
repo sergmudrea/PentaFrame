@@ -2565,7 +2565,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/brain/tasks/{id}/approve", post(approve_brain_task))
         .route("/api/v1/brain/tasks/{id}/cancel", post(cancel_brain_task))
         .route("/api/v1/brain/tasks/{id}/message", post(brain_message))
-        .route("/api/v1/brain/files/{*path}", get(files::get).put(files::put))
+        .route("/api/v1/brain/files/{*path}", get(files::get).put(files::put).layer(axum::extract::DefaultBodyLimit::max(8 << 30)))
         .route("/api/v1/chat/keys", get(chat::list_keys).post(chat::new_key))
         .route("/api/v1/chat/keys/{name}", axum::routing::delete(chat::delete_key))
         .route("/api/v1/telegram", get(telegram::get_view).put(telegram::set_token))

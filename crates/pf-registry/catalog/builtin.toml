@@ -133,3 +133,64 @@ mem_mb = 2048
 min_node_ram_gb = 4
 prefer_gpu = true
 env = { WHISPER__COMPUTE_TYPE = "int8" }
+
+[[app]]
+name = "cctv"
+title = "Video surveillance"
+title_ru = "Видеонаблюдение"
+description = "Frigate: recorder and viewer for IP cameras (RTSP), motion and object detection, a timeline in the browser. Add cameras in its configuration editor or ask the farm assistant; user admin, password in the logs on first start"
+description_ru = "Frigate: регистратор и просмотр IP-камер (RTSP), детекция движения и объектов, архив по шкале времени в браузере. Камеры добавляются в его редакторе настроек или через ассистента фермы; логин admin, пароль — в логах при первом запуске"
+image = "ghcr.io/blakeblackshear/frigate:stable"
+gpu_images = { nvidia = "ghcr.io/blakeblackshear/frigate:stable-tensorrt", amd = "ghcr.io/blakeblackshear/frigate:stable-rocm" }
+container_port = 8971
+node_port = 30971
+tls = true
+data_path = "/config"
+extra_data = ["/media/frigate"]
+cpu_millis = 2000
+mem_mb = 2048
+min_node_ram_gb = 4
+shm_mb = 512
+prefer_gpu = true
+prefer_role = "storage"
+[app.init_files]
+"config.yml" = """
+# PENTAFRAME starter config. Put your cameras under "cameras" (copy the example,
+# set enabled: true and the camera's RTSP address), in Frigate: Settings ->
+# Configuration editor. Or ask the farm assistant: "add camera 192.168.1.64".
+mqtt:
+  enabled: false
+record:
+  enabled: true
+snapshots:
+  enabled: true
+detect:
+  enabled: false
+cameras:
+  example:
+    enabled: false
+    ffmpeg:
+      inputs:
+        - path: rtsp://user:password@192.168.1.64:554/stream1
+          roles: [detect, record]
+"""
+
+[[app]]
+name = "cameras"
+title = "Camera viewer"
+title_ru = "Просмотр камер"
+description = "go2rtc: live view of IP cameras (RTSP, ONVIF, RTMP) in any browser and phone, light enough for a Raspberry Pi. Add streams in its config tab"
+description_ru = "go2rtc: живое видео с IP-камер (RTSP, ONVIF, RTMP) в любом браузере и телефоне, лёгкий — потянет и Raspberry Pi. Потоки добавляются на вкладке config"
+image = "alexxit/go2rtc:latest"
+container_port = 1984
+node_port = 31984
+data_path = "/config"
+cpu_millis = 300
+mem_mb = 256
+min_node_ram_gb = 1
+[app.init_files]
+"go2rtc.yaml" = """
+# PENTAFRAME: add your cameras here, one line each, then restart the app.
+streams:
+  # door: rtsp://user:password@192.168.1.64:554/stream1
+"""
