@@ -102,7 +102,7 @@ for ($i = 0; $i -lt 180; $i++) {
 Write-Host ''
 if ($ok) { Write-Host "PENTAFRAME farm is ready: $url" } else {
   Write-Host 'Still starting. In a few minutes open https://pentaframe.local:7700/'
-  Write-Host '(if that name does not open: the VM window shows its address, or look for "pentaframe" in your router).'
+  Write-Host '(if that name does not open: the VM runs without a window; open VirtualBox or VMware, select PENTAFRAME and choose Show: its screen prints the address. Or look for "pentaframe" in your router).'
 }
 Write-Host "  Admin token: $token   (also in $tokenFile)"
 Write-Host '  Other computers join with the command in the panel (Farm settings); this one already lends the farm its VM.'
