@@ -74,7 +74,7 @@ echo "== 3. the VM boots, its agent joins and is linked to the host"
 # The VM has a USB stick (fake sysfs) to check USB sharing too.
 U="$W/usb/1-1.2"; mkdir -p "$U"
 printf '0781\n' > "$U/idVendor"; printf '5583\n' > "$U/idProduct"; printf '00\n' > "$U/bDeviceClass"; printf 'SanDisk\n' > "$U/manufacturer"
-PF_USB_SYSFS="$W/usb" $B/pf-agent --registry $R --machine-id vm-1 --extra-mac "$MAC" --state-dir "$W/vm" --dry-run > "$W/vm.log" 2>&1 &
+PF_USB_SYSFS="$W/usb" $B/pf-agent --registry $R --os linux --machine-id vm-1 --extra-mac "$MAC" --state-dir "$W/vm" --dry-run > "$W/vm.log" 2>&1 &
 wait_for "any(x['parent']=='$(q "print([x for x in n if x['node_id']=='$HOST'][0]['name'])")' and x['status']=='active' for x in n)" "VM node should join with its host as parent"
 VM=$(q "print([x for x in n if x['parent']][0]['node_id'])")
 q "h=[x for x in n if x['node_id']=='$HOST'][0]; v=[x for x in n if x['node_id']=='$VM'][0]; assert h['host']['vm_node']==v['name'], h; assert v['passport']['os']=='linux'"

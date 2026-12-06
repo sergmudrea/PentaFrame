@@ -318,7 +318,7 @@ impl Agent {
             control: self.is_control(),
             temp_c: if self.host.is_some() { None } else { passport::max_temp_c() },
             vm,
-            usb: (platform::os() == "linux" && self.host.is_none()).then(usb::list),
+            usb: self.host.is_none().then(usb::list),
         };
         let r = self
             .http
@@ -395,7 +395,8 @@ async fn main() -> Result<()> {
     };
     let state_dir = cli.state_dir.clone().unwrap_or_else(platform::default_state_dir);
     let ca = cli.ca.clone().unwrap_or_else(platform::default_ca);
-    let host_mode = cli.host_mode || platform::os() != "linux";
+    // `--os linux` on another OS: act as a Linux node (tests on a Mac).
+    let host_mode = cli.host_mode || (platform::os() != "linux" && cli.os.as_deref() != Some("linux"));
     let host = host_mode.then(|| host::Backend::detect(cli.vm_backend.as_deref(), &state_dir));
 
     if cli.passport {
