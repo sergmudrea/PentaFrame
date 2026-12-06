@@ -9,7 +9,7 @@
 # Safety: a disk is formatted ONLY if it is completely blank (no partition table
 # and no filesystem), or if the kernel command line says pf.disk=wipe.
 set -u
-log() { echo "pf-disk: $*"; logger -t pf-disk "$*" 2>/dev/null || true; }
+log() { echo "pf-disk: $*"; echo "pf-disk: $*" > /dev/kmsg 2>/dev/null || true; logger -t pf-disk "$*" 2>/dev/null || true; }
 CMD="$(cat /proc/cmdline)"
 case "$CMD" in *pf.disk=off*) log "disabled by pf.disk=off"; exit 0;; esac
 WIPE=no; case "$CMD" in *pf.disk=wipe*) WIPE=yes;; esac

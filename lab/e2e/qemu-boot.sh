@@ -46,6 +46,6 @@ for i in $(seq 1 150); do
 done
 echo "$N" | python3 -c 'import sys,json;n=json.load(sys.stdin)[0];p=n["passport"];print("node",n["name"],"status",n["status"],"model",p["model"],"cpu",p["cpu_model"],"ram_mb",p["ram_mb"],"disks",p["disks"])' \
   || fail "node never became active"
-grep -q "data disk mounted" "$W/console.log" && echo "PASS blank disk prepared and mounted" || echo "WARN no disk message on console"
+grep -q "data disk mounted" "$W/console.log" && echo "PASS blank disk prepared and mounted" || fail "local disk was not prepared"
 echo "PASS node image booted over the network and joined the farm"
 kill $QEMU || true
