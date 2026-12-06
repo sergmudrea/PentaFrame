@@ -35,7 +35,8 @@ done
 echo "$N" | grep -q '"status":"active"' || fail "the VM did not become a control node with the given token"
 echo "$N" | python3 -c 'import sys,json;n=json.load(sys.stdin)[0];print("node",n["name"],"control",n["control"])'
 for i in $(seq 1 60); do curl -sf http://127.0.0.1:18080/install-node.sh -o /dev/null && break; sleep 5; done
-curl -sf http://127.0.0.1:18080/install-node.sh | grep -q "PENTAFRAME" || fail "install-node.sh not served"
+INST=$(curl -sf http://127.0.0.1:18080/install-node.sh || true)
+echo "$INST" | grep -q "PENTAFRAME" || fail "install-node.sh not served"
 grep -q "pf-firstboot: ready" "$W/console.log" || fail "first boot did not finish"
 grep -q "admin token:" "$W/console.log" && fail "a given token must not be shown on the screen"
 echo "PASS the copy became a control node with the token from the VM settings and serves install-node.sh"
