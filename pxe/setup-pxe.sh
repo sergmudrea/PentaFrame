@@ -40,6 +40,20 @@ cp /usr/local/bin/pf-agent /usr/local/bin/k3s /srv/pf-pxe/http/bin/
 cp "$HERE/../deploy/pf-agent.service" "$HERE/../deploy/k3s-agent.service" "$HERE/../deploy/k3s.service" /srv/pf-pxe/http/units/
 cp /etc/pf/ca.crt /srv/pf-pxe/http/ca.crt
 sed -e "s#@SERVER@#$SERVER#g" -e "s#@REGISTRY@#$REGISTRY#g" "$HERE/install-node.sh" > /srv/pf-pxe/http/install-node.sh
+
+# Plugins for Windows, macOS, FreeBSD (and arm64 Linux for the VM on Apple Silicon):
+# unpack the CI artifact "pentaframe-plugins" into $PLUGINS first.
+PLUGINS="${PLUGINS:-/usr/local/share/pentaframe/plugins}"
+if [ -d "$PLUGINS" ]; then
+  cp "$PLUGINS"/pf-agent-* /srv/pf-pxe/http/bin/ 2>/dev/null || true
+  [ -f "$PLUGINS/k3s-arm64" ] && cp "$PLUGINS/k3s-arm64" /srv/pf-pxe/http/bin/
+  ls /srv/pf-pxe/http/bin/
+else
+  echo "note: no plugins in $PLUGINS: Windows/macOS/FreeBSD computers cannot join yet"
+fi
+for f in install-host.sh install-host.ps1; do
+  sed -e "s#@SERVER@#$SERVER#g" -e "s#@REGISTRY@#$REGISTRY#g" "$HERE/$f" > "/srv/pf-pxe/http/$f"
+done
 systemctl restart nginx dnsmasq
 
 cat <<CFG

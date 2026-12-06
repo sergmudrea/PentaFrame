@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Host computers (Windows / macOS / FreeBSD) without a real hypervisor:
+# the agent runs in host mode with the "fake" VM backend, the registry with
+# a dry-run orchestrator. Checks the whole role flow from the panel:
+#   host appears -> role worker -> VM starts -> VM node joins and is linked
+#   -> role none -> VM stops -> role control -> VM node promoted -> guards.
+set -euo pipefail
+W=$(mktemp -d /tmp/pf-host-e2e.XXXXXX)
+B=${B:-target/debug}
+T=admintoken-0123456789abcdef
+R=http://127.0.0.1:7790
+A="Authorization: Bearer $T"
+J="content-type: application/json"
+pass() { echo "PASS  $*"; }
+fail() { echo "FAIL  $*"; echo "--- registry"; tail -n 40 "$W/reg.log"; echo "--- host"; tail -n 30 "$W/host.log"; echo "--- vm"; tail -n 30 "$W/vm.log" 2>/dev/null; exit 1; }
+cleanup() { kill $(jobs -p) 2>/dev/null || true; }
+trap cleanup EXIT
+
+echo "k3s-token" > "$W/node-token"
+cat > "$W/reg.toml" <<CFG
+listen = "127.0.0.1:7790"
+db_path = "$W/reg.db"
+approval = "trusted"
+admin_token = "$T"
+heartbeat_secs = 1
+[k3s]
+server_url = "https://127.0.0.1:6443"
+token_file = "$W/node-token"
+[orchestrator]
+kubectl = ["false"]
+dry_run_dir = "$W/manifests"
+[tls]
+enabled = false
+[pxe]
+listen = "127.0.0.1:7791"
+image_url = "http://127.0.0.1:8080"
+registry_url = "$R"
+pxe_url = "http://127.0.0.1:7791"
+CFG
+$B/pf-registry -c "$W/reg.toml" > "$W/reg.log" 2>&1 &
+for i in $(seq 1 30); do curl -sf $R/healthz >/dev/null && break; sleep 0.3; done
+
+nodes() { curl -sf -H "$A" $R/api/v1/nodes; }
+q() { nodes | python3 -c "import sys,json; n=json.load(sys.stdin); $1"; }
+role() { curl -s -o /dev/null -w "%{http_code}" -X POST -H "$A" -H "$J" -d "{\"role\":\"$2\"}" $R/api/v1/nodes/$1/role; }
+wait_for() { # python-expression-on-nodes description
+  for i in $(seq 1 40); do q "sys.exit(0 if ($1) else 1)" 2>/dev/null && return 0; sleep 0.5; done; fail "$2"; }
+
+echo "== 1. a Windows computer with the plugin joins as a host"
+$B/pf-agent --registry $R --host-mode --vm-backend fake --os windows --machine-id host-1 \
+  --state-dir "$W/host" --dry-run > "$W/host.log" 2>&1 &
+wait_for "any(x['passport']['os']=='windows' and x['status']=='active' for x in n)" "host should become active"
+HOST=$(q "print([x for x in n if x['passport']['os']=='windows'][0]['node_id'])")
+q "h=[x for x in n if x['node_id']=='$HOST'][0]; assert h['host']['role']=='none', h; assert h['role']=='host'; assert h['host']['vm']['state']=='absent', h['host']"
+pass "host listed with no role; its VM is absent"
+curl -sf -H "$A" $R/api/v1/cluster | python3 -c "import sys,json; c=json.load(sys.stdin); assert c['cpu_threads']==0, c" \
+  || fail "a host must not count as farm resources"
+pass "host resources are not counted twice"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$A" $R/api/v1/nodes/$HOST/promote)" = 409 ] || fail "promote must refuse a host"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$A" $R/api/v1/nodes/$HOST/reinstall)" = 409 ] || fail "reinstall must refuse a host"
+[ "$(role $HOST bogus)" = 400 ] || fail "bad role must be refused"
+pass "promote / reinstall / bad role refused for a host"
+
+echo "== 2. role worker: the host starts its farm VM"
+[ "$(role $HOST worker)" = 204 ] || fail "set role worker"
+for i in $(seq 1 40); do [ -f "$W/host/fake-vm/pf-node.state" ] && break; sleep 0.5; done
+grep -q running "$W/host/fake-vm/pf-node.state" || fail "VM should run"
+MAC=$(python3 -c "import json; print(json.load(open('$W/host/fake-vm/pf-node.spec.json'))['mac'])")
+python3 -c "import json; s=json.load(open('$W/host/fake-vm/pf-node.spec.json')); assert s['join_url']=='http://127.0.0.1:8080/install-node.sh', s; assert s['cpus']>=1 and s['mem_mb']>=2048, s"
+wait_for "[x for x in n if x['node_id']=='$HOST'][0]['host']['vm']['state']=='running'" "host should report the VM running"
+pass "VM running with farm MAC $MAC, sized from the host"
+
+echo "== 3. the VM boots, its agent joins and is linked to the host"
+$B/pf-agent --registry $R --machine-id vm-1 --extra-mac "$MAC" --state-dir "$W/vm" --dry-run > "$W/vm.log" 2>&1 &
+wait_for "any(x['parent']=='$(q "print([x for x in n if x['node_id']=='$HOST'][0]['name'])")' and x['status']=='active' for x in n)" "VM node should join with its host as parent"
+VM=$(q "print([x for x in n if x['parent']][0]['node_id'])")
+q "h=[x for x in n if x['node_id']=='$HOST'][0]; v=[x for x in n if x['node_id']=='$VM'][0]; assert h['host']['vm_node']==v['name'], h; assert v['passport']['os']=='linux'"
+grep -q "k3s-token" "$W/vm/dry-run/etc/rancher/k3s/config.yaml" || fail "VM node should get the k3s config"
+[ ! -e "$W/host/dry-run/etc/rancher/k3s/config.yaml" ] || fail "the host must not get k3s"
+pass "VM node linked; only the VM got the k3s token"
+
+echo "== 4. role none: VM drained and stopped, the computer is the owner's again"
+[ "$(role $HOST none)" = 204 ] || fail "set role none"
+for i in $(seq 1 40); do grep -q stopped "$W/host/fake-vm/pf-node.state" && break; sleep 0.5; done
+grep -q stopped "$W/host/fake-vm/pf-node.state" || fail "VM should be stopped"
+grep -q "would drain node" "$W/reg.log" || fail "VM node should be drained first"
+pass "VM drained and stopped"
+[ "$(role $HOST worker)" = 204 ] || fail "role worker again"
+for i in $(seq 1 40); do grep -q running "$W/host/fake-vm/pf-node.state" && break; sleep 0.5; done
+grep -q running "$W/host/fake-vm/pf-node.state" || fail "VM should run again"
+pass "role worker again: VM back"
+
+echo "== 5. role control: the VM node becomes a control node"
+[ "$(role $HOST control)" = 204 ] || fail "set role control"
+wait_for "[x for x in n if x['node_id']=='$VM'][0]['control']=='control'" "VM node should be promoted"
+grep -q "promote" "$W/reg.log" || true
+pass "VM node is a control node"
+[ "$(role $HOST worker)" = 409 ] || fail "the last control node must not step down"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$A" $R/api/v1/nodes/$HOST/retire)" = 409 ] || fail "retiring a host with a control VM must be refused"
+pass "guards: last control node kept, host with a control VM not retired"
+
+echo "ALL HOST CHECKS PASSED"

@@ -4,9 +4,14 @@
 //! apply hostname/address/k3s -> heartbeat forever. Heartbeat replies can tell
 //! the node to become a control node or to step down. The agent knows every
 //! registry replica and fails over between them.
+//!
+//! On Windows, macOS and FreeBSD (or with --host-mode) the agent runs as a
+//! **host**: it joins without k3s and runs the farm VM the panel asks for.
 
 mod apply;
+mod host;
 mod passport;
+mod platform;
 
 use anyhow::{bail, Context, Result};
 use clap::Parser;
@@ -23,11 +28,30 @@ struct Cli {
     /// Registry URL(s), comma separated. Also from the kernel command line: pf.registry=http://…
     #[arg(long, env = "PF_REGISTRY")]
     registry: Option<String>,
-    #[arg(long, default_value = "/var/lib/pf-agent")]
-    state_dir: PathBuf,
+    /// Default depends on the OS (/var/lib/pf-agent on Linux, C:\\ProgramData\\Pentaframe\\agent on Windows...).
+    #[arg(long, env = "PF_STATE_DIR")]
+    state_dir: Option<PathBuf>,
     /// The farm CA: the only authority trusted for https registries.
-    #[arg(long, env = "PF_CA", default_value = "/etc/pf/ca.crt")]
-    ca: PathBuf,
+    #[arg(long, env = "PF_CA")]
+    ca: Option<PathBuf>,
+    /// Run as a host for a farm VM (default on Windows, macOS, FreeBSD).
+    #[arg(long)]
+    host_mode: bool,
+    /// Hypervisor in host mode: hyperv, lima, bhyve, fake (default: by OS).
+    #[arg(long, env = "PF_VM_BACKEND")]
+    vm_backend: Option<String>,
+    /// Report this OS instead of the real one (tests).
+    #[arg(long, hide = true)]
+    os: Option<String>,
+    /// Add a NIC with this MAC to the passport (tests: pretend to be a host's VM).
+    #[arg(long, hide = true)]
+    extra_mac: Option<String>,
+    /// Print this computer's pairing code (creating its identity key) and exit.
+    #[arg(long)]
+    pairing_code: bool,
+    /// Log to this file instead of the console (Windows scheduled task, launchd).
+    #[arg(long, env = "PF_LOG_FILE")]
+    log_file: Option<PathBuf>,
     /// Do not touch the system: write files under <state_dir>/dry-run, log commands.
     #[arg(long)]
     dry_run: bool,
@@ -60,6 +84,9 @@ struct State {
     registries: Vec<String>,
 }
 
+/// The one farm VM a host runs.
+const VM_NAME: &str = "pf-node";
+
 fn now_secs() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
 }
@@ -87,6 +114,10 @@ fn registry_from_cmdline() -> Option<String> {
 }
 
 struct Agent {
+    /// Some in host mode: the hypervisor, or why there is none.
+    host: Option<Result<host::Backend, String>>,
+    state_dir: PathBuf,
+    metrics: Mutex<platform::Metrics>,
     http: reqwest::Client,
     /// Node identity, kept on the node's disk in <state_dir>/identity.key.
     key: ed25519_dalek::SigningKey,
@@ -138,11 +169,19 @@ impl Agent {
     }
 
     fn control_marker(&self) -> String {
-        self.cli.state_dir.join("control").to_string_lossy().into_owned()
+        self.state_dir.join("control").to_string_lossy().into_owned()
     }
 
     fn is_control(&self) -> bool {
         self.sys.exists(&self.control_marker())
+    }
+
+    fn backend(&self) -> Result<&host::Backend> {
+        match &self.host {
+            Some(Ok(b)) => Ok(b),
+            Some(Err(why)) => bail!("no hypervisor: {why}"),
+            None => bail!("VM directive sent to a Linux node"),
+        }
     }
 
     async fn register(&self, p: &Passport) -> Result<RegisterResponse> {
@@ -198,18 +237,43 @@ impl Agent {
 
     fn save_state(&self, s: &State) -> Result<()> {
         self.sys.write(
-            &self.cli.state_dir.join("state.json").to_string_lossy(),
+            &self.state_dir.join("state.json").to_string_lossy(),
             &serde_json::to_string_pretty(s)?,
             0o600,
         )
     }
 
     /// Full join. Returns the state needed for heartbeats.
-    async fn join(&self) -> Result<State> {
-        let mut p = passport::collect();
+    fn passport(&self) -> Passport {
+        let mut p = match &self.host {
+            Some(b) if platform::os() != "linux" => {
+                platform::host_passport(b.as_ref().ok().map(|b| b.name().to_string()))
+            }
+            Some(b) => {
+                // Host mode on Linux (tests): the Linux passport, reported as a host.
+                let mut p = passport::collect();
+                p.vm_backend = b.as_ref().ok().map(|b| b.name().to_string());
+                p.installed = true;
+                p
+            }
+            None => passport::collect(),
+        };
+        if let Some(os) = &self.cli.os {
+            p.os = os.clone();
+        } else if self.host.is_some() && p.os == "linux" {
+            p.os = "linux-host".into();
+        }
         if let Some(id) = &self.cli.machine_id {
             p.machine_id = id.clone();
         }
+        if let Some(mac) = &self.cli.extra_mac {
+            p.nics.push(Nic { name: "test0".into(), mac: mac.to_lowercase() });
+        }
+        p
+    }
+
+    async fn join(&self) -> Result<State> {
+        let mut p = self.passport();
         p.public_key = Some(hex::encode(self.key.verifying_key().to_bytes()));
         tracing::info!(
             machine_id = %p.machine_id, model = %p.model, cpu = %p.cpu_model,
@@ -222,7 +286,11 @@ impl Agent {
         tracing::info!(hostname = %jc.hostname, role = %jc.role,
             address = ?jc.address.as_ref().map(|a| &a.address_cidr),
             registries = jc.registries.len(), "join config received");
-        apply::apply(&self.sys, &jc, self.is_control()).await?;
+        if self.host.is_some() {
+            tracing::info!("host computer: no k3s here; the farm VM is chosen in the panel");
+        } else {
+            apply::apply(&self.sys, &jc, self.is_control()).await?;
+        }
         self.update_bases(&jc.registries);
         let st = State {
             node_id: jc.node_id,
@@ -236,20 +304,19 @@ impl Agent {
     }
 
     async fn heartbeat(&self, st: &State) -> Result<(StatusCode, Option<HeartbeatReply>)> {
-        let load1 = std::fs::read_to_string("/proc/loadavg")
-            .ok()
-            .and_then(|s| s.split_whitespace().next()?.parse().ok())
-            .unwrap_or(0.0);
-        let uptime_secs = std::fs::read_to_string("/proc/uptime")
-            .ok()
-            .and_then(|s| s.split_whitespace().next()?.parse::<f64>().ok())
-            .unwrap_or(0.0) as u64;
+        let (load1, mem_available_mb, uptime_secs) = self.metrics.lock().unwrap().sample();
+        let vm = match &self.host {
+            Some(Ok(b)) => Some(b.status(&self.sys, VM_NAME).await),
+            Some(Err(why)) => Some(VmReport { state: VmState::Error, detail: why.clone() }),
+            None => None,
+        };
         let hb = Heartbeat {
             load1,
-            mem_available_mb: passport::meminfo_kb("MemAvailable:") / 1024,
+            mem_available_mb,
             uptime_secs,
             control: self.is_control(),
-            temp_c: passport::max_temp_c(),
+            temp_c: if self.host.is_some() { None } else { passport::max_temp_c() },
+            vm,
         };
         let r = self
             .http
@@ -271,11 +338,31 @@ impl Agent {
             }
             Directive::Reboot => {
                 tracing::warn!("reboot requested by the farm (reinstall)");
-                self.sys.run("systemctl", &["reboot"]).await?;
+                let (cmd, args) = platform::power_command(true);
+                self.sys.run(cmd, &args).await?;
             }
             Directive::PowerOff => {
                 tracing::warn!("power-off requested by the farm: shutting down");
-                self.sys.run("systemctl", &["poweroff"]).await?;
+                if let Some(Ok(b)) = &self.host {
+                    if let Err(e) = b.stop(&self.sys, VM_NAME).await {
+                        tracing::warn!("stopping the farm VM before power-off: {e:#}");
+                    }
+                }
+                let (cmd, args) = platform::power_command(false);
+                self.sys.run(cmd, &args).await?;
+            }
+            Directive::EnsureVm { spec } => {
+                let b = self.backend()?;
+                tracing::info!(vm = %spec.name, cpus = spec.cpus, mem_mb = spec.mem_mb, backend = b.name(), "starting the farm VM");
+                b.ensure(&self.sys, &spec).await?;
+            }
+            Directive::StopVm { name } => {
+                tracing::info!(vm = %name, "stopping the farm VM: the computer is yours again");
+                self.backend()?.stop(&self.sys, &name).await?;
+            }
+            Directive::RemoveVm { name } => {
+                tracing::warn!(vm = %name, "removing the farm VM and its disk");
+                self.backend()?.remove(&self.sys, &name).await?;
             }
             Directive::DemoteToWorker { server_url, token, node_name, labels } => {
                 apply::demote(&self.sys, &server_url, &token, &node_name, &labels).await?;
@@ -288,16 +375,44 @@ impl Agent {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
-        )
-        .init();
     let cli = Cli::parse();
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
+    let _log_guard = match &cli.log_file {
+        Some(path) => {
+            let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+            std::fs::create_dir_all(dir)?;
+            let file = path.file_name().context("log file name")?;
+            let (w, guard) = tracing_appender::non_blocking(tracing_appender::rolling::never(dir, file));
+            tracing_subscriber::fmt().with_env_filter(filter).with_ansi(false).with_writer(w).init();
+            Some(guard)
+        }
+        None => {
+            tracing_subscriber::fmt().with_env_filter(filter).init();
+            None
+        }
+    };
+    let state_dir = cli.state_dir.clone().unwrap_or_else(platform::default_state_dir);
+    let ca = cli.ca.clone().unwrap_or_else(platform::default_ca);
+    let host_mode = cli.host_mode || platform::os() != "linux";
+    let host = host_mode.then(|| host::Backend::detect(cli.vm_backend.as_deref(), &state_dir));
 
     if cli.passport {
-        println!("{}", serde_json::to_string_pretty(&passport::collect())?);
+        let p = match &host {
+            Some(b) if platform::os() != "linux" => platform::host_passport(b.as_ref().ok().map(|b| b.name().into())),
+            _ => passport::collect(),
+        };
+        println!("{}", serde_json::to_string_pretty(&p)?);
         return Ok(());
+    }
+    let sys = apply::System::new(cli.dry_run, &state_dir.join("dry-run"));
+    if cli.pairing_code {
+        let key = load_identity(&sys, &state_dir.join("identity.key").to_string_lossy())?;
+        let pk = hex::encode(key.verifying_key().to_bytes());
+        println!("{}", pairing_code(&pk).unwrap_or_default());
+        return Ok(());
+    }
+    if let Some(Err(why)) = &host {
+        tracing::warn!("host mode without a hypervisor: {why}");
     }
 
     let bases: Vec<String> = cli
@@ -312,29 +427,39 @@ async fn main() -> Result<()> {
     if bases.is_empty() {
         bail!("empty registry list");
     }
-    let sys = apply::System::new(cli.dry_run, &cli.state_dir.join("dry-run"));
     let mut http = reqwest::Client::builder().timeout(Duration::from_secs(15));
     if bases.iter().any(|b| b.starts_with("https://")) {
-        let pem = std::fs::read(&cli.ca)
-            .with_context(|| format!("https registry needs the farm CA at {}", cli.ca.display()))?;
+        let pem = std::fs::read(&ca)
+            .with_context(|| format!("https registry needs the farm CA at {}", ca.display()))?;
         // Trust only the farm CA: a fake registry on the LAN cannot present a valid certificate.
         http = http.tls_built_in_root_certs(false).add_root_certificate(reqwest::Certificate::from_pem(&pem)?);
     } else {
         tracing::warn!("registry over plain http: tokens travel in clear text");
     }
     let http = http.build()?;
-    let key = load_identity(&sys, &cli.state_dir.join("identity.key").to_string_lossy())?;
+    let key = load_identity(&sys, &state_dir.join("identity.key").to_string_lossy())?;
     // Shown in the panel next to a pending node: compare before approving.
     let pk = hex::encode(key.verifying_key().to_bytes());
     let code = pairing_code(&pk).unwrap_or_default();
     tracing::info!(fingerprint = %&pk[..12], pairing_code = %code, "node identity: enter this code in the panel to approve");
     // Also on the node's own login screen (monitor or serial console).
-    let _ = sys.write(
-        "/etc/issue.d/pentaframe.issue",
-        &format!("PENTAFRAME: код подтверждения узла {} {} (ключ {})\n\n", &code[..3], &code[3..], &pk[..12]),
-        0o644,
-    );
-    let agent = Agent { http, key, bases: Mutex::new((bases, 0)), cli, sys };
+    if platform::os() == "linux" && host.is_none() {
+        let _ = sys.write(
+            "/etc/issue.d/pentaframe.issue",
+            &format!("PENTAFRAME: код подтверждения узла {} {} (ключ {})\n\n", &code[..3], &code[3..], &pk[..12]),
+            0o644,
+        );
+    }
+    let agent = Agent {
+        host,
+        state_dir,
+        metrics: Mutex::new(platform::Metrics::new()),
+        http,
+        key,
+        bases: Mutex::new((bases, 0)),
+        cli,
+        sys,
+    };
 
     if agent.cli.bootstrap_control {
         agent.sys.write(&agent.control_marker(), "1\n", 0o644)?;
@@ -376,7 +501,15 @@ async fn main() -> Result<()> {
                         }
                     }
                 }
-                Ok((StatusCode::GONE, _)) => bail!("node retired by admin; stopping"),
+                Ok((StatusCode::GONE, _)) => {
+                    if let Some(Ok(b)) = &agent.host {
+                        // Removed from the farm: leave nothing of it on the owner's computer.
+                        if let Err(e) = b.remove(&agent.sys, VM_NAME).await {
+                            tracing::warn!("removing the farm VM: {e:#}");
+                        }
+                    }
+                    bail!("node retired by admin; stopping")
+                }
                 Ok((StatusCode::UNAUTHORIZED | StatusCode::NOT_FOUND, _)) => {
                     tracing::warn!("registry no longer knows this node key; rejoining");
                     break;

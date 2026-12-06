@@ -17,13 +17,20 @@ if command -v apt-get >/dev/null; then
   apt-get update -qq && apt-get install -y -qq curl ca-certificates nfs-common wireguard-tools iptables >/dev/null
 fi
 mkdir -p /etc/pf /usr/local/bin /etc/systemd/system
-curl -sfL "$BASE/bin/pf-agent" -o /usr/local/bin/pf-agent
-curl -sfL "$BASE/bin/k3s" -o /usr/local/bin/k3s
+case "$(uname -m)" in
+  x86_64) AGENT=pf-agent; K3S=k3s ;;
+  aarch64|arm64) AGENT=pf-agent-linux-aarch64; K3S=k3s-arm64 ;;  # e.g. the farm VM on an Apple Silicon Mac
+  *) echo "unsupported CPU $(uname -m)"; exit 1 ;;
+esac
+curl -sfL "$BASE/bin/$AGENT" -o /usr/local/bin/pf-agent
+curl -sfL "$BASE/bin/$K3S" -o /usr/local/bin/k3s
 chmod 755 /usr/local/bin/pf-agent /usr/local/bin/k3s
 for u in pf-agent.service k3s-agent.service k3s.service; do curl -sfL "$BASE/units/$u" -o "/etc/systemd/system/$u"; done
 curl -sfL "$BASE/ca.crt" -o /etc/pf/ca.crt
 echo "farm CA fingerprint: $(sha256sum /etc/pf/ca.crt | cut -c1-16) (compare with the panel, Settings)"
 printf 'PF_REGISTRY=%s\n' "$REGISTRY" > /etc/default/pf-agent
+# Several NICs (the farm VM on a Mac): PF_IFACE names the one on the farm network.
+[ -n "${PF_IFACE:-}" ] && printf 'PF_IFACE=%s\n' "$PF_IFACE" >> /etc/default/pf-agent
 date -u +%FT%TZ > /etc/pf/installed
 systemctl daemon-reload
 systemctl enable --now pf-agent.service

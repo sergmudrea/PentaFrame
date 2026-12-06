@@ -1,5 +1,5 @@
 use anyhow::Result;
-use pf_proto::{ControlState, NodeInfo, NodeStatus, Passport};
+use pf_proto::{ControlState, HostRole, HostView, NodeInfo, NodeStatus, Passport, VmReport};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
@@ -41,6 +41,19 @@ pub struct NodeRow {
     #[serde(default)]
     pub reinstall_requested: bool,
     pub passport: Passport,
+    /// Windows/macOS/FreeBSD computers: role chosen in the panel and their VM.
+    #[serde(default)]
+    pub host: Option<HostState>,
+    /// A host's VM node: node id of the host it runs on.
+    #[serde(default)]
+    pub parent: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HostState {
+    pub role: HostRole,
+    pub vm: Option<VmReport>,
+    pub vm_mac: String,
 }
 
 impl NodeRow {
@@ -62,19 +75,44 @@ impl NodeRow {
             temp_c: self.temp_c,
             asleep: self.asleep,
             passport: self.passport.clone(),
+            host: self.host.as_ref().map(|h| HostView {
+                role: h.role,
+                vm: h.vm.clone(),
+                vm_mac: h.vm_mac.clone(),
+                vm_node: None,
+            }),
+            parent: None,
         }
     }
 }
 
+/// Node list for the panel: hosts know their VM node, VM nodes their host.
+pub fn infos(rows: &[NodeRow]) -> Vec<NodeInfo> {
+    let name_of = |id: &str| rows.iter().find(|n| n.node_id == id).map(|n| n.name.clone());
+    rows.iter()
+        .map(|n| {
+            let mut i = n.info();
+            i.parent = n.parent.as_deref().and_then(name_of);
+            if let Some(h) = i.host.as_mut() {
+                h.vm_node = rows
+                    .iter()
+                    .find(|c| c.parent.as_deref() == Some(&n.node_id) && c.status != NodeStatus::Retired)
+                    .map(|c| c.name.clone());
+            }
+            i
+        })
+        .collect()
+}
+
 const COLS: &str = "node_id, machine_id, name, status, role, address, node_key_hash, last_seen, \
                     passport, load1, mem_available_mb, control_desired, control_actual, last_ip, \
-                    created_at, temp_c, power_off_requested, asleep, reinstall_requested";
+                    created_at, temp_c, power_off_requested, asleep, reinstall_requested, host, parent";
 
 const INSERT: &str = "INSERT INTO nodes (node_id, machine_id, name, status, role, address, node_key_hash,
                         last_seen, passport, load1, mem_available_mb, control_desired,
                         control_actual, last_ip, created_at, temp_c, power_off_requested, asleep,
-                        reinstall_requested)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)";
+                        reinstall_requested, host, parent)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)";
 
 fn row_to_node(r: &rusqlite::Row) -> rusqlite::Result<NodeRow> {
     let status: String = r.get(3)?;
@@ -101,6 +139,8 @@ fn row_to_node(r: &rusqlite::Row) -> rusqlite::Result<NodeRow> {
         power_off_requested: r.get::<_, i64>(16)? != 0,
         asleep: r.get::<_, i64>(17)? != 0,
         reinstall_requested: r.get::<_, i64>(18)? != 0,
+        host: r.get::<_, Option<String>>(19)?.and_then(|j| serde_json::from_str(&j).ok()),
+        parent: r.get(20)?,
     })
 }
 
@@ -126,7 +166,9 @@ fn insert_row(conn: &Connection, n: &NodeRow) -> Result<()> {
             n.temp_c,
             n.power_off_requested as i64,
             n.asleep as i64,
-            n.reinstall_requested as i64
+            n.reinstall_requested as i64,
+            n.host.as_ref().map(|h| serde_json::to_string(h)).transpose()?,
+            n.parent
         ],
     )?;
     Ok(())
@@ -181,6 +223,8 @@ impl Db {
             "power_off_requested INTEGER NOT NULL DEFAULT 0",
             "asleep INTEGER NOT NULL DEFAULT 0",
             "reinstall_requested INTEGER NOT NULL DEFAULT 0",
+            "host TEXT",
+            "parent TEXT",
         ] {
             let _ = conn.execute(&format!("ALTER TABLE nodes ADD COLUMN {col}"), []);
         }
@@ -229,6 +273,37 @@ impl Db {
             "UPDATE nodes SET passport = ?2 WHERE node_id = ?1",
             params![node_id, serde_json::to_string(p)?],
         )?;
+        Ok(())
+    }
+
+    pub fn set_host(&self, node_id: &str, h: &HostState) -> Result<()> {
+        self.conn.execute(
+            "UPDATE nodes SET host = ?2 WHERE node_id = ?1",
+            params![node_id, serde_json::to_string(h)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_parent(&self, node_id: &str, parent: &str) -> Result<()> {
+        self.conn.execute("UPDATE nodes SET parent = ?2 WHERE node_id = ?1", params![node_id, parent])?;
+        Ok(())
+    }
+
+    /// The VM node of a host, if it has joined.
+    pub fn child_of(&self, host_id: &str) -> Result<Option<NodeRow>> {
+        Ok(self
+            .conn
+            .query_row(
+                &format!("SELECT {COLS} FROM nodes WHERE parent = ?1 AND status != 'retired' ORDER BY created_at DESC LIMIT 1"),
+                params![host_id],
+                row_to_node,
+            )
+            .optional()?)
+    }
+
+    /// Drained without a power-off of its own (its host goes to sleep): uncordon on return.
+    pub fn mark_asleep(&self, node_id: &str) -> Result<()> {
+        self.conn.execute("UPDATE nodes SET asleep = 1 WHERE node_id = ?1", params![node_id])?;
         Ok(())
     }
 

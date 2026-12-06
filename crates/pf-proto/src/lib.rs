@@ -35,6 +35,20 @@ pub struct Passport {
     /// Debian is installed on the node's disk (it boots locally, not into RAM).
     #[serde(default)]
     pub installed: bool,
+    /// Operating system: "linux", "windows", "macos", "freebsd".
+    /// Anything but Linux joins as a **host**: it cannot run k3s itself, so the
+    /// farm runs a small Debian VM on it (see [`Directive::EnsureVm`]).
+    #[serde(default = "linux")]
+    pub os: String,
+    #[serde(default)]
+    pub os_version: String,
+    /// Hypervisor the host can use: "hyperv", "lima", "bhyve" (None: not found).
+    #[serde(default)]
+    pub vm_backend: Option<String>,
+}
+
+fn linux() -> String {
+    "linux".into()
 }
 
 /// Second factor for approving a node: a 6-digit code derived from its identity
@@ -58,6 +72,10 @@ pub fn redeem_message(node_id: &str, ticket: &str) -> String {
 }
 
 impl Passport {
+    /// A computer with another OS that hosts a farm VM instead of running k3s.
+    pub fn is_host(&self) -> bool {
+        self.os != "linux"
+    }
     pub fn ram_gb(&self) -> u64 {
         (self.ram_mb + 512) / 1024
     }
@@ -192,6 +210,93 @@ pub struct Heartbeat {
     /// Hottest CPU/board sensor, °C.
     #[serde(default)]
     pub temp_c: Option<f64>,
+    /// Hosts only: state of the farm VM.
+    #[serde(default)]
+    pub vm: Option<VmReport>,
+}
+
+/// What a host reports about its farm VM.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct VmReport {
+    pub state: VmState,
+    /// Hypervisor in use, or why it cannot run ("Hyper-V is not enabled").
+    #[serde(default)]
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum VmState {
+    /// Not created yet (or removed).
+    Absent,
+    Stopped,
+    Running,
+    /// The hypervisor is missing or failed; see `detail`.
+    Error,
+}
+
+/// What the admin wants a host computer to be.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum HostRole {
+    /// Only listed; the computer stays fully the owner's.
+    #[default]
+    None,
+    /// Its VM joins as a worker and obeys the control nodes.
+    Worker,
+    /// Its VM becomes a control node (k3s server + registry replica).
+    Control,
+}
+
+impl HostRole {
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "none" => HostRole::None,
+            "worker" => HostRole::Worker,
+            "control" => HostRole::Control,
+            _ => return None,
+        })
+    }
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            HostRole::None => "none",
+            HostRole::Worker => "worker",
+            HostRole::Control => "control",
+        }
+    }
+}
+
+/// Size and identity of a host's farm VM.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct VmSpec {
+    pub name: String,
+    pub cpus: u32,
+    pub mem_mb: u64,
+    pub disk_gb: u64,
+    /// Fixed MAC: the farm recognises the VM by it and links it to its host.
+    pub mac: String,
+    /// Hypervisors that cannot boot over the network (Lima) run this
+    /// installer inside a stock Debian VM instead.
+    #[serde(default)]
+    pub join_url: Option<String>,
+}
+
+/// Locally administered MAC for a host's VM: 02:50:46 ("PF") + 3 bytes of the host id.
+pub fn vm_mac(host_node_id: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let h = Sha256::digest(format!("pf-vm:{host_node_id}").as_bytes());
+    format!("02:50:46:{:02x}:{:02x}:{:02x}", h[0], h[1], h[2])
+}
+
+/// Default VM size: half the host's threads and memory, so the computer stays usable.
+/// None when the host is too small to give a VM 2 GB and keep 2 GB itself.
+pub fn vm_size(p: &Passport) -> Option<(u32, u64)> {
+    if p.ram_mb < 4000 {
+        return None;
+    }
+    let cpus = (p.cpu_threads / 2).max(1);
+    let mem = (p.ram_mb / 2 / 512 * 512).max(2048);
+    Some((cpus, mem))
 }
 
 /// Registry's answer to a heartbeat: current registry list and, if the admin
@@ -227,6 +332,12 @@ pub enum Directive {
         node_name: String,
         labels: BTreeMap<String, String>,
     },
+    /// Hosts: create the farm VM if needed and keep it running.
+    EnsureVm { spec: VmSpec },
+    /// Hosts: shut the farm VM down (kept on disk; the computer is the owner's again).
+    StopVm { name: String },
+    /// Hosts: delete the farm VM and its disk.
+    RemoveVm { name: String },
 }
 
 /// Control role, from what the admin wants and what the node reports.
@@ -279,6 +390,59 @@ pub struct NodeInfo {
     /// Powered off on purpose; wake it with Wake-on-LAN.
     pub asleep: bool,
     pub passport: Passport,
+    /// Hosts (Windows, macOS, FreeBSD…): chosen role and VM state.
+    #[serde(default)]
+    pub host: Option<HostView>,
+    /// VM nodes: name of the host computer they run on.
+    #[serde(default)]
+    pub parent: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HostView {
+    pub role: HostRole,
+    pub vm: Option<VmReport>,
+    pub vm_mac: String,
+    /// Name of the farm node the VM became.
+    pub vm_node: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_passport_is_linux() {
+        let j = r#"{"machine_id":"m","vendor":"","model":"","cpu_model":"","cpu_threads":4,
+                   "ram_mb":8000,"disks":[],"nics":[],"agent_version":"0"}"#;
+        let p: Passport = serde_json::from_str(j).unwrap();
+        assert_eq!(p.os, "linux");
+        assert!(!p.is_host());
+    }
+
+    #[test]
+    fn vm_mac_is_local_and_stable() {
+        let a = vm_mac("abc");
+        assert!(a.starts_with("02:50:46:"));
+        assert_eq!(a.len(), 17);
+        assert_eq!(a, vm_mac("abc"));
+        assert_ne!(a, vm_mac("abd"));
+    }
+
+    #[test]
+    fn vm_size_halves() {
+        let mut p: Passport = serde_json::from_str(r#"{"machine_id":"m","vendor":"","model":"","cpu_model":"",
+            "cpu_threads":8,"ram_mb":16000,"disks":[],"nics":[],"agent_version":"0"}"#).unwrap();
+        assert_eq!(vm_size(&p), Some((4, 7680)));
+        p.ram_mb = 3000;
+        assert_eq!(vm_size(&p), None);
+    }
+
+    #[test]
+    fn directive_json() {
+        let d = Directive::StopVm { name: "pf-node".into() };
+        assert_eq!(serde_json::to_string(&d).unwrap(), r#"{"action":"stop_vm","name":"pf-node"}"#);
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

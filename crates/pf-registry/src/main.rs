@@ -263,10 +263,34 @@ fn allocate_address(cfg: &Config, used: &[String]) -> Result<Option<AddressAssig
 
 // ---------- node endpoints ----------
 
+/// A node whose NIC carries a host's VM MAC is that host's farm VM: link it,
+/// and if the host was chosen as a control node, make the VM one.
+fn link_vm_node(db: &db::Db, node_id: &str, p: &Passport) -> anyhow::Result<()> {
+    if p.is_host() {
+        return Ok(());
+    }
+    for h in db.list()? {
+        let Some(hs) = &h.host else { continue };
+        if h.status == NodeStatus::Retired || !p.nics.iter().any(|n| n.mac.eq_ignore_ascii_case(&hs.vm_mac)) {
+            continue;
+        }
+        let me = db.by_id(node_id)?;
+        if me.as_ref().and_then(|m| m.parent.as_deref()) != Some(&h.node_id) {
+            db.set_parent(node_id, &h.node_id)?;
+            tracing::info!(host = %h.name, "farm VM of a host registered");
+        }
+        if hs.role == HostRole::Control && !me.map_or(false, |m| m.control_desired) {
+            db.set_control_desired(node_id, true)?;
+        }
+    }
+    Ok(())
+}
+
 async fn register(State(st): State<Shared>, Json(p): Json<Passport>) -> ApiResult<RegisterResponse> {
     valid_passport(&p)?;
     let db = st.db.lock().unwrap();
     if let Some(existing) = db.by_machine(&p.machine_id)? {
+        link_vm_node(&db, &existing.node_id, &p)?;
         // Known machine (reboot / came back): keep its identity and status...
         let old_key = existing.passport.public_key.clone();
         db.update_passport(&existing.node_id, &p)?;
@@ -328,9 +352,12 @@ async fn register(State(st): State<Shared>, Json(p): Json<Passport>) -> ApiResul
         asleep: false,
         reinstall_requested: false,
         created_at: now(),
+        host: p.is_host().then(|| db::HostState { role: HostRole::None, vm: None, vm_mac: vm_mac(&node_id) }),
+        parent: None,
         passport: p,
     };
     db.insert(&row)?;
+    link_vm_node(&db, &node_id, &row.passport)?;
     tracing::info!(node = %name, status = status.as_str(), "new node discovered");
     Ok(Json(RegisterResponse { node_id, name, status }))
 }
@@ -376,7 +403,6 @@ async fn ticket(
 }
 
 async fn redeem(State(st): State<Shared>, Json(req): Json<RedeemRequest>) -> ApiResult<JoinConfig> {
-    let k3s_token = st.cfg.k3s_token().map_err(AppError::from)?;
     let db = st.db.lock().unwrap();
     let t = now();
     let node = db
@@ -398,6 +424,25 @@ async fn redeem(State(st): State<Shared>, Json(req): Json<RedeemRequest>) -> Api
     if !db.consume_ticket(&sha256_hex(&req.ticket), &req.node_id, t)? {
         return Err(err(StatusCode::FORBIDDEN, "invalid, used or expired ticket"));
     }
+    if node.passport.is_host() {
+        // A Windows/macOS/FreeBSD computer never runs k3s: it gets no cluster token
+        // and no farm address, only a heartbeat key. Its VM joins on its own.
+        let node_key = random_hex(32);
+        db.activate(&node.node_id, "host", None, &sha256_hex(&node_key), t)?;
+        tracing::info!(node = %node.name, os = %node.passport.os, "host computer joined");
+        return Ok(Json(JoinConfig {
+            node_id: node.node_id,
+            hostname: node.name,
+            address: None,
+            role: "host".into(),
+            labels: Default::default(),
+            k3s: K3sJoin { server_url: String::new(), token: String::new() },
+            node_key,
+            heartbeat_secs: st.cfg.heartbeat_secs,
+            registries: registry_urls(&st, &db.list()?),
+        }));
+    }
+    let k3s_token = st.cfg.k3s_token().map_err(AppError::from)?;
 
     let role = rules::role_for(&node.passport, &st.cfg.rules);
     let labels = rules::labels_for(&node.passport, &role);
@@ -441,6 +486,41 @@ async fn redeem(State(st): State<Shared>, Json(req): Json<RedeemRequest>) -> Api
     }))
 }
 
+/// What a host computer should do with its farm VM.
+fn host_directive(
+    st: &AppState,
+    db: &db::Db,
+    node: &NodeRow,
+    hs: &db::HostState,
+    vm: Option<&VmReport>,
+) -> anyhow::Result<Option<Directive>> {
+    let state = vm.map(|v| v.state);
+    match hs.role {
+        HostRole::Worker | HostRole::Control => {
+            if matches!(state, Some(VmState::Running) | Some(VmState::Error)) {
+                return Ok(None); // running, or no hypervisor (shown in the panel)
+            }
+            let Some((cpus, mem_mb)) = vm_size(&node.passport) else {
+                return Ok(None); // too little memory (shown in the panel)
+            };
+            let join_url = st.cfg.pxe.as_ref().map(|p| format!("{}/install-node.sh", p.image_url.trim_end_matches('/')));
+            tracing::info!(node = %node.name, cpus, mem_mb, "sending: start the farm VM");
+            Ok(Some(Directive::EnsureVm {
+                spec: VmSpec { name: "pf-node".into(), cpus, mem_mb, disk_gb: 64, mac: hs.vm_mac.clone(), join_url },
+            }))
+        }
+        HostRole::None => {
+            // A control VM steps down first (quorum), then stops.
+            let child_control = db.child_of(&node.node_id)?.map_or(false, |c| c.control_actual);
+            if state == Some(VmState::Running) && !child_control {
+                tracing::info!(node = %node.name, "sending: stop the farm VM");
+                return Ok(Some(Directive::StopVm { name: "pf-node".into() }));
+            }
+            Ok(None)
+        }
+    }
+}
+
 /// URLs of every registry replica: the leader plus all control nodes.
 fn registry_urls(st: &AppState, nodes: &[NodeRow]) -> Vec<String> {
     let mut v: Vec<String> = Vec::new();
@@ -479,6 +559,11 @@ async fn heartbeat(
     let ip = client_ip(&st, &headers, peer);
     let was_asleep = node.asleep;
     db.touch(&node_id, now(), hb.load1, hb.mem_available_mb, hb.control, &ip, hb.temp_c)?;
+    if let Some(hs) = &node.host {
+        if hs.vm != hb.vm {
+            db.set_host(&node_id, &db::HostState { vm: hb.vm.clone(), ..hs.clone() })?;
+        }
+    }
     tracing::debug!(node = %node.name, load1 = hb.load1, mem_mb = hb.mem_available_mb, "heartbeat");
 
     let directive = if node.reinstall_requested && !hb.control && node.passport.installed {
@@ -488,6 +573,8 @@ async fn heartbeat(
         db.power_off_sent(&node_id)?;
         tracing::info!(node = %node.name, "sending: power off");
         Some(Directive::PowerOff)
+    } else if let Some(hs) = &node.host {
+        host_directive(&st, &db, &node, hs, hb.vm.as_ref())?
     } else if node.control_desired != hb.control {
         let token = st.cfg.k3s_token().map_err(AppError::from)?;
         let role = node.role.clone().unwrap_or_else(|| rules::DEFAULT_ROLE.into());
@@ -538,6 +625,9 @@ struct SettingsView {
     ca_fingerprint: Option<String>,
     /// One-liner that joins an ordinary Linux computer to the farm.
     join_command: Option<String>,
+    /// Plugin installers for Windows (PowerShell as admin) and macOS/FreeBSD.
+    host_join_windows: Option<String>,
+    host_join_unix: Option<String>,
 }
 
 async fn get_settings(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<SettingsView> {
@@ -560,6 +650,14 @@ async fn get_settings(State(st): State<Shared>, headers: HeaderMap) -> ApiResult
             .pxe
             .as_ref()
             .map(|p| format!("curl -sfL {}/install-node.sh | sudo sh", p.image_url.trim_end_matches('/'))),
+        host_join_windows: st.cfg.pxe.as_ref().map(|p| {
+            format!("irm {}/install-host.ps1 | iex", p.image_url.trim_end_matches('/'))
+        }),
+        host_join_unix: st
+            .cfg
+            .pxe
+            .as_ref()
+            .map(|p| format!("curl -sfL {}/install-host.sh | sudo sh", p.image_url.trim_end_matches('/'))),
     }))
 }
 
@@ -708,6 +806,9 @@ async fn reinstall_node(State(st): State<Shared>, Path(id): Path<String>, header
     if node.control_desired || node.control_actual {
         return Err(err(StatusCode::CONFLICT, "demote this control node before reinstalling it"));
     }
+    if node.host.is_some() {
+        return Err(err(StatusCode::CONFLICT, "a Windows/macOS/FreeBSD computer is not reinstalled by the farm; reinstall its VM node instead"));
+    }
     if node.status == NodeStatus::Active {
         st.kube.drain(&node.name).await.map_err(kube_error)?;
     }
@@ -730,6 +831,21 @@ async fn sleep_node(State(st): State<Shared>, Path(id): Path<String>, headers: H
     }
     if node.control_desired || node.control_actual {
         return Err(err(StatusCode::CONFLICT, "demote this control node before putting it to sleep"));
+    }
+    if node.host.is_some() {
+        let child = st.db.lock().unwrap().child_of(&id)?;
+        if let Some(c) = child {
+            if c.control_desired || c.control_actual {
+                return Err(err(StatusCode::CONFLICT, "its VM is a control node: set the role to worker first"));
+            }
+            if c.status == NodeStatus::Active {
+                st.kube.drain(&c.name).await.map_err(kube_error)?;
+                st.db.lock().unwrap().mark_asleep(&c.node_id)?;
+            }
+        }
+        st.db.lock().unwrap().request_power_off(&id)?;
+        tracing::info!(node = %node.name, "host: VM drained; power-off goes out with its next heartbeat");
+        return Ok(StatusCode::NO_CONTENT);
     }
     st.kube.drain(&node.name).await.map_err(kube_error)?;
     st.db.lock().unwrap().request_power_off(&id)?;
@@ -823,7 +939,7 @@ async fn metrics(State(st): State<Shared>, headers: HeaderMap) -> Result<String,
 async fn list_nodes(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Vec<NodeInfo>> {
     require_admin(&st, &headers)?;
     let db = st.db.lock().unwrap();
-    Ok(Json(db.list()?.iter().map(NodeRow::info).collect()))
+    Ok(Json(db::infos(&db.list()?)))
 }
 
 async fn set_status(
@@ -870,17 +986,34 @@ async fn approve(
 
 async fn retire(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
-    let name = {
+    // Names of k3s nodes to delete: the node itself, or a host's VM node.
+    let k8s_names: Vec<String> = {
         let db = st.db.lock().unwrap();
         let node = db.by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
         if node.control_desired {
             return Err(err(StatusCode::CONFLICT, "demote this control node before retiring it"));
         }
-        node.name
+        if node.host.is_some() {
+            match db.child_of(&id)? {
+                Some(c) if c.control_desired => {
+                    return Err(err(StatusCode::CONFLICT, "its VM is a control node: set the role to worker first"));
+                }
+                Some(c) => {
+                    // The host deletes its VM when it learns it is retired; the VM node goes too.
+                    db.set_status(&c.node_id, NodeStatus::Retired)?;
+                    vec![c.name]
+                }
+                None => vec![],
+            }
+        } else {
+            vec![node.name]
+        }
     };
     let code = set_status(&st, &headers, &id, NodeStatus::Retired).await?;
     // Take it out of k3s too: its pods are rescheduled on the remaining nodes.
-    st.kube.delete_node(&name).await.map_err(kube_error)?;
+    for name in k8s_names {
+        st.kube.delete_node(&name).await.map_err(kube_error)?;
+    }
     Ok(code)
 }
 
@@ -902,7 +1035,8 @@ struct ClusterSummary {
 async fn cluster(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<ClusterSummary> {
     require_admin(&st, &headers)?;
     let nodes = st.db.lock().unwrap().list()?;
-    let active: Vec<_> = nodes.iter().filter(|n| n.status == NodeStatus::Active).collect();
+    // Hosts lend resources through their VM node; counting both would double them.
+    let active: Vec<_> = nodes.iter().filter(|n| n.status == NodeStatus::Active && n.host.is_none()).collect();
     let count = |s: NodeStatus| nodes.iter().filter(|n| n.status == s).count();
     Ok(Json(ClusterSummary {
         nodes_total: nodes.iter().filter(|n| n.status != NodeStatus::Retired).count(),
@@ -998,6 +1132,10 @@ async fn delete_job(State(st): State<Shared>, Path(name): Path<String>, headers:
 
 async fn promote(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
+    do_promote(&st, &id)
+}
+
+fn do_promote(st: &AppState, id: &str) -> Result<StatusCode, AppError> {
     let db = st.db.lock().unwrap();
     let node = db.by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
     if node.status != NodeStatus::Active {
@@ -1006,13 +1144,21 @@ async fn promote(State(st): State<Shared>, Path(id): Path<String>, headers: Head
     if node.passport.ram_gb() < 2 {
         return Err(err(StatusCode::CONFLICT, "a control node needs at least 2 GB RAM"));
     }
-    db.set_control_desired(&id, true)?;
+    if node.passport.is_host() {
+        return Err(err(StatusCode::CONFLICT, "choose the role of a Windows/macOS/FreeBSD computer with /role"));
+    }
+    db.set_control_desired(id, true)?;
     tracing::info!(node = %node.name, "promotion requested");
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn demote(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
+    do_demote(&st, &id).await
+}
+
+async fn do_demote(st: &AppState, id: &str) -> Result<StatusCode, AppError> {
+    let id = id.to_string();
     let name = {
         let db = st.db.lock().unwrap();
         let node = db.by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
@@ -1031,6 +1177,68 @@ async fn demote(State(st): State<Shared>, Path(id): Path<String>, headers: Heade
     // remaining control nodes keep a correct quorum size.
     st.kube.delete_node(&name).await.map_err(kube_error)?;
     tracing::info!(node = %name, "demotion requested");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct RoleReq {
+    role: String,
+}
+
+/// Role of a Windows/macOS/FreeBSD computer: none, worker (its VM obeys the
+/// control nodes) or control (its VM becomes one). On a Linux node: control/worker.
+async fn set_role(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Json(r): Json<RoleReq>,
+) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let role = HostRole::parse(&r.role).ok_or_else(|| err(StatusCode::BAD_REQUEST, "role: none, worker or control"))?;
+    let (node, child) = {
+        let db = st.db.lock().unwrap();
+        let node = db.by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
+        let child = db.child_of(&id)?;
+        (node, child)
+    };
+    let Some(hs) = node.host.clone() else {
+        return match role {
+            HostRole::Control => do_promote(&st, &id),
+            HostRole::Worker => do_demote(&st, &id).await,
+            HostRole::None => Err(err(StatusCode::BAD_REQUEST, "a Linux node is always in the farm: retire or sleep it")),
+        };
+    };
+    if node.status == NodeStatus::Retired {
+        return Err(err(StatusCode::CONFLICT, "this computer is retired"));
+    }
+    if role != HostRole::None && vm_size(&node.passport).is_none() {
+        return Err(err(StatusCode::CONFLICT, "too little memory for a farm VM: the computer needs at least 4 GB"));
+    }
+    if let Some(c) = &child {
+        // The VM node's control role follows the host's.
+        match role {
+            HostRole::Control if !c.control_desired => {
+                if c.status == NodeStatus::Active {
+                    do_promote(&st, &c.node_id)?;
+                } else {
+                    st.db.lock().unwrap().set_control_desired(&c.node_id, true)?;
+                }
+            }
+            HostRole::Worker | HostRole::None if c.control_desired => {
+                do_demote(&st, &c.node_id).await?;
+            }
+            _ => {}
+        }
+        if role == HostRole::None && c.status == NodeStatus::Active {
+            // Move its work away before the VM stops.
+            if let Err(e) = st.kube.drain(&c.name).await {
+                tracing::warn!(node = %c.name, "drain before stopping the VM: {e:#}");
+            }
+            st.db.lock().unwrap().mark_asleep(&c.node_id)?;
+        }
+    }
+    st.db.lock().unwrap().set_host(&id, &db::HostState { role, ..hs })?;
+    tracing::info!(node = %node.name, role = role.as_str(), "host role changed");
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1153,6 +1361,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/nodes/{id}/approve", post(approve))
         .route("/api/v1/nodes/{id}/retire", post(retire))
         .route("/api/v1/nodes/{id}/promote", post(promote))
+        .route("/api/v1/nodes/{id}/role", post(set_role))
         .route("/api/v1/nodes/{id}/sleep", post(sleep_node))
         .route("/api/v1/nodes/{id}/wake", post(wake_node))
         .route("/api/v1/nodes/{id}/reinstall", post(reinstall_node))

@@ -68,6 +68,25 @@ impl System {
         Ok(())
     }
 
+    pub fn is_dry_run(&self) -> bool {
+        self.dry_run
+    }
+
+    /// Runs a read-only query and returns its trimmed stdout if it succeeded.
+    /// Dry-run: logged, returns None.
+    pub async fn output(&self, cmd: &str, args: &[&str]) -> Option<String> {
+        if self.dry_run {
+            tracing::debug!("[dry-run] would query: {cmd} {}", args.join(" "));
+            return None;
+        }
+        let o = tokio::process::Command::new(cmd).args(args).output().await.ok()?;
+        if !o.status.success() {
+            return None;
+        }
+        let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
+        Some(s)
+    }
+
     pub async fn run(&self, cmd: &str, args: &[&str]) -> Result<()> {
         if self.dry_run {
             tracing::info!("[dry-run] would run: {cmd} {}", args.join(" "));
@@ -88,6 +107,10 @@ fn k3s_yaml(server_url: &str, token: &str, node_name: &str, labels: &BTreeMap<St
     s.push_str(&format!("server: \"{server_url}\"\n"));
     s.push_str(&format!("token: \"{token}\"\n"));
     s.push_str(&format!("node-name: \"{node_name}\"\n"));
+    if let Some((iface, ip)) = farm_iface() {
+        // Several NICs (a VM on a Mac has Lima's private one too): pin k3s to the farm network.
+        s.push_str(&format!("node-ip: \"{ip}\"\nflannel-iface: \"{iface}\"\n"));
+    }
     s.push_str("node-label:\n");
     for (k, v) in labels {
         s.push_str(&format!("  - \"{k}={v}\"\n"));
@@ -109,10 +132,28 @@ test -s /etc/pf/registry.toml"#;
 
 pub const K3S_CONFIG: &str = "/etc/rancher/k3s/config.yaml";
 
-/// systemd-networkd static address bound to the NIC that carries the default route.
+/// PF_IFACE (an interface name or MAC) picks the NIC on the farm network.
+/// Returns its name and IPv4 address.
+pub fn farm_iface() -> Option<(String, String)> {
+    let want = std::env::var("PF_IFACE").ok().filter(|v| !v.is_empty())?.to_lowercase();
+    let iface = if want.contains(':') {
+        fs::read_dir("/sys/class/net").ok()?.flatten().find_map(|e| {
+            let mac = fs::read_to_string(e.path().join("address")).ok()?;
+            (mac.trim().to_lowercase() == want).then(|| e.file_name().to_string_lossy().to_string())
+        })?
+    } else {
+        want
+    };
+    let out = std::process::Command::new("ip").args(["-4", "-o", "addr", "show", "dev", &iface]).output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let ip = text.split_whitespace().skip_while(|w| *w != "inet").nth(1)?.split('/').next()?.to_string();
+    Some((iface, ip))
+}
+
+/// systemd-networkd static address bound to the farm NIC (PF_IFACE or the default route).
 fn network_unit(jc: &JoinConfig) -> Option<String> {
     let a = jc.address.as_ref()?;
-    let iface = passport::default_route_iface()?;
+    let iface = farm_iface().map(|(i, _)| i).or_else(passport::default_route_iface)?;
     let mac = fs::read_to_string(format!("/sys/class/net/{iface}/address")).ok()?;
     let mut s = format!(
         "# Managed by pf-agent\n[Match]\nMACAddress={}\n\n[Network]\nAddress={}\nGateway={}\n",

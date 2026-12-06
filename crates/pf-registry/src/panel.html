@@ -55,6 +55,12 @@
            vertical-align: 2px; text-transform: uppercase; }
   .crown.soft { background: transparent; color: var(--accent); border: 1px dashed var(--accent); }
   .hint { color: var(--accent); font-size: 12px; margin-top: 8px; }
+  .os { display: inline-block; font-family: var(--mono); font-size: 10px; letter-spacing: .06em; border: 1px solid var(--line);
+        color: var(--muted); border-radius: 4px; padding: 1px 6px; margin-left: 6px; vertical-align: 2px; text-transform: uppercase; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; vertical-align: middle; }
+  .seg button { border: 0; border-radius: 0; margin: 0; }
+  .seg button.on { background: var(--accent); color: #1a1206; font-weight: 700; }
+  .vm-err { color: var(--bad); }
   @keyframes pulse { 50% { opacity: .35; } }
   .bar { width: 90px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; display: inline-block; vertical-align: middle; }
   .bar i { display: block; height: 100%; background: var(--ok); }
@@ -259,6 +265,21 @@ function loadBar(n) {
   return `<span class="bar"><i class="${cls}" style="width:${pct}%"></i></span> <span class="mono sub">${pct}%</span>`;
 }
 
+const OS = { windows: "Windows", macos: "macOS", freebsd: "FreeBSD" };
+const VMST = { absent: "ВМ не создана", stopped: "ВМ остановлена", running: "ВМ работает", error: "нет гипервизора" };
+function osBadge(p) {
+  return p.os && p.os !== "linux" ? `<span class="os" title="${esc(p.os_version || "")}">${esc(OS[p.os] || p.os)}</span>` : "";
+}
+function hostLine(n) {
+  if (n.parent) return `<div class="sub">виртуальная машина на ${esc(n.parent)} — роль меняется там</div>`;
+  const h = n.host;
+  if (!h) return "";
+  const vm = h.vm;
+  const st = vm ? (vm.state === "error" ? `<span class="vm-err">${esc(vm.detail)}</span>` : `${VMST[vm.state] || vm.state} · ${esc(vm.detail)}`) : "состояние ВМ неизвестно";
+  const small = n.passport.ram_mb < 4000 ? ` · <span class="vm-err">мало памяти для ВМ (нужно от 4 ГБ)</span>` : "";
+  return `<div class="sub">${st}${h.vm_node ? ` → узел ${esc(h.vm_node)}` : ""}${small}</div>`;
+}
+
 function renderNodes(list) {
   const rows = list.filter(n => n.status !== "retired");
   if (!rows.length) {
@@ -273,18 +294,26 @@ function renderNodes(list) {
     let act = n.status === "pending"
       ? `<input class="pair" id="pair-${esc(n.node_id)}" inputmode="numeric" maxlength="6" placeholder="код с узла" style="width:110px"> <button class="primary" data-act="approve" data-id="${esc(n.node_id)}">Одобрить</button>`
       : "";
-    if (n.status === "active" && n.control === "none")
+    const h = n.host;
+    if (h && n.status !== "pending") {
+      const seg = [["none", "Нет"], ["worker", "Рабочий"], ["control", "Главный"]].map(([r, t]) =>
+        `<button class="${h.role === r ? "on" : ""}" data-act="role" data-role="${r}" data-id="${esc(n.node_id)}">${t}</button>`).join("");
+      act += `<span class="seg" title="Роль этого компьютера в ферме: на нём работает виртуальная машина фермы">${seg}</span> `;
+      if (n.status === "active") act += `<button data-act="sleep" data-id="${esc(n.node_id)}">Усыпить</button>`;
+    } else if (n.parent && n.status === "active" && n.control === "none")
+      act += `<button data-act="sleep" data-id="${esc(n.node_id)}">Усыпить</button>`;
+    else if (n.status === "active" && n.control === "none")
       act += `<button data-act="promote" data-id="${esc(n.node_id)}">Сделать главным</button> <button data-act="sleep" data-id="${esc(n.node_id)}">Усыпить</button>`;
-    if (n.passport.installed && n.control === "none" && n.status !== "pending")
+    if (!h && n.passport.installed && n.control === "none" && n.status !== "pending")
       act += ` <button class="danger" data-act="reinstall" data-id="${esc(n.node_id)}" title="Стереть диск и поставить Debian заново по сети">Переустановить</button>`;
     if (n.status === "offline" || n.asleep)
       act += `<button data-act="wake" data-id="${esc(n.node_id)}">Разбудить</button>`;
-    if (n.control === "control" || n.control === "promoting")
+    if (!n.parent && (n.control === "control" || n.control === "promoting"))
       act += `<button class="danger" data-act="demote" data-id="${esc(n.node_id)}">Снять с главных</button>`;
     return `<tr>
-      <td><div class="mono">${esc(n.name)}${CONTROL[n.control] ? `<span class="crown ${CONTROL[n.control][1]}">${CONTROL[n.control][0]}</span>` : ""}</div><div class="sub">${esc(p.vendor)} ${esc(p.model)}<span class="node-hw"> · ${esc(p.cpu_model)}</span></div>${p.public_key ? `<div class="sub mono" title="Отпечаток ключа узла: сверьте с экраном узла перед одобрением">ключ ${esc(p.public_key.slice(0, 12))}</div>` : ""}</td>
+      <td><div class="mono">${esc(n.name)}${osBadge(p)}${CONTROL[n.control] ? `<span class="crown ${CONTROL[n.control][1]}">${CONTROL[n.control][0]}</span>` : ""}</div><div class="sub">${esc(p.vendor)} ${esc(p.model)}<span class="node-hw"> · ${esc(p.cpu_model)}</span></div>${hostLine(n)}${p.public_key ? `<div class="sub mono" title="Отпечаток ключа узла: сверьте с экраном узла перед одобрением">ключ ${esc(p.public_key.slice(0, 12))}</div>` : ""}</td>
       <td><span class="badge s-${n.asleep ? "asleep" : esc(n.status)}">${n.asleep ? "спит" : esc(STATUS[n.status] || n.status)}</span><div class="sub">${ago(n.last_seen)}</div></td>
-      <td class="mono">${esc(n.role || "—")}</td>
+      <td class="mono">${n.role === "host" ? "компьютер" : esc(n.role || "—")}</td>
       <td class="mono">${p.cpu_threads}</td>
       <td class="mono">${ram} ГБ${free}</td>
       <td>${loadBar(n)}</td>
@@ -336,6 +365,10 @@ function renderSettings(st) {
       <p>Любой ПК или ноутбук с Linux (Debian/Ubuntu) — выполнить на нём:</p>
       ${st.join_command ? `<code class="cmd">${esc(st.join_command)}</code>` : `<p class="sub">Сначала настройте сетевую загрузку (pxe/setup-pxe.sh).</p>`}
       <p class="sub mono">отпечаток центра сертификатов: ${esc(st.ca_fingerprint || "—")}</p></div>
+    <div class="card"><h3>Windows, macOS, FreeBSD</h3>
+      <p>Плагин фермы: компьютер появится в списке, а роль («Рабочий» или «Главный») выбирается здесь, в панели. Ферма поднимет на нём небольшую виртуальную машину.</p>
+      ${st.host_join_windows ? `<p class="sub">Windows (PowerShell от администратора; нужна Pro и Hyper-V):</p><code class="cmd">${esc(st.host_join_windows)}</code>
+      <p class="sub">macOS или FreeBSD (Терминал):</p><code class="cmd">${esc(st.host_join_unix)}</code>` : `<p class="sub">Сначала настройте сетевую загрузку (pxe/setup-pxe.sh).</p>`}</div>
     ${own ? `<div class="card"><h3>Свои приложения в каталоге</h3><p>${own}</p></div>` : ""}`;
 }
 
@@ -391,6 +424,12 @@ document.addEventListener("click", async (ev) => {
       const text = await r.text();
       $("logsTitle").textContent = "Логи: " + b.dataset.app; $("logsBody").textContent = r.ok ? text : "Ошибка: " + text;
       $("logs").hidden = false;
+    }
+    if (act === "role") {
+      await api(`/nodes/${b.dataset.id}/role`, { method: "POST", body: JSON.stringify({ role: b.dataset.role }) });
+      toast({ none: "Виртуальная машина останавливается: компьютер снова только ваш",
+              worker: "Компьютер поднимает виртуальную машину — она вступит в ферму рабочим узлом",
+              control: "Виртуальная машина этого компьютера станет главным узлом" }[b.dataset.role]);
     }
     if (act === "promote") { await api(`/nodes/${b.dataset.id}/promote`, { method: "POST" }); toast("Узел становится главным — займёт около минуты"); }
     if (act === "demote")  { await api(`/nodes/${b.dataset.id}/demote`, { method: "POST" }); toast("Узел снимается с главных и станет рабочим"); }

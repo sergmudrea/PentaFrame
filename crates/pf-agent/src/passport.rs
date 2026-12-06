@@ -117,6 +117,9 @@ pub fn collect() -> Passport {
         agent_version: env!("CARGO_PKG_VERSION").into(),
         public_key: None,
         installed: std::path::Path::new("/etc/pf/installed").exists(),
+        os: "linux".into(),
+        os_version: read("/etc/debian_version").map(|v| format!("Debian {v}")).unwrap_or_default(),
+        vm_backend: None,
     }
 }
 

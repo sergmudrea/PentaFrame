@@ -14,6 +14,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace
       - run: cargo build --release --workspace
+      - name: Windows/macOS/FreeBSD hosts (fake hypervisor)
+        run: B=target/release bash lab/e2e/host-e2e.sh
 
   e2e-k3s:
     # Real single-node k3s: orchestrator, scheduling rules and leader election on a real Lease.
@@ -108,3 +110,107 @@ jobs:
             /tmp/img/http/vmlinuz
             /tmp/img/http/initrd.img
             /tmp/img/http/filesystem.squashfs
+
+  # ---- plugins: the agent for Windows, macOS, FreeBSD, and arm64 Linux ----
+
+  plugin-windows:
+    runs-on: windows-latest
+    needs: test
+    env:
+      # No Visual C++ runtime needed on the user's PC.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p pf-agent -p pf-proto
+      - run: cargo build --release -p pf-agent
+      - name: Passport of a real Windows machine
+        shell: pwsh
+        run: |
+          .\target\release\pf-agent.exe --passport | Tee-Object passport.json
+          $p = Get-Content passport.json | ConvertFrom-Json
+          if ($p.os -ne 'windows' -or $p.cpu_threads -lt 1 -or $p.ram_mb -lt 1000) { throw 'bad passport' }
+          .\target\release\pf-agent.exe --pairing-code --state-dir $env:RUNNER_TEMP\pf
+          Copy-Item target\release\pf-agent.exe pf-agent-windows-x86_64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-windows
+          path: pf-agent-windows-x86_64.exe
+
+  plugin-macos:
+    runs-on: macos-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      - run: rustup target add x86_64-apple-darwin
+      - run: cargo test -p pf-agent -p pf-proto
+      - name: Host flow on a real Mac (fake hypervisor)
+        run: cargo build --workspace && bash lab/e2e/host-e2e.sh
+      - run: |
+          cargo build --release -p pf-agent --target aarch64-apple-darwin
+          cargo build --release -p pf-agent --target x86_64-apple-darwin
+          ./target/aarch64-apple-darwin/release/pf-agent --passport | tee passport.json
+          python3 -c "import json; p=json.load(open('passport.json')); assert p['os']=='macos' and p['vendor']=='Apple', p"
+          cp target/aarch64-apple-darwin/release/pf-agent pf-agent-macos-aarch64
+          cp target/x86_64-apple-darwin/release/pf-agent pf-agent-macos-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-macos
+          path: pf-agent-macos-*
+
+  plugin-freebsd:
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: pkg install -y rust
+          run: |
+            cargo test -p pf-agent -p pf-proto
+            cargo build --release -p pf-agent
+            ./target/release/pf-agent --passport | tee passport.json
+            grep -q '"os": "freebsd"' passport.json
+            cp target/release/pf-agent pf-agent-freebsd-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-freebsd
+          path: pf-agent-freebsd-x86_64
+
+  plugin-linux-arm64:
+    # The farm VM on an Apple Silicon Mac is arm64 Linux.
+    runs-on: ubuntu-24.04-arm
+    needs: test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: musl-arm64
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: rustup target add aarch64-unknown-linux-musl
+      - run: cargo build --release -p pf-agent --target aarch64-unknown-linux-musl
+      - run: |
+          cp target/aarch64-unknown-linux-musl/release/pf-agent pf-agent-linux-aarch64
+          ./pf-agent-linux-aarch64 --passport | head -5
+          curl -sfL -o k3s-arm64 "https://github.com/k3s-io/k3s/releases/download/$(curl -sfL https://update.k3s.io/v1-release/channels/stable -o /dev/null -w '%{url_effective}' | sed 's#.*/##' | sed 's/+/%2B/')/k3s-arm64"
+          file k3s-arm64 pf-agent-linux-aarch64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-linux-arm64
+          path: |
+            pf-agent-linux-aarch64
+            k3s-arm64
+
+  plugins:
+    # One download with every plugin: unpack it into /usr/local/share/pentaframe/plugins
+    # on the control node, then run pxe/setup-pxe.sh.
+    runs-on: ubuntu-latest
+    needs: [plugin-windows, plugin-macos, plugin-freebsd, plugin-linux-arm64]
+    steps:
+      - uses: actions/upload-artifact/merge@v4
+        with:
+          name: pentaframe-plugins
+          pattern: plugin-*
