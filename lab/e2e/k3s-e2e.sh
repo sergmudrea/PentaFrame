@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# End-to-end test against a real k3s: two pf-registry replicas (HA),
+# node join, app install, distributed job, placement rule, leader failover.
+set -euo pipefail
+W=/tmp/pf-e2e; rm -rf "$W"; mkdir -p "$W"
+B=target/debug
+TOKEN=admintoken-0123456789abcdef
+A="Authorization: Bearer $TOKEN"
+J="content-type: application/json"
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+sudo cat /var/lib/rancher/k3s/server/node-token > "$W/node-token"
+
+pass() { echo "PASS  $*"; }
+fail() { echo "FAIL  $*"; exit 1; }
+
+cfg() { # id port
+cat > "$W/$1.toml" <<CFG
+listen = "127.0.0.1:$2"
+db_path = "$W/$1.db"
+approval = "strict"
+admin_token = "$TOKEN"
+heartbeat_secs = 5
+[k3s]
+server_url = "https://127.0.0.1:6443"
+token_file = "$W/node-token"
+[orchestrator]
+kubectl = ["kubectl"]
+data_root = "$W/data"
+[ha]
+enabled = true
+lease_secs = 6
+CFG
+}
+cfg a 7701; cfg b 7702
+$B/pf-registry -c "$W/a.toml" --id reg-a --advertise-url http://127.0.0.1:7701 > "$W/a.log" 2>&1 & echo $! > "$W/a.pid"
+sleep 4
+$B/pf-registry -c "$W/b.toml" --id reg-b --advertise-url http://127.0.0.1:7702 > "$W/b.log" 2>&1 & echo $! > "$W/b.pid"
+sleep 6
+
+echo "== 1. leader election on a real Lease"
+curl -s 127.0.0.1:7701/api/v1/leader | grep -q '"is_leader":true' || fail "A should lead"
+curl -s 127.0.0.1:7702/api/v1/leader | grep -q '"leader_id":"reg-a"' || fail "B should follow A"
+kubectl -n pf-system get lease pf-registry -o jsonpath='{.spec.holderIdentity}' | grep -q reg-a || fail "lease holder"
+pass "A leads, B follows, Lease holder is reg-a"
+code=$(curl -s -o /dev/null -w "%{http_code}" -H "$A" 127.0.0.1:7702/api/v1/nodes)
+[ "$code" = 307 ] || fail "follower should redirect, got $code"
+pass "follower redirects with 307"
+
+echo "== 2. node join through the follower"
+REG=$(curl -sL -X POST -H "$J" -d '{"machine_id":"ci-node-1","vendor":"LENOVO","model":"ThinkCentre M600","cpu_model":"J3710","cpu_threads":4,"ram_mb":7900,"disks":[{"name":"sda","size_gb":128,"rotational":false}],"nics":[],"agent_version":"ci"}' 127.0.0.1:7702/api/v1/nodes/register)
+ID=$(echo "$REG" | python3 -c 'import sys,json;print(json.load(sys.stdin)["node_id"])')
+curl -sfL -X POST -H "$A" 127.0.0.1:7702/api/v1/nodes/$ID/approve
+TK=$(curl -sL "127.0.0.1:7702/api/v1/nodes/$ID/ticket?machine_id=ci-node-1" | python3 -c 'import sys,json;print(json.load(sys.stdin)["ticket"])')
+JC=$(curl -sL -X POST -H "$J" -d "{\"node_id\":\"$ID\",\"ticket\":\"$TK\"}" 127.0.0.1:7702/api/v1/join/redeem)
+echo "$JC" | python3 -c 'import sys,json;d=json.load(sys.stdin);assert d["k3s"]["token"].startswith("K10"),d;assert d["labels"]["pf/ram-gb"]=="8";print("  hostname",d["hostname"],"labels",d["labels"])'
+pass "node registered via follower, approved, joined with the real k3s token"
+code=$(curl -sL -o /dev/null -w "%{http_code}" -X POST -H "$J" -d "{\"node_id\":\"$ID\",\"ticket\":\"$TK\"}" 127.0.0.1:7702/api/v1/join/redeem)
+[ "$code" = 403 ] || fail "ticket reuse should be 403, got $code"
+pass "one-time ticket cannot be reused"
+
+echo "== 3. app install through the orchestrator"
+curl -sf -X POST -H "$A" 127.0.0.1:7701/api/v1/apps/monitor/install
+kubectl -n pf-apps rollout status deploy/monitor --timeout=240s
+for i in $(seq 1 30); do
+  code=$(curl -s -o /dev/null -w "%{http_code}" 127.0.0.1:30301/ || true)
+  [ "$code" = 200 ] || [ "$code" = 302 ] && break; sleep 3
+done
+[ "$code" = 200 ] || [ "$code" = 302 ] || fail "monitor not reachable on NodePort 30301 ($code)"
+pass "Uptime Kuma deployed and answering on :30301"
+curl -s -H "$A" 127.0.0.1:7701/api/v1/apps | python3 -c 'import sys,json;a={x["name"]:x for x in json.load(sys.stdin)};m=a["monitor"];assert m["installed"] and m["ready"] and m["node"],m;print("  monitor runs on",m["node"])'
+pass "panel API reports app ready and its node"
+
+echo "== 4. distributed job"
+curl -sf -X POST -H "$A" -H "$J" -d '{"name":"ci-render","image":"busybox:1.36","command":["sh","-c","echo part $JOB_COMPLETION_INDEX on $(hostname)"],"completions":6,"parallelism":3,"cpu_millis":50,"mem_mb":32}' 127.0.0.1:7701/api/v1/jobs
+kubectl -n pf-jobs wait --for=condition=complete job/ci-render --timeout=180s
+kubectl -n pf-jobs logs -l pf/job=ci-render --prefix | sort | head -6
+curl -s -H "$A" 127.0.0.1:7701/api/v1/jobs | python3 -c 'import sys,json;j=[x for x in json.load(sys.stdin) if x["name"]=="ci-render"][0];assert j["succeeded"]==6,j;print("  ",j)'
+pass "6 indexed pieces completed"
+
+echo "== 5. placement rule: job that needs more RAM than any node stays pending"
+curl -sf -X POST -H "$A" -H "$J" -d '{"name":"ci-too-big","image":"busybox:1.36","command":["true"],"min_node_ram_gb":4096}' 127.0.0.1:7701/api/v1/jobs
+sleep 8
+phase=$(kubectl -n pf-jobs get pods -l pf/job=ci-too-big -o jsonpath='{.items[0].status.phase}')
+[ "$phase" = Pending ] || fail "expected Pending, got $phase"
+kubectl -n pf-jobs get events --field-selector reason=FailedScheduling -o jsonpath='{.items[0].message}'; echo
+pass "scheduler refuses nodes below min RAM"
+curl -sf -X DELETE -H "$A" 127.0.0.1:7701/api/v1/jobs/ci-too-big
+
+echo "== 6. app removal"
+curl -sf -X POST -H "$A" 127.0.0.1:7701/api/v1/apps/monitor/remove
+sleep 3
+kubectl -n pf-apps get deploy monitor 2>/dev/null && fail "deployment still exists" || pass "app removed"
+
+echo "== 7. leader failover"
+sleep 6   # let A write a fresh state snapshot
+kubectl -n pf-system get secret pf-registry-state >/dev/null || fail "no state snapshot"
+kubectl -n pf-system get secret pf-registry-config >/dev/null || fail "no shared config"
+kill "$(cat $W/a.pid)"
+for i in $(seq 1 20); do
+  curl -s 127.0.0.1:7702/api/v1/leader | grep -q '"is_leader":true' && break; sleep 1
+done
+curl -s 127.0.0.1:7702/api/v1/leader | grep -q '"is_leader":true' || fail "B did not take over"
+pass "B became leader after ${i}s"
+curl -s -H "$A" 127.0.0.1:7702/api/v1/nodes | python3 -c 'import sys,json;n=json.load(sys.stdin);assert any(x["passport"]["machine_id"]=="ci-node-1" for x in n),n;print("  nodes on new leader:",[x["name"] for x in n])'
+pass "new leader restored node table from the cluster"
+kubectl -n pf-system get lease pf-registry -o jsonpath='{.spec.holderIdentity} transitions={.spec.leaseTransitions}'; echo
+
+kill "$(cat $W/b.pid)" || true
+echo "ALL E2E CHECKS PASSED"
