@@ -6,13 +6,15 @@
 
 mod config;
 mod db;
+mod leader;
 mod orchestrator;
 mod rules;
 
 use anyhow::Context;
 use axum::{
-    extract::{Path, Query, State},
+    extract::{ConnectInfo, Path, Query, Request, State},
     http::{HeaderMap, StatusCode},
+    middleware::Next,
     response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
@@ -24,7 +26,7 @@ use pf_proto::*;
 use rand::RngCore;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -33,12 +35,20 @@ use std::time::{SystemTime, UNIX_EPOCH};
 struct Cli {
     #[arg(short, long, default_value = "/etc/pf/registry.toml")]
     config: std::path::PathBuf,
+    /// Replica id for leader election (overrides ha.id; default: hostname).
+    #[arg(long, env = "PF_REGISTRY_ID")]
+    id: Option<String>,
+    /// URL other machines use to reach this replica (overrides ha.advertise_url).
+    #[arg(long, env = "PF_ADVERTISE_URL")]
+    advertise_url: Option<String>,
 }
 
 struct AppState {
     cfg: Config,
+    cfg_text: String,
     db: Mutex<Db>,
     kube: orchestrator::Kube,
+    election: leader::Election,
 }
 type Shared = Arc<AppState>;
 
@@ -163,9 +173,13 @@ async fn register(State(st): State<Shared>, Json(p): Json<Passport>) -> ApiResul
         last_seen: None,
         load1: None,
         mem_available_mb: None,
+        control_desired: false,
+        control_actual: false,
+        last_ip: None,
+        created_at: now(),
         passport: p,
     };
-    db.insert(&row, now())?;
+    db.insert(&row)?;
     tracing::info!(node = %name, status = status.as_str(), "new node discovered");
     Ok(Json(RegisterResponse { node_id, name, status }))
 }
@@ -222,6 +236,12 @@ async fn redeem(State(st): State<Shared>, Json(req): Json<RedeemRequest>) -> Api
         }
         None => allocate_address(&st.cfg, &db.used_addresses()?)?,
     };
+    if req.control && !node.control_desired && node.node_key_hash.is_none() {
+        // A node that is already a control node on its very first join (the bootstrap one)
+        // is adopted as such. Later joins never override an admin's demotion.
+        db.set_control_desired(&node.node_id, true)?;
+    }
+    let registries = registry_urls(&st, &db.list()?);
     let node_key = random_hex(32);
     db.activate(
         &node.node_id,
@@ -240,15 +260,35 @@ async fn redeem(State(st): State<Shared>, Json(req): Json<RedeemRequest>) -> Api
         k3s: K3sJoin { server_url: st.cfg.k3s.server_url.clone(), token: k3s_token },
         node_key,
         heartbeat_secs: st.cfg.heartbeat_secs,
+        registries,
     }))
+}
+
+/// URLs of every registry replica: the leader plus all control nodes.
+fn registry_urls(st: &AppState, nodes: &[NodeRow]) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    let ls = st.election.snapshot();
+    if let Some(u) = ls.leader_url.or_else(|| st.election.url.clone()) {
+        v.push(u);
+    }
+    for n in nodes.iter().filter(|n| n.control_actual && n.status != NodeStatus::Retired) {
+        if let Some(ip) = &n.last_ip {
+            let u = format!("http://{ip}:{}", st.cfg.port());
+            if !v.contains(&u) {
+                v.push(u);
+            }
+        }
+    }
+    v
 }
 
 async fn heartbeat(
     State(st): State<Shared>,
     Path(node_id): Path<String>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Json(hb): Json<Heartbeat>,
-) -> Result<StatusCode, AppError> {
+) -> ApiResult<HeartbeatReply> {
     let key = bearer(&headers).ok_or_else(|| err(StatusCode::UNAUTHORIZED, "node key required"))?;
     let db = st.db.lock().unwrap();
     let node = db.by_id(&node_id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
@@ -259,9 +299,33 @@ async fn heartbeat(
     if node.status == NodeStatus::Retired {
         return Err(err(StatusCode::GONE, "node retired"));
     }
-    db.touch(&node_id, now(), hb.load1, hb.mem_available_mb)?;
+    let ip = peer.ip().to_string();
+    db.touch(&node_id, now(), hb.load1, hb.mem_available_mb, hb.control, &ip)?;
     tracing::debug!(node = %node.name, load1 = hb.load1, mem_mb = hb.mem_available_mb, "heartbeat");
-    Ok(StatusCode::NO_CONTENT)
+
+    let directive = if node.control_desired != hb.control {
+        let token = st.cfg.k3s_token().map_err(AppError::from)?;
+        let role = node.role.clone().unwrap_or_else(|| rules::DEFAULT_ROLE.into());
+        let labels = rules::labels_for(&node.passport, &role);
+        let server_url = st.cfg.k3s.server_url.clone();
+        if node.control_desired {
+            tracing::info!(node = %node.name, "sending: promote to control node");
+            Some(Directive::PromoteToControl {
+                server_url,
+                token,
+                node_name: node.name.clone(),
+                labels,
+                advertise_url: format!("http://{ip}:{}", st.cfg.port()),
+            })
+        } else {
+            tracing::info!(node = %node.name, "sending: demote to worker");
+            Some(Directive::DemoteToWorker { server_url, token, node_name: node.name.clone(), labels })
+        }
+    } else {
+        None
+    };
+    let registries = registry_urls(&st, &db.list()?);
+    Ok(Json(HeartbeatReply { directive, registries }))
 }
 
 // ---------- admin endpoints ----------
@@ -389,6 +453,73 @@ async fn delete_job(State(st): State<Shared>, Path(name): Path<String>, headers:
     Ok(StatusCode::NO_CONTENT)
 }
 
+// ---------- control nodes ----------
+
+async fn promote(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let db = st.db.lock().unwrap();
+    let node = db.by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
+    if node.status != NodeStatus::Active {
+        return Err(err(StatusCode::CONFLICT, "only an active node can become a control node"));
+    }
+    if node.passport.ram_gb() < 2 {
+        return Err(err(StatusCode::CONFLICT, "a control node needs at least 2 GB RAM"));
+    }
+    db.set_control_desired(&id, true)?;
+    tracing::info!(node = %node.name, "promotion requested");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn demote(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let name = {
+        let db = st.db.lock().unwrap();
+        let node = db.by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
+        let others = db
+            .list()?
+            .iter()
+            .filter(|n| n.control_desired && n.node_id != id && n.status != NodeStatus::Retired)
+            .count();
+        if node.control_desired && others == 0 {
+            return Err(err(StatusCode::CONFLICT, "this is the last control node: promote another one first"));
+        }
+        db.set_control_desired(&id, false)?;
+        node.name
+    };
+    // Removing the node object makes k3s drop its etcd member, so the
+    // remaining control nodes keep a correct quorum size.
+    st.kube.delete_node(&name).await.map_err(kube_error)?;
+    tracing::info!(node = %name, "demotion requested");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn leader_info(State(st): State<Shared>) -> Json<LeaderInfo> {
+    let s = st.election.snapshot();
+    Json(LeaderInfo {
+        ha: st.election.ha,
+        self_id: st.election.id.clone(),
+        is_leader: s.is_leader,
+        leader_id: s.leader_id,
+        leader_url: s.leader_url,
+    })
+}
+
+/// Followers send every request to the leader (307 keeps method and body).
+async fn follow_leader(State(st): State<Shared>, req: Request, next: Next) -> Response {
+    let path = req.uri().path();
+    if !st.election.ha || st.election.is_leader() || path == "/healthz" || path == "/api/v1/leader" {
+        return next.run(req).await;
+    }
+    match st.election.snapshot().leader_url {
+        Some(url) => {
+            let pq = req.uri().path_and_query().map(|p| p.as_str()).unwrap_or("/");
+            let loc = format!("{}{}", url.trim_end_matches('/'), pq);
+            (StatusCode::TEMPORARY_REDIRECT, [("location", loc)]).into_response()
+        }
+        None => err(StatusCode::SERVICE_UNAVAILABLE, "no leader elected yet, retry in a few seconds").into_response(),
+    }
+}
+
 async fn panel() -> axum::response::Html<&'static str> {
     axum::response::Html(include_str!("panel.html"))
 }
@@ -416,6 +547,10 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/nodes", get(list_nodes))
         .route("/api/v1/nodes/{id}/approve", post(approve))
         .route("/api/v1/nodes/{id}/retire", post(retire))
+        .route("/api/v1/nodes/{id}/promote", post(promote))
+        .route("/api/v1/nodes/{id}/demote", post(demote))
+        .route("/api/v1/leader", get(leader_info))
+        .layer(axum::middleware::from_fn_with_state(state.clone(), follow_leader))
         .with_state(state)
 }
 
@@ -427,12 +562,26 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
     let cli = Cli::parse();
-    let cfg = Config::load(&cli.config)?;
+    let (cfg, cfg_text) = Config::load(&cli.config)?;
     let db = Db::open(&cfg.db_path).context("opening database")?;
     let listen = cfg.listen.clone();
     let hb = cfg.heartbeat_secs;
     let kube = orchestrator::Kube::new(cfg.orchestrator.clone());
-    let state = Arc::new(AppState { cfg, db: Mutex::new(db), kube });
+    let id = cli
+        .id
+        .or_else(|| cfg.ha.id.clone())
+        .or_else(|| std::fs::read_to_string("/etc/hostname").ok().map(|s| s.trim().to_string()))
+        .unwrap_or_else(|| "pf-registry".into());
+    let url = cli.advertise_url.or_else(|| cfg.ha.advertise_url.clone());
+    if cfg.ha.enabled && url.is_none() {
+        anyhow::bail!("ha.enabled needs advertise_url (or PF_ADVERTISE_URL)");
+    }
+    let election = leader::Election::new(cfg.ha.enabled, id, url, cfg.ha.lease_secs);
+    let state = Arc::new(AppState { cfg, cfg_text, db: Mutex::new(db), kube, election });
+
+    if state.election.ha {
+        tokio::spawn(ha_loop(state.clone()));
+    }
 
     // Offline watcher: 3 missed heartbeats -> offline.
     let watcher = state.clone();
@@ -441,6 +590,9 @@ async fn main() -> anyhow::Result<()> {
         loop {
             tick.tick().await;
             let cutoff = now().saturating_sub(hb * 3);
+            if !watcher.election.is_leader() {
+                continue;
+            }
             match watcher.db.lock().unwrap().mark_offline(cutoff) {
                 Ok(n) if n > 0 => tracing::warn!(count = n, "nodes went offline"),
                 Ok(_) => {}
@@ -451,10 +603,59 @@ async fn main() -> anyhow::Result<()> {
 
     let listener = tokio::net::TcpListener::bind(&listen).await?;
     tracing::info!(%listen, "pf-registry listening");
-    axum::serve(listener, app(state))
+    axum::serve(listener, app(state).into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })
         .await?;
     Ok(())
+}
+
+/// Election every lease/3 seconds; the leader also snapshots state into k3s.
+async fn ha_loop(st: Shared) {
+    let period = std::time::Duration::from_secs((st.election.lease_secs / 3).max(2));
+    let mut tick = tokio::time::interval(period);
+    let mut since_save = 0u32;
+    loop {
+        tick.tick().await;
+        let ls = leader::round(&st.kube, &st.election, now()).await;
+        let gained = st.election.set(ls);
+        if gained {
+            // Take over the replicated state before serving anything.
+            match leader::load_state(&st.kube).await {
+                Ok(Some(json)) => match serde_json::from_str::<Vec<NodeRow>>(&json) {
+                    Ok(rows) => {
+                        let n = rows.len();
+                        if let Err(e) = st.db.lock().unwrap().restore(&rows) {
+                            tracing::error!("restore failed: {e:#}");
+                        } else {
+                            tracing::info!(nodes = n, "state restored from cluster");
+                        }
+                    }
+                    Err(e) => tracing::error!("bad state snapshot: {e}"),
+                },
+                Ok(None) => tracing::info!("no state snapshot yet: starting from local database"),
+                Err(e) => tracing::error!("state load failed: {e:#}"),
+            }
+            if let Err(e) = leader::publish_config(&st.kube, &st.cfg_text).await {
+                tracing::error!("publishing registry config failed: {e:#}");
+            }
+        }
+        if st.election.is_leader() {
+            since_save += 1;
+            if gained || since_save >= 2 {
+                since_save = 0;
+                let rows = st.db.lock().unwrap().list();
+                match rows.map(|r| serde_json::to_string(&r)) {
+                    Ok(Ok(json)) => {
+                        if let Err(e) = leader::save_state(&st.kube, &json).await {
+                            tracing::warn!("state snapshot failed: {e:#}");
+                        }
+                    }
+                    Ok(Err(e)) => tracing::error!("serialize: {e}"),
+                    Err(e) => tracing::error!("list: {e:#}"),
+                }
+            }
+        }
+    }
 }

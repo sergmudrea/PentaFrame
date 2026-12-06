@@ -112,6 +112,9 @@ pub struct TicketResponse {
 pub struct RedeemRequest {
     pub node_id: String,
     pub ticket: String,
+    /// Node already runs as a control node (the first, bootstrapped one).
+    #[serde(default)]
+    pub control: bool,
 }
 
 /// Everything a node needs to become a working cluster member.
@@ -128,6 +131,9 @@ pub struct JoinConfig {
     /// Secret the node uses to authenticate its heartbeats.
     pub node_key: String,
     pub heartbeat_secs: u64,
+    /// All registry endpoints (every control node). The agent fails over between them.
+    #[serde(default)]
+    pub registries: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -149,6 +155,74 @@ pub struct Heartbeat {
     pub load1: f64,
     pub mem_available_mb: u64,
     pub uptime_secs: u64,
+    /// True when this node currently runs as a control node (k3s server + registry).
+    #[serde(default)]
+    pub control: bool,
+}
+
+/// Registry's answer to a heartbeat: current registry list and, if the admin
+/// changed the node's control role, what to do.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HeartbeatReply {
+    pub directive: Option<Directive>,
+    #[serde(default)]
+    pub registries: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum Directive {
+    /// Become a control node: k3s server joining the existing control plane,
+    /// plus a pf-registry replica that takes part in leader election.
+    PromoteToControl {
+        server_url: String,
+        token: String,
+        node_name: String,
+        labels: BTreeMap<String, String>,
+        /// URL this node's registry advertises to others, e.g. http://192.168.1.101:7700
+        advertise_url: String,
+    },
+    /// Step down to a worker: stop registry and k3s server, rejoin as k3s agent.
+    DemoteToWorker {
+        server_url: String,
+        token: String,
+        node_name: String,
+        labels: BTreeMap<String, String>,
+    },
+}
+
+/// Control role, from what the admin wants and what the node reports.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ControlState {
+    /// Ordinary worker.
+    None,
+    /// Admin asked for promotion, node not yet a control node.
+    Promoting,
+    /// Control node.
+    Control,
+    /// Admin asked for demotion, node still a control node.
+    Demoting,
+}
+
+impl ControlState {
+    pub fn from_flags(desired: bool, actual: bool) -> Self {
+        match (desired, actual) {
+            (true, true) => ControlState::Control,
+            (true, false) => ControlState::Promoting,
+            (false, true) => ControlState::Demoting,
+            (false, false) => ControlState::None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LeaderInfo {
+    pub ha: bool,
+    pub self_id: String,
+    pub is_leader: bool,
+    pub leader_id: Option<String>,
+    pub leader_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -162,6 +236,7 @@ pub struct NodeInfo {
     /// From the latest heartbeat.
     pub load1: Option<f64>,
     pub mem_available_mb: Option<u64>,
+    pub control: ControlState,
     pub passport: Passport,
 }
 

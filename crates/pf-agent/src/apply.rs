@@ -4,6 +4,8 @@
 use crate::passport;
 use anyhow::{bail, Context, Result};
 use pf_proto::JoinConfig;
+use std::collections::BTreeMap;
+use std::time::Duration;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -21,6 +23,30 @@ impl System {
 
     fn path(&self, p: &str) -> PathBuf {
         self.root.join(p.trim_start_matches('/'))
+    }
+
+    pub fn exists(&self, p: &str) -> bool {
+        self.path(p).exists()
+    }
+
+    pub fn remove_file(&self, p: &str) -> Result<()> {
+        match fs::remove_file(self.path(p)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Removes a directory tree on the node (only inside the dry-run root when testing).
+    pub fn remove_dir(&self, p: &str) -> Result<()> {
+        let path = self.path(p);
+        if self.dry_run {
+            tracing::info!(dir = %path.display(), "[dry-run] would remove directory");
+            return Ok(());
+        }
+        match fs::remove_dir_all(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
     }
 
     pub fn write(&self, p: &str, content: &str, mode: u32) -> Result<()> {
@@ -52,18 +78,24 @@ impl System {
     }
 }
 
-/// k3s reads node-name / node-label / server / token from this file.
-fn k3s_config(jc: &JoinConfig) -> String {
+/// k3s (agent or server) reads server / token / node-name / node-label from this file.
+fn k3s_yaml(server_url: &str, token: &str, node_name: &str, labels: &BTreeMap<String, String>) -> String {
     let mut s = String::new();
-    s.push_str(&format!("server: \"{}\"\n", jc.k3s.server_url));
-    s.push_str(&format!("token: \"{}\"\n", jc.k3s.token));
-    s.push_str(&format!("node-name: \"{}\"\n", jc.hostname));
+    s.push_str(&format!("server: \"{server_url}\"\n"));
+    s.push_str(&format!("token: \"{token}\"\n"));
+    s.push_str(&format!("node-name: \"{node_name}\"\n"));
     s.push_str("node-label:\n");
-    for (k, v) in &jc.labels {
+    for (k, v) in labels {
         s.push_str(&format!("  - \"{k}={v}\"\n"));
     }
     s
 }
+
+fn k3s_config(jc: &JoinConfig) -> String {
+    k3s_yaml(&jc.k3s.server_url, &jc.k3s.token, &jc.hostname, &jc.labels)
+}
+
+pub const K3S_CONFIG: &str = "/etc/rancher/k3s/config.yaml";
 
 /// systemd-networkd static address bound to the NIC that carries the default route.
 fn network_unit(jc: &JoinConfig) -> Option<String> {
@@ -82,7 +114,7 @@ fn network_unit(jc: &JoinConfig) -> Option<String> {
     Some(s)
 }
 
-pub async fn apply(sys: &System, jc: &JoinConfig) -> Result<()> {
+pub async fn apply(sys: &System, jc: &JoinConfig, is_control: bool) -> Result<()> {
     // 1. Name
     sys.write("/etc/hostname", &format!("{}\n", jc.hostname), 0o644)?;
     sys.run("hostnamectl", &["set-hostname", &jc.hostname]).await?;
@@ -98,10 +130,85 @@ pub async fn apply(sys: &System, jc: &JoinConfig) -> Result<()> {
         }
     }
 
-    // 3. Cluster membership: k3s agent with labels for resources and role
-    sys.write("/etc/rancher/k3s/config.yaml", &k3s_config(jc), 0o600)?;
-    sys.run("systemctl", &["enable", "--now", "k3s-agent.service"]).await?;
+    // 3. Cluster membership: k3s agent with labels for resources and role.
+    //    A control node already runs k3s server; leave it alone.
+    if is_control {
+        tracing::info!("control node: k3s server already running, skipping k3s agent");
+    } else {
+        sys.write(K3S_CONFIG, &k3s_config(jc), 0o600)?;
+        sys.run("systemctl", &["enable", "--now", "k3s-agent.service"]).await?;
+    }
     tracing::info!(hostname = %jc.hostname, role = %jc.role, "node configured");
+    Ok(())
+}
+
+/// Worker -> control node: k3s server joining the existing control plane
+/// (embedded etcd), then a pf-registry replica that joins leader election.
+pub async fn promote(
+    sys: &System,
+    server_url: &str,
+    token: &str,
+    node_name: &str,
+    labels: &BTreeMap<String, String>,
+    advertise_url: &str,
+) -> Result<()> {
+    tracing::info!(node = node_name, "promoting to control node");
+    let mut labels = labels.clone();
+    labels.insert("pf/control".into(), "true".into());
+    sys.write(K3S_CONFIG, &k3s_yaml(server_url, token, node_name, &labels), 0o600)?;
+    sys.run("systemctl", &["disable", "--now", "k3s-agent.service"]).await?;
+    sys.run("systemctl", &["enable", "--now", "k3s.service"]).await?;
+
+    // Wait until this node's API server answers (etcd joined, control plane up).
+    if !sys.dry_run {
+        let mut ok = false;
+        for _ in 0..60 {
+            if sys.run("k3s", &["kubectl", "get", "--raw", "/readyz"]).await.is_ok() {
+                ok = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(3)).await;
+        }
+        if !ok {
+            bail!("k3s server did not become ready in 3 minutes");
+        }
+    }
+
+    // Shared registry config from the cluster; this replica's own id and URL locally.
+    sys.run(
+        "sh",
+        &["-c", "umask 077; mkdir -p /etc/pf && k3s kubectl -n pf-system get secret pf-registry-config \
+                 -o jsonpath='{.data.registry\\.toml}' | base64 -d > /etc/pf/registry.toml.new \
+                 && test -s /etc/pf/registry.toml.new && mv /etc/pf/registry.toml.new /etc/pf/registry.toml"],
+    )
+    .await
+    .context("fetching registry config from the cluster")?;
+    sys.write(
+        "/etc/default/pf-registry",
+        &format!("PF_REGISTRY_ID={node_name}\nPF_ADVERTISE_URL={advertise_url}\n"),
+        0o644,
+    )?;
+    sys.run("systemctl", &["enable", "--now", "pf-registry.service"]).await?;
+    tracing::info!(node = node_name, "now a control node");
+    Ok(())
+}
+
+/// Control node -> worker: stop registry and k3s server, wipe this node's etcd
+/// copy (it was already removed from the cluster), rejoin as k3s agent.
+pub async fn demote(
+    sys: &System,
+    server_url: &str,
+    token: &str,
+    node_name: &str,
+    labels: &BTreeMap<String, String>,
+) -> Result<()> {
+    tracing::info!(node = node_name, "demoting to worker");
+    sys.run("systemctl", &["disable", "--now", "pf-registry.service", "k3s.service"]).await?;
+    sys.remove_dir("/var/lib/rancher/k3s/server")?;
+    sys.remove_file("/etc/default/pf-registry")?;
+    sys.write(K3S_CONFIG, &k3s_yaml(server_url, token, node_name, labels), 0o600)?;
+    sys.run("systemctl", &["enable", "--now", "k3s-agent.service"]).await?;
+    tracing::info!(node = node_name, "now a worker");
     Ok(())
 }
 
@@ -124,6 +231,7 @@ mod tests {
             k3s: K3sJoin { server_url: "https://10.0.0.1:6443".into(), token: "T".into() },
             node_key: "k".into(),
             heartbeat_secs: 30,
+            registries: vec![],
         };
         let c = k3s_config(&jc);
         assert!(c.contains("node-name: \"pf-m600-abc\""));

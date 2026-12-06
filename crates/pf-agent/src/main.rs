@@ -1,7 +1,9 @@
 //! pf-agent — runs on every node at boot.
 //!
 //! passport -> register -> wait for approval -> one-time ticket -> redeem ->
-//! apply hostname/address/k3s -> heartbeat forever (rejoin if the key is rejected).
+//! apply hostname/address/k3s -> heartbeat forever. Heartbeat replies can tell
+//! the node to become a control node or to step down. The agent knows every
+//! registry replica and fails over between them.
 
 mod apply;
 mod passport;
@@ -12,12 +14,13 @@ use pf_proto::*;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::Duration;
 
 #[derive(Parser)]
 #[command(version, about = "PENTAFRAME node agent")]
 struct Cli {
-    /// Registry URL. Can also come from the kernel command line: pf.registry=http://…
+    /// Registry URL(s), comma separated. Also from the kernel command line: pf.registry=http://…
     #[arg(long, env = "PF_REGISTRY")]
     registry: Option<String>,
     #[arg(long, default_value = "/var/lib/pf-agent")]
@@ -31,8 +34,17 @@ struct Cli {
     /// Only print the hardware passport as JSON and exit.
     #[arg(long)]
     passport: bool,
+    /// Mark this node as an already running control node (used by the bootstrap script).
+    #[arg(long)]
+    bootstrap_control: bool,
+    /// Override the detected machine id (cloned VMs with identical UUIDs, tests).
+    #[arg(long, env = "PF_MACHINE_ID")]
+    machine_id: Option<String>,
     #[arg(long, default_value_t = 5)]
     poll_secs: u64,
+    /// Exit after this many heartbeats (for tests; 0 = run forever).
+    #[arg(long, default_value_t = 0)]
+    heartbeats: u64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -41,6 +53,8 @@ struct State {
     node_key: String,
     hostname: String,
     heartbeat_secs: u64,
+    #[serde(default)]
+    registries: Vec<String>,
 }
 
 /// pf.registry=… from /proc/cmdline, set by the iPXE script.
@@ -53,14 +67,54 @@ fn registry_from_cmdline() -> Option<String> {
 
 struct Agent {
     http: reqwest::Client,
-    base: String,
+    /// Known registry replicas; index of the one in use.
+    bases: Mutex<(Vec<String>, usize)>,
     cli: Cli,
     sys: apply::System,
 }
 
 impl Agent {
+    fn base(&self) -> String {
+        let b = self.bases.lock().unwrap();
+        b.0[b.1 % b.0.len()].clone()
+    }
+
+    /// Switch to the next replica after a connection failure.
+    fn rotate(&self) {
+        let mut b = self.bases.lock().unwrap();
+        if b.0.len() > 1 {
+            b.1 = (b.1 + 1) % b.0.len();
+            tracing::warn!(registry = %b.0[b.1], "switching to another registry replica");
+        }
+    }
+
+    /// Learn the current replica list, keeping the one in use if it is still listed.
+    fn update_bases(&self, list: &[String]) {
+        if list.is_empty() {
+            return;
+        }
+        let mut b = self.bases.lock().unwrap();
+        let cur = b.0[b.1 % b.0.len()].clone();
+        let mut next: Vec<String> = list.to_vec();
+        for old in &b.0 {
+            if !next.contains(old) {
+                next.push(old.clone()); // keep the bootstrap address as a last resort
+            }
+        }
+        let idx = next.iter().position(|u| *u == cur).unwrap_or(0);
+        *b = (next, idx);
+    }
+
     fn url(&self, path: &str) -> String {
-        format!("{}/api/{API_VERSION}{path}", self.base.trim_end_matches('/'))
+        format!("{}/api/{API_VERSION}{path}", self.base().trim_end_matches('/'))
+    }
+
+    fn control_marker(&self) -> String {
+        self.cli.state_dir.join("control").to_string_lossy().into_owned()
+    }
+
+    fn is_control(&self) -> bool {
+        self.sys.exists(&self.control_marker())
     }
 
     async fn register(&self, p: &Passport) -> Result<RegisterResponse> {
@@ -100,7 +154,7 @@ impl Agent {
     }
 
     async fn redeem(&self, node_id: &str, ticket: String) -> Result<JoinConfig> {
-        let req = RedeemRequest { node_id: node_id.into(), ticket };
+        let req = RedeemRequest { node_id: node_id.into(), ticket, control: self.is_control() };
         let r = self.http.post(self.url("/join/redeem")).json(&req).send().await?;
         if !r.status().is_success() {
             bail!("redeem: {} {}", r.status(), r.text().await.unwrap_or_default());
@@ -118,7 +172,10 @@ impl Agent {
 
     /// Full join. Returns the state needed for heartbeats.
     async fn join(&self) -> Result<State> {
-        let p = passport::collect();
+        let mut p = passport::collect();
+        if let Some(id) = &self.cli.machine_id {
+            p.machine_id = id.clone();
+        }
         tracing::info!(
             machine_id = %p.machine_id, model = %p.model, cpu = %p.cpu_model,
             threads = p.cpu_threads, ram_mb = p.ram_mb, "passport collected"
@@ -128,19 +185,22 @@ impl Agent {
         let ticket = self.wait_ticket(&reg.node_id, &p.machine_id).await?;
         let jc = self.redeem(&reg.node_id, ticket).await?;
         tracing::info!(hostname = %jc.hostname, role = %jc.role,
-            address = ?jc.address.as_ref().map(|a| &a.address_cidr), "join config received");
-        apply::apply(&self.sys, &jc).await?;
+            address = ?jc.address.as_ref().map(|a| &a.address_cidr),
+            registries = jc.registries.len(), "join config received");
+        apply::apply(&self.sys, &jc, self.is_control()).await?;
+        self.update_bases(&jc.registries);
         let st = State {
             node_id: jc.node_id,
             node_key: jc.node_key,
             hostname: jc.hostname,
             heartbeat_secs: jc.heartbeat_secs,
+            registries: jc.registries,
         };
         self.save_state(&st)?;
         Ok(st)
     }
 
-    async fn heartbeat(&self, st: &State) -> Result<StatusCode> {
+    async fn heartbeat(&self, st: &State) -> Result<(StatusCode, Option<HeartbeatReply>)> {
         let load1 = std::fs::read_to_string("/proc/loadavg")
             .ok()
             .and_then(|s| s.split_whitespace().next()?.parse().ok())
@@ -153,6 +213,7 @@ impl Agent {
             load1,
             mem_available_mb: passport::meminfo_kb("MemAvailable:") / 1024,
             uptime_secs,
+            control: self.is_control(),
         };
         let r = self
             .http
@@ -161,7 +222,23 @@ impl Agent {
             .json(&hb)
             .send()
             .await?;
-        Ok(r.status())
+        let status = r.status();
+        let reply = if status.is_success() { r.json::<HeartbeatReply>().await.ok() } else { None };
+        Ok((status, reply))
+    }
+
+    async fn obey(&self, d: Directive) -> Result<()> {
+        match d {
+            Directive::PromoteToControl { server_url, token, node_name, labels, advertise_url } => {
+                apply::promote(&self.sys, &server_url, &token, &node_name, &labels, &advertise_url).await?;
+                self.sys.write(&self.control_marker(), "1\n", 0o644)?;
+            }
+            Directive::DemoteToWorker { server_url, token, node_name, labels } => {
+                apply::demote(&self.sys, &server_url, &token, &node_name, &labels).await?;
+                self.sys.remove_file(&self.control_marker())?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -179,14 +256,27 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
-    let base = cli
+    let bases: Vec<String> = cli
         .registry
         .clone()
         .or_else(registry_from_cmdline)
-        .context("registry URL not set: use --registry, PF_REGISTRY or pf.registry= on the kernel command line")?;
+        .context("registry URL not set: use --registry, PF_REGISTRY or pf.registry= on the kernel command line")?
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if bases.is_empty() {
+        bail!("empty registry list");
+    }
     let sys = apply::System::new(cli.dry_run, &cli.state_dir.join("dry-run"));
+    // Followers answer 307 to the leader; reqwest follows it and keeps method and body.
     let http = reqwest::Client::builder().timeout(Duration::from_secs(15)).build()?;
-    let agent = Agent { http, base, cli, sys };
+    let agent = Agent { http, bases: Mutex::new((bases, 0)), cli, sys };
+
+    if agent.cli.bootstrap_control {
+        agent.sys.write(&agent.control_marker(), "1\n", 0o644)?;
+        tracing::info!("marked as bootstrap control node");
+    }
 
     let mut backoff = 2u64;
     loop {
@@ -196,10 +286,13 @@ async fn main() -> Result<()> {
                 st
             }
             Err(e) => {
-                tracing::error!("join failed: {e:#}; retrying in {backoff}s");
                 if e.to_string().contains("retired") {
                     return Err(e);
                 }
+                if e.downcast_ref::<reqwest::Error>().map_or(false, |r| r.is_connect() || r.is_timeout()) {
+                    agent.rotate();
+                }
+                tracing::error!("join failed: {e:#}; retrying in {backoff}s");
                 tokio::time::sleep(Duration::from_secs(backoff)).await;
                 backoff = (backoff * 2).min(60);
                 continue;
@@ -207,19 +300,33 @@ async fn main() -> Result<()> {
         };
 
         // Heartbeat loop; leave it only to rejoin.
+        let mut sent = 0u64;
         loop {
             match agent.heartbeat(&st).await {
-                Ok(s) if s.is_success() => tracing::debug!("heartbeat ok"),
-                Ok(StatusCode::GONE) => bail!("node retired by admin; stopping"),
-                Ok(StatusCode::UNAUTHORIZED | StatusCode::NOT_FOUND) => {
+                Ok((s, reply)) if s.is_success() => {
+                    if let Some(reply) = reply {
+                        agent.update_bases(&reply.registries);
+                        if let Some(d) = reply.directive {
+                            if let Err(e) = agent.obey(d).await {
+                                tracing::error!("directive failed: {e:#}; will retry on next heartbeat");
+                            }
+                        }
+                    }
+                }
+                Ok((StatusCode::GONE, _)) => bail!("node retired by admin; stopping"),
+                Ok((StatusCode::UNAUTHORIZED | StatusCode::NOT_FOUND, _)) => {
                     tracing::warn!("registry no longer knows this node key; rejoining");
                     break;
                 }
-                Ok(s) => tracing::warn!(status = %s, "heartbeat rejected"),
-                Err(e) => tracing::warn!("heartbeat failed: {e:#}"),
+                Ok((s, _)) => tracing::warn!(status = %s, "heartbeat rejected"),
+                Err(e) => {
+                    tracing::warn!("heartbeat failed: {e:#}");
+                    agent.rotate();
+                }
             }
-            if agent.cli.once {
-                tracing::info!("--once: joined and sent a heartbeat, exiting");
+            sent += 1;
+            if agent.cli.once || (agent.cli.heartbeats > 0 && sent >= agent.cli.heartbeats) {
+                tracing::info!(heartbeats = sent, "test mode: exiting");
                 return Ok(());
             }
             tokio::time::sleep(Duration::from_secs(st.heartbeat_secs)).await;

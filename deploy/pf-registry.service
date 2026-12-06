@@ -4,6 +4,8 @@ After=network-online.target k3s.service
 Wants=network-online.target
 
 [Service]
+# Per-replica id and URL, written by pf-agent when the node is promoted.
+EnvironmentFile=-/etc/default/pf-registry
 ExecStart=/usr/local/bin/pf-registry --config /etc/pf/registry.toml
 Restart=on-failure
 DynamicUser=no
@@ -11,6 +13,8 @@ StateDirectory=pf-registry
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/var/lib/pf-registry
+# kubectl (via k3s) needs the kubeconfig for leader election and the orchestrator.
+ReadOnlyPaths=/etc/rancher/k3s
 ProtectHome=yes
 PrivateTmp=yes
 

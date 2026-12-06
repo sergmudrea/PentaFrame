@@ -345,7 +345,11 @@ impl Kube {
         json!({ "apiVersion": "v1", "kind": "List", "items": items }).to_string()
     }
 
-    async fn kubectl(&self, args: &[&str], stdin: Option<String>) -> Result<String> {
+    pub fn dry_run(&self) -> bool {
+        self.cfg.dry_run_dir.is_some()
+    }
+
+    pub async fn kubectl(&self, args: &[&str], stdin: Option<String>) -> Result<String> {
         use tokio::io::AsyncWriteExt;
         let (cmd, pre) = self.cfg.kubectl.split_first().context("kubectl command is empty")?;
         let mut child = tokio::process::Command::new(cmd)
@@ -445,6 +449,16 @@ impl Kube {
             out.push(AppStatus { app: app.clone(), installed: dep.is_some(), ready, node });
         }
         Ok(out)
+    }
+
+    /// Removes a k3s node object; for a server this also drops its etcd member.
+    pub async fn delete_node(&self, name: &str) -> Result<()> {
+        if self.dry_run() {
+            tracing::info!(node = name, "[dry-run] would delete node object");
+            return Ok(());
+        }
+        self.kubectl(&["delete", "node", name, "--ignore-not-found", "--wait=false"], None).await?;
+        Ok(())
     }
 
     pub async fn job_statuses(&self) -> Result<Vec<JobStatus>> {

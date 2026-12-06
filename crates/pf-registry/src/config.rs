@@ -35,6 +35,32 @@ pub struct Config {
     pub rules: Vec<Rule>,
     #[serde(default)]
     pub orchestrator: crate::orchestrator::OrchestratorConfig,
+    #[serde(default)]
+    pub ha: HaConfig,
+}
+
+/// Several control nodes. Each replica overrides `id` and `advertise_url` for
+/// itself (PF_REGISTRY_ID / PF_ADVERTISE_URL), the rest of the file is shared.
+#[derive(Debug, Clone, Deserialize)]
+pub struct HaConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    /// Replica identity; defaults to the hostname.
+    pub id: Option<String>,
+    /// How other machines reach this replica, e.g. "http://192.168.1.10:7700".
+    pub advertise_url: Option<String>,
+    #[serde(default = "default_lease")]
+    pub lease_secs: u64,
+}
+
+impl Default for HaConfig {
+    fn default() -> Self {
+        Self { enabled: false, id: None, advertise_url: None, lease_secs: default_lease() }
+    }
+}
+
+fn default_lease() -> u64 {
+    15
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -94,7 +120,8 @@ fn default_prefix() -> String {
 }
 
 impl Config {
-    pub fn load(path: &Path) -> Result<Self> {
+    /// Returns the parsed config and its raw text (published to new control nodes).
+    pub fn load(path: &Path) -> Result<(Self, String)> {
         let text = std::fs::read_to_string(path)
             .with_context(|| format!("reading config {}", path.display()))?;
         let cfg: Config = toml::from_str(&text).context("parsing config")?;
@@ -106,7 +133,15 @@ impl Config {
                 bail!("address_pool: first must be <= last and prefix_len <= 32");
             }
         }
-        Ok(cfg)
+        if cfg.ha.enabled && cfg.orchestrator.dry_run_dir.is_some() {
+            bail!("ha.enabled needs a real k3s: remove orchestrator.dry_run_dir");
+        }
+        Ok((cfg, text))
+    }
+
+    /// Port from `listen`, for building other replicas' URLs.
+    pub fn port(&self) -> u16 {
+        self.listen.rsplit(':').next().and_then(|p| p.parse().ok()).unwrap_or(7700)
     }
 
     pub fn k3s_token(&self) -> Result<String> {

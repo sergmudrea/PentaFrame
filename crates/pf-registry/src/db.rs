@@ -1,12 +1,14 @@
 use anyhow::Result;
-use pf_proto::{NodeInfo, NodeStatus, Passport};
+use pf_proto::{ControlState, NodeInfo, NodeStatus, Passport};
 use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
 
 pub struct Db {
     conn: Connection,
 }
 
-#[derive(Debug, Clone)]
+/// One node as stored. Also the unit of the replicated state snapshot.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NodeRow {
     pub node_id: String,
     pub machine_id: String,
@@ -18,10 +20,24 @@ pub struct NodeRow {
     pub last_seen: Option<u64>,
     pub load1: Option<f64>,
     pub mem_available_mb: Option<u64>,
+    /// Admin wants this node to be a control node.
+    #[serde(default)]
+    pub control_desired: bool,
+    /// Node reports it is a control node.
+    #[serde(default)]
+    pub control_actual: bool,
+    /// Source IP of the latest heartbeat.
+    pub last_ip: Option<String>,
+    #[serde(default)]
+    pub created_at: u64,
     pub passport: Passport,
 }
 
 impl NodeRow {
+    pub fn control(&self) -> ControlState {
+        ControlState::from_flags(self.control_desired, self.control_actual)
+    }
+
     pub fn info(&self) -> NodeInfo {
         NodeInfo {
             node_id: self.node_id.clone(),
@@ -32,13 +48,20 @@ impl NodeRow {
             last_seen: self.last_seen,
             load1: self.load1,
             mem_available_mb: self.mem_available_mb,
+            control: self.control(),
             passport: self.passport.clone(),
         }
     }
 }
 
 const COLS: &str = "node_id, machine_id, name, status, role, address, node_key_hash, last_seen, \
-                    passport, load1, mem_available_mb";
+                    passport, load1, mem_available_mb, control_desired, control_actual, last_ip, \
+                    created_at";
+
+const INSERT: &str = "INSERT INTO nodes (node_id, machine_id, name, status, role, address, node_key_hash,
+                        last_seen, passport, load1, mem_available_mb, control_desired,
+                        control_actual, last_ip, created_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)";
 
 fn row_to_node(r: &rusqlite::Row) -> rusqlite::Result<NodeRow> {
     let status: String = r.get(3)?;
@@ -52,12 +75,40 @@ fn row_to_node(r: &rusqlite::Row) -> rusqlite::Result<NodeRow> {
         address: r.get(5)?,
         node_key_hash: r.get(6)?,
         last_seen: r.get::<_, Option<i64>>(7)?.map(|v| v as u64),
-        load1: r.get(9)?,
-        mem_available_mb: r.get::<_, Option<i64>>(10)?.map(|v| v as u64),
         passport: serde_json::from_str(&passport).map_err(|e| {
             rusqlite::Error::FromSqlConversionFailure(8, rusqlite::types::Type::Text, Box::new(e))
         })?,
+        load1: r.get(9)?,
+        mem_available_mb: r.get::<_, Option<i64>>(10)?.map(|v| v as u64),
+        control_desired: r.get::<_, i64>(11)? != 0,
+        control_actual: r.get::<_, i64>(12)? != 0,
+        last_ip: r.get(13)?,
+        created_at: r.get::<_, i64>(14)? as u64,
     })
+}
+
+fn insert_row(conn: &Connection, n: &NodeRow) -> Result<()> {
+    conn.execute(
+        INSERT,
+        params![
+            n.node_id,
+            n.machine_id,
+            n.name,
+            n.status.as_str(),
+            n.role,
+            n.address,
+            n.node_key_hash,
+            n.last_seen.map(|v| v as i64),
+            serde_json::to_string(&n.passport)?,
+            n.load1,
+            n.mem_available_mb.map(|v| v as i64),
+            n.control_desired as i64,
+            n.control_actual as i64,
+            n.last_ip,
+            n.created_at as i64
+        ],
+    )?;
+    Ok(())
 }
 
 impl Db {
@@ -81,19 +132,23 @@ impl Db {
                  node_key_hash TEXT,
                  last_seen     INTEGER,
                  passport      TEXT NOT NULL,
-                 created_at    INTEGER NOT NULL,
-                 load1         REAL,
-                 mem_available_mb INTEGER
+                 created_at    INTEGER NOT NULL
              );
              CREATE TABLE IF NOT EXISTS tickets (
                  ticket_hash TEXT PRIMARY KEY,
-                 node_id     TEXT NOT NULL REFERENCES nodes(node_id),
+                 node_id     TEXT NOT NULL REFERENCES nodes(node_id) ON DELETE CASCADE,
                  expires_at  INTEGER NOT NULL,
                  used        INTEGER NOT NULL DEFAULT 0
              );",
         )?;
-        // Upgrade databases created before heartbeat stats existed.
-        for col in ["load1 REAL", "mem_available_mb INTEGER"] {
+        // Columns added after the first version; "duplicate column" errors are expected.
+        for col in [
+            "load1 REAL",
+            "mem_available_mb INTEGER",
+            "control_desired INTEGER NOT NULL DEFAULT 0",
+            "control_actual INTEGER NOT NULL DEFAULT 0",
+            "last_ip TEXT",
+        ] {
             let _ = conn.execute(&format!("ALTER TABLE nodes ADD COLUMN {col}"), []);
         }
         Ok(Self { conn })
@@ -102,22 +157,14 @@ impl Db {
     pub fn by_machine(&self, machine_id: &str) -> Result<Option<NodeRow>> {
         Ok(self
             .conn
-            .query_row(
-                &format!("SELECT {COLS} FROM nodes WHERE machine_id = ?1"),
-                params![machine_id],
-                row_to_node,
-            )
+            .query_row(&format!("SELECT {COLS} FROM nodes WHERE machine_id = ?1"), params![machine_id], row_to_node)
             .optional()?)
     }
 
     pub fn by_id(&self, node_id: &str) -> Result<Option<NodeRow>> {
         Ok(self
             .conn
-            .query_row(
-                &format!("SELECT {COLS} FROM nodes WHERE node_id = ?1"),
-                params![node_id],
-                row_to_node,
-            )
+            .query_row(&format!("SELECT {COLS} FROM nodes WHERE node_id = ?1"), params![node_id], row_to_node)
             .optional()?)
     }
 
@@ -127,19 +174,20 @@ impl Db {
         Ok(rows)
     }
 
-    pub fn insert(&self, n: &NodeRow, now: u64) -> Result<()> {
-        self.conn.execute(
-            "INSERT INTO nodes (node_id, machine_id, name, status, passport, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![
-                n.node_id,
-                n.machine_id,
-                n.name,
-                n.status.as_str(),
-                serde_json::to_string(&n.passport)?,
-                now as i64
-            ],
-        )?;
+    pub fn insert(&self, n: &NodeRow) -> Result<()> {
+        insert_row(&self.conn, n)
+    }
+
+    /// Replace the node table with a snapshot (used when this registry becomes leader).
+    /// Tickets are short-lived and not replicated: nodes simply ask for a new one.
+    pub fn restore(&mut self, rows: &[NodeRow]) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        tx.execute("DELETE FROM tickets", [])?;
+        tx.execute("DELETE FROM nodes", [])?;
+        for n in rows {
+            insert_row(&tx, n)?;
+        }
+        tx.commit()?;
         Ok(())
     }
 
@@ -152,20 +200,17 @@ impl Db {
     }
 
     pub fn set_status(&self, node_id: &str, s: NodeStatus) -> Result<bool> {
+        Ok(self.conn.execute("UPDATE nodes SET status = ?2 WHERE node_id = ?1", params![node_id, s.as_str()])? > 0)
+    }
+
+    pub fn set_control_desired(&self, node_id: &str, want: bool) -> Result<bool> {
         Ok(self.conn.execute(
-            "UPDATE nodes SET status = ?2 WHERE node_id = ?1",
-            params![node_id, s.as_str()],
+            "UPDATE nodes SET control_desired = ?2 WHERE node_id = ?1",
+            params![node_id, want as i64],
         )? > 0)
     }
 
-    pub fn activate(
-        &self,
-        node_id: &str,
-        role: &str,
-        address: Option<&str>,
-        key_hash: &str,
-        now: u64,
-    ) -> Result<()> {
+    pub fn activate(&self, node_id: &str, role: &str, address: Option<&str>, key_hash: &str, now: u64) -> Result<()> {
         self.conn.execute(
             "UPDATE nodes SET status = 'active', role = ?2, address = ?3,
                     node_key_hash = ?4, last_seen = ?5 WHERE node_id = ?1",
@@ -174,12 +219,13 @@ impl Db {
         Ok(())
     }
 
-    pub fn touch(&self, node_id: &str, now: u64, load1: f64, mem_mb: u64) -> Result<()> {
+    pub fn touch(&self, node_id: &str, now: u64, load1: f64, mem_mb: u64, control: bool, ip: &str) -> Result<()> {
         self.conn.execute(
             "UPDATE nodes SET last_seen = ?2, load1 = ?3, mem_available_mb = ?4,
+                    control_actual = ?5, last_ip = ?6,
                     status = CASE WHEN status = 'offline' THEN 'active' ELSE status END
              WHERE node_id = ?1",
-            params![node_id, now as i64, load1, mem_mb as i64],
+            params![node_id, now as i64, load1, mem_mb as i64, control as i64, ip],
         )?;
         Ok(())
     }

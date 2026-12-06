@@ -44,6 +44,11 @@
   .s-pending::before { background: var(--warn); animation: pulse 1.6s infinite; }
   .s-approved::before { background: var(--accent); }
   .s-offline::before { background: var(--bad); }
+  .crown { display: inline-block; font-family: var(--mono); font-size: 10px; letter-spacing: .08em;
+           color: #1a1206; background: var(--accent); border-radius: 4px; padding: 1px 6px; margin-left: 6px;
+           vertical-align: 2px; text-transform: uppercase; }
+  .crown.soft { background: transparent; color: var(--accent); border: 1px dashed var(--accent); }
+  .hint { color: var(--accent); font-size: 12px; margin-top: 8px; }
   @keyframes pulse { 50% { opacity: .35; } }
   .bar { width: 90px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; display: inline-block; vertical-align: middle; }
   .bar i { display: block; height: 100%; background: var(--ok); }
@@ -96,11 +101,12 @@
 
 <div id="app" hidden>
   <header>
-    <div class="brand">PENTA<b>FRAME</b><small>ферма · <span id="mode"></span></small></div>
+    <div class="brand">PENTA<b>FRAME</b><small>ферма · <span id="mode"></span> · <span id="leader"></span></small></div>
     <div><span class="sub" id="updated"></span> <button id="logout">Выйти</button></div>
   </header>
   <main>
     <div class="tiles" id="tiles"></div>
+    <div class="hint" id="quorum" hidden></div>
 
     <h2>Узлы</h2>
     <div class="scroll"><table>
@@ -172,6 +178,17 @@ function ago(ts) {
 
 const STATUS = { active: "в работе", pending: "ждёт одобрения", approved: "одобрен", offline: "нет связи", retired: "выведен" };
 
+const CONTROL = { control: ["главный", ""], promoting: ["становится главным", "soft"], demoting: ["снимается", "soft"] };
+
+function renderControl(nodes) {
+  const n = nodes.filter(x => x.status !== "retired" && (x.control === "control" || x.control === "promoting")).length;
+  const q = $("quorum");
+  if (n === 2) { q.hidden = false; q.textContent = "Главных узлов 2: если один упадёт, второй не сможет принимать решения. Сделайте главным ещё один — нужно нечётное число (1, 3 или 5)."; }
+  else if (n === 1 && nodes.length >= 3) { q.hidden = false; q.textContent = "Главный узел один: если он выключится, ферма останется без управления. Для надёжности сделайте главными 3 узла."; }
+  else q.hidden = true;
+  return n;
+}
+
 function renderTiles(c) {
   $("mode").textContent = c.approval === "strict" ? "строгий режим" : "доверенная сеть";
   const tiles = [
@@ -204,11 +221,15 @@ function renderNodes(list) {
     const ram = (p.ram_mb / 1024).toFixed(1);
     const free = n.mem_available_mb != null && n.status === "active" ? ` <span class="sub">(${(n.mem_available_mb / 1024).toFixed(1)} своб.)</span>` : "";
     const disk = p.disks.reduce((a, d) => a + d.size_gb, 0);
-    const act = n.status === "pending"
+    let act = n.status === "pending"
       ? `<button class="primary" data-act="approve" data-id="${esc(n.node_id)}">Одобрить</button>`
       : "";
+    if (n.status === "active" && n.control === "none")
+      act += `<button data-act="promote" data-id="${esc(n.node_id)}">Сделать главным</button>`;
+    if (n.control === "control" || n.control === "promoting")
+      act += `<button class="danger" data-act="demote" data-id="${esc(n.node_id)}">Снять с главных</button>`;
     return `<tr>
-      <td><div class="mono">${esc(n.name)}</div><div class="sub">${esc(p.vendor)} ${esc(p.model)}<span class="node-hw"> · ${esc(p.cpu_model)}</span></div></td>
+      <td><div class="mono">${esc(n.name)}${CONTROL[n.control] ? `<span class="crown ${CONTROL[n.control][1]}">${CONTROL[n.control][0]}</span>` : ""}</div><div class="sub">${esc(p.vendor)} ${esc(p.model)}<span class="node-hw"> · ${esc(p.cpu_model)}</span></div></td>
       <td><span class="badge s-${esc(n.status)}">${esc(STATUS[n.status] || n.status)}</span><div class="sub">${ago(n.last_seen)}</div></td>
       <td class="mono">${esc(n.role || "—")}</td>
       <td class="mono">${p.cpu_threads}</td>
@@ -255,8 +276,10 @@ function renderJobs(jobs) {
 
 async function refresh() {
   try {
-    const [c, n, a, j] = await Promise.all([api("/cluster"), api("/nodes"), api("/apps"), api("/jobs")]);
+    const [c, n, a, j, l] = await Promise.all([api("/cluster"), api("/nodes"), api("/apps"), api("/jobs"), api("/leader")]);
     renderTiles(c); renderNodes(n); renderApps(a); renderJobs(j);
+    const controls = renderControl(n);
+    $("leader").textContent = l.ha ? `главных: ${controls}, решает ${l.leader_id || "—"}` : "один управляющий узел";
     $("updated").textContent = "обновлено " + new Date().toLocaleTimeString("ru-RU");
   } catch (e) { if (token) toast(e.message, true); }
 }
@@ -274,6 +297,8 @@ document.addEventListener("click", async (ev) => {
   try {
     if (act === "approve") { await api(`/nodes/${b.dataset.id}/approve`, { method: "POST" }); toast("Узел одобрен — вступает в кластер"); }
     if (act === "retire")  { await api(`/nodes/${b.dataset.id}/retire`, { method: "POST" }); toast("Узел выведен из фермы"); }
+    if (act === "promote") { await api(`/nodes/${b.dataset.id}/promote`, { method: "POST" }); toast("Узел становится главным — займёт около минуты"); }
+    if (act === "demote")  { await api(`/nodes/${b.dataset.id}/demote`, { method: "POST" }); toast("Узел снимается с главных и станет рабочим"); }
     if (act === "install") { await api(`/apps/${b.dataset.app}/install`, { method: "POST" }); toast("Сервис ставится — ферма сама выберет узел"); }
     if (act === "remove")  { await api(`/apps/${b.dataset.app}/remove`, { method: "POST" }); toast("Сервис удалён, данные на диске сохранены"); }
     if (act === "deljob")  { await api(`/jobs/${b.dataset.job}`, { method: "DELETE" }); toast("Задача удалена"); }
