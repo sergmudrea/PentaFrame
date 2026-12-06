@@ -199,6 +199,11 @@ for ($i = 0; $i -lt 180; $i++) {
   & curl.exe -sk -o NUL -m 5 "${url}healthz" 2>$null
   if ($LASTEXITCODE -eq 0) { $ok = $true; break }
   if (-not $vmIp) { $vmIp = Find-VmIp; if ($vmIp) { Step "  the VM has address $vmIp (MAC $mac)" } }
+  if (-not $vmIp -and (Test-Path (Join-Path $LogDir 'vm-console.log'))) {
+    # The VM prints its address on its screen (logged): "... at 192.168.1.102" / "panel https://192.168.1.102:7700/".
+    $hit = Select-String -Path (Join-Path $LogDir 'vm-console.log') -Pattern "control node at (\d+\.\d+\.\d+\.\d+)|panel https://(\d+\.\d+\.\d+\.\d+):7700" -ErrorAction SilentlyContinue | Select-Object -Last 1
+    if ($hit) { $g = $hit.Matches[0].Groups; $vmIp = if ($g[1].Success) { $g[1].Value } else { $g[2].Value }; Step "  the VM has address $vmIp (from its screen)" }
+  }
   if ($vmIp) {
     & curl.exe -sk -o NUL -m 5 "https://${vmIp}:7700/healthz" 2>$null
     if ($LASTEXITCODE -eq 0) { $ok = $true; $url = "https://${vmIp}:7700/"; Step '  the panel answers by IP; the name pentaframe.local does not resolve on this computer'; break }
