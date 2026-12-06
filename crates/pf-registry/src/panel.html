@@ -151,6 +151,9 @@
   details.add > summary::before { content: "+"; font-size: 16px; line-height: 1; }
   details.add[open] > summary::before { content: "−"; }
   details.add > form, details.add > div { margin-top: 12px; }
+  dl.legend { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 12px 0 0; font-size: 13px; }
+  dl.legend dt { font-weight: 600; } dl.legend dd { margin: 0; color: var(--muted); }
+  @media (max-width: 860px) { dl.legend { grid-template-columns: 1fr; } dl.legend dd { margin-bottom: 6px; } }
 
   /* cards inside blocks */
   .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
@@ -318,6 +321,17 @@
           </tr></thead>
           <tbody id="nodes"></tbody>
         </table></div>
+        <details class="add" style="margin-top:12px"><summary>Что делают кнопки</summary>
+          <dl class="legend">
+            <dt>Сделать главным</dt><dd>Узел хранит копию управления фермой: если главный выключится, ферма продолжит работать. Нужно 1, 3 или 5 главных.</dd>
+            <dt>Снять с главных</dt><dd>Узел перестаёт хранить копию управления и остаётся обычным рабочим. Приложения не трогаются.</dd>
+            <dt>Усыпить</dt><dd>Работа переезжает на другие узлы, компьютер выключается и не тратит электричество.</dd>
+            <dt>Разбудить</dt><dd>Включает компьютер по сети (Wake-on-LAN) и возвращает его в работу.</dd>
+            <dt>Переустановить</dt><dd>Стирает диск узла и ставит систему заново по сети.</dd>
+            <dt>Вывести</dt><dd>Убирает компьютер из фермы навсегда: работа переезжает, он больше не подключится. Данные на его диске остаются.</dd>
+            <dt>Нет / Рабочий / Главный</dt><dd>Для компьютеров с Windows, macOS, FreeBSD: какую роль играет виртуальная машина фермы на нём.</dd>
+          </dl>
+        </details>
       </div>
     </section>
 
@@ -678,6 +692,19 @@ const EN = {
   "Сначала укажите ключ DeepSeek в «Настройках» (или включите «только внутренний ИИ»)": "First enter the DeepSeek key in Settings (or turn on “local AI only”)",
   "Открыть настройки": "Open settings", "Файл ещё загружается": "A file is still uploading", "Не удалось загрузить {n}: {e}": "Could not upload {n}: {e}",
   "Приложенные файлы (лежат на ферме):": "Attached files (stored on the farm):", "Убрать": "Remove",
+  "Что делают кнопки": "What the buttons do", "Нет / Рабочий / Главный": "None / Worker / Control",
+  "Узел хранит копию управления фермой: если главный выключится, ферма продолжит работать. Нужно 1, 3 или 5 главных.": "The node keeps a copy of the farm's management: if the control node goes down, the farm keeps working. Use 1, 3 or 5 control nodes.",
+  "Узел перестаёт хранить копию управления и остаётся обычным рабочим. Приложения не трогаются.": "The node stops keeping a copy of the management and stays an ordinary worker. Apps are not touched.",
+  "Работа переезжает на другие узлы, компьютер выключается и не тратит электричество.": "Work moves to other nodes; the computer powers off and uses no electricity.",
+  "Включает компьютер по сети (Wake-on-LAN) и возвращает его в работу.": "Powers the computer on over the network (Wake-on-LAN) and brings it back.",
+  "Стирает диск узла и ставит систему заново по сети.": "Wipes the node's disk and installs the system again over the network.",
+  "Убирает компьютер из фермы навсегда: работа переезжает, он больше не подключится. Данные на его диске остаются.": "Removes the computer from the farm for good: work moves away and it never joins again. Data on its disk stays.",
+  "Для компьютеров с Windows, macOS, FreeBSD: какую роль играет виртуальная машина фермы на нём.": "For Windows, macOS and FreeBSD computers: the role of the farm's VM on it.",
+  "Перенести работу на другие узлы и выключить этот компьютер (экономит электричество). Разбудить — кнопкой «Разбудить»": "Move the work to other nodes and power this computer off (saves electricity). Bring it back with Wake",
+  "Узел будет хранить копию управления фермой: если главный выключится, ферма продолжит работать. Нужно 1, 3 или 5 главных": "The node keeps a copy of the farm's management: if the control node goes down, the farm keeps working. Use 1, 3 or 5 control nodes",
+  "Включить компьютер по сети (Wake-on-LAN) и вернуть его в работу": "Power the computer on over the network (Wake-on-LAN) and bring it back",
+  "Узел перестанет хранить копию управления фермой и останется обычным рабочим. Работающие приложения не трогаются": "The node stops keeping a copy of the farm's management and stays an ordinary worker. Running apps are not touched",
+  "Убрать компьютер из фермы навсегда: работа переедет на другие узлы, он больше не подключится. Данные на его диске остаются": "Remove the computer from the farm for good: work moves to other nodes and it never joins again. Data on its disk stays",
   "Обновление": "Updates", "Обновить сейчас": "Update now", "Обновляется…": "Updating…", "Ещё не проверялось": "Not checked yet",
   "Последняя проверка: {w}": "Last check: {w}", "Последняя проверка не удалась: {w}": "Last check failed: {w}", "версия {v}": "version {v}",
   "Журнал последнего обновления": "Log of the last update", "Обновление запущено: программы перезапустятся сами": "Update started: the programs restart by themselves",
@@ -882,17 +909,17 @@ function renderNodes(list) {
       const seg = [["none", "Нет"], ["worker", "Рабочий"], ["control", "Главный"]].map(([r, tx]) =>
         `<button class="${h.role === r ? "on" : ""}" data-act="role" data-role="${r}" data-id="${esc(n.node_id)}">${tx}</button>`).join("");
       act += `<span class="seg" title="Роль этого компьютера в ферме: на нём работает виртуальная машина фермы">${seg}</span> `;
-      if (n.status === "active") act += `<button data-act="sleep" data-id="${esc(n.node_id)}">Усыпить</button>`;
+      if (n.status === "active") act += `<button data-act="sleep" data-id="${esc(n.node_id)}" title="Перенести работу на другие узлы и выключить этот компьютер (экономит электричество). Разбудить — кнопкой «Разбудить»">Усыпить</button>`;
     } else if (n.parent && n.status === "active" && n.control === "none")
-      act += `<button data-act="sleep" data-id="${esc(n.node_id)}">Усыпить</button>`;
+      act += `<button data-act="sleep" data-id="${esc(n.node_id)}" title="Перенести работу на другие узлы и выключить этот компьютер (экономит электричество). Разбудить — кнопкой «Разбудить»">Усыпить</button>`;
     else if (n.status === "active" && n.control === "none")
-      act += `<button data-act="promote" data-id="${esc(n.node_id)}">Сделать главным</button> <button data-act="sleep" data-id="${esc(n.node_id)}">Усыпить</button>`;
+      act += `<button data-act="promote" data-id="${esc(n.node_id)}" title="Узел будет хранить копию управления фермой: если главный выключится, ферма продолжит работать. Нужно 1, 3 или 5 главных">Сделать главным</button> <button data-act="sleep" data-id="${esc(n.node_id)}" title="Перенести работу на другие узлы и выключить этот компьютер (экономит электричество). Разбудить — кнопкой «Разбудить»">Усыпить</button>`;
     if (!h && n.passport.installed && n.control === "none" && n.status !== "pending")
       act += ` <button class="danger" data-act="reinstall" data-id="${esc(n.node_id)}" title="Стереть диск и поставить Debian заново по сети">Переустановить</button>`;
     if (n.status === "offline" || n.asleep)
-      act += `<button data-act="wake" data-id="${esc(n.node_id)}">Разбудить</button>`;
+      act += `<button data-act="wake" data-id="${esc(n.node_id)}" title="Включить компьютер по сети (Wake-on-LAN) и вернуть его в работу">Разбудить</button>`;
     if (!n.parent && (n.control === "control" || n.control === "promoting"))
-      act += `<button class="danger" data-act="demote" data-id="${esc(n.node_id)}">Снять с главных</button>`;
+      act += `<button class="danger" data-act="demote" data-id="${esc(n.node_id)}" title="Узел перестанет хранить копию управления фермой и останется обычным рабочим. Работающие приложения не трогаются">Снять с главных</button>`;
     return `<tr>
       <td><div class="mono">${esc(n.name)}${osBadge(p)}${CONTROL[n.control] ? `<span class="crown ${CONTROL[n.control][1]}">${CONTROL[n.control][0]}</span>` : ""}</div><div class="sub">${esc(p.vendor)} ${esc(p.model)}<span class="node-hw"> · ${esc(p.cpu_model)}</span></div>${hwLine(n)}${hostLine(n)}${p.rustdesk_id ? `<div class="sub">RustDesk ID <b class="mono" style="user-select:all">${esc(p.rustdesk_id.replace(/^(\d{3})(\d{3})(\d+)$/, "$1 $2 $3"))}</b></div>` : ""}${p.public_key ? `<div class="sub mono" title="Отпечаток ключа узла: сверьте с экраном узла перед одобрением">${t("ключ {k}", { k: esc(p.public_key.slice(0, 12)) })}</div>` : ""}</td>
       <td><span class="badge s-${n.asleep ? "asleep" : esc(n.status)}">${n.asleep ? "спит" : esc(STATUS[n.status] || n.status)}</span><div class="sub">${ago(n.last_seen)}</div></td>
@@ -903,7 +930,7 @@ function renderNodes(list) {
       <td class="mono${n.temp_c >= 80 ? " hot" : ""}">${n.temp_c != null && n.status === "active" ? Math.round(n.temp_c) : "—"}</td>
       <td class="mono hide-sm">${disk} ${t("ГБ")}</td>
       <td class="mono hide-sm">${esc(n.address || "DHCP")}</td>
-      <td style="white-space:nowrap">${act} <button class="danger" data-act="retire" data-id="${esc(n.node_id)}">Вывести</button></td>
+      <td style="white-space:nowrap">${act} <button class="danger" data-act="retire" data-id="${esc(n.node_id)}" title="Убрать компьютер из фермы навсегда: работа переедет на другие узлы, он больше не подключится. Данные на его диске остаются">Вывести</button></td>
     </tr>`;
   }).join("");
 }

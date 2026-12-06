@@ -151,6 +151,26 @@ inject '{"message":{"chat":{"id":555},"text":"/menu"}}'
 tg_wait '"callback_data": "m:status"'
 inject '{"callback_query":{"id":"q2","data":"m:status","message":{"chat":{"id":555}}}}'
 tg_wait 'Nodes up'
+# Step by step: /mcp asks name, address, token, ask-or-not; the token message is deleted.
+inject '{"message":{"chat":{"id":555},"text":"/mcp"}}'
+tg_wait "Step 1 of 4"
+inject '{"message":{"chat":{"id":555},"text":"muapi"}}'
+tg_wait "Step 2 of 4"
+inject '{"message":{"chat":{"id":555},"text":"https://mcp.muapi.ai"}}'
+tg_wait "Step 3 of 4. Access key"
+inject '{"message":{"chat":{"id":555},"message_id":43,"text":"tok-muapi-777"}}'
+tg_wait '"message_id": 43'
+tg_wait '"callback_data": "w:noask"'
+inject '{"callback_query":{"id":"q4","data":"w:noask","message":{"chat":{"id":555}}}}'
+tg_wait 'Tool \\"muapi\\" connected'
+code $R/api/v1/brain >/dev/null; grep -q '"name":"muapi"' "$W/out" || fail "MCP tool added step by step"
+grep -q "tok-muapi-777" "$W/tg.log" && fail "the token is never echoed back"
+inject '{"message":{"chat":{"id":555},"text":"/lang ru"}}'
+tg_wait "Язык: русский"
+inject '{"message":{"chat":{"id":555},"text":"/delmcp muapi"}}'
+tg_wait "Убрано"
+inject '{"message":{"chat":{"id":555},"text":"/lang en"}}'
+tg_wait "Language: English"
 inject '{"message":{"chat":{"id":555},"text":"/delai openrouter"}}'
 inject '{"message":{"chat":{"id":555},"text":"/delmcp gh"}}'
 tg_wait 'Removed'

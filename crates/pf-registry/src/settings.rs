@@ -73,6 +73,9 @@ pub struct Telegram {
     /// For tests: another Bot API address.
     #[serde(default)]
     pub api_base: String,
+    /// Language chosen with /lang per chat (chat id -> "ru" / "en"); else Telegram's.
+    #[serde(default)]
+    pub lang: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

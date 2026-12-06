@@ -20,6 +20,8 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("update", "Обновить ферму из последнего релиза", "Update the farm from the latest release"),
     ("new", "Новый разговор", "New conversation"),
     ("stop", "Остановить текущую задачу", "Stop the current task"),
+    ("lang", "Язык: /lang ru или /lang en", "Language: /lang ru or /lang en"),
+    ("cancel", "Отменить пошаговую настройку", "Cancel the step-by-step setup"),
     ("help", "Все команды и примеры", "All commands with examples"),
 ];
 
@@ -34,6 +36,9 @@ const BUTTONS: &[(&str, &str, &str)] = &[
     ("devices", "🔌 Устройства", "🔌 Devices"),
     ("access", "🌐 Доступ", "🌐 Access"),
     ("settings", "⚙️ Настройки", "⚙️ Settings"),
+    ("ai", "➕ Подключить ИИ", "➕ Connect an AI"),
+    ("mcp", "➕ Подключить MCP", "➕ Connect MCP"),
+    ("lang", "🌐 Язык", "🌐 Language"),
     ("help", "❔ Помощь", "❔ Help"),
 ];
 
@@ -67,13 +72,15 @@ pub fn help(ru: bool) -> String {
              Разговор: /new — новый, /stop — остановить.\n\
              Ферма: /status, /nodes, /tasks, /apps, /install имя, /remove имя, /devices, /access, /settings, /update.\n\
              🔐 Опасное (разрешить шаг, /remove) — только с двухфакторным входом: каждый раз спрошу код из приложения.\n\n\
-             🤖 ИИ (ключ сообщением, я его сразу сотру из чата):\n\
+             🤖 ИИ — проще всего по шагам: /ai без параметров (я спрошу сервис, ключ и модель; сообщение с ключом сотру).\n\
+             Или одной строкой:\n\
              /key sk-… — основной ключ DeepSeek\n\
              /ai имя ключ [модель] — готовые: {}\n\
              /ai имя https://адрес/v1 ключ модель — любой OpenAI-совместимый\n\
              пример: /ai openrouter sk-or-… qwen/qwen3-coder\n\
              /ais — список, /delai имя — убрать\n\n\
-             🧰 Инструменты MCP:\n\
+             🧰 Инструменты MCP — проще всего по шагам: /mcp без параметров (имя → адрес → токен → спрашивать ли).\n\
+             Или одной строкой, без квадратных скобок:\n\
              /mcp имя https://адрес [bearer=токен] [Заголовок=значение] [noask]\n\
              /mcp имя команда аргументы [КЛЮЧ=значение] [noask]\n\
              примеры:\n/mcp github https://api.githubcopilot.com/mcp/ bearer=ghp_…\n\
@@ -87,13 +94,15 @@ pub fn help(ru: bool) -> String {
             "Write a task in plain text and the assistant does it on the farm.\n\n\
              Conversation: /new, /stop.\nFarm: /status, /nodes, /tasks, /apps, /install name, /remove name, /devices, /access, /settings, /update.\n\
              🔐 Dangerous things (allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.\n\n\
-             🤖 AI (send the key; I delete that message from the chat at once):\n\
+             🤖 AI — easiest step by step: /ai alone (I ask for the service, key and model; I delete the key message).\n\
+             Or in one line:\n\
              /key sk-… — the main DeepSeek key\n\
              /ai name key [model] — ready: {}\n\
              /ai name https://address/v1 key model — any OpenAI-compatible API\n\
              example: /ai openrouter sk-or-… qwen/qwen3-coder\n\
              /ais — list, /delai name — remove\n\n\
-             🧰 MCP tools:\n\
+             🧰 MCP tools — easiest step by step: /mcp alone (name → address → token → ask or not).\n\
+             Or in one line, without square brackets:\n\
              /mcp name https://address [bearer=token] [Header=value] [noask]\n\
              /mcp name command args [KEY=value] [noask]\n\
              examples:\n/mcp github https://api.githubcopilot.com/mcp/ bearer=ghp_…\n\
@@ -173,7 +182,7 @@ impl Danger {
 }
 
 /// Handles "/command ..."; None: not one of these commands.
-pub async fn handle(st: &Shared, text: &str, ru: bool) -> Option<Reply> {
+pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Reply> {
     let mut words = text.split_whitespace();
     let cmd = words.next()?.trim_start_matches('/').split('@').next().unwrap_or("").to_lowercase();
     let args: Vec<&str> = words.collect();
@@ -196,6 +205,40 @@ pub async fn handle(st: &Shared, text: &str, ru: bool) -> Option<Reply> {
                 Ok(say("✅ Ключ DeepSeek сохранён. Можно писать задачу.", "✅ DeepSeek key saved. You can write a task."))
             });
             Some(Reply { text: r.unwrap_or_else(|e| format!("⚠️ {e}")), secret: true, keyboard: None, danger: None })
+        }
+        "ai" if args.is_empty() => Some(wiz_start(chat, Wiz::AiPick, ru)),
+        "mcp" if args.is_empty() => Some(wiz_start(chat, Wiz::McpName, ru)),
+        "lang" => {
+            let Some(code) = args.first().map(|c| c.to_lowercase()) else {
+                return Some(Reply {
+                    text: say("Язык бота и ассистента:", "Language of the bot and the assistant:"),
+                    secret: false,
+                    keyboard: Some(serde_json::json!({"inline_keyboard": [[
+                        {"text": "🇷🇺 Русский (ru)", "callback_data": "m:lang ru"},
+                        {"text": "🇬🇧 English (en)", "callback_data": "m:lang en"}
+                    ]]})),
+                    danger: None,
+                });
+            };
+            if code != "ru" && code != "en" {
+                return plain(say("Пока есть два языка: /lang ru или /lang en.", "Two languages so far: /lang ru or /lang en."));
+            }
+            let mut s = st.settings.read().unwrap().clone();
+            if let Some(t) = s.telegram.as_mut() {
+                t.lang.insert(chat.to_string(), code.clone());
+            }
+            let _ = st.save_settings(s);
+            let ru = code == "ru";
+            Some(Reply {
+                text: if ru {
+                    "✅ Язык: русский. Ассистент тоже отвечает по-русски.".into()
+                } else {
+                    "✅ Language: English. The assistant answers in English too.".into()
+                },
+                secret: false,
+                keyboard: Some(menu_keyboard(ru)),
+                danger: None,
+            })
         }
         "ai" => Some(Reply { text: add_ai(st, &args, ru).unwrap_or_else(|e| format!("⚠️ {e}")), secret: true, keyboard: None, danger: None }),
         "ais" => {
@@ -720,5 +763,238 @@ pub fn welcome(st: &AppState, ru: bool) -> String {
             /ai openrouter key model — or another one: openai, anthropic, gemini, groq, mistral, xai, qwen, kimi…\n\n\
             You can look at the farm right away with the buttons below. All commands: /help"
             .into(),
+    }
+}
+
+// ---------- step-by-step setup (wizard) ----------
+
+#[derive(Clone, Debug)]
+pub enum Wiz {
+    McpName,
+    McpTarget { name: String },
+    McpAuth { name: String, target: String },
+    McpAsk { name: String, line: String },
+    AiPick,
+    AiCustomName,
+    AiCustomUrl { name: String },
+    AiKey { name: String, url: Option<String> },
+    AiModel { name: String, url: Option<String>, key: String },
+}
+
+static WIZ: std::sync::Mutex<Vec<(i64, Wiz, u64)>> = std::sync::Mutex::new(Vec::new());
+
+fn wiz_set(chat: i64, w: Option<Wiz>) {
+    let mut g = WIZ.lock().unwrap();
+    g.retain(|(c, _, until)| *c != chat && *until > now());
+    if let Some(w) = w {
+        g.push((chat, w, now() + 900));
+    }
+}
+
+pub fn wiz_cancel(chat: i64) -> bool {
+    let had = WIZ.lock().unwrap().iter().any(|(c, _, _)| *c == chat);
+    wiz_set(chat, None);
+    had
+}
+
+fn reply(text: String, keyboard: Option<serde_json::Value>, secret: bool) -> Reply {
+    Reply { text, secret, keyboard, danger: None }
+}
+
+fn wiz_start(chat: i64, w: Wiz, ru: bool) -> Reply {
+    let r = wiz_prompt(&w, ru);
+    wiz_set(chat, Some(w));
+    r
+}
+
+/// What each step asks.
+fn wiz_prompt(w: &Wiz, ru: bool) -> Reply {
+    let t = |r: &str, e: &str| if ru { r.to_string() } else { e.to_string() };
+    let cancel = t("\n\nОтмена: /cancel", "\n\nCancel: /cancel");
+    match w {
+        Wiz::McpName => reply(
+            t("🧰 Подключаем инструмент MCP. Шаг 1 из 4.\nКак его назвать? Латиница, цифры, - или _, например: muapi", "🧰 Connecting an MCP tool. Step 1 of 4.\nWhat to call it? Letters, digits, - or _, e.g. muapi") + &cancel,
+            None,
+            false,
+        ),
+        Wiz::McpTarget { .. } => reply(
+            t(
+                "Шаг 2 из 4. Где он работает?\n• адрес сервера, если сервис дал ссылку: https://mcp.muapi.ai\n• или команда запуска программы: npx -y пакет или uvx пакет",
+                "Step 2 of 4. Where does it run?\n• the server address, if the service gave you a link: https://mcp.muapi.ai\n• or the command that starts the program: npx -y package or uvx package",
+            ) + &cancel,
+            None,
+            false,
+        ),
+        Wiz::McpAuth { target, .. } if target.starts_with("http") => reply(
+            t(
+                "Шаг 3 из 4. Ключ доступа.\n• Пришли ключ (токен) из кабинета сервиса — я передам его как «Authorization: Bearer …».\n• Если сервис просит особый заголовок, пришли так: x-api-key=ключ\n• Если ключ не нужен: -\nСообщение с ключом я сразу сотру из чата.",
+                "Step 3 of 4. Access key.\n• Send the key (token) from the service's account page; I pass it as \"Authorization: Bearer …\".\n• If the service wants its own header, send: x-api-key=key\n• No key needed: -\nI delete the message with the key at once.",
+            ) + &cancel,
+            None,
+            false,
+        ),
+        Wiz::McpAuth { .. } => reply(
+            t(
+                "Шаг 3 из 4. Ключи для программы — как ИМЯ=значение, через пробел, например:\nELEVENLABS_API_KEY=sk_…\nЕсли не нужны: -\nСообщение с ключами я сразу сотру.",
+                "Step 3 of 4. Keys for the program as NAME=value, separated by spaces, e.g.:\nELEVENLABS_API_KEY=sk_…\nNone needed: -\nI delete the message with the keys at once.",
+            ) + &cancel,
+            None,
+            false,
+        ),
+        Wiz::McpAsk { .. } => reply(
+            t("Шаг 4 из 4. Спрашивать тебя перед каждым действием этого инструмента?", "Step 4 of 4. Ask you before each action of this tool?"),
+            Some(serde_json::json!({"inline_keyboard": [[
+                {"text": t("✋ Спрашивать (надёжнее)", "✋ Ask (safer)"), "callback_data": "w:ask"},
+                {"text": t("⚡ Не спрашивать", "⚡ Don't ask"), "callback_data": "w:noask"}
+            ]]})),
+            false,
+        ),
+        Wiz::AiPick => {
+            let mut rows: Vec<Vec<serde_json::Value>> =
+                PRESETS.chunks(3).map(|c| c.iter().map(|(n, _)| serde_json::json!({"text": n, "callback_data": format!("w:{n}")})).collect()).collect();
+            rows.push(vec![serde_json::json!({"text": t("✏️ Другой (свой адрес)", "✏️ Another (own address)"), "callback_data": "w:custom"})]);
+            reply(
+                t("🤖 Подключаем ИИ. Шаг 1 из 3.\nВыбери сервис. Ключ API берётся в кабинете сервиса (раздел API keys).", "🤖 Connecting an AI. Step 1 of 3.\nPick the service. The API key is on the service's account page (API keys).")
+                    + &cancel,
+                Some(serde_json::json!({ "inline_keyboard": rows })),
+                false,
+            )
+        }
+        Wiz::AiCustomName => reply(t("Как назвать этот ИИ? Латиница, цифры, - _", "What to call this AI? Letters, digits, - _") + &cancel, None, false),
+        Wiz::AiCustomUrl { .. } => reply(
+            t("Адрес его OpenAI-совместимого API, например: https://api.example.com/v1", "The address of its OpenAI-compatible API, e.g. https://api.example.com/v1") + &cancel,
+            None,
+            false,
+        ),
+        Wiz::AiKey { name, .. } => reply(
+            if ru { format!("Шаг 2 из 3. Пришли ключ API для {name}. Сообщение с ключом я сразу сотру.") } else { format!("Step 2 of 3. Send the API key for {name}. I delete the message at once.") }
+                + &cancel,
+            None,
+            false,
+        ),
+        Wiz::AiModel { name, .. } => reply(
+            if name == "deepseek" {
+                t("Шаг 3 из 3. Модель: - (оставить как есть) или имя модели из документации DeepSeek.", "Step 3 of 3. Model: - (keep as is) or a model name from DeepSeek's docs.")
+            } else {
+                t(
+                    "Шаг 3 из 3. Какую модель брать? Имя — как в документации сервиса (например у OpenRouter: qwen/qwen3-coder).\nБез модели ИИ сохранится, но работать начнёт, только когда модель указана.",
+                    "Step 3 of 3. Which model? Its name as in the service's docs (e.g. on OpenRouter: qwen/qwen3-coder).\nWithout a model the AI is saved but starts working only once a model is given.",
+                )
+            } + &cancel,
+            None,
+            false,
+        ),
+    }
+}
+
+/// A message (or a button) while a setup is in progress; None: no setup for this chat.
+pub fn wiz_input(st: &AppState, chat: i64, ru: bool, input: &str) -> Option<Reply> {
+    let cur = {
+        let g = WIZ.lock().unwrap();
+        g.iter().find(|(c, _, until)| *c == chat && *until > now()).map(|(_, w, _)| w.clone())
+    }?;
+    let input = input.trim();
+    let skip = input == "-" || input == "—";
+    let t = |r: &str, e: &str| if ru { r.to_string() } else { e.to_string() };
+    let again = |msg: String, w: &Wiz| {
+        let mut r = wiz_prompt(w, ru);
+        r.text = format!("⚠️ {msg}\n\n{}", r.text);
+        Some(r)
+    };
+    let next = |w: Wiz, secret: bool| {
+        let mut r = wiz_prompt(&w, ru);
+        r.secret = secret;
+        wiz_set(chat, Some(w));
+        Some(r)
+    };
+    match cur {
+        Wiz::McpName => {
+            if !ident_ok(input) {
+                return again(t("Имя: только латиница, цифры, - и _.", "Name: letters, digits, - and _ only."), &cur);
+            }
+            next(Wiz::McpTarget { name: input.to_string() }, false)
+        }
+        Wiz::McpTarget { name } => {
+            let target = input.trim_matches(|c| matches!(c, '[' | ']' | '<' | '>')).to_string();
+            if target.is_empty() || (target.contains("://") && !target.starts_with("http")) {
+                return again(t("Нужен адрес https://… или команда.", "An https://… address or a command, please."), &Wiz::McpTarget { name });
+            }
+            next(Wiz::McpAuth { name, target }, false)
+        }
+        Wiz::McpAuth { name, target } => {
+            let auth = if skip {
+                String::new()
+            } else if target.starts_with("http") && !input.contains('=') {
+                format!("bearer={}", input.trim_start_matches("Bearer ").trim_start_matches("bearer ").trim())
+            } else {
+                input.to_string()
+            };
+            next(Wiz::McpAsk { name: name.clone(), line: format!("{name} {target} {auth}") }, !skip)
+        }
+        Wiz::McpAsk { name, line } => {
+            let noask = input == "noask";
+            let full = if noask { format!("{line} noask") } else { line };
+            wiz_set(chat, None);
+            let r = match mcp::parse_line(&full) {
+                Ok(m) if m.valid() => {
+                    edit_brain(st, |b| {
+                        b.mcp.retain(|x| x.name != m.name);
+                        b.mcp.push(m);
+                        Ok(if ru {
+                            format!("✅ Инструмент «{name}» подключён. Проверь: напиши ассистенту «какие инструменты {name} у тебя есть?». Список: /mcps, убрать: /delmcp {name}")
+                        } else {
+                            format!("✅ Tool \"{name}\" connected. Check it: ask the assistant \"what {name} tools do you have?\". List: /mcps, remove: /delmcp {name}")
+                        })
+                    })
+                }
+                Ok(_) => Err(t(
+                    "Не получилось: проверь адрес или команду. Начать заново: /mcp",
+                    "That did not work: check the address or the command. Start again: /mcp",
+                )),
+                Err(e) => Err(format!("{e}. {}", t("Начать заново: /mcp", "Start again: /mcp"))),
+            };
+            Some(reply(r.unwrap_or_else(|e| format!("⚠️ {e}")), None, false))
+        }
+        Wiz::AiPick => {
+            if input == "custom" {
+                return next(Wiz::AiCustomName, false);
+            }
+            let name = input.to_lowercase();
+            if !PRESETS.iter().any(|p| p.0 == name) {
+                return again(t("Выбери кнопкой или напиши имя из списка.", "Pick a button or type a name from the list."), &cur);
+            }
+            next(Wiz::AiKey { name, url: None }, false)
+        }
+        Wiz::AiCustomName => {
+            let name = input.to_lowercase();
+            if !ident_ok(&name) || name == "main" || name == "local" {
+                return again(t("Имя: латиница, цифры, - _ (не main и не local).", "Name: letters, digits, - _ (not main or local)."), &cur);
+            }
+            next(Wiz::AiCustomUrl { name }, false)
+        }
+        Wiz::AiCustomUrl { name } => {
+            if !(input.starts_with("https://") || input.starts_with("http://")) || input.contains(char::is_whitespace) {
+                return again(t("Нужен адрес вида https://…", "An address like https://…, please."), &Wiz::AiCustomUrl { name });
+            }
+            next(Wiz::AiKey { name, url: Some(input.to_string()) }, false)
+        }
+        Wiz::AiKey { name, url } => {
+            if skip || input.contains(char::is_whitespace) {
+                return again(t("Пришли ключ одним словом, без пробелов.", "Send the key as one word, without spaces."), &Wiz::AiKey { name, url });
+            }
+            next(Wiz::AiModel { name, url, key: input.to_string() }, true)
+        }
+        Wiz::AiModel { name, url, key } => {
+            wiz_set(chat, None);
+            let mut args: Vec<&str> = vec![&name];
+            if let Some(u) = &url {
+                args.push(u);
+            }
+            args.push(&key);
+            if !skip {
+                args.push(input);
+            }
+            Some(reply(add_ai(st, &args, ru).unwrap_or_else(|e| format!("⚠️ {e}")), None, false))
+        }
     }
 }

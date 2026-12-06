@@ -174,8 +174,13 @@ fn set_active(st: &AppState, chat: i64, id: Option<&str>) {
 
 async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64, tg_lang: &str, text: &str) {
     let text = text.trim();
-    // Commands are Latin: then the Telegram app's language decides.
-    let ru = chat::lang_of(text) == "ru" || (text.starts_with('/') && tg_lang.starts_with("ru"));
+    // The language picked with /lang wins; else the text's, and for Latin commands the Telegram app's.
+    let fixed = t.lang.get(&chat.to_string()).cloned();
+    let ru = match &fixed {
+        Some(l) => l == "ru",
+        None => chat::lang_of(text) == "ru" || (text.starts_with('/') && tg_lang.starts_with("ru")),
+    };
+    let ui_ru = fixed.as_ref().map(|l| l == "ru").unwrap_or(ru || tg_lang.starts_with("ru"));
     if !t.chats.contains(&chat) {
         let code = text.trim_start_matches("/start").trim();
         if !t.pair_code.is_empty() && secret_eq(code, &t.pair_code) {
@@ -197,27 +202,55 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
         return;
     }
     let active = t.active.get(&chat.to_string()).cloned();
-    if try_code(st, t, chat, ru || tg_lang.starts_with("ru"), text).await {
+    if try_code(st, t, chat, ui_ru, text).await {
         return;
     }
     if text == "/start" || text.starts_with("/start ") {
-        let ru = ru || tg_lang.starts_with("ru");
-        send_kb(st, t, chat, &tgcmd::welcome(st, ru), Some(tgcmd::menu_keyboard(ru))).await;
+        tgcmd::wiz_cancel(chat);
+        send_kb(st, t, chat, &tgcmd::welcome(st, ui_ru), Some(tgcmd::menu_keyboard(ui_ru))).await;
         return;
     }
-    if text.starts_with('/') && !matches!(text, "/new" | "/stop") {
-        // The same settings and actions as the panel; a message with a key is wiped from the chat.
-        if let Some(r) = tgcmd::handle(st, text, ru).await {
-            if r.secret {
-                let _ = call(st, t, "deleteMessage", serde_json::json!({"chat_id": chat, "message_id": msg_id})).await;
-            }
-            if let Some(d) = r.danger {
-                ask_code(st, t, chat, ru, d).await;
+    if text == "/cancel" {
+        let had = tgcmd::wiz_cancel(chat);
+        send(
+            st,
+            t,
+            chat,
+            if !had {
+                "—"
+            } else if ui_ru {
+                "Отменено."
             } else {
-                send_kb(st, t, chat, &r.text, r.keyboard).await;
-            }
-            return;
+                "Cancelled."
+            },
+            None,
+        )
+        .await;
+        return;
+    }
+    // A step-by-step setup takes the next message as its answer; any command ends it.
+    let step = if text.starts_with('/') {
+        tgcmd::wiz_cancel(chat);
+        None
+    } else {
+        tgcmd::wiz_input(st, chat, ui_ru, text)
+    };
+    let r = match step {
+        Some(r) => Some(r),
+        None if text.starts_with('/') && !matches!(text, "/new" | "/stop") => tgcmd::handle(st, chat, text, ui_ru).await,
+        None => None,
+    };
+    // The same settings and actions as the panel; a message with a key is wiped from the chat.
+    if let Some(r) = r {
+        if r.secret {
+            let _ = call(st, t, "deleteMessage", serde_json::json!({"chat_id": chat, "message_id": msg_id})).await;
         }
+        if let Some(d) = r.danger {
+            ask_code(st, t, chat, ui_ru, d).await;
+        } else {
+            send_kb(st, t, chat, &r.text, r.keyboard).await;
+        }
+        return;
     }
     match text {
         "/new" => {
@@ -253,7 +286,7 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
             return;
         }
         Some(task) => brain_say(st, &task.id, text).map(|_| task.id),
-        None => brain_start(st, text, chat::lang_of(text), &format!("telegram:{chat}"), "", false),
+        None => brain_start(st, text, fixed.as_deref().unwrap_or(chat::lang_of(text)), &format!("telegram:{chat}"), "", false),
     };
     match result {
         Ok(id) => {
@@ -281,19 +314,30 @@ async fn on_button(st: &Shared, t: &settings::Telegram, q: &serde_json::Value) {
     if !paired(st, chat) {
         return;
     }
-    let ru = q["from"]["language_code"].as_str().unwrap_or("").starts_with("ru");
+    let ru = match t.lang.get(&chat.to_string()) {
+        Some(l) => l == "ru",
+        None => q["from"]["language_code"].as_str().unwrap_or("").starts_with("ru"),
+    };
     let (allow, id) = match data.split_once(':') {
         Some(("y", id)) => (true, id),
         Some(("n", id)) => (false, id),
         // The button menu and "install" buttons: the same as the commands.
+        // A step of a setup (picked service, ask / don't ask).
+        Some(("w", v)) => {
+            if let Some(r) = tgcmd::wiz_input(st, chat, ru, v) {
+                send_kb(st, t, chat, &r.text, r.keyboard).await;
+            }
+            return;
+        }
         Some(("m", cmd)) => {
-            if let Some(r) = tgcmd::handle(st, &format!("/{cmd}"), ru).await {
+            tgcmd::wiz_cancel(chat);
+            if let Some(r) = tgcmd::handle(st, chat, &format!("/{cmd}"), ru).await {
                 send_kb(st, t, chat, &r.text, r.keyboard).await;
             }
             return;
         }
         Some(("i", app)) => {
-            if let Some(r) = tgcmd::handle(st, &format!("/install {app}"), ru).await {
+            if let Some(r) = tgcmd::handle(st, chat, &format!("/install {app}"), ru).await {
                 send_kb(st, t, chat, &r.text, r.keyboard).await;
             }
             return;
