@@ -9,6 +9,7 @@ mod config;
 mod db;
 mod leader;
 mod orchestrator;
+mod pxe;
 mod rules;
 mod tls;
 
@@ -295,6 +296,7 @@ async fn register(State(st): State<Shared>, Json(p): Json<Passport>) -> ApiResul
         temp_c: None,
         power_off_requested: false,
         asleep: false,
+        reinstall_requested: false,
         created_at: now(),
         passport: p,
     };
@@ -449,7 +451,10 @@ async fn heartbeat(
     db.touch(&node_id, now(), hb.load1, hb.mem_available_mb, hb.control, &ip, hb.temp_c)?;
     tracing::debug!(node = %node.name, load1 = hb.load1, mem_mb = hb.mem_available_mb, "heartbeat");
 
-    let directive = if node.power_off_requested && !hb.control {
+    let directive = if node.reinstall_requested && !hb.control && node.passport.installed {
+        tracing::info!(node = %node.name, "sending: reboot for reinstall");
+        Some(Directive::Reboot)
+    } else if node.power_off_requested && !hb.control {
         db.power_off_sent(&node_id)?;
         tracing::info!(node = %node.name, "sending: power off");
         Some(Directive::PowerOff)
@@ -487,6 +492,72 @@ async fn heartbeat(
         });
     }
     Ok(Json(HeartbeatReply { directive, registries }))
+}
+
+// ---------- network boot ----------
+
+async fn pxe_boot(State(st): State<Shared>, Path(mac): Path<String>) -> (StatusCode, String) {
+    let Some(cfg) = st.cfg.pxe.as_ref() else {
+        return (StatusCode::OK, pxe::local_boot_script());
+    };
+    let Some(mac) = pxe::normalize_mac(&mac) else {
+        return (StatusCode::OK, pxe::local_boot_script());
+    };
+    if cfg.mode == "ram" {
+        return (StatusCode::OK, pxe::live_script(cfg, false));
+    }
+    let decision = (|| -> anyhow::Result<bool> {
+        let db = st.db.lock().unwrap();
+        let node = db
+            .list()?
+            .into_iter()
+            .find(|n| n.status != NodeStatus::Retired && n.passport.nics.iter().any(|x| x.mac.eq_ignore_ascii_case(&mac)));
+        let installed = db.is_mac_installed(&mac)? || node.as_ref().map_or(false, |n| n.passport.installed);
+        let reinstall = node.as_ref().map_or(false, |n| n.reinstall_requested);
+        Ok(!installed || reinstall)
+    })();
+    match decision {
+        Ok(true) => {
+            tracing::info!(%mac, "network boot: installing Debian to disk");
+            (StatusCode::OK, pxe::live_script(cfg, true))
+        }
+        Ok(false) => (StatusCode::OK, pxe::local_boot_script()),
+        Err(e) => {
+            // When unsure, never install: that could wipe a machine.
+            tracing::error!(%mac, "network boot decision failed ({e:#}): booting from disk");
+            (StatusCode::OK, pxe::local_boot_script())
+        }
+    }
+}
+
+/// Called by the installer just before it reboots into the installed system.
+async fn pxe_installed(State(st): State<Shared>, Path(mac): Path<String>) -> Result<StatusCode, AppError> {
+    let mac = pxe::normalize_mac(&mac).ok_or_else(|| err(StatusCode::BAD_REQUEST, "bad MAC"))?;
+    let db = st.db.lock().unwrap();
+    db.mark_installed(&mac, now())?;
+    if let Some(n) = db.list()?.into_iter().find(|n| n.passport.nics.iter().any(|x| x.mac.eq_ignore_ascii_case(&mac))) {
+        db.set_reinstall(&n.node_id, false)?;
+    }
+    tracing::info!(%mac, "Debian installed to disk");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Wipe and install the node again: forget it is installed, then reboot it.
+async fn reinstall_node(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let node = st.db.lock().unwrap().by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
+    if node.control_desired || node.control_actual {
+        return Err(err(StatusCode::CONFLICT, "demote this control node before reinstalling it"));
+    }
+    if node.status == NodeStatus::Active {
+        st.kube.drain(&node.name).await.map_err(kube_error)?;
+    }
+    let macs: Vec<String> = node.passport.nics.iter().filter_map(|n| pxe::normalize_mac(&n.mac)).collect();
+    let db = st.db.lock().unwrap();
+    db.forget_installed(&macs)?;
+    db.set_reinstall(&id, true)?;
+    tracing::warn!(node = %node.name, "reinstall requested: the node reboots and installs again");
+    Ok(StatusCode::NO_CONTENT)
 }
 
 // ---------- power: sleep and Wake-on-LAN ----------
@@ -928,6 +999,9 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/nodes/{id}/promote", post(promote))
         .route("/api/v1/nodes/{id}/sleep", post(sleep_node))
         .route("/api/v1/nodes/{id}/wake", post(wake_node))
+        .route("/api/v1/nodes/{id}/reinstall", post(reinstall_node))
+        .route("/pxe/boot/{mac}", get(pxe_boot))
+        .route("/pxe/installed/{mac}", post(pxe_installed))
         .route("/metrics", get(metrics))
         .route("/api/v1/nodes/{id}/demote", post(demote))
         .route("/api/v1/leader", get(leader_info))
@@ -1042,6 +1116,21 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
+    if let Some(p) = state.cfg.pxe.clone() {
+        // Plain HTTP for iPXE: same handlers, followers forward to the leader.
+        let pxe_app = Router::new()
+            .route("/pxe/boot/{mac}", get(pxe_boot))
+            .route("/pxe/installed/{mac}", post(pxe_installed))
+            .layer(axum::middleware::from_fn_with_state(state.clone(), follow_leader))
+            .with_state(state.clone());
+        let l = tokio::net::TcpListener::bind(&p.listen).await.with_context(|| format!("pxe listen {}", p.listen))?;
+        tracing::info!(listen = %p.listen, mode = %p.mode, "network boot decisions (http)");
+        tokio::spawn(async move {
+            if let Err(e) = axum::serve(l, pxe_app.into_make_service_with_connect_info::<SocketAddr>()).await {
+                tracing::error!("pxe listener: {e}");
+            }
+        });
+    }
     let make = app(state).into_make_service_with_connect_info::<SocketAddr>();
     match server_tls {
         Some((t, _)) => {

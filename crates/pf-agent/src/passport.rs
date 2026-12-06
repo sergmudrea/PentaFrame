@@ -116,6 +116,7 @@ pub fn collect() -> Passport {
         nics,
         agent_version: env!("CARGO_PKG_VERSION").into(),
         public_key: None,
+        installed: std::path::Path::new("/etc/pf/installed").exists(),
     }
 }
 

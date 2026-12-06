@@ -32,6 +32,9 @@ pub struct Passport {
     /// goes back to `pending` and must be approved again.
     #[serde(default)]
     pub public_key: Option<String>,
+    /// Debian is installed on the node's disk (it boots locally, not into RAM).
+    #[serde(default)]
+    pub installed: bool,
 }
 
 /// Second factor for approving a node: a 6-digit code derived from its identity
@@ -215,6 +218,8 @@ pub enum Directive {
     },
     /// Power the node off (its workloads were already moved away). Wake-on-LAN brings it back.
     PowerOff,
+    /// Reboot (used for a reinstall: the next network boot installs it again).
+    Reboot,
     /// Step down to a worker: stop registry and k3s server, rejoin as k3s agent.
     DemoteToWorker {
         server_url: String,

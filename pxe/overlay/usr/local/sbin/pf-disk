@@ -24,17 +24,42 @@ mount_data() { # device
   log "data disk mounted ($1)"
 }
 
-# 1. an existing PENTAFRAME disk: open and mount
-EXIST="$(blkid -t PARTLABEL=pf-data -o device 2>/dev/null | head -1)"
+part() { blkid -t PARTLABEL="$1" -o device 2>/dev/null | head -1; }
+
+# Encrypts (TPM 2.0) or formats a pf-data partition and mounts it.
+setup_part() { # partition
+  if [ -e /dev/tpmrm0 ]; then
+    KEY="$(mktemp)"; head -c 64 /dev/urandom > "$KEY"
+    cryptsetup luksFormat --type luks2 --batch-mode --key-file "$KEY" "$1"
+    systemd-cryptenroll --unlock-key-file="$KEY" --tpm2-device=auto --tpm2-pcrs=7 "$1"
+    # Drop the bootstrap key: only this machine's TPM can open the disk now.
+    cryptsetup luksKillSlot --batch-mode --key-file "$KEY" "$1" 0
+    shred -u "$KEY"
+    /usr/lib/systemd/systemd-cryptsetup attach pfdata "$1" - tpm2-device=auto
+    mkfs.ext4 -q -L pf-data-fs /dev/mapper/pfdata
+    mount_data /dev/mapper/pfdata && log "encrypted with TPM 2.0"
+  else
+    log "WARNING: no TPM 2.0 found (enable it in BIOS): data disk is NOT encrypted"
+    mkfs.ext4 -q -F -L pf-data-fs "$1"
+    mount_data "$1"
+  fi
+}
+
+# 1. a PENTAFRAME data partition already exists (installed node, or earlier RAM boot)
+EXIST="$(part pf-data)"
 if [ -n "$EXIST" ] && [ "$WIPE" = no ]; then
   if cryptsetup isLuks "$EXIST" 2>/dev/null; then
     /usr/lib/systemd/systemd-cryptsetup attach pfdata "$EXIST" - tpm2-device=auto || { log "cannot unlock $EXIST with TPM"; exit 1; }
     mount_data /dev/mapper/pfdata; exit $?
   fi
-  mount_data "$EXIST"; exit $?
+  if [ -n "$(blkid -s TYPE -o value "$EXIST")" ]; then
+    mount_data "$EXIST"; exit $?
+  fi
+  log "new data partition $EXIST (left by the installer)"
+  setup_part "$EXIST"; exit $?
 fi
 
-# 2. find a disk to set up: first non-removable, non-USB disk
+# 2. RAM mode: take a blank disk for data
 DISK=""
 for d in $(lsblk -dnpo NAME,TYPE,RM,TRAN | awk '$2=="disk" && $3=="0" && $4!="usb" {print $1}'); do DISK="$d"; break; done
 [ -n "$DISK" ] || { log "no local disk: running fully in RAM (identity key is lost on reboot)"; exit 0; }
@@ -42,25 +67,8 @@ if [ "$WIPE" = no ] && { [ -n "$(lsblk -no PTTYPE "$DISK" 2>/dev/null | head -1)
   log "$DISK is not blank and pf.disk=wipe is not set: leaving it untouched, running in RAM"
   exit 0
 fi
-
 log "preparing $DISK"
 wipefs -a "$DISK"
 parted -s "$DISK" mklabel gpt mkpart pf-data 1MiB 100%
 udevadm settle
-PART="$(blkid -t PARTLABEL=pf-data -o device | head -1)"
-if [ -e /dev/tpmrm0 ]; then
-  KEY="$(mktemp)"; head -c 64 /dev/urandom > "$KEY"
-  cryptsetup luksFormat --type luks2 --batch-mode --key-file "$KEY" "$PART"
-  systemd-cryptenroll --unlock-key-file="$KEY" --tpm2-device=auto --tpm2-pcrs=7 "$PART"
-  # Drop the bootstrap key: only this machine's TPM can open the disk now.
-  cryptsetup luksKillSlot --batch-mode --key-file "$KEY" "$PART" 0
-  shred -u "$KEY"
-  /usr/lib/systemd/systemd-cryptsetup attach pfdata "$PART" - tpm2-device=auto
-  mkfs.ext4 -q -L pf-data /dev/mapper/pfdata
-  mount_data /dev/mapper/pfdata
-  log "encrypted with TPM 2.0"
-else
-  log "WARNING: no TPM 2.0 found (enable it in BIOS): data disk is NOT encrypted"
-  mkfs.ext4 -q -L pf-data "$PART"
-  mount_data "$PART"
-fi
+setup_part "$(part pf-data)"

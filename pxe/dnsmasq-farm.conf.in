@@ -1,0 +1,21 @@
+# PENTAFRAME farm subnet: the control node is the router of the station's own
+# switch. Only machines plugged into that switch get these addresses and can
+# boot into the farm; the home network is not touched at all.
+interface=@FARM_IF@
+bind-interfaces
+domain=farm.lan
+local=/farm.lan/
+dhcp-range=@FARM_PREFIX@.50,@FARM_PREFIX@.250,255.255.255.0,12h
+dhcp-option=option:router,@FARM_GW@
+dhcp-option=option:dns-server,@FARM_GW@
+log-dhcp
+
+enable-tftp
+tftp-root=/srv/pf-pxe/tftp
+dhcp-match=set:ipxe,175
+dhcp-match=set:efi64,option:client-arch,7
+dhcp-match=set:efi64,option:client-arch,9
+# 1st stage: firmware PXE loads iPXE; 2nd stage: iPXE asks the registry what to do with this machine
+dhcp-boot=tag:!ipxe,tag:!efi64,undionly.kpxe
+dhcp-boot=tag:!ipxe,tag:efi64,ipxe.efi
+dhcp-boot=tag:ipxe,http://@FARM_GW@:8080/boot.ipxe

@@ -37,6 +37,9 @@ pub struct NodeRow {
     pub power_off_requested: bool,
     #[serde(default)]
     pub asleep: bool,
+    /// Wipe and install again on the next network boot.
+    #[serde(default)]
+    pub reinstall_requested: bool,
     pub passport: Passport,
 }
 
@@ -65,12 +68,13 @@ impl NodeRow {
 
 const COLS: &str = "node_id, machine_id, name, status, role, address, node_key_hash, last_seen, \
                     passport, load1, mem_available_mb, control_desired, control_actual, last_ip, \
-                    created_at, temp_c, power_off_requested, asleep";
+                    created_at, temp_c, power_off_requested, asleep, reinstall_requested";
 
 const INSERT: &str = "INSERT INTO nodes (node_id, machine_id, name, status, role, address, node_key_hash,
                         last_seen, passport, load1, mem_available_mb, control_desired,
-                        control_actual, last_ip, created_at, temp_c, power_off_requested, asleep)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)";
+                        control_actual, last_ip, created_at, temp_c, power_off_requested, asleep,
+                        reinstall_requested)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)";
 
 fn row_to_node(r: &rusqlite::Row) -> rusqlite::Result<NodeRow> {
     let status: String = r.get(3)?;
@@ -96,6 +100,7 @@ fn row_to_node(r: &rusqlite::Row) -> rusqlite::Result<NodeRow> {
         temp_c: r.get(15)?,
         power_off_requested: r.get::<_, i64>(16)? != 0,
         asleep: r.get::<_, i64>(17)? != 0,
+        reinstall_requested: r.get::<_, i64>(18)? != 0,
     })
 }
 
@@ -120,7 +125,8 @@ fn insert_row(conn: &Connection, n: &NodeRow) -> Result<()> {
             n.created_at as i64,
             n.temp_c,
             n.power_off_requested as i64,
-            n.asleep as i64
+            n.asleep as i64,
+            n.reinstall_requested as i64
         ],
     )?;
     Ok(())
@@ -149,6 +155,10 @@ impl Db {
                  passport      TEXT NOT NULL,
                  created_at    INTEGER NOT NULL
              );
+             CREATE TABLE IF NOT EXISTS pxe_installed (
+                 mac          TEXT PRIMARY KEY,
+                 installed_at INTEGER NOT NULL
+             );
              CREATE TABLE IF NOT EXISTS tickets (
                  ticket_hash TEXT PRIMARY KEY,
                  node_id     TEXT NOT NULL REFERENCES nodes(node_id) ON DELETE CASCADE,
@@ -166,6 +176,7 @@ impl Db {
             "temp_c REAL",
             "power_off_requested INTEGER NOT NULL DEFAULT 0",
             "asleep INTEGER NOT NULL DEFAULT 0",
+            "reinstall_requested INTEGER NOT NULL DEFAULT 0",
         ] {
             let _ = conn.execute(&format!("ALTER TABLE nodes ADD COLUMN {col}"), []);
         }
@@ -254,6 +265,38 @@ impl Db {
                     status = CASE WHEN status = 'offline' THEN 'active' ELSE status END
              WHERE node_id = ?1",
             params![node_id, now as i64, load1, mem_mb as i64, control as i64, ip, temp_c],
+        )?;
+        Ok(())
+    }
+
+    /// Bridges the gap between "installed to disk" and the node's first heartbeat from disk.
+    pub fn mark_installed(&self, mac: &str, now: u64) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO pxe_installed (mac, installed_at) VALUES (?1, ?2)",
+            params![mac, now as i64],
+        )?;
+        Ok(())
+    }
+
+    pub fn is_mac_installed(&self, mac: &str) -> Result<bool> {
+        Ok(self
+            .conn
+            .query_row("SELECT 1 FROM pxe_installed WHERE mac = ?1", params![mac], |_| Ok(()))
+            .optional()?
+            .is_some())
+    }
+
+    pub fn forget_installed(&self, macs: &[String]) -> Result<()> {
+        for m in macs {
+            self.conn.execute("DELETE FROM pxe_installed WHERE mac = ?1", params![m])?;
+        }
+        Ok(())
+    }
+
+    pub fn set_reinstall(&self, node_id: &str, want: bool) -> Result<()> {
+        self.conn.execute(
+            "UPDATE nodes SET reinstall_requested = ?2 WHERE node_id = ?1",
+            params![node_id, want as i64],
         )?;
         Ok(())
     }

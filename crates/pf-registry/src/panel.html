@@ -237,6 +237,8 @@ function renderNodes(list) {
       : "";
     if (n.status === "active" && n.control === "none")
       act += `<button data-act="promote" data-id="${esc(n.node_id)}">Сделать главным</button> <button data-act="sleep" data-id="${esc(n.node_id)}">Усыпить</button>`;
+    if (n.passport.installed && n.control === "none" && n.status !== "pending")
+      act += ` <button class="danger" data-act="reinstall" data-id="${esc(n.node_id)}" title="Стереть диск и поставить Debian заново по сети">Переустановить</button>`;
     if (n.status === "offline" || n.asleep)
       act += `<button data-act="wake" data-id="${esc(n.node_id)}">Разбудить</button>`;
     if (n.control === "control" || n.control === "promoting")
@@ -315,6 +317,7 @@ document.addEventListener("click", async (ev) => {
       toast("Узел одобрен — вступает в кластер");
     }
     if (act === "retire")  { await api(`/nodes/${b.dataset.id}/retire`, { method: "POST" }); toast("Узел выведен из фермы"); }
+    if (act === "reinstall") { await api(`/nodes/${b.dataset.id}/reinstall`, { method: "POST" }); toast("Узел перезагрузится и установит систему заново"); }
     if (act === "sleep") { await api(`/nodes/${b.dataset.id}/sleep`, { method: "POST" }); toast("Работа переехала на другие узлы, узел выключается"); }
     if (act === "wake")  { await api(`/nodes/${b.dataset.id}/wake`, { method: "POST" }); toast("Отправлен сигнал Wake-on-LAN"); }
     if (act === "logs") {

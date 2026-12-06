@@ -1,21 +1,29 @@
 #!/bin/sh
-# Turns a control node into the farm's network boot server.
+# Turns a control node into the farm's network boot server (iPXE + image over HTTP).
 #
-#   sudo sh pxe/setup-pxe.sh SERVER=192.168.1.10 NETWORK=192.168.1.0 [REGISTRY=https://192.168.1.250:7700]
+#   farm subnet behind the control node (recommended, after setup-farm-network.sh):
+#     sudo sh pxe/setup-pxe.sh SERVER=10.77.0.1 MODE=farm
+#   same LAN as the home router (proxy-DHCP, router untouched):
+#     sudo sh pxe/setup-pxe.sh SERVER=192.168.1.10 MODE=proxy NETWORK=192.168.1.0
 #
-# Then build the image into /srv/pf-pxe/http (pxe/build-image.sh OUT=/srv/pf-pxe/http ...)
-# and switch any machine to network boot in its BIOS.
+# Then build the image into /srv/pf-pxe/http (pxe/build-image.sh OUT=/srv/pf-pxe/http ...),
+# add the printed [pxe] block to /etc/pf/registry.toml, restart pf-registry, and set
+# network boot first in the BIOS of every node.
 set -eu
 for a in "$@"; do eval "$a"; done
-: "${SERVER:?SERVER=this machine's LAN IP}" "${NETWORK:?NETWORK=e.g. 192.168.1.0}"
+: "${SERVER:?SERVER=this machine's address on the farm network}"
+MODE="${MODE:-farm}"
 REGISTRY="${REGISTRY:-https://$SERVER:7700}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 apt-get install -y dnsmasq ipxe nginx-light
 mkdir -p /srv/pf-pxe/tftp /srv/pf-pxe/http
 cp /usr/lib/ipxe/undionly.kpxe /usr/lib/ipxe/ipxe.efi /srv/pf-pxe/tftp/
-sed -e "s#@SERVER@#$SERVER#g" -e "s#@REGISTRY@#$REGISTRY#g" "$HERE/boot.ipxe.in" > /srv/pf-pxe/http/boot.ipxe
-sed -e "s#@SERVER@#$SERVER#g" -e "s#@NETWORK@#$NETWORK#g" "$HERE/dnsmasq-pentaframe.conf.in" > /etc/dnsmasq.d/pentaframe.conf
+sed -e "s#@PXE@#http://$SERVER:8081#g" "$HERE/boot.ipxe.in" > /srv/pf-pxe/http/boot.ipxe
+if [ "$MODE" = proxy ]; then
+  : "${NETWORK:?NETWORK=e.g. 192.168.1.0 for proxy mode}"
+  sed -e "s#@SERVER@#$SERVER#g" -e "s#@NETWORK@#$NETWORK#g" "$HERE/dnsmasq-pentaframe.conf.in" > /etc/dnsmasq.d/pentaframe.conf
+fi
 cat > /etc/nginx/sites-available/pf-pxe <<CFG
 server {
     listen 8080;
@@ -26,5 +34,18 @@ server {
 CFG
 ln -sf /etc/nginx/sites-available/pf-pxe /etc/nginx/sites-enabled/pf-pxe
 systemctl restart nginx dnsmasq
-echo "network boot server ready: http://$SERVER:8080/boot.ipxe -> registry $REGISTRY"
+
+cat <<CFG
+
+Add to /etc/pf/registry.toml and restart pf-registry:
+
+[pxe]
+listen = "0.0.0.0:8081"
+image_url = "http://$SERVER:8080"
+registry_url = "$REGISTRY"
+pxe_url = "http://$SERVER:8081"
+mode = "disk"                 # install Debian on each node's disk; "ram" = run from memory
+wipe_foreign_disks = false    # true: allow wiping disks that hold other data (old Windows etc.)
+
+CFG
 [ -f /srv/pf-pxe/http/filesystem.squashfs ] || echo "next: build the image into /srv/pf-pxe/http with pxe/build-image.sh"

@@ -1,0 +1,14 @@
+[Unit]
+Description=PENTAFRAME installer: writes Debian to the disk (only with pf.install=disk)
+ConditionKernelCommandLine=pf.install=disk
+After=network-online.target systemd-udev-settle.service
+Wants=network-online.target
+Before=pf-disk.service pf-agent.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pf-install
+StandardOutput=journal+console
+
+[Install]
+WantedBy=multi-user.target

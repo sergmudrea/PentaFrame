@@ -41,6 +41,8 @@ pub struct Config {
     pub tls: TlsConfig,
     #[serde(default)]
     pub admin: AdminConfig,
+    /// Network boot decisions (install to disk or boot locally), see pxe.rs.
+    pub pxe: Option<crate::pxe::PxeConfig>,
 }
 
 /// Two-factor login for the panel/API (see `pf-registry --init-totp`).

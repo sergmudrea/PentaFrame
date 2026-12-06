@@ -90,6 +90,7 @@ mod tests {
             nics: vec![],
             agent_version: "0.1.0".into(),
             public_key: None,
+            installed: false,
         }
     }
 

@@ -1,0 +1,86 @@
+#!/bin/sh
+# Installs the running live image onto the node's disk, then reboots into it.
+#
+# Layout (GPT): bios_grub 1 MiB | EFI 512 MiB | pf-root 24 GiB (Debian) | pf-data rest
+# pf-data is set up by pf-disk on first boot of the installed system: LUKS2
+# unlocked by this machine's TPM 2.0 (identity key, k3s images, app data).
+#
+# Safety: only a blank disk, a disk already laid out by PENTAFRAME, or any disk
+# with pf.disk=wipe on the kernel command line is written.
+set -eu
+log() { echo "pf-install: $*"; echo "pf-install: $*" > /dev/kmsg 2>/dev/null || true; }
+fail() { log "FAILED: $*"; log "staying in RAM mode"; exit 1; }
+CMD="$(cat /proc/cmdline)"
+arg() { for a in $CMD; do case "$a" in "$1="*) echo "${a#*=}";; esac; done; }
+REGISTRY="$(arg pf.registry)"; PXE="$(arg pf.pxe)"
+WIPE=no; case "$CMD" in *pf.disk=wipe*) WIPE=yes;; esac
+
+DISK=""
+for d in $(lsblk -dnpo NAME,TYPE,RM,TRAN | awk '$2=="disk" && $3=="0" && $4!="usb" {print $1}'); do DISK="$d"; break; done
+[ -n "$DISK" ] || fail "no local disk"
+OURS=no; lsblk -no PARTLABEL "$DISK" 2>/dev/null | grep -qx pf-root && OURS=yes
+BLANK=yes; { [ -n "$(lsblk -no PTTYPE "$DISK" 2>/dev/null | head -1)" ] || [ -n "$(blkid -p "$DISK" 2>/dev/null)" ]; } && BLANK=no
+[ "$BLANK" = yes ] || [ "$OURS" = yes ] || [ "$WIPE" = yes ] || fail "$DISK holds other data (set pxe.wipe_foreign_disks to allow wiping)"
+
+SIZE_GB=$(( $(blockdev --getsize64 "$DISK") / 1000000000 ))
+[ "$SIZE_GB" -ge 16 ] || fail "$DISK is too small (${SIZE_GB} GB, need 16+)"
+ROOT_END="24GiB"; [ "$SIZE_GB" -lt 40 ] && ROOT_END="60%"
+log "installing to $DISK (${SIZE_GB} GB)"
+
+SRC=""
+for p in /run/live/rootfs/filesystem.squashfs /lib/live/mount/rootfs/filesystem.squashfs; do
+  [ -d "$p/usr" ] && SRC="$p" && break
+done
+[ -n "$SRC" ] || SRC="$(find /run/live -maxdepth 3 -type d -name '*.squashfs' | head -1)"
+[ -n "$SRC" ] && [ -d "$SRC/usr" ] || fail "live root filesystem not found"
+
+wipefs -a "$DISK" >/dev/null
+parted -s "$DISK" mklabel gpt \
+  mkpart bios 1MiB 2MiB set 1 bios_grub on \
+  mkpart pf-efi fat32 2MiB 514MiB set 2 esp on \
+  mkpart pf-root ext4 514MiB "$ROOT_END" \
+  mkpart pf-data "$ROOT_END" 100%
+udevadm settle
+part() { blkid -t PARTLABEL="$1" -o device | head -1; }
+EFI="$(part pf-efi)"; ROOT="$(part pf-root)"
+mkfs.vfat -F 32 -n PF-EFI "$EFI" >/dev/null
+mkfs.ext4 -q -F -L pf-root "$ROOT"
+
+T=/mnt/pf-target
+mkdir -p "$T"; mount "$ROOT" "$T"
+log "copying the system"
+rsync -aHAX --numeric-ids "$SRC/" "$T/"
+mkdir -p "$T/boot/efi"; mount "$EFI" "$T/boot/efi"
+cat > "$T/etc/fstab" <<FSTAB
+UUID=$(blkid -s UUID -o value "$ROOT") / ext4 errors=remount-ro 0 1
+UUID=$(blkid -s UUID -o value "$EFI") /boot/efi vfat umask=0077 0 1
+FSTAB
+mkdir -p "$T/etc/pf"
+date -u +%FT%TZ > "$T/etc/pf/installed"
+printf 'PF_REGISTRY=%s\n' "$REGISTRY" > "$T/etc/default/pf-agent"
+cat > "$T/etc/default/grub" <<GRUB
+GRUB_DEFAULT=0
+GRUB_TIMEOUT=1
+GRUB_DISTRIBUTOR=PENTAFRAME
+GRUB_CMDLINE_LINUX="console=ttyS0,115200 console=tty0"
+GRUB_TERMINAL="console serial"
+GRUB
+for m in dev proc sys run; do mount --bind "/$m" "$T/$m"; done
+log "installing the boot loader"
+chroot "$T" sh -c "
+  grub-install --target=i386-pc '$DISK' >/dev/null 2>&1 || echo 'pf-install: no BIOS boot loader' > /dev/kmsg;
+  grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram >/dev/null 2>&1 || echo 'pf-install: no EFI boot loader' > /dev/kmsg;
+  grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1" || fail "boot loader"
+[ -f "$T/boot/grub/grub.cfg" ] || fail "no grub.cfg"
+for m in run sys proc dev; do umount "$T/$m"; done
+umount "$T/boot/efi" "$T"
+
+if [ -n "$PXE" ]; then
+  for nic in /sys/class/net/*; do
+    [ -e "$nic/device" ] || continue
+    curl -s -m 5 -X POST "$PXE/pxe/installed/$(cat "$nic/address")" >/dev/null || true
+  done
+fi
+log "done: rebooting into the installed system"
+sync
+systemctl reboot

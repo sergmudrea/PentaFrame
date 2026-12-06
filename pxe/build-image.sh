@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the PENTAFRAME node image: a Debian 13 live system that boots over the
-# network into RAM and starts pf-agent. Output (in OUT): vmlinuz, initrd.img,
+# network, installs itself to the node's disk (pxe.mode = "disk", default) or
+# runs from RAM ("ram"), and starts pf-agent. Output (in OUT): vmlinuz, initrd.img,
 # filesystem.squashfs — served over HTTP by setup-pxe.sh.
 #
 #   sudo sh pxe/build-image.sh OUT=/srv/pf-pxe/http CA=/etc/pf/ca.crt \
@@ -27,7 +28,8 @@ chmod +x "$K3S"
 
 PKGS="linux-image-amd64,live-boot,busybox,systemd-sysv,systemd-resolved,dbus,udev,kmod,iproute2,iputils-ping,\
 openssh-server,ca-certificates,curl,nfs-common,iptables,wireguard-tools,cryptsetup,tpm2-tools,\
-e2fsprogs,util-linux,parted,ethtool,less,nano"
+e2fsprogs,util-linux,parted,ethtool,less,nano,\
+grub-pc-bin,grub-efi-amd64-bin,grub-common,grub2-common,rsync,dosfstools"
 
 echo "building root filesystem ($SUITE)..."
 mmdebstrap --variant=minbase --components=main,contrib,non-free-firmware \
@@ -39,7 +41,7 @@ mmdebstrap --variant=minbase --components=main,contrib,non-free-firmware \
   --customize-hook="sync-in $HERE/overlay /" \
   --customize-hook="chroot \$1 sh -c 'chmod 755 /usr/local/bin/* /usr/local/sbin/*; \
       ln -sf k3s /usr/local/bin/kubectl; echo pf-node > /etc/hostname; \
-      systemctl enable systemd-networkd systemd-resolved ssh pf-disk.service pf-agent.service; \
+      systemctl enable systemd-networkd systemd-resolved ssh pf-install.service pf-disk.service pf-agent.service; \
       passwd -l root'" \
   ${SSH_KEY:+--customize-hook="mkdir -p \$1/root/.ssh" --customize-hook="copy-in $SSH_KEY /root/.ssh"} \
   ${SSH_KEY:+--customize-hook="chroot \$1 sh -c 'mv /root/.ssh/$(basename "$SSH_KEY") /root/.ssh/authorized_keys; chmod 600 /root/.ssh/authorized_keys'"} \
@@ -49,6 +51,7 @@ echo "packing..."
 mkdir -p "$OUT"
 cp "$(ls "$WORK"/rootfs/boot/vmlinuz-* | tail -1)" "$OUT/vmlinuz"
 cp "$(ls "$WORK"/rootfs/boot/initrd.img-* | tail -1)" "$OUT/initrd.img"
-mksquashfs "$WORK/rootfs" "$OUT/filesystem.squashfs" -noappend -comp zstd -e boot -quiet
+# /boot stays inside: the installer copies it to the disk.
+mksquashfs "$WORK/rootfs" "$OUT/filesystem.squashfs" -noappend -comp zstd -quiet
 ls -lh "$OUT"
 echo "image ready in $OUT"

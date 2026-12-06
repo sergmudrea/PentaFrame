@@ -269,6 +269,10 @@ impl Agent {
                 apply::promote(&self.sys, &server_url, &token, &node_name, &labels, &advertise_url).await?;
                 self.sys.write(&self.control_marker(), "1\n", 0o644)?;
             }
+            Directive::Reboot => {
+                tracing::warn!("reboot requested by the farm (reinstall)");
+                self.sys.run("systemctl", &["reboot"]).await?;
+            }
             Directive::PowerOff => {
                 tracing::warn!("power-off requested by the farm: shutting down");
                 self.sys.run("systemctl", &["poweroff"]).await?;

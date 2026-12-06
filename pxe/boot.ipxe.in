@@ -1,10 +1,10 @@
 #!ipxe
-# PENTAFRAME node boot. @SERVER@ and @REGISTRY@ are filled in by setup-pxe.sh.
-echo PENTAFRAME: booting node image from @SERVER@
-kernel http://@SERVER@:8080/vmlinuz boot=live fetch=http://@SERVER@:8080/filesystem.squashfs ip=dhcp pf.registry=@REGISTRY@ pf.disk=auto console=ttyS0,115200 console=tty0 || goto failed
-initrd http://@SERVER@:8080/initrd.img || goto failed
-boot
-:failed
-echo Boot failed, retrying in 10 s
-sleep 10
-chain http://@SERVER@:8080/boot.ipxe
+# PENTAFRAME network boot. The registry decides per machine (by MAC):
+# install Debian to the disk, or boot the already installed disk.
+# @PXE@ is filled in by setup-pxe.sh (e.g. http://10.77.0.1:8081).
+echo PENTAFRAME: asking the farm what to do with ${net0/mac}
+chain @PXE@/pxe/boot/${net0/mac:hexhyp} || goto local
+:local
+echo PENTAFRAME: farm not reachable, booting from the local disk
+iseq ${platform} efi && exit 0 ||
+sanboot --no-describe --drive 0x80 || exit 0
