@@ -15,6 +15,8 @@ trap 'rc=$?; [ $rc -eq 0 ] || log "FAILED (exit $rc) near line ${LINENO:-?}: sta
 CMD="$(cat /proc/cmdline)"
 arg() { for a in $CMD; do case "$a" in "$1="*) echo "${a#*=}";; esac; done; }
 REGISTRY="$(arg pf.registry)"; PXE="$(arg pf.pxe)"
+# pf.appliance=1: building the ready farm VM (it becomes a control node on its first boot).
+APPLIANCE=no; case "$CMD" in *pf.appliance=1*) APPLIANCE=yes;; esac
 WIPE=no; case "$CMD" in *pf.disk=wipe*) WIPE=yes;; esac
 
 DISK=""
@@ -59,7 +61,14 @@ UUID=$(blkid -s UUID -o value "$EFI") /boot/efi vfat umask=0077 0 1
 FSTAB
 mkdir -p "$T/etc/pf"
 date -u +%FT%TZ > "$T/etc/pf/installed"
-printf 'PF_REGISTRY=%s\n' "$REGISTRY" > "$T/etc/default/pf-agent"
+if [ "$APPLIANCE" = yes ]; then
+  date -u +%FT%TZ > "$T/etc/pf/appliance"
+  echo pentaframe > "$T/etc/hostname"
+  # Every copy of the VM must get its own identity.
+  : > "$T/etc/machine-id"; rm -f "$T/etc/ssh/ssh_host_"*
+else
+  printf 'PF_REGISTRY=%s\n' "$REGISTRY" > "$T/etc/default/pf-agent"
+fi
 # Installed from a USB stick with Wi-Fi settings: the installed system keeps them.
 [ -f /run/pf-wifi.conf ] && install -m 600 /run/pf-wifi.conf "$T/etc/pf/wifi.conf"
 cat > "$T/etc/default/grub" <<GRUB
@@ -89,6 +98,7 @@ if [ -n "$PXE" ]; then
     curl -s -m 5 -X POST "$PXE/pxe/installed/$(cat "$nic/address")" >/dev/null || true
   done
 fi
+if [ "$APPLIANCE" = yes ]; then log "done: appliance disk ready"; sync; systemctl poweroff; exit 0; fi
 log "done: rebooting into the installed system"
 sync
 systemctl reboot

@@ -1,0 +1,65 @@
+# A ready farm as a virtual machine (VirtualBox, VMware)
+
+**English** · [Русский](ru/vm.md)
+
+The fastest start on a computer you already use: download a ready VM, and it becomes the farm's first control node by itself. Any Windows (10 or 11, Home or Pro), Linux, or an Intel Mac. No USB stick, no network boot, no Linux knowledge.
+
+## One command
+
+**Windows**, PowerShell **as administrator**:
+
+```powershell
+irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-vm.ps1 | iex
+```
+
+**Linux / Intel Mac** (VirtualBox installed):
+
+```bash
+curl -sfL https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-vm.sh | sh
+```
+
+What happens:
+1. **VirtualBox:** it is used if installed; on Windows it is installed with `winget` if missing. If you have **VMware Workstation/Player**, it is used instead (`$env:PF_HYPERVISOR='vmware'` to choose).
+2. **Downloads** `pentaframe-vm.zip` from the latest release: about 1 GB, a 32 GB disk with Debian 13, k3s, the registry, the agent and the brain.
+3. **Creates the VM:**
+   - half of the computer's memory (4–16 GB) and threads (`PF_VM_RAM_MB`, `PF_VM_CPUS` to change);
+   - the network card **bridged** to the one you use for the internet, cable or Wi-Fi.
+4. **Creates an admin token** and hands it to the VM: through the BIOS serial number in VirtualBox, `guestinfo` in VMware. It is also saved in `PENTAFRAME-VM\admin-token.txt`.
+5. **Starts the VM headless** and adds a task to start it at your login. Windows stops sleeping on mains power.
+6. **First start, 5–15 minutes.** The VM:
+   - gets an address from your router;
+   - becomes the first control node (`bootstrap-control.sh`);
+   - sets up the file server for `install-node.sh`;
+   - announces itself as **`pentaframe.local`**.
+7. **Prints** `https://pentaframe.local:7700/` and the token.
+
+The browser warns about the certificate (the farm's own CA). Open it anyway, or install `/etc/pf/ca.crt` from the VM on your devices.
+
+## Then
+
+- **The farm works now:**
+  - the brain and its chat windows ([personal-agent.md](personal-agent.md));
+  - services from the catalog;
+  - VPN, email and Telegram ([remote-access.md](remote-access.md)).
+- **Other computers join:**
+  - Linux ones with `curl -sfL http://<VM address>:8080/install-node.sh | sudo sh`;
+  - laptops without Ethernet with the USB stick ([any-hardware.md](any-hardware.md#usb-installer-stick));
+  - Windows/Mac ones with the plugin ([other-os.md](other-os.md)).
+- **Two-factor login** is off at first, because the code could not be shown on a headless VM. Turn it on in the VM: `pf-registry --config /etc/pf/registry.toml --init-totp`, then add the printed lines as the panel shows.
+- **Network boot for other machines** from the VM (proxy DHCP on your home LAN) is optional: `sudo sh /opt/pentaframe/pxe/setup-pxe.sh SERVER=<VM address> MODE=proxy NETWORK=<e.g. 192.168.1.0>`, then build the node image ([quickstart.md](quickstart.md)).
+
+## Good to know
+
+- **The VM runs while the computer runs.** For a farm that is always on, make two other machines control nodes later (three in total, in the panel): then the farm keeps working with the VM switched off.
+- **Wi-Fi bridging works** for the VM itself. Other machines still need a cable for network boot.
+- **Apple Silicon Macs** cannot run this x86 VM. Use the agent ([personal-agent.md](personal-agent.md)) and a Linux/Windows machine as the control node.
+- **Hyper-V** (Windows Pro) users can use the plugin route ([windows.md](windows.md)). Hyper-V and VirtualBox can coexist on current versions, but VirtualBox is slower when Hyper-V is on.
+- **Remove:** VirtualBox `VBoxManage unregistervm PENTAFRAME --delete`, VMware: delete the VM in its library, then the `PENTAFRAME-VM` folder and the scheduled task "PENTAFRAME VM".
+
+**Status:** CI checks the VM itself:
+- the installer writes the VM disk;
+- a fresh copy boots in QEMU like a new VirtualBox VM, with the token in its BIOS serial;
+- it becomes a working control node with that token, without showing it on the screen, and serves `install-node.sh`;
+- the disk is packed for VirtualBox/VMware and published.
+
+The PowerShell installer is checked on real Windows only for syntax. **Not yet run:** in real VirtualBox or VMware, with mDNS on a home network.

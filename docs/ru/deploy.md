@@ -12,6 +12,7 @@
 | `setup-remote.sh` | вход в ферму из интернета: WireGuard `pf-remote`, доступ только к сети фермы ([remote-access.md](remote-access.md)) |
 | `setup-hexstrike-mcp.sh` | подключает инструменты HexStrike к мозгу фермы (MCP) |
 | `setup-browser.sh`, `pf-browser.py` | настоящий браузер (Chromium без окна) для мозга ([personal-agent.md](personal-agent.md#браузер)) |
+| `install-vm.ps1`, `install-vm.sh`, `pentaframe.vmx` | готовая ферма в ВМ VirtualBox/VMware на Windows, Linux, Mac на Intel ([vm.md](vm.md)) |
 | `install-windows.ps1` | Windows с нуля (и Home тоже): личный агент или первый главный узел в WSL2 ([windows.md](windows.md)) |
 | `wsl-farm.sh`, `build-wsl-rootfs.sh` | первый главный узел внутри WSL; корневая система Debian 13 для WSL (собирает CI) |
 | `setup-toolbox.sh` | инструменты для документов, OCR, звука и видео для мозга, плюс Node.js/uv для MCP-серверов |

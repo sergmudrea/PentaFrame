@@ -110,7 +110,7 @@ A node's life: power on → network boot → the registry decides *install* or *
 - **Any hardware** → [docs/any-hardware.md](docs/any-hardware.md): laptops keep working with the lid closed, never sleep, hold the battery at 80% and report power cuts (the battery is the farm's UPS); GPUs are detected and preferred by AI and media services; Raspberry Pi 4/5 and ARM servers join with one command; server NIC firmware is in the image; `check-hardware.sh` tells what a machine can be. Every node shows its kind, ARM64, GPU and battery in the panel.
 
 ### Windows, macOS, FreeBSD
-**Start on a Windows computer** (Home too): one PowerShell line sets up the personal agent or the first control node in WSL2 → [docs/windows.md](docs/windows.md).
+**Start on a Windows computer** (Home too): one PowerShell line downloads a **ready farm VM** (VirtualBox/VMware) that becomes the first control node by itself → [docs/vm.md](docs/vm.md); or the personal agent / first control node in WSL2 → [docs/windows.md](docs/windows.md).
 
 A plugin (the agent built for that OS) lists the computer in the panel. Choose **Worker** or **Control**, and the farm runs a small VM on it (Hyper-V, Lima, bhyve) that joins as an ordinary node; **None** gives the computer back to its owner. → [docs/other-os.md](docs/other-os.md)
 
@@ -186,6 +186,7 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 8. **Chat windows and your PC:** chat keys for Open WebUI & co, a Telegram bot, the personal agent on your computer ([personal-agent.md](docs/personal-agent.md)).
 
 **Only want the AI agent on one computer, no farm?** `sudo sh deploy/install-standalone.sh` — see [personal-agent.md](docs/personal-agent.md).
+**Fastest start on any computer — a ready farm VM** (VirtualBox/VMware, Windows 10/11 Home or Pro, Linux, Intel Mac): `irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-vm.ps1 | iex` — see [vm.md](docs/vm.md).
 **Starting on a Windows laptop?** `irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-windows.ps1 | iex` in PowerShell as administrator — see [windows.md](docs/windows.md).
 
 Binaries and packages: the **[latest release](https://github.com/sergmudrea/pentaframe-pre-model/releases/tag/latest)** (rebuilt by every green CI run on main): Linux x86_64/arm64 programs, plugins for Windows/macOS/FreeBSD, the WSL root filesystem, `install-windows.ps1`, checksums. The node image is an artifact of the latest [Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions) run.
@@ -199,6 +200,7 @@ Binaries and packages: the **[latest release](https://github.com/sergmudrea/pent
 | [docs/other-os.md](docs/other-os.md) | Windows, macOS, FreeBSD: plugin, roles, VMs |
 | [docs/remote-access.md](docs/remote-access.md) | VPN, "farm is online" email, desktop, RustDesk, USB over IP, RDP |
 | [docs/brain.md](docs/brain.md) | the farm brain: settings, risk rules, nodes, MCP/HexStrike, costs, examples |
+| [docs/vm.md](docs/vm.md) | a ready farm VM for VirtualBox/VMware: one command, it becomes the first control node by itself |
 | [docs/windows.md](docs/windows.md) | Windows: from scratch through WSL2 (agent or first control node), or the plugin for an existing farm |
 | [docs/any-hardware.md](docs/any-hardware.md) | laptops, desktops, servers, Raspberry Pi: how each joins, what the farm does for it, the hardware check, the first real launch |
 | [docs/personal-agent.md](docs/personal-agent.md) | personal AI agent on one PC; chat windows (Open WebUI, LibreChat, Chatbox, Telegram); several AI providers; handing work to a farm |
@@ -237,6 +239,7 @@ Every push is checked in [GitHub Actions](https://github.com/sergmudrea/pentafra
 - **spider mode:** provider fallback, panel chat, the OpenAI-compatible API (keys, conversations, streaming, approval by "yes"), Telegram with a fake Bot API (also voice), memory, schedules, the browser in real Chromium, a standalone agent delegating to a farm;
 - **any hardware:** machine kind, GPUs and battery from a simulated `/sys`, node labels, power alerts, the hardware check script; the USB installer stick booted in QEMU (installs, then boots the disk);
 - **Windows from scratch:** the installers parse in real PowerShell; the WSL root filesystem is built and published;
+- **the ready farm VM:** built by the installer, a fresh copy boots in QEMU with the token in its BIOS serial and becomes a control node by itself; packed for VirtualBox/VMware and published;
 - plugin builds on real Windows, macOS, FreeBSD and arm64 Linux; static binaries and .deb packages.
 
 **Not yet run on real hardware** — including Hyper-V/Lima/bhyve, a real router with WireGuard, a real mailbox, USB devices, the real DeepSeek and Telegram, and real chat apps. The first step is a Lenovo M600 following [first-unit.md](docs/first-unit.md).

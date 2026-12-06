@@ -96,7 +96,7 @@ jobs:
     # Builds the Debian 13 node image and boots it in QEMU over PXE -> iPXE -> HTTP.
     runs-on: ubuntu-latest
     needs: release-build
-    timeout-minutes: 40
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -126,11 +126,22 @@ jobs:
         run: |
           sudo apt-get install -y -qq grub-pc-bin grub-efi-amd64-bin grub-common xorriso mtools >/dev/null
           bash lab/e2e/usb-boot.sh /tmp/img/http
+      - name: Ready farm VM (VirtualBox/VMware disk) builds and becomes a control node
+        run: |
+          sudo apt-get install -y -qq zip >/dev/null
+          bash lab/e2e/vm-appliance.sh /tmp/img/http /tmp/vm-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vm-appliance
+          path: /tmp/vm-out/pentaframe-vm.zip
+          compression-level: 0
       - name: Console log
         if: always()
         run: |
           tail -n 120 /tmp/pf-qemu/console.log || true
           echo ---- USB; tail -n 120 /tmp/pf-usb/console.log || true
+          echo ---- VM build; tail -n 80 /tmp/pf-vm/build.log || true
+          echo ---- VM first boot; tail -n 120 /tmp/pf-vm/console.log || true
       - uses: actions/upload-artifact@v4
         with:
           name: node-image
@@ -163,7 +174,7 @@ jobs:
       - name: Windows installers parse (PowerShell)
         shell: pwsh
         run: |
-          foreach ($f in 'deploy/install-windows.ps1', 'pxe/install-host.ps1') {
+          foreach ($f in 'deploy/install-windows.ps1', 'deploy/install-vm.ps1', 'pxe/install-host.ps1') {
             $errs = $null
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$null, [ref]$errs) | Out-Null
             if ($errs) { $errs | Format-List; throw "syntax errors in $f" }
@@ -199,7 +210,7 @@ jobs:
   plugin-freebsd:
     runs-on: ubuntu-latest
     needs: test
-    timeout-minutes: 40
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
       - uses: vmactions/freebsd-vm@v1
@@ -294,7 +305,8 @@ jobs:
           cp dl/pentaframe-binaries/*.deb out/ 2>/dev/null || true
           cp dl/pentaframe-plugins/pf-* out/
           cp dl/wsl-rootfs/pentaframe-wsl-x86_64.tar.gz out/
-          cp deploy/install-windows.ps1 out/
+          cp deploy/install-windows.ps1 deploy/install-vm.ps1 deploy/install-vm.sh out/
+          cp dl/vm-appliance/pentaframe-vm.zip out/
           (cd out && sha256sum * > SHA256SUMS)
           ls -l out
       - name: Replace the "latest" release
@@ -303,4 +315,4 @@ jobs:
         run: |
           gh release delete latest --yes --cleanup-tag 2>/dev/null || true
           gh release create latest out/* --target "$GITHUB_SHA" --prerelease --title "Latest build" \
-            --notes "Built from $GITHUB_SHA by CI (all checks green). Linux x86_64/arm64 binaries, plugins for Windows/macOS/FreeBSD, the WSL root filesystem for Windows."
+            --notes "Built from $GITHUB_SHA by CI (all checks green). Linux x86_64/arm64 binaries, plugins for Windows/macOS/FreeBSD, the WSL root filesystem for Windows, the ready farm VM for VirtualBox/VMware."

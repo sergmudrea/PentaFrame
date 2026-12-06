@@ -46,6 +46,7 @@
 - [x] "Spider" mode — [personal-agent.md](personal-agent.md): chat conversations; panel + OpenAI-compatible API + Telegram at once; several AI providers with fallback; standalone personal agent on one PC that hands tasks to a farm; "node offline" alerts
 
 **Any hardware** — [any-hardware.md](any-hardware.md)
+- [x] Ready farm VM for VirtualBox/VMware (`install-vm.ps1`/`.sh`): becomes the first control node by itself
 - [x] GPUs inside services (NVIDIA runtime class, AMD/Intel device files, per-maker images), `setup-gpu-node.sh`; USB installer stick with Wi-Fi; Windows from scratch through WSL2 (agent or first control node); published "latest" release
 - [x] Laptops (lid, no sleep, charge limit, power-cut alerts), GPU detection and preference, Raspberry Pi 4/5 and ARM, rack servers (NIC firmware, several NICs), machine kind in the panel, `check-hardware.sh`
 

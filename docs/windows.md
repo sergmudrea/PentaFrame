@@ -2,10 +2,11 @@
 
 **English** · [Русский](ru/windows.md)
 
-There are two different things, for two situations:
+There are three ways, for different situations:
 
 | You have | Use | What you get |
 |---|---|---|
+| **Any Windows**, and you want a farm now | **The ready VM** (`install-vm.ps1`, VirtualBox or VMware) → [vm.md](vm.md) | a VM on your home network that is the farm's first control node; the simplest start |
 | **Only a Windows computer** (a laptop at home), Home or Pro | **Installer from scratch** (`install-windows.ps1`, through WSL2) | the personal AI agent on this computer, or the **first control node** of a new farm |
 | **A farm already running**, and a Windows computer to add | **The plugin** (`install-host.ps1`, through Hyper-V) | the computer joins the farm and lends it a VM as a worker or control node |
 

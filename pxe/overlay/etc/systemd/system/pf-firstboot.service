@@ -1,0 +1,15 @@
+[Unit]
+Description=PENTAFRAME ready VM: become the farm's first control node
+ConditionPathExists=/etc/pf/appliance
+ConditionPathExists=!/etc/pf/registry.toml
+After=network-online.target pf-disk.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pf-firstboot
+StandardOutput=journal+console
+TimeoutStartSec=30min
+
+[Install]
+WantedBy=multi-user.target

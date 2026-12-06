@@ -48,7 +48,8 @@ fi
 # 2. registry config (only if there is none yet)
 mkdir -p /etc/pf
 if [ ! -f /etc/pf/registry.toml ]; then
-  TOKEN="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  # PF_ADMIN_TOKEN: given by the VM installer (a ready farm VM), otherwise new.
+  TOKEN="${PF_ADMIN_TOKEN:-$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')}"
   cat > /etc/pf/registry.toml <<CFG
 listen = "0.0.0.0:7700"
 db_path = "/var/lib/pf-registry/registry.db"
@@ -78,10 +79,14 @@ CFG
   chmod 600 /etc/pf/registry.toml
   echo "admin token for the panel: $TOKEN"
   # second factor for the panel: 6-digit code from a phone authenticator
+  if [ "${PF_NO_TOTP:-0}" = 1 ]; then
+    echo "two-factor login is off for now (turn it on: pf-registry --config /etc/pf/registry.toml --init-totp)"
+  else
   /usr/local/bin/pf-registry --config /etc/pf/registry.toml --init-totp > /tmp/pf-totp.txt
   SEC="$(grep totp_secret /tmp/pf-totp.txt | cut -d'"' -f2)"
   printf '\n[admin]\ntotp_secret = "%s"\n' "$SEC" >> /etc/pf/registry.toml
   echo "add to your authenticator app:"; grep otpauth /tmp/pf-totp.txt; rm -f /tmp/pf-totp.txt
+  fi
 fi
 # the farm CA: ca.crt goes into node images, ca.key never leaves control nodes
 [ -f /etc/pf/ca.crt ] || /usr/local/bin/pf-registry --config /etc/pf/registry.toml --init-ca

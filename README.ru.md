@@ -110,7 +110,7 @@
 - **Любое железо** → [docs/ru/any-hardware.md](docs/ru/any-hardware.md): ноутбуки работают с закрытой крышкой, не засыпают, держат батарею на 80% и сообщают об отключении света (батарея — ИБП фермы); видеокарты определяются сами, их выбирают ИИ и медиасервисы; Raspberry Pi 4/5 и ARM-серверы вступают одной командой; прошивки серверных сетевых карт есть в образе; `check-hardware.sh` подсказывает, чем может быть машина. В панели у каждого узла виден вид, ARM64, видеокарта и батарея.
 
 ### Windows, macOS, FreeBSD
-**Старт на компьютере с Windows** (и Home тоже): одна строка в PowerShell ставит в WSL2 личного агента или первый главный узел → [docs/ru/windows.md](docs/ru/windows.md).
+**Старт на компьютере с Windows** (и Home тоже): одна строка в PowerShell скачивает **готовую ферму в ВМ** (VirtualBox/VMware), которая сама становится первым главным узлом → [docs/ru/vm.md](docs/ru/vm.md); или личный агент / первый главный узел в WSL2 → [docs/ru/windows.md](docs/ru/windows.md).
 
 Плагин (агент, собранный под эту ОС) показывает компьютер в панели. Выбираешь **«Рабочий»** или **«Главный»**, и ферма поднимает на нём небольшую виртуальную машину (Hyper-V, Lima, bhyve), которая вступает как обычный узел. **«Нет»** возвращает компьютер владельцу. → [docs/ru/other-os.md](docs/ru/other-os.md)
 
@@ -186,6 +186,7 @@
 8. **Окна чата и свой ПК:** ключи для Open WebUI и других приложений, бот в Telegram, личный агент на компьютере ([personal-agent.md](docs/ru/personal-agent.md)).
 
 **Нужен только ИИ-агент на одном компьютере, без фермы?** `sudo sh deploy/install-standalone.sh` — см. [personal-agent.md](docs/ru/personal-agent.md).
+**Самый быстрый старт на любом компьютере — готовая ферма в ВМ** (VirtualBox/VMware, Windows 10/11 Home или Pro, Linux, Mac на Intel): `irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-vm.ps1 | iex` — см. [vm.md](docs/ru/vm.md).
 **Начинаешь с ноутбука на Windows?** `irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-windows.ps1 | iex` в PowerShell от администратора — см. [windows.md](docs/ru/windows.md).
 
 Бинарники и пакеты: **[последний релиз](https://github.com/sergmudrea/pentaframe-pre-model/releases/tag/latest)** (пересобирается каждым зелёным прогоном CI на main): программы для Linux x86_64/arm64, плагины для Windows/macOS/FreeBSD, корневая система для WSL, `install-windows.ps1`, контрольные суммы. Образ узла — артефакт последнего прогона в [Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions).
@@ -199,6 +200,7 @@
 | [docs/ru/other-os.md](docs/ru/other-os.md) | Windows, macOS, FreeBSD: плагин, роли, виртуальные машины |
 | [docs/ru/remote-access.md](docs/ru/remote-access.md) | VPN, письмо «ферма в сети», рабочий стол, RustDesk, USB по сети, RDP |
 | [docs/ru/brain.md](docs/ru/brain.md) | мозг фермы: настройки, правила риска, узлы, MCP/HexStrike, стоимость, примеры |
+| [docs/ru/vm.md](docs/ru/vm.md) | готовая ферма в ВМ для VirtualBox/VMware: одна команда, сама становится первым главным узлом |
 | [docs/ru/windows.md](docs/ru/windows.md) | Windows: с нуля через WSL2 (агент или первый главный узел) или плагин для готовой фермы |
 | [docs/ru/any-hardware.md](docs/ru/any-hardware.md) | ноутбуки, настольные, серверы, Raspberry Pi: как вступает каждый, что ферма для него делает, проверка железа, первый настоящий запуск |
 | [docs/ru/personal-agent.md](docs/ru/personal-agent.md) | личный ИИ-агент на одном ПК; окна чата (Open WebUI, LibreChat, Chatbox, Telegram); несколько ИИ-провайдеров; поручения ферме |
@@ -236,6 +238,7 @@ English versions: [README.md](README.md) and [docs/](docs/).
 - **режим «паучок»:** переход на запасного провайдера, чат в панели, OpenAI-совместимый API (ключи, разговоры, потоковый ответ, разрешение словом «да»), Telegram с имитацией Bot API (и голосовые), память, расписание, браузер в настоящем Chromium, агент на одном компьютере поручает задачу ферме;
 - **любое железо:** вид машины, видеокарты и батарея на имитации `/sys`, метки узлов, тревоги о питании, скрипт проверки железа; установочная флешка в QEMU (ставит систему, потом грузит диск);
 - **Windows с нуля:** установщики разбираются настоящим PowerShell; корневая система для WSL собирается и публикуется;
+- **готовая ферма в ВМ:** собирается установщиком, свежая копия грузится в QEMU с токеном в серийном номере BIOS и сама становится главным узлом; упаковывается для VirtualBox/VMware и публикуется;
 - сборка плагинов на настоящих Windows, macOS, FreeBSD и arm64 Linux; статические бинарники и .deb-пакеты.
 
 **На реальном железе ещё не запускалось** — включая Hyper-V/Lima/bhyve, настоящий роутер с WireGuard, настоящую почту, USB-устройства, настоящие DeepSeek и Telegram и настоящие чат-приложения. Первый шаг — Lenovo M600 по [first-unit.md](docs/ru/first-unit.md).

@@ -28,7 +28,7 @@ chmod +x "$K3S"
 
 PKGS="linux-image-amd64,live-boot,busybox,systemd-sysv,systemd-resolved,dbus,udev,kmod,iproute2,iputils-ping,\
 openssh-server,ca-certificates,curl,nfs-common,iptables,wireguard-tools,cryptsetup,tpm2-tools,\
-e2fsprogs,util-linux,parted,ethtool,less,nano,usbip,wpasupplicant,iw,wireless-regdb,\
+e2fsprogs,util-linux,parted,ethtool,less,nano,usbip,wpasupplicant,iw,wireless-regdb,avahi-daemon,open-vm-tools,\
 grub-pc-bin,grub-efi-amd64-bin,grub-common,grub2-common,rsync,dosfstools"
 
 echo "building root filesystem ($SUITE)..."
@@ -39,9 +39,12 @@ mmdebstrap --variant=minbase --components=main,contrib,non-free-firmware \
   --customize-hook="copy-in $CA /etc/pf" \
   --customize-hook="copy-in $DEPLOY/pf-agent.service $DEPLOY/pf-registry.service $DEPLOY/k3s.service $DEPLOY/k3s-agent.service /etc/systemd/system" \
   --customize-hook="sync-in $HERE/overlay /" \
+  --customize-hook="mkdir -p \$1/opt/pentaframe/deploy \$1/opt/pentaframe/pxe" \
+  --customize-hook="sync-in $DEPLOY /opt/pentaframe/deploy" \
+  --customize-hook="sync-in $HERE /opt/pentaframe/pxe" \
   --customize-hook="chroot \$1 sh -c 'chmod 755 /usr/local/bin/* /usr/local/sbin/*; \
       ln -sf k3s /usr/local/bin/kubectl; echo pf-node > /etc/hostname; \
-      systemctl enable systemd-networkd systemd-resolved ssh pf-install.service pf-disk.service pf-agent.service pf-usbipd.service pf-wifi.service; \
+      systemctl enable systemd-networkd systemd-resolved ssh pf-install.service pf-disk.service pf-agent.service pf-usbipd.service pf-wifi.service pf-firstboot.service; \
       passwd -l root'" \
   ${SSH_KEY:+--customize-hook="mkdir -p \$1/root/.ssh" --customize-hook="copy-in $SSH_KEY /root/.ssh"} \
   ${SSH_KEY:+--customize-hook="chroot \$1 sh -c 'mv /root/.ssh/$(basename "$SSH_KEY") /root/.ssh/authorized_keys; chmod 600 /root/.ssh/authorized_keys'"} \
