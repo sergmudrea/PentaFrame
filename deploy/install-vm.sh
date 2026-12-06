@@ -29,7 +29,7 @@ TOKEN_FILE="$DIR/admin-token.txt"
 TOKEN=$(cat "$TOKEN_FILE")
 
 if [ ! -f "$DIR/pentaframe.vmdk" ]; then
-  echo "downloading the farm VM (about 1 GB)..."
+  echo "downloading the farm VM (about 500 MB)..."
   curl -fL -o "$DIR/pentaframe-vm.zip" "$REL/pentaframe-vm.zip"
   (cd "$DIR" && unzip -o -q pentaframe-vm.zip && rm pentaframe-vm.zip)
 fi

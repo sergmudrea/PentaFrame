@@ -20,7 +20,7 @@ curl -sfL https://github.com/sergmudrea/PentaFrame/releases/download/latest/inst
 
 What happens:
 1. **VirtualBox:** it is used if installed; on Windows it is installed with `winget` if missing. If you have **VMware Workstation/Player**, it is used instead (`$env:PF_HYPERVISOR='vmware'` to choose).
-2. **Downloads** `pentaframe-vm.zip` from the latest release: about 1 GB, a 32 GB disk with Debian 13, k3s, the registry, the agent and the brain.
+2. **Downloads** `pentaframe-vm.zip` from the latest release: about 500 MB, a 32 GB disk with Debian 13, k3s, the registry, the agent and the brain.
 3. **Creates the VM:**
    - half of the computer's memory (4–16 GB) and threads (`PF_VM_RAM_MB`, `PF_VM_CPUS` to change);
    - the network card **bridged** to the one you use for the internet, cable or Wi-Fi.

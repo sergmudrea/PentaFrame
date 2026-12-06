@@ -47,7 +47,7 @@ if (Test-Path $tokenFile) { $token = (Get-Content $tokenFile -Raw).Trim() } else
 $vmdk = Join-Path $Dir 'pentaframe.vmdk'
 if (-not (Test-Path $vmdk)) {
   $zip = Join-Path $Dir 'pentaframe-vm.zip'
-  Write-Host 'downloading the farm VM (about 1 GB)...'
+  Write-Host 'downloading the farm VM (about 500 MB)...'
   Invoke-WebRequest -UseBasicParsing "$Rel/pentaframe-vm.zip" -OutFile $zip
   Expand-Archive -Path $zip -DestinationPath $Dir -Force
   Remove-Item $zip
