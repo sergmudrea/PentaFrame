@@ -14,7 +14,7 @@ command -v systemctl >/dev/null || { echo "needs a systemd Linux"; exit 1; }
 
 echo "PENTAFRAME: connecting $(hostname) to the farm at $REGISTRY"
 if command -v apt-get >/dev/null; then
-  apt-get update -qq && apt-get install -y -qq curl ca-certificates nfs-common wireguard-tools iptables >/dev/null
+  apt-get update -qq && apt-get install -y -qq curl ca-certificates nfs-common wireguard-tools iptables usbip >/dev/null
 fi
 mkdir -p /etc/pf /usr/local/bin /etc/systemd/system
 case "$(uname -m)" in
@@ -32,7 +32,13 @@ printf 'PF_REGISTRY=%s\n' "$REGISTRY" > /etc/default/pf-agent
 # Several NICs (the farm VM on a Mac): PF_IFACE names the one on the farm network.
 [ -n "${PF_IFACE:-}" ] && printf 'PF_IFACE=%s\n' "$PF_IFACE" >> /etc/default/pf-agent
 date -u +%FT%TZ > /etc/pf/installed
+# USB devices of this computer can be shared from the panel (USB/IP).
+if command -v usbipd >/dev/null || [ -x /usr/sbin/usbipd ]; then
+  echo usbip-host > /etc/modules-load.d/pf-usbip.conf
+  curl -sfL "$BASE/units/pf-usbipd.service" -o /etc/systemd/system/pf-usbipd.service && USBIP=pf-usbipd.service || USBIP=
+fi
 systemctl daemon-reload
+[ -n "${USBIP:-}" ] && systemctl enable --now "$USBIP" || true
 systemctl enable --now pf-agent.service
 echo "done: the computer appears in the panel in a minute"
 echo "to leave the farm: Retire it in the panel, then: systemctl disable --now pf-agent k3s-agent"

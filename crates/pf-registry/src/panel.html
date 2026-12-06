@@ -180,6 +180,12 @@
       <label style="justify-content:flex-end"><button class="primary" type="submit">Добавить устройство в VPN</button></label>
     </form>
     <div id="peerNew" hidden class="card" style="margin-top:12px"></div>
+    <h3 style="margin-top:18px">USB по сети</h3>
+    <p class="sub">USB-устройства узлов (флешки, ключи, программаторы, адаптеры). Раздайте устройство, и на ноутбуке в сети фермы или по VPN оно подключится как вставленное в него (USB/IP).</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Устройство</th><th>Узел</th><th>Как подключить</th><th></th></tr></thead>
+      <tbody id="usb"></tbody>
+    </table></div>
     <form class="job" id="notifyForm" style="margin-top:12px">
       <label>Куда писать<input name="email" type="email" placeholder="me@example.org"></label>
       <label>SMTP-сервер<input name="smtp_host" placeholder="smtp.gmail.com"></label>
@@ -364,6 +370,21 @@ function renderApps(apps) {
   }).join("");
 }
 
+function renderUsb(nodes) {
+  const rows = [];
+  for (const n of nodes.filter(x => x.status === "active" && !x.host)) {
+    for (const u of (n.passport.usb || [])) {
+      const on = (n.usb_shared || []).includes(u.busid);
+      const ip = n.address ? n.address.split("/")[0] : (n.ip || "адрес-узла");
+      rows.push(`<tr><td>${esc(u.name)}<div class="sub mono">${esc(u.id)} · ${esc(u.busid)}</div></td>
+        <td class="mono">${esc(n.name)}</td>
+        <td>${on ? `<code class="cmd">sudo usbip attach -r ${esc(ip)} -b ${esc(u.busid)}</code><div class="sub">Windows: usbip-win2, та же команда</div>` : '<span class="sub">не раздаётся</span>'}</td>
+        <td><button class="${on ? "danger" : "primary"}" data-act="usb" data-id="${esc(n.node_id)}" data-busid="${esc(u.busid)}" data-share="${on ? "0" : "1"}">${on ? "Перестать раздавать" : "Раздать по сети"}</button></td></tr>`);
+    }
+  }
+  $("usb").innerHTML = rows.length ? rows.join("") : `<tr><td colspan="4" class="empty">USB-устройств на узлах нет</td></tr>`;
+}
+
 let notifyFilled = false;
 function renderRemote(r) {
   const peers = r.peers.length ? r.peers.map(p => `<div class="row"><span class="mono">${esc(p.name)} · ${esc(p.ip)}</span><button class="danger" data-act="delpeer" data-peer="${esc(p.name)}">Отключить</button></div>`).join("") : `<p class="sub">Устройств пока нет.</p>`;
@@ -433,7 +454,7 @@ function renderJobs(jobs) {
 async function refresh() {
   try {
     const [c, n, a, j, l, st, rm] = await Promise.all([api("/cluster"), api("/nodes"), api("/apps"), api("/jobs"), api("/leader"), api("/settings"), api("/remote")]);
-    renderTiles(c); renderNodes(n); renderApps(a); renderJobs(j); renderSettings(st); renderRemote(rm);
+    renderTiles(c); renderNodes(n); renderUsb(n); renderApps(a); renderJobs(j); renderSettings(st); renderRemote(rm);
     const controls = renderControl(n);
     $("leader").textContent = l.ha ? `главных: ${controls}, решает ${l.leader_id || "—"}` : "один управляющий узел";
     $("updated").textContent = "обновлено " + new Date().toLocaleTimeString("ru-RU");
@@ -459,6 +480,10 @@ document.addEventListener("click", async (ev) => {
     if (act === "retire")  { await api(`/nodes/${b.dataset.id}/retire`, { method: "POST" }); toast("Узел выведен из фермы"); }
     if (act === "mode") { await api("/settings/approval", { method: "PUT", body: JSON.stringify({ approval: b.dataset.mode }) }); toast(b.dataset.mode === "trusted" ? "Узлы подключаются сами" : "Новые узлы ждут одобрения"); }
     if (act === "usestorage") { await api("/settings/storage", { method: "PUT", body: JSON.stringify({ device: b.dataset.dev || null }) }); toast("Хранилище изменено — для приложений, установленных после этого"); }
+    if (act === "usb") {
+      await api(`/nodes/${b.dataset.id}/usb`, { method: "POST", body: JSON.stringify({ busid: b.dataset.busid, share: b.dataset.share === "1" }) });
+      toast(b.dataset.share === "1" ? "Устройство раздаётся — подключите его командой из таблицы" : "Устройство больше не раздаётся");
+    }
     if (act === "endpoint") { await api("/remote/endpoint", { method: "PUT", body: JSON.stringify({ endpoint: $("endpoint").value.trim() }) }); toast("Адрес фермы сохранён"); }
     if (act === "delpeer") { await api(`/remote/peers/${b.dataset.peer}`, { method: "DELETE" }); toast("Устройство отключено от VPN"); }
     if (act === "testmail") { await api("/remote/notify/test", { method: "POST" }); toast("Письмо отправлено — проверьте почту"); }

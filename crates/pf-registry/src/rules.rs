@@ -94,6 +94,7 @@ mod tests {
             os: "linux".into(),
             os_version: String::new(),
             vm_backend: None,
+            usb: vec![],
         }
     }
 

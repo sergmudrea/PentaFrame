@@ -82,16 +82,19 @@ impl NodeRow {
                 vm_node: None,
             }),
             parent: None,
+            ip: self.last_ip.clone(),
+            usb_shared: vec![],
         }
     }
 }
 
 /// Node list for the panel: hosts know their VM node, VM nodes their host.
-pub fn infos(rows: &[NodeRow]) -> Vec<NodeInfo> {
+pub fn infos(rows: &[NodeRow], usb: &[crate::settings::UsbShare]) -> Vec<NodeInfo> {
     let name_of = |id: &str| rows.iter().find(|n| n.node_id == id).map(|n| n.name.clone());
     rows.iter()
         .map(|n| {
             let mut i = n.info();
+            i.usb_shared = usb.iter().filter(|u| u.node_id == n.node_id).map(|u| u.busid.clone()).collect();
             i.parent = n.parent.as_deref().and_then(name_of);
             if let Some(h) = i.host.as_mut() {
                 h.vm_node = rows

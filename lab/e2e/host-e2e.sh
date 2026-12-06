@@ -71,13 +71,27 @@ wait_for "[x for x in n if x['node_id']=='$HOST'][0]['host']['vm']['state']=='ru
 pass "VM running with farm MAC $MAC, sized from the host"
 
 echo "== 3. the VM boots, its agent joins and is linked to the host"
-$B/pf-agent --registry $R --machine-id vm-1 --extra-mac "$MAC" --state-dir "$W/vm" --dry-run > "$W/vm.log" 2>&1 &
+# The VM has a USB stick (fake sysfs) to check USB sharing too.
+U="$W/usb/1-1.2"; mkdir -p "$U"
+printf '0781\n' > "$U/idVendor"; printf '5583\n' > "$U/idProduct"; printf '00\n' > "$U/bDeviceClass"; printf 'SanDisk\n' > "$U/manufacturer"
+PF_USB_SYSFS="$W/usb" $B/pf-agent --registry $R --machine-id vm-1 --extra-mac "$MAC" --state-dir "$W/vm" --dry-run > "$W/vm.log" 2>&1 &
 wait_for "any(x['parent']=='$(q "print([x for x in n if x['node_id']=='$HOST'][0]['name'])")' and x['status']=='active' for x in n)" "VM node should join with its host as parent"
 VM=$(q "print([x for x in n if x['parent']][0]['node_id'])")
 q "h=[x for x in n if x['node_id']=='$HOST'][0]; v=[x for x in n if x['node_id']=='$VM'][0]; assert h['host']['vm_node']==v['name'], h; assert v['passport']['os']=='linux'"
 grep -q "k3s-token" "$W/vm/dry-run/etc/rancher/k3s/config.yaml" || fail "VM node should get the k3s config"
 [ ! -e "$W/host/dry-run/etc/rancher/k3s/config.yaml" ] || fail "the host must not get k3s"
 pass "VM node linked; only the VM got the k3s token"
+
+echo "== 3b. USB over the network"
+wait_for "[x for x in n if x['node_id']=='$VM'][0]['passport']['usb'][0]['busid']=='1-1.2'" "the VM's USB stick should be listed"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$A" -H "$J" -d '{"busid":"1-9","share":true}' $R/api/v1/nodes/$VM/usb)" = 404 ] || fail "unknown USB device"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$A" -H "$J" -d '{"busid":"1-1;reboot","share":true}' $R/api/v1/nodes/$VM/usb)" = 400 ] || fail "bad bus id"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$A" -H "$J" -d '{"busid":"1-1.2","share":true}' $R/api/v1/nodes/$VM/usb)" = 204 ] || fail "share USB"
+for i in $(seq 1 40); do grep -q "usbip bind -b 1-1.2" "$W/vm.log" && break; sleep 0.5; done
+grep -q "usbip bind -b 1-1.2" "$W/vm.log" || fail "node should bind the device to usbip"
+q "v=[x for x in n if x['node_id']=='$VM'][0]; assert v['usb_shared']==['1-1.2'], v['usb_shared']"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$A" -H "$J" -d '{"busid":"1-1.2","share":false}' $R/api/v1/nodes/$VM/usb)" = 204 ] || fail "unshare USB"
+pass "USB stick listed, shared with usbip bind, unshared"
 
 echo "== 4. role none: VM drained and stopped, the computer is the owner's again"
 [ "$(role $HOST none)" = 204 ] || fail "set role none"

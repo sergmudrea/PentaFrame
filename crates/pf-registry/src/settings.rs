@@ -31,8 +31,17 @@ pub struct Settings {
     #[serde(default)]
     pub notify: Option<crate::remote::Notify>,
     /// Generated passwords of installed apps (app -> env var -> value).
+    /// USB devices shared over the network (USB/IP).
+    #[serde(default)]
+    pub usb_shares: Vec<UsbShare>,
     #[serde(default)]
     pub app_secrets: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct UsbShare {
+    pub node_id: String,
+    pub busid: String,
 }
 
 /// Anything on the LAN that is not a farm node: a NAS, printer, camera, a GPU

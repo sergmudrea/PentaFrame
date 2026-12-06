@@ -562,6 +562,13 @@ async fn heartbeat(
     let ip = client_ip(&st, &headers, peer);
     let was_asleep = node.asleep;
     db.touch(&node_id, now(), hb.load1, hb.mem_available_mb, hb.control, &ip, hb.temp_c)?;
+    if let Some(usb) = &hb.usb {
+        if usb.len() <= 64 && usb.iter().all(|u| valid_busid(&u.busid) && u.name.len() <= 128 && u.id.len() <= 16) && *usb != node.passport.usb {
+            let mut p = node.passport.clone();
+            p.usb = usb.clone();
+            db.update_passport(&node_id, &p)?;
+        }
+    }
     if let Some(hs) = &node.host {
         if hs.vm != hb.vm {
             db.set_host(&node_id, &db::HostState { vm: hb.vm.clone(), ..hs.clone() })?;
@@ -611,7 +618,10 @@ async fn heartbeat(
             }
         });
     }
-    Ok(Json(HeartbeatReply { directive, registries }))
+    let usb_share = node.host.is_none().then(|| {
+        st.settings.read().unwrap().usb_shares.iter().filter(|u| u.node_id == node_id).map(|u| u.busid.clone()).collect()
+    });
+    Ok(Json(HeartbeatReply { directive, registries, usb_share }))
 }
 
 // ---------- settings: approval mode, external devices, own apps ----------
@@ -942,7 +952,8 @@ async fn metrics(State(st): State<Shared>, headers: HeaderMap) -> Result<String,
 async fn list_nodes(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Vec<NodeInfo>> {
     require_admin(&st, &headers)?;
     let db = st.db.lock().unwrap();
-    Ok(Json(db::infos(&db.list()?)))
+    let usb = st.settings.read().unwrap().usb_shares.clone();
+    Ok(Json(db::infos(&db.list()?, &usb)))
 }
 
 async fn set_status(
@@ -1267,6 +1278,41 @@ async fn set_role(
     }
     st.db.lock().unwrap().set_host(&id, &db::HostState { role, ..hs })?;
     tracing::info!(node = %node.name, role = role.as_str(), "host role changed");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct UsbReq {
+    busid: String,
+    share: bool,
+}
+
+/// Share (or stop sharing) a node's USB device over the network (USB/IP).
+async fn share_usb(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Json(r): Json<UsbReq>,
+) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    if !valid_busid(&r.busid) {
+        return Err(err(StatusCode::BAD_REQUEST, "bad USB bus id"));
+    }
+    let node = st.db.lock().unwrap().by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
+    if node.host.is_some() {
+        return Err(err(StatusCode::CONFLICT, "USB sharing works on Linux nodes"));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    let share = settings::UsbShare { node_id: id.clone(), busid: r.busid.clone() };
+    s.usb_shares.retain(|u| *u != share);
+    if r.share {
+        if !node.passport.usb.iter().any(|u| u.busid == r.busid) {
+            return Err(err(StatusCode::NOT_FOUND, "no such USB device on this node"));
+        }
+        s.usb_shares.push(share);
+    }
+    st.save_settings(s)?;
+    tracing::info!(node = %node.name, busid = %r.busid, share = r.share, "USB sharing changed");
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1632,6 +1678,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/nodes/{id}/retire", post(retire))
         .route("/api/v1/nodes/{id}/promote", post(promote))
         .route("/api/v1/nodes/{id}/role", post(set_role))
+        .route("/api/v1/nodes/{id}/usb", post(share_usb))
         .route("/api/v1/remote", get(get_remote))
         .route("/api/v1/remote/endpoint", axum::routing::put(set_remote_endpoint))
         .route("/api/v1/remote/peers", post(add_vpn_peer))

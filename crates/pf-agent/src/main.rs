@@ -12,6 +12,7 @@ mod apply;
 mod host;
 mod passport;
 mod platform;
+mod usb;
 
 use anyhow::{bail, Context, Result};
 use clap::Parser;
@@ -317,6 +318,7 @@ impl Agent {
             control: self.is_control(),
             temp_c: if self.host.is_some() { None } else { passport::max_temp_c() },
             vm,
+            usb: (platform::os() == "linux" && self.host.is_none()).then(usb::list),
         };
         let r = self
             .http
@@ -494,6 +496,11 @@ async fn main() -> Result<()> {
                 Ok((s, reply)) if s.is_success() => {
                     if let Some(reply) = reply {
                         agent.update_bases(&reply.registries);
+                        if let (Some(want), true) = (&reply.usb_share, agent.host.is_none()) {
+                            if let Err(e) = usb::reconcile(&agent.sys, want, &usb::list()).await {
+                                tracing::warn!("USB sharing: {e:#}");
+                            }
+                        }
                         if let Some(d) = reply.directive {
                             if let Err(e) = agent.obey(d).await {
                                 tracing::error!("directive failed: {e:#}; will retry on next heartbeat");

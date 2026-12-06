@@ -45,6 +45,24 @@ pub struct Passport {
     /// Hypervisor the host can use: "hyperv", "lima", "bhyve" (None: not found).
     #[serde(default)]
     pub vm_backend: Option<String>,
+    /// USB devices plugged into the node (updated with heartbeats).
+    #[serde(default)]
+    pub usb: Vec<UsbDevice>,
+}
+
+/// A USB device that can be shared over the network (USB/IP).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct UsbDevice {
+    /// Kernel bus id, e.g. "1-2" or "3-1.4": what `usbip attach -b` takes.
+    pub busid: String,
+    /// "0781:5583"
+    pub id: String,
+    pub name: String,
+}
+
+/// Bus ids are path components and command arguments: digits, '-' and '.' only.
+pub fn valid_busid(b: &str) -> bool {
+    !b.is_empty() && b.len() <= 32 && b.chars().all(|c| c.is_ascii_digit() || c == '-' || c == '.')
 }
 
 fn linux() -> String {
@@ -213,6 +231,9 @@ pub struct Heartbeat {
     /// Hosts only: state of the farm VM.
     #[serde(default)]
     pub vm: Option<VmReport>,
+    /// USB devices plugged in now (Linux nodes).
+    #[serde(default)]
+    pub usb: Option<Vec<UsbDevice>>,
 }
 
 /// What a host reports about its farm VM.
@@ -306,6 +327,10 @@ pub struct HeartbeatReply {
     pub directive: Option<Directive>,
     #[serde(default)]
     pub registries: Vec<String>,
+    /// Bus ids of USB devices this node shares over the network (USB/IP);
+    /// everything else is unshared. None: an old registry, leave USB alone.
+    #[serde(default)]
+    pub usb_share: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -396,6 +421,12 @@ pub struct NodeInfo {
     /// VM nodes: name of the host computer they run on.
     #[serde(default)]
     pub parent: Option<String>,
+    /// Address the node's heartbeats come from.
+    #[serde(default)]
+    pub ip: Option<String>,
+    /// Bus ids of its USB devices shared over the network.
+    #[serde(default)]
+    pub usb_shared: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

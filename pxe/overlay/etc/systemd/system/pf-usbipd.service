@@ -1,0 +1,13 @@
+[Unit]
+Description=PENTAFRAME: share USB devices over the network (USB/IP, TCP 3240)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStartPre=-/usr/sbin/modprobe usbip-host
+ExecStart=/usr/sbin/usbipd
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

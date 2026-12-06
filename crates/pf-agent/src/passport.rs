@@ -120,6 +120,7 @@ pub fn collect() -> Passport {
         os: "linux".into(),
         os_version: read("/etc/debian_version").map(|v| format!("Debian {v}")).unwrap_or_default(),
         vm_backend: None,
+        usb: crate::usb::list(),
     }
 }
 
