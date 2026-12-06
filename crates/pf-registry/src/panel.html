@@ -44,6 +44,12 @@
   .s-pending::before { background: var(--warn); animation: pulse 1.6s infinite; }
   .s-approved::before { background: var(--accent); }
   .s-offline::before { background: var(--bad); }
+  .s-asleep::before { background: #5b8bd9; }
+  td.hot { color: var(--bad); font-weight: 700; }
+  #logs { position: fixed; inset: 8vh 6vw; background: #0b0d0f; border: 1px solid var(--line); border-radius: 10px;
+          z-index: 4; display: flex; flex-direction: column; }
+  #logs header { position: static; }
+  #logs pre { margin: 0; padding: 14px; overflow: auto; flex: 1; font: 12px/1.5 var(--mono); white-space: pre-wrap; }
   .crown { display: inline-block; font-family: var(--mono); font-size: 10px; letter-spacing: .08em;
            color: #1a1206; background: var(--accent); border-radius: 4px; padding: 1px 6px; margin-left: 6px;
            vertical-align: 2px; text-transform: uppercase; }
@@ -113,7 +119,7 @@
     <div class="scroll"><table>
       <thead><tr>
         <th>Узел</th><th>Статус</th><th>Роль</th><th>Потоки</th><th>Память</th>
-        <th>Нагрузка</th><th class="hide-sm">Диск</th><th class="hide-sm">Адрес</th><th></th>
+        <th>Нагрузка</th><th>°C</th><th class="hide-sm">Диск</th><th class="hide-sm">Адрес</th><th></th>
       </tr></thead>
       <tbody id="nodes"></tbody>
     </table></div>
@@ -142,6 +148,10 @@
   </main>
 </div>
 
+<div id="logs" hidden>
+  <header><span class="brand" id="logsTitle"></span><button id="logsClose">Закрыть</button></header>
+  <pre id="logsBody"></pre>
+</div>
 <div id="toast"></div>
 
 <script>
@@ -214,7 +224,7 @@ function loadBar(n) {
 function renderNodes(list) {
   const rows = list.filter(n => n.status !== "retired");
   if (!rows.length) {
-    $("nodes").innerHTML = `<tr><td colspan="9" class="empty">Узлов пока нет. Включите компьютер с загрузкой по сети — он появится здесь сам.</td></tr>`;
+    $("nodes").innerHTML = `<tr><td colspan="10" class="empty">Узлов пока нет. Включите компьютер с загрузкой по сети — он появится здесь сам.</td></tr>`;
     return;
   }
   $("nodes").innerHTML = rows.map(n => {
@@ -226,16 +236,19 @@ function renderNodes(list) {
       ? `<input class="pair" id="pair-${esc(n.node_id)}" inputmode="numeric" maxlength="6" placeholder="код с узла" style="width:110px"> <button class="primary" data-act="approve" data-id="${esc(n.node_id)}">Одобрить</button>`
       : "";
     if (n.status === "active" && n.control === "none")
-      act += `<button data-act="promote" data-id="${esc(n.node_id)}">Сделать главным</button>`;
+      act += `<button data-act="promote" data-id="${esc(n.node_id)}">Сделать главным</button> <button data-act="sleep" data-id="${esc(n.node_id)}">Усыпить</button>`;
+    if (n.status === "offline" || n.asleep)
+      act += `<button data-act="wake" data-id="${esc(n.node_id)}">Разбудить</button>`;
     if (n.control === "control" || n.control === "promoting")
       act += `<button class="danger" data-act="demote" data-id="${esc(n.node_id)}">Снять с главных</button>`;
     return `<tr>
       <td><div class="mono">${esc(n.name)}${CONTROL[n.control] ? `<span class="crown ${CONTROL[n.control][1]}">${CONTROL[n.control][0]}</span>` : ""}</div><div class="sub">${esc(p.vendor)} ${esc(p.model)}<span class="node-hw"> · ${esc(p.cpu_model)}</span></div>${p.public_key ? `<div class="sub mono" title="Отпечаток ключа узла: сверьте с экраном узла перед одобрением">ключ ${esc(p.public_key.slice(0, 12))}</div>` : ""}</td>
-      <td><span class="badge s-${esc(n.status)}">${esc(STATUS[n.status] || n.status)}</span><div class="sub">${ago(n.last_seen)}</div></td>
+      <td><span class="badge s-${n.asleep ? "asleep" : esc(n.status)}">${n.asleep ? "спит" : esc(STATUS[n.status] || n.status)}</span><div class="sub">${ago(n.last_seen)}</div></td>
       <td class="mono">${esc(n.role || "—")}</td>
       <td class="mono">${p.cpu_threads}</td>
       <td class="mono">${ram} ГБ${free}</td>
       <td>${loadBar(n)}</td>
+      <td class="mono${n.temp_c >= 80 ? " hot" : ""}">${n.temp_c != null && n.status === "active" ? Math.round(n.temp_c) : "—"}</td>
       <td class="mono hide-sm">${disk} ГБ</td>
       <td class="mono hide-sm">${esc(n.address || "DHCP")}</td>
       <td style="white-space:nowrap">${act} <button class="danger" data-act="retire" data-id="${esc(n.node_id)}">Вывести</button></td>
@@ -250,7 +263,7 @@ function renderApps(apps) {
       : a.ready ? `<span class="badge s-active">работает${a.node ? " на " + esc(a.node) : ""}</span>`
       : '<span class="badge s-pending">запускается</span>';
     const btn = a.installed
-      ? `<button class="danger" data-act="remove" data-app="${esc(a.name)}">Удалить</button>`
+      ? `<span><button data-act="logs" data-app="${esc(a.name)}">Логи</button> <button class="danger" data-act="remove" data-app="${esc(a.name)}">Удалить</button></span>`
       : `<button class="primary" data-act="install" data-app="${esc(a.name)}">Установить</button>`;
     return `<div class="card">
       <h3>${esc(a.title)}</h3>
@@ -302,6 +315,14 @@ document.addEventListener("click", async (ev) => {
       toast("Узел одобрен — вступает в кластер");
     }
     if (act === "retire")  { await api(`/nodes/${b.dataset.id}/retire`, { method: "POST" }); toast("Узел выведен из фермы"); }
+    if (act === "sleep") { await api(`/nodes/${b.dataset.id}/sleep`, { method: "POST" }); toast("Работа переехала на другие узлы, узел выключается"); }
+    if (act === "wake")  { await api(`/nodes/${b.dataset.id}/wake`, { method: "POST" }); toast("Отправлен сигнал Wake-on-LAN"); }
+    if (act === "logs") {
+      const r = await fetch(`/api/v1/apps/${b.dataset.app}/logs?lines=300`, { headers: { "Authorization": "Bearer " + token } });
+      const text = await r.text();
+      $("logsTitle").textContent = "Логи: " + b.dataset.app; $("logsBody").textContent = r.ok ? text : "Ошибка: " + text;
+      $("logs").hidden = false;
+    }
     if (act === "promote") { await api(`/nodes/${b.dataset.id}/promote`, { method: "POST" }); toast("Узел становится главным — займёт около минуты"); }
     if (act === "demote")  { await api(`/nodes/${b.dataset.id}/demote`, { method: "POST" }); toast("Узел снимается с главных и станет рабочим"); }
     if (act === "install") { await api(`/apps/${b.dataset.app}/install`, { method: "POST" }); toast("Сервис ставится — ферма сама выберет узел"); }
@@ -349,6 +370,7 @@ $("loginBtn").onclick = async () => {
 $("otp").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn").click(); });
 $("tok").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn").click(); });
 $("logout").onclick = logout;
+$("logsClose").onclick = () => { $("logs").hidden = true; };
 
 if (token) showApp(); else $("login").hidden = false;
 setInterval(() => { if (token && !document.hidden) refresh(); }, 5000);

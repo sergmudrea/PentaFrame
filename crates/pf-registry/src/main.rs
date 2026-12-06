@@ -276,6 +276,9 @@ async fn register(State(st): State<Shared>, Json(p): Json<Passport>) -> ApiResul
         control_desired: false,
         control_actual: false,
         last_ip: None,
+        temp_c: None,
+        power_off_requested: false,
+        asleep: false,
         created_at: now(),
         passport: p,
     };
@@ -426,10 +429,15 @@ async fn heartbeat(
         return Err(err(StatusCode::GONE, "node retired"));
     }
     let ip = client_ip(&st, &headers, peer);
-    db.touch(&node_id, now(), hb.load1, hb.mem_available_mb, hb.control, &ip)?;
+    let was_asleep = node.asleep;
+    db.touch(&node_id, now(), hb.load1, hb.mem_available_mb, hb.control, &ip, hb.temp_c)?;
     tracing::debug!(node = %node.name, load1 = hb.load1, mem_mb = hb.mem_available_mb, "heartbeat");
 
-    let directive = if node.control_desired != hb.control {
+    let directive = if node.power_off_requested && !hb.control {
+        db.power_off_sent(&node_id)?;
+        tracing::info!(node = %node.name, "sending: power off");
+        Some(Directive::PowerOff)
+    } else if node.control_desired != hb.control {
         let token = st.cfg.k3s_token().map_err(AppError::from)?;
         let role = node.role.clone().unwrap_or_else(|| rules::DEFAULT_ROLE.into());
         let labels = rules::labels_for(&node.passport, &role);
@@ -451,7 +459,117 @@ async fn heartbeat(
         None
     };
     let registries = registry_urls(&st, &db.list()?);
+    drop(db);
+    if was_asleep && directive.is_none() {
+        // Woke up: let k3s schedule work on it again.
+        let st2 = st.clone();
+        let name = node.name.clone();
+        tokio::spawn(async move {
+            if let Err(e) = st2.kube.uncordon(&name).await {
+                tracing::warn!(node = %name, "uncordon failed: {e:#}");
+            }
+        });
+    }
     Ok(Json(HeartbeatReply { directive, registries }))
+}
+
+// ---------- power: sleep and Wake-on-LAN ----------
+
+/// Moves the node's work elsewhere, then tells it to power off.
+async fn sleep_node(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let node = st.db.lock().unwrap().by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
+    if node.status != NodeStatus::Active {
+        return Err(err(StatusCode::CONFLICT, "only an active node can be put to sleep"));
+    }
+    if node.control_desired || node.control_actual {
+        return Err(err(StatusCode::CONFLICT, "demote this control node before putting it to sleep"));
+    }
+    st.kube.drain(&node.name).await.map_err(kube_error)?;
+    st.db.lock().unwrap().request_power_off(&id)?;
+    tracing::info!(node = %node.name, "drained; power-off goes out with its next heartbeat");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Wake-on-LAN "magic packet": 6 × 0xFF then the MAC 16 times.
+fn magic_packet(mac: &str) -> Option<Vec<u8>> {
+    let bytes: Vec<u8> = mac.split([':', '-']).map(|h| u8::from_str_radix(h, 16)).collect::<Result<_, _>>().ok()?;
+    if bytes.len() != 6 {
+        return None;
+    }
+    let mut p = vec![0xFFu8; 6];
+    for _ in 0..16 {
+        p.extend_from_slice(&bytes);
+    }
+    Some(p)
+}
+
+async fn wake_node(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let node = st.db.lock().unwrap().by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
+    let sock = tokio::net::UdpSocket::bind("0.0.0.0:0").await.map_err(|e| AppError::from(anyhow::Error::from(e)))?;
+    sock.set_broadcast(true).map_err(|e| AppError::from(anyhow::Error::from(e)))?;
+    let mut targets = vec!["255.255.255.255:9".to_string()];
+    if let Some(ip) = node.last_ip.as_deref().and_then(|i| i.parse::<std::net::Ipv4Addr>().ok()) {
+        let o = ip.octets();
+        targets.push(format!("{}.{}.{}.255:9", o[0], o[1], o[2]));
+    }
+    let mut sent = 0;
+    for nic in &node.passport.nics {
+        if let Some(pkt) = magic_packet(&nic.mac) {
+            for t in &targets {
+                if sock.send_to(&pkt, t).await.is_ok() {
+                    sent += 1;
+                }
+            }
+        }
+    }
+    if sent == 0 {
+        return Err(err(StatusCode::CONFLICT, "no usable MAC address for this node"));
+    }
+    tracing::info!(node = %node.name, packets = sent, "Wake-on-LAN sent");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------- Prometheus metrics ----------
+
+async fn metrics(State(st): State<Shared>, headers: HeaderMap) -> Result<String, AppError> {
+    let metrics_ok = st
+        .cfg
+        .admin
+        .metrics_token
+        .as_deref()
+        .zip(bearer(&headers))
+        .map_or(false, |(want, got)| secret_eq(got, want));
+    if !metrics_ok {
+        require_admin(&st, &headers)?;
+    }
+    let nodes = st.db.lock().unwrap().list()?;
+    let mut o = String::new();
+    o.push_str("# HELP pf_registry_leader 1 if this replica is the leader\n# TYPE pf_registry_leader gauge\n");
+    o.push_str(&format!("pf_registry_leader {}\n", st.election.is_leader() as u8));
+    o.push_str("# TYPE pf_nodes gauge\n");
+    for s in ["pending", "approved", "active", "offline", "retired"] {
+        let c = nodes.iter().filter(|n| n.status.as_str() == s).count();
+        o.push_str(&format!("pf_nodes{{status=\"{s}\"}} {c}\n"));
+    }
+    let lbl = |n: &NodeRow| format!("node=\"{}\",role=\"{}\"", n.name, n.role.as_deref().unwrap_or(""));
+    o.push_str("# TYPE pf_node_up gauge\n# TYPE pf_node_load1 gauge\n# TYPE pf_node_mem_available_bytes gauge\n# TYPE pf_node_temp_celsius gauge\n# TYPE pf_node_cpu_threads gauge\n");
+    for n in nodes.iter().filter(|n| n.status != NodeStatus::Retired) {
+        let l = lbl(n);
+        o.push_str(&format!("pf_node_up{{{l}}} {}\n", (n.status == NodeStatus::Active) as u8));
+        o.push_str(&format!("pf_node_cpu_threads{{{l}}} {}\n", n.passport.cpu_threads));
+        if let Some(v) = n.load1 {
+            o.push_str(&format!("pf_node_load1{{{l}}} {v}\n"));
+        }
+        if let Some(v) = n.mem_available_mb {
+            o.push_str(&format!("pf_node_mem_available_bytes{{{l}}} {}\n", v * 1024 * 1024));
+        }
+        if let Some(v) = n.temp_c {
+            o.push_str(&format!("pf_node_temp_celsius{{{l}}} {v}\n"));
+        }
+    }
+    Ok(o)
 }
 
 // ---------- admin endpoints ----------
@@ -573,18 +691,38 @@ async fn list_apps(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Ve
 
 async fn install_app(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
-    let app = orchestrator::find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
+    let app = st.kube.find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
     st.kube.install_app(app).await.map_err(kube_error)?;
-    tracing::info!(app = app.name, "app installed");
+    tracing::info!(app = %app.name, "app installed");
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn remove_app(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
-    let app = orchestrator::find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
+    let app = st.kube.find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
     st.kube.remove_app(app).await.map_err(kube_error)?;
-    tracing::info!(app = app.name, "app removed");
+    tracing::info!(app = %app.name, "app removed");
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct LogsQuery {
+    #[serde(default = "default_lines")]
+    lines: u32,
+}
+fn default_lines() -> u32 {
+    200
+}
+
+async fn app_logs(
+    State(st): State<Shared>,
+    Path(name): Path<String>,
+    Query(q): Query<LogsQuery>,
+    headers: HeaderMap,
+) -> Result<String, AppError> {
+    require_admin(&st, &headers)?;
+    let app = st.kube.find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
+    st.kube.app_logs(app, q.lines).await.map_err(kube_error)
 }
 
 async fn list_jobs(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Vec<orchestrator::JobStatus>> {
@@ -761,6 +899,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/apps", get(list_apps))
         .route("/api/v1/apps/{name}/install", post(install_app))
         .route("/api/v1/apps/{name}/remove", post(remove_app))
+        .route("/api/v1/apps/{name}/logs", get(app_logs))
         .route("/api/v1/jobs", get(list_jobs).post(create_job))
         .route("/api/v1/jobs/{name}", axum::routing::delete(delete_job))
         .route("/api/v1/nodes/register", post(register))
@@ -771,6 +910,9 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/nodes/{id}/approve", post(approve))
         .route("/api/v1/nodes/{id}/retire", post(retire))
         .route("/api/v1/nodes/{id}/promote", post(promote))
+        .route("/api/v1/nodes/{id}/sleep", post(sleep_node))
+        .route("/api/v1/nodes/{id}/wake", post(wake_node))
+        .route("/metrics", get(metrics))
         .route("/api/v1/nodes/{id}/demote", post(demote))
         .route("/api/v1/leader", get(leader_info))
         .route("/api/v1/auth", get(auth_info))
@@ -806,7 +948,7 @@ async fn main() -> anyhow::Result<()> {
     let db = Db::open(&cfg.db_path).context("opening database")?;
     let listen = cfg.listen.clone();
     let hb = cfg.heartbeat_secs;
-    let kube = orchestrator::Kube::new(cfg.orchestrator.clone());
+    let kube = orchestrator::Kube::new(cfg.orchestrator.clone()).context("loading the service catalog")?;
     let id = cli
         .id
         .or_else(|| cfg.ha.id.clone())

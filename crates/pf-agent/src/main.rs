@@ -249,6 +249,7 @@ impl Agent {
             mem_available_mb: passport::meminfo_kb("MemAvailable:") / 1024,
             uptime_secs,
             control: self.is_control(),
+            temp_c: passport::max_temp_c(),
         };
         let r = self
             .http
@@ -267,6 +268,10 @@ impl Agent {
             Directive::PromoteToControl { server_url, token, node_name, labels, advertise_url } => {
                 apply::promote(&self.sys, &server_url, &token, &node_name, &labels, &advertise_url).await?;
                 self.sys.write(&self.control_marker(), "1\n", 0o644)?;
+            }
+            Directive::PowerOff => {
+                tracing::warn!("power-off requested by the farm: shutting down");
+                self.sys.run("systemctl", &["poweroff"]).await?;
             }
             Directive::DemoteToWorker { server_url, token, node_name, labels } => {
                 apply::demote(&self.sys, &server_url, &token, &node_name, &labels).await?;

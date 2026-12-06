@@ -30,6 +30,13 @@ pub struct NodeRow {
     pub last_ip: Option<String>,
     #[serde(default)]
     pub created_at: u64,
+    #[serde(default)]
+    pub temp_c: Option<f64>,
+    /// Admin asked to power it off; delivered with the next heartbeat.
+    #[serde(default)]
+    pub power_off_requested: bool,
+    #[serde(default)]
+    pub asleep: bool,
     pub passport: Passport,
 }
 
@@ -49,6 +56,8 @@ impl NodeRow {
             load1: self.load1,
             mem_available_mb: self.mem_available_mb,
             control: self.control(),
+            temp_c: self.temp_c,
+            asleep: self.asleep,
             passport: self.passport.clone(),
         }
     }
@@ -56,12 +65,12 @@ impl NodeRow {
 
 const COLS: &str = "node_id, machine_id, name, status, role, address, node_key_hash, last_seen, \
                     passport, load1, mem_available_mb, control_desired, control_actual, last_ip, \
-                    created_at";
+                    created_at, temp_c, power_off_requested, asleep";
 
 const INSERT: &str = "INSERT INTO nodes (node_id, machine_id, name, status, role, address, node_key_hash,
                         last_seen, passport, load1, mem_available_mb, control_desired,
-                        control_actual, last_ip, created_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)";
+                        control_actual, last_ip, created_at, temp_c, power_off_requested, asleep)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)";
 
 fn row_to_node(r: &rusqlite::Row) -> rusqlite::Result<NodeRow> {
     let status: String = r.get(3)?;
@@ -84,6 +93,9 @@ fn row_to_node(r: &rusqlite::Row) -> rusqlite::Result<NodeRow> {
         control_actual: r.get::<_, i64>(12)? != 0,
         last_ip: r.get(13)?,
         created_at: r.get::<_, i64>(14)? as u64,
+        temp_c: r.get(15)?,
+        power_off_requested: r.get::<_, i64>(16)? != 0,
+        asleep: r.get::<_, i64>(17)? != 0,
     })
 }
 
@@ -105,7 +117,10 @@ fn insert_row(conn: &Connection, n: &NodeRow) -> Result<()> {
             n.control_desired as i64,
             n.control_actual as i64,
             n.last_ip,
-            n.created_at as i64
+            n.created_at as i64,
+            n.temp_c,
+            n.power_off_requested as i64,
+            n.asleep as i64
         ],
     )?;
     Ok(())
@@ -148,6 +163,9 @@ impl Db {
             "control_desired INTEGER NOT NULL DEFAULT 0",
             "control_actual INTEGER NOT NULL DEFAULT 0",
             "last_ip TEXT",
+            "temp_c REAL",
+            "power_off_requested INTEGER NOT NULL DEFAULT 0",
+            "asleep INTEGER NOT NULL DEFAULT 0",
         ] {
             let _ = conn.execute(&format!("ALTER TABLE nodes ADD COLUMN {col}"), []);
         }
@@ -219,13 +237,36 @@ impl Db {
         Ok(())
     }
 
-    pub fn touch(&self, node_id: &str, now: u64, load1: f64, mem_mb: u64, control: bool, ip: &str) -> Result<()> {
+    #[allow(clippy::too_many_arguments)]
+    pub fn touch(
+        &self,
+        node_id: &str,
+        now: u64,
+        load1: f64,
+        mem_mb: u64,
+        control: bool,
+        ip: &str,
+        temp_c: Option<f64>,
+    ) -> Result<()> {
         self.conn.execute(
             "UPDATE nodes SET last_seen = ?2, load1 = ?3, mem_available_mb = ?4,
-                    control_actual = ?5, last_ip = ?6,
+                    control_actual = ?5, last_ip = ?6, temp_c = ?7, asleep = 0,
                     status = CASE WHEN status = 'offline' THEN 'active' ELSE status END
              WHERE node_id = ?1",
-            params![node_id, now as i64, load1, mem_mb as i64, control as i64, ip],
+            params![node_id, now as i64, load1, mem_mb as i64, control as i64, ip, temp_c],
+        )?;
+        Ok(())
+    }
+
+    pub fn request_power_off(&self, node_id: &str) -> Result<bool> {
+        Ok(self.conn.execute("UPDATE nodes SET power_off_requested = 1 WHERE node_id = ?1", params![node_id])? > 0)
+    }
+
+    /// Power-off was handed to the node: it is now going to sleep.
+    pub fn power_off_sent(&self, node_id: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE nodes SET power_off_requested = 0, asleep = 1 WHERE node_id = ?1",
+            params![node_id],
         )?;
         Ok(())
     }

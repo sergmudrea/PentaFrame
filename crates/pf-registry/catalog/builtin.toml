@@ -1,0 +1,66 @@
+# Built-in service catalog. Add your own services as *.toml files in
+# /etc/pf/catalog/ (orchestrator.catalog_dir) in the same format; a file entry
+# with the same name replaces the built-in one.
+
+[[app]]
+name = "files"
+title = "Файловое хранилище (NAS)"
+description = "File Browser: файлы фермы через браузер, загрузка и раздача"
+image = "filebrowser/filebrowser:v2"
+container_port = 80
+node_port = 30080
+data_path = "/srv"
+cpu_millis = 100
+mem_mb = 128
+min_node_ram_gb = 2
+prefer_role = "storage"
+
+[[app]]
+name = "media"
+title = "Медиасервер"
+description = "Jellyfin: фильмы и музыка на все устройства дома"
+image = "jellyfin/jellyfin:10"
+container_port = 8096
+node_port = 30096
+data_path = "/config"
+cpu_millis = 1000
+mem_mb = 1024
+min_node_ram_gb = 4
+prefer_role = "storage"
+
+[[app]]
+name = "monitor"
+title = "Мониторинг"
+description = "Uptime Kuma: следит, что сайты и сервисы живы, шлёт уведомления"
+image = "louislam/uptime-kuma:1"
+container_port = 3001
+node_port = 30301
+data_path = "/app/data"
+cpu_millis = 100
+mem_mb = 192
+min_node_ram_gb = 2
+
+[[app]]
+name = "ai"
+title = "Локальная нейросеть"
+description = "Ollama: языковые модели без интернета и подписок"
+image = "ollama/ollama:latest"
+container_port = 11434
+node_port = 31434
+data_path = "/root/.ollama"
+cpu_millis = 2000
+mem_mb = 6144
+min_node_ram_gb = 8
+prefer_role = "heavy"
+
+[[app]]
+name = "dns"
+title = "Блокировщик рекламы"
+description = "AdGuard Home: DNS без рекламы и трекеров для всей сети"
+image = "adguard/adguardhome:latest"
+container_port = 3000
+node_port = 30053
+data_path = "/opt/adguardhome/work"
+cpu_millis = 100
+mem_mb = 128
+min_node_ram_gb = 1

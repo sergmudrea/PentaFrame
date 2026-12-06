@@ -1,0 +1,14 @@
+# Example of a user catalog file: copy to /etc/pf/catalog/ on control nodes.
+[[app]]
+name = "home"
+title = "Умный дом"
+description = "Home Assistant: управление умным домом"
+image = "ghcr.io/home-assistant/home-assistant:stable"
+container_port = 8123
+node_port = 30123
+data_path = "/config"
+cpu_millis = 300
+mem_mb = 512
+min_node_ram_gb = 2
+[app.env]
+TZ = "Europe/Chisinau"

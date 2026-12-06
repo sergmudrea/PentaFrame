@@ -119,6 +119,34 @@ pub fn collect() -> Passport {
     }
 }
 
+/// Hottest thermal sensor in °C (thermal zones and hwmon), if any.
+pub fn max_temp_c() -> Option<f64> {
+    let mut best: Option<f64> = None;
+    let mut consider = |path: std::path::PathBuf| {
+        if let Some(v) = read(&path).and_then(|s| s.parse::<f64>().ok()) {
+            let c = v / 1000.0;
+            if (1.0..130.0).contains(&c) {
+                best = Some(best.map_or(c, |b: f64| b.max(c)));
+            }
+        }
+    };
+    if let Ok(rd) = fs::read_dir("/sys/class/thermal") {
+        for e in rd.flatten() {
+            if e.file_name().to_string_lossy().starts_with("thermal_zone") {
+                consider(e.path().join("temp"));
+            }
+        }
+    }
+    if let Ok(rd) = fs::read_dir("/sys/class/hwmon") {
+        for e in rd.flatten() {
+            for i in 1..=16 {
+                consider(e.path().join(format!("temp{i}_input")));
+            }
+        }
+    }
+    best.map(|c| (c * 10.0).round() / 10.0)
+}
+
 /// Interface that carries the default route (from /proc/net/route).
 pub fn default_route_iface() -> Option<String> {
     let routes = fs::read_to_string("/proc/net/route").ok()?;

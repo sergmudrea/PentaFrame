@@ -51,6 +51,8 @@ pub struct AdminConfig {
     /// Approving a node requires the 6-digit code shown on that node.
     #[serde(default = "yes")]
     pub require_pairing_code: bool,
+    /// Read-only token for Prometheus scraping /metrics.
+    pub metrics_token: Option<String>,
 }
 
 /// HTTPS with the farm's own CA (see `pf-registry --init-ca`).

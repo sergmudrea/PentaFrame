@@ -24,11 +24,33 @@ pub struct OrchestratorConfig {
     /// Host directory on nodes for app data (the node's local disk is mounted here).
     #[serde(default = "default_data_root")]
     pub data_root: String,
+    /// Extra service definitions (*.toml), see catalog/builtin.toml for the format.
+    #[serde(default = "default_catalog_dir")]
+    pub catalog_dir: PathBuf,
+    #[serde(default)]
+    pub storage: Storage,
+}
+
+/// Where app data lives.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Storage {
+    /// On the local disk of whichever node runs the app (data stays there if it moves).
+    #[default]
+    Local,
+    /// On an NFS export (e.g. a storage node): apps keep their data when they move.
+    Nfs { server: String, path: String },
 }
 
 impl Default for OrchestratorConfig {
     fn default() -> Self {
-        Self { kubectl: default_kubectl(), dry_run_dir: None, data_root: default_data_root() }
+        Self {
+            kubectl: default_kubectl(),
+            dry_run_dir: None,
+            data_root: default_data_root(),
+            catalog_dir: default_catalog_dir(),
+            storage: Storage::Local,
+        }
     }
 }
 
@@ -38,89 +60,94 @@ fn default_kubectl() -> Vec<String> {
 fn default_data_root() -> String {
     "/var/lib/pf-data".into()
 }
+fn default_catalog_dir() -> PathBuf {
+    "/etc/pf/catalog".into()
+}
 
 // ---------- catalog ----------
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct App {
-    pub name: &'static str,
-    pub title: &'static str,
-    pub description: &'static str,
-    pub image: &'static str,
+    pub name: String,
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    pub image: String,
     pub container_port: u16,
     pub node_port: u16,
-    /// Container path for persistent data, kept under data_root/<app> on the node.
-    pub data_path: Option<&'static str>,
+    /// Container path for persistent data (kept per app on local disk or NFS).
+    pub data_path: Option<String>,
+    #[serde(default = "default_app_cpu")]
     pub cpu_millis: u32,
+    #[serde(default = "default_app_mem")]
     pub mem_mb: u32,
     /// Only nodes with at least this much RAM.
+    #[serde(default)]
     pub min_node_ram_gb: u32,
     /// Prefer nodes with this pf/role (soft rule).
-    pub prefer_role: Option<&'static str>,
-    pub env: &'static [(&'static str, &'static str)],
+    pub prefer_role: Option<String>,
+    #[serde(default)]
+    pub env: std::collections::BTreeMap<String, String>,
 }
 
-pub const CATALOG: &[App] = &[
-    App {
-        name: "files",
-        title: "Файловое хранилище (NAS)",
-        description: "File Browser: файлы фермы через браузер, загрузка и раздача",
-        image: "filebrowser/filebrowser:v2",
-        container_port: 80,
-        node_port: 30080,
-        data_path: Some("/srv"),
-        cpu_millis: 100,
-        mem_mb: 128,
-        min_node_ram_gb: 2,
-        prefer_role: Some("storage"),
-        env: &[],
-    },
-    App {
-        name: "media",
-        title: "Медиасервер",
-        description: "Jellyfin: фильмы и музыка на все устройства дома",
-        image: "jellyfin/jellyfin:10",
-        container_port: 8096,
-        node_port: 30096,
-        data_path: Some("/config"),
-        cpu_millis: 1000,
-        mem_mb: 1024,
-        min_node_ram_gb: 4,
-        prefer_role: Some("storage"),
-        env: &[],
-    },
-    App {
-        name: "monitor",
-        title: "Мониторинг",
-        description: "Uptime Kuma: следит, что сайты и сервисы живы, шлёт уведомления",
-        image: "louislam/uptime-kuma:1",
-        container_port: 3001,
-        node_port: 30301,
-        data_path: Some("/app/data"),
-        cpu_millis: 100,
-        mem_mb: 192,
-        min_node_ram_gb: 2,
-        prefer_role: None,
-        env: &[],
-    },
-    App {
-        name: "ai",
-        title: "Локальная нейросеть",
-        description: "Ollama: языковые модели без интернета и подписок",
-        image: "ollama/ollama:latest",
-        container_port: 11434,
-        node_port: 31434,
-        data_path: Some("/root/.ollama"),
-        cpu_millis: 2000,
-        mem_mb: 6144,
-        min_node_ram_gb: 8,
-        prefer_role: Some("heavy"),
-        env: &[],
-    },
-];
+fn default_app_cpu() -> u32 {
+    200
+}
+fn default_app_mem() -> u32 {
+    256
+}
 
-pub fn find_app(name: &str) -> Option<&'static App> {
-    CATALOG.iter().find(|a| a.name == name)
+#[derive(Deserialize)]
+struct CatalogFile {
+    #[serde(default)]
+    app: Vec<App>,
+}
+
+fn validate_app(a: &App) -> Result<()> {
+    if !valid_k8s_name(&a.name) {
+        bail!("app name {:?}: lowercase letters, digits and '-'", a.name);
+    }
+    if a.image.is_empty() || a.image.chars().any(char::is_whitespace) {
+        bail!("app {}: invalid image", a.name);
+    }
+    if !(30000..=32767).contains(&a.node_port) {
+        bail!("app {}: node_port must be 30000-32767", a.name);
+    }
+    if a.env.keys().any(|k| k.is_empty() || !k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')) {
+        bail!("app {}: env names must be [A-Za-z0-9_]", a.name);
+    }
+    Ok(())
+}
+
+/// Built-in catalog plus *.toml files from `dir`; same name replaces built-in.
+pub fn load_catalog(dir: Option<&std::path::Path>) -> Result<Vec<App>> {
+    let mut apps: Vec<App> = toml::from_str::<CatalogFile>(include_str!("../catalog/builtin.toml"))
+        .context("built-in catalog")?
+        .app;
+    if let Some(dir) = dir {
+        if let Ok(rd) = std::fs::read_dir(dir) {
+            let mut files: Vec<_> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().map_or(false, |x| x == "toml")).collect();
+            files.sort();
+            for f in files {
+                let text = std::fs::read_to_string(&f)?;
+                let cf: CatalogFile = toml::from_str(&text).with_context(|| format!("catalog file {}", f.display()))?;
+                for a in cf.app {
+                    validate_app(&a).with_context(|| format!("catalog file {}", f.display()))?;
+                    apps.retain(|x| x.name != a.name);
+                    apps.push(a);
+                }
+            }
+        }
+    }
+    for a in &apps {
+        validate_app(a)?;
+    }
+    let mut ports: Vec<u16> = apps.iter().map(|a| a.node_port).collect();
+    ports.sort();
+    if ports.windows(2).any(|w| w[0] == w[1]) {
+        bail!("two catalog apps use the same node_port");
+    }
+    Ok(apps)
 }
 
 /// Placement: hard rule on minimum node RAM, soft preference for a role.
@@ -153,7 +180,7 @@ fn namespace(name: &str) -> Value {
     json!({ "apiVersion": "v1", "kind": "Namespace", "metadata": { "name": name } })
 }
 
-pub fn app_manifests(app: &App, data_root: &str) -> Vec<Value> {
+pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value> {
     let labels = json!({ "app.kubernetes.io/name": app.name, "pf/managed": "true" });
     let env: Vec<Value> = app.env.iter().map(|(k, v)| json!({ "name": k, "value": v })).collect();
     let mut container = json!({
@@ -167,12 +194,21 @@ pub fn app_manifests(app: &App, data_root: &str) -> Vec<Value> {
         }
     });
     let mut volumes = vec![];
-    if let Some(path) = app.data_path {
-        container["volumeMounts"] = json!([{ "name": "data", "mountPath": path }]);
-        volumes.push(json!({
-            "name": "data",
-            "hostPath": { "path": format!("{data_root}/{}", app.name), "type": "DirectoryOrCreate" }
-        }));
+    if let Some(path) = &app.data_path {
+        match storage {
+            Storage::Local => {
+                container["volumeMounts"] = json!([{ "name": "data", "mountPath": path }]);
+                volumes.push(json!({
+                    "name": "data",
+                    "hostPath": { "path": format!("{data_root}/{}", app.name), "type": "DirectoryOrCreate" }
+                }));
+            }
+            Storage::Nfs { server, path: export } => {
+                // subPath: kubelet creates <export>/<app> on first use.
+                container["volumeMounts"] = json!([{ "name": "data", "mountPath": path, "subPath": app.name }]);
+                volumes.push(json!({ "name": "data", "nfs": { "server": server, "path": export } }));
+            }
+        }
     }
     let deployment = json!({
         "apiVersion": "apps/v1",
@@ -186,7 +222,7 @@ pub fn app_manifests(app: &App, data_root: &str) -> Vec<Value> {
             "template": {
                 "metadata": { "labels": labels },
                 "spec": {
-                    "affinity": affinity(app.min_node_ram_gb, app.prefer_role),
+                    "affinity": affinity(app.min_node_ram_gb, app.prefer_role.as_deref()),
                     "containers": [container],
                     "volumes": volumes
                 }
@@ -334,11 +370,13 @@ pub struct JobStatus {
 
 pub struct Kube {
     cfg: OrchestratorConfig,
+    catalog: Vec<App>,
 }
 
 impl Kube {
-    pub fn new(cfg: OrchestratorConfig) -> Self {
-        Self { cfg }
+    pub fn new(cfg: OrchestratorConfig) -> Result<Self> {
+        let catalog = load_catalog(Some(&cfg.catalog_dir))?;
+        Ok(Self { cfg, catalog })
     }
 
     fn list(items: &[Value]) -> String {
@@ -387,18 +425,32 @@ impl Kube {
         Ok(())
     }
 
+    pub fn find_app(&self, name: &str) -> Option<&App> {
+        self.catalog.iter().find(|a| a.name == name)
+    }
+
     pub async fn install_app(&self, app: &App) -> Result<()> {
-        self.apply("app", app.name, app_manifests(app, &self.cfg.data_root)).await
+        self.apply("app", &app.name, app_manifests(app, &self.cfg.data_root, &self.cfg.storage)).await
+    }
+
+    /// Last lines of the app's log.
+    pub async fn app_logs(&self, app: &App, lines: u32) -> Result<String> {
+        if self.dry_run() {
+            return Ok(format!("[dry-run] no logs for {}", app.name));
+        }
+        let tail = format!("--tail={}", lines.clamp(10, 2000));
+        let target = format!("deployment/{}", app.name);
+        self.kubectl(&["logs", "-n", APPS_NS, &target, &tail, "--timestamps"], None).await
     }
 
     pub async fn remove_app(&self, app: &App) -> Result<()> {
-        if let Some(path) = self.dry_file("app", app.name) {
+        if let Some(path) = self.dry_file("app", &app.name) {
             let _ = std::fs::remove_file(path);
             return Ok(());
         }
         // Data on the node's disk is kept on purpose.
         self.kubectl(
-            &["delete", "-n", APPS_NS, "deployment,service", app.name, "--ignore-not-found"],
+            &["delete", "-n", APPS_NS, "deployment,service", &app.name, "--ignore-not-found"],
             None,
         )
         .await?;
@@ -425,8 +477,8 @@ impl Kube {
     pub async fn app_statuses(&self) -> Result<Vec<AppStatus>> {
         let mut out = Vec::new();
         if self.cfg.dry_run_dir.is_some() {
-            for app in CATALOG {
-                let installed = self.dry_file("app", app.name).map_or(false, |p| p.exists());
+            for app in &self.catalog {
+                let installed = self.dry_file("app", &app.name).map_or(false, |p| p.exists());
                 out.push(AppStatus { app: app.clone(), installed, ready: installed, node: None });
             }
             return Ok(out);
@@ -439,12 +491,12 @@ impl Kube {
             &self.kubectl(&["get", "pods", "-n", APPS_NS, "-o", "json"], None).await
                 .unwrap_or_else(|_| "{\"items\":[]}".into()),
         )?;
-        for app in CATALOG {
+        for app in &self.catalog {
             let dep = deps["items"].as_array().into_iter().flatten()
-                .find(|d| d["metadata"]["name"] == app.name);
+                .find(|d| d["metadata"]["name"] == app.name.as_str());
             let ready = dep.map_or(false, |d| d["status"]["readyReplicas"].as_u64().unwrap_or(0) > 0);
             let node = pods["items"].as_array().into_iter().flatten()
-                .find(|p| p["metadata"]["labels"]["app.kubernetes.io/name"] == app.name)
+                .find(|p| p["metadata"]["labels"]["app.kubernetes.io/name"] == app.name.as_str())
                 .and_then(|p| p["spec"]["nodeName"].as_str().map(str::to_string));
             out.push(AppStatus { app: app.clone(), installed: dep.is_some(), ready, node });
         }
@@ -458,6 +510,29 @@ impl Kube {
             return Ok(());
         }
         self.kubectl(&["delete", "node", name, "--ignore-not-found", "--wait=false"], None).await?;
+        Ok(())
+    }
+
+    /// Cordon the node and evict its pods so k3s runs them elsewhere.
+    pub async fn drain(&self, name: &str) -> Result<()> {
+        if self.dry_run() {
+            tracing::info!(node = name, "[dry-run] would drain node");
+            return Ok(());
+        }
+        self.kubectl(
+            &["drain", name, "--ignore-daemonsets", "--delete-emptydir-data", "--force", "--timeout=120s"],
+            None,
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn uncordon(&self, name: &str) -> Result<()> {
+        if self.dry_run() {
+            tracing::info!(node = name, "[dry-run] would uncordon node");
+            return Ok(());
+        }
+        self.kubectl(&["uncordon", name], None).await?;
         Ok(())
     }
 
@@ -505,7 +580,8 @@ mod tests {
 
     #[test]
     fn app_manifest_places_by_ram_and_role() {
-        let m = app_manifests(find_app("ai").unwrap(), "/var/lib/pf-data");
+        let cat = load_catalog(None).unwrap();
+        let m = app_manifests(cat.iter().find(|a| a.name == "ai").unwrap(), "/var/lib/pf-data", &Storage::Local);
         let aff = &m[1]["spec"]["template"]["spec"]["affinity"]["nodeAffinity"];
         assert_eq!(
             aff["requiredDuringSchedulingIgnoredDuringExecution"]["nodeSelectorTerms"][0]["matchExpressions"][0]["values"][0],
@@ -517,6 +593,28 @@ mod tests {
         );
         assert_eq!(m[1]["spec"]["template"]["spec"]["volumes"][0]["hostPath"]["path"], "/var/lib/pf-data/ai");
         assert_eq!(m[2]["spec"]["ports"][0]["nodePort"], 31434);
+    }
+
+    #[test]
+    fn nfs_storage_uses_subpath() {
+        let cat = load_catalog(None).unwrap();
+        let st = Storage::Nfs { server: "192.168.1.20".into(), path: "/srv/pf".into() };
+        let m = app_manifests(cat.iter().find(|a| a.name == "files").unwrap(), "/x", &st);
+        let spec = &m[1]["spec"]["template"]["spec"];
+        assert_eq!(spec["volumes"][0]["nfs"]["server"], "192.168.1.20");
+        assert_eq!(spec["containers"][0]["volumeMounts"][0]["subPath"], "files");
+    }
+
+    #[test]
+    fn user_catalog_overrides_and_validates() {
+        let dir = std::env::temp_dir().join(format!("pf-cat-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.toml"), "[[app]]\nname = \"files\"\ntitle = \"Мои файлы\"\nimage = \"x:1\"\ncontainer_port = 80\nnode_port = 30080\n[app.env]\nTZ = \"UTC\"\n").unwrap();
+        let cat = load_catalog(Some(&dir)).unwrap();
+        assert_eq!(cat.iter().find(|a| a.name == "files").unwrap().title, "Мои файлы");
+        std::fs::write(dir.join("b.toml"), "[[app]]\nname = \"Bad Name\"\ntitle = \"x\"\nimage = \"x\"\ncontainer_port = 1\nnode_port = 30999\n").unwrap();
+        assert!(load_catalog(Some(&dir)).is_err());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

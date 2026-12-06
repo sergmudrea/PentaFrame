@@ -186,6 +186,9 @@ pub struct Heartbeat {
     /// True when this node currently runs as a control node (k3s server + registry).
     #[serde(default)]
     pub control: bool,
+    /// Hottest CPU/board sensor, °C.
+    #[serde(default)]
+    pub temp_c: Option<f64>,
 }
 
 /// Registry's answer to a heartbeat: current registry list and, if the admin
@@ -210,6 +213,8 @@ pub enum Directive {
         /// URL this node's registry advertises to others, e.g. http://192.168.1.101:7700
         advertise_url: String,
     },
+    /// Power the node off (its workloads were already moved away). Wake-on-LAN brings it back.
+    PowerOff,
     /// Step down to a worker: stop registry and k3s server, rejoin as k3s agent.
     DemoteToWorker {
         server_url: String,
@@ -265,6 +270,9 @@ pub struct NodeInfo {
     pub load1: Option<f64>,
     pub mem_available_mb: Option<u64>,
     pub control: ControlState,
+    pub temp_c: Option<f64>,
+    /// Powered off on purpose; wake it with Wake-on-LAN.
+    pub asleep: bool,
     pub passport: Passport,
 }
 
