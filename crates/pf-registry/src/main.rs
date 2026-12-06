@@ -17,6 +17,7 @@ mod presets;
 mod pxe;
 mod remote;
 mod rules;
+mod sessions;
 mod settings;
 mod telegram;
 mod tgcmd;
@@ -1715,6 +1716,8 @@ fn brain_call_text(call: &serde_json::Value) -> String {
     let at = args["node"].as_str().map(|n| format!("[{n}] ")).unwrap_or_default();
     match name {
         "run_shell" => format!("{at}$ {}", args["command"].as_str().unwrap_or("")),
+        "program_start" => format!("{at}▶ {}", args["command"].as_str().unwrap_or("")),
+        "program_input" => format!("{at}⌨ {}: {}", args["id"].as_str().unwrap_or(""), args["text"].as_str().unwrap_or("")),
         "write_file" => format!("{at}write {}", args["path"].as_str().unwrap_or("")),
         "read_file" => format!("{at}read {}", args["path"].as_str().unwrap_or("")),
         "farm_task" => format!("{}: {}", args["farm"].as_str().unwrap_or(""), args["task"].as_str().unwrap_or("")),
@@ -2075,6 +2078,69 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
                     let (code, out) = brain_exec(st, node.as_deref(), &format!("mkdir -p -- \"$(dirname -- {q})\" && cat > {q}"), Some(content)).await;
                     brain_step(&mut t, "write", &format!("{at}{path}"), &format!("{} bytes", content.len()), Some(code), &out, risky);
                     format!("exit {code}\n{out}")
+                }
+                "program_start" => {
+                    let cmd = args["command"].as_str().unwrap_or("");
+                    let r = sessions::start(st, node.as_deref().unwrap_or(""), cmd, args["title"].as_str().unwrap_or("")).await;
+                    let out = match &r {
+                        Ok(s) => format!("started window {} on {}", s.id, if s.node.is_empty() { "this computer" } else { &s.node }),
+                        Err(e) => format!("error: {e}"),
+                    };
+                    brain_step(
+                        &mut t,
+                        "shell",
+                        &format!("{at}▶ {cmd}"),
+                        args["purpose"].as_str().unwrap_or(""),
+                        Some(if r.is_ok() { 0 } else { 1 }),
+                        &out,
+                        risky,
+                    );
+                    out
+                }
+                "program_list" => {
+                    let list = sessions::list(st).await;
+                    let out = if list.is_empty() {
+                        "no program windows".to_string()
+                    } else {
+                        list.iter()
+                            .map(|x| {
+                                format!(
+                                    "{} on {}: {}{}",
+                                    x.id,
+                                    if x.node.is_empty() { "-" } else { &x.node },
+                                    x.command,
+                                    if x.finished { " (finished)" } else { "" }
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    };
+                    brain_step(&mut t, "note", "program windows", "", None, &brain::tail(&out, 2000), false);
+                    out
+                }
+                "program_output" => {
+                    let id = args["id"].as_str().unwrap_or("");
+                    let out = sessions::read(st, node.as_deref().unwrap_or("-"), id, args["lines"].as_u64().unwrap_or(200) as u32)
+                        .await
+                        .unwrap_or_else(|e| format!("error: {e}"));
+                    brain_step(&mut t, "read", &format!("{at}window {id}"), "", None, &brain::tail(&out, 2000), false);
+                    brain::tail(&out, 8000)
+                }
+                "program_input" => {
+                    let id = args["id"].as_str().unwrap_or("");
+                    let text = args["text"].as_str().unwrap_or("");
+                    let key = args["key"].as_str().unwrap_or("");
+                    let r = sessions::send(st, node.as_deref().unwrap_or("-"), id, text, key, args["enter"].as_bool().unwrap_or(true)).await;
+                    let out = r.map(|_| "sent".to_string()).unwrap_or_else(|e| format!("error: {e}"));
+                    brain_step(&mut t, "shell", &format!("{at}⌨ {id}: {text}{key}"), "", None, &out, risky);
+                    out
+                }
+                "program_stop" => {
+                    let id = args["id"].as_str().unwrap_or("");
+                    let out =
+                        sessions::stop(st, node.as_deref().unwrap_or("-"), id).await.map(|_| "closed".to_string()).unwrap_or_else(|e| format!("error: {e}"));
+                    brain_step(&mut t, "note", &format!("{at}close window {id}"), "", None, &out, false);
+                    out
                 }
                 "remember" | "forget" => {
                     let mut set = st.settings.read().unwrap().clone();
@@ -2731,6 +2797,9 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/auth", get(auth_info))
         .route("/api/v1/login", post(login))
         .route("/api/v1/update", get(get_update).post(post_update))
+        .route("/api/v1/sessions", get(sessions::api_list).post(sessions::api_start))
+        .route("/api/v1/sessions/{node}/{id}", get(sessions::api_read).delete(sessions::api_stop))
+        .route("/api/v1/sessions/{node}/{id}/input", post(sessions::api_input))
         .route("/api/v1/brain/presets", get(brain_presets))
         .route("/api/v1/auth/2fa", get(twofa_view))
         .route("/api/v1/auth/2fa/setup", post(twofa_setup))

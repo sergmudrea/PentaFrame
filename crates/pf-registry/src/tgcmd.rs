@@ -9,6 +9,7 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("status", "Состояние фермы", "Farm status"),
     ("nodes", "Компьютеры фермы", "The farm's computers"),
     ("tasks", "Последние задачи", "Recent tasks"),
+    ("programs", "Программы в окнах на компьютерах фермы", "Programs in windows on the farm's computers"),
     ("apps", "Приложения: что стоит, что можно поставить", "Apps: installed and available"),
     ("ais", "Подключённые ИИ", "Connected AIs"),
     ("mcps", "Инструменты MCP", "MCP tools"),
@@ -31,6 +32,7 @@ const BUTTONS: &[(&str, &str, &str)] = &[
     ("nodes", "🖥 Узлы", "🖥 Nodes"),
     ("tasks", "📝 Задачи", "📝 Tasks"),
     ("apps", "📦 Приложения", "📦 Apps"),
+    ("programs", "🖥 Программы", "🖥 Programs"),
     ("ais", "🤖 ИИ", "🤖 AI"),
     ("mcps", "🧰 MCP", "🧰 MCP"),
     ("devices", "🔌 Устройства", "🔌 Devices"),
@@ -388,6 +390,29 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
                 Ok(()) => say("📦 Ставлю — ферма сама выберет узел. Проверить: /apps", "📦 Installing; the farm picks the node. Check: /apps"),
                 Err(AppError(_, e)) => format!("⚠️ {e}"),
             })
+        }
+        "programs" => {
+            if let Some(id) = args.first() {
+                let list = sessions::list(st).await;
+                let Some(x) = list.iter().find(|x| x.id == *id || x.title == *id) else {
+                    return plain(say("Нет такого окна. Список: /programs", "No such window. List: /programs"));
+                };
+                let out = sessions::read(st, if x.node.is_empty() { "-" } else { &x.node }, &x.id, 60).await.unwrap_or_else(|e| e);
+                return plain(format!("{} · {}\n\n{}", x.title, if x.node.is_empty() { "-" } else { &x.node }, brain::tail(&out, 3500)));
+            }
+            let list = sessions::list(st).await;
+            if list.is_empty() {
+                return plain(say(
+                    "Окон нет. Запусти программу в панели (Программы) или попроси ассистента.",
+                    "No windows. Start a program in the panel (Programs) or ask the assistant.",
+                ));
+            }
+            let mut out: Vec<String> = list
+                .iter()
+                .map(|x| format!("{} {} — {} · {}", if x.finished { "⚪" } else { "🟢" }, x.id, x.title, if x.node.is_empty() { "-" } else { &x.node }))
+                .collect();
+            out.push(say("\nПоказать экран окна: /programs id", "\nShow a window's screen: /programs id"));
+            plain(out.join("\n"))
         }
         "update" => {
             if args.first() == Some(&"log") {

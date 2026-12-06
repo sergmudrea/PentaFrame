@@ -261,6 +261,18 @@ task $R $BID | grep -q "Thanks Serghei" || { task $R $BID | head -c 2000; fail "
 [ -s "$W/browser/shop.json" ] || fail "cookies kept per session"
 pass "headless Chromium: opened, filled, clicked, read; session saved"
 else echo "SKIP  browser (no Playwright here)"; fi
+echo "== 13. programs in windows (tmux), started, typed into, read, closed"
+if command -v tmux >/dev/null; then
+  [ "$(code -X POST -d '{"command":"python3 -i","title":"py"}' $P/api/v1/sessions)" = 200 ] || fail "start a program window"
+  SID=$(jget "d['id']")
+  code $P/api/v1/sessions >/dev/null; grep -q "\"$SID\"" "$W/out" || fail "window listed"
+  [ "$(code -X POST -d '{"text":"print(6*7)"}' $P/api/v1/sessions/-/$SID/input)" = 204 ] || fail "type into the window"
+  for i in $(seq 1 20); do curl -sf -H "$A" "$P/api/v1/sessions/-/$SID?lines=50" | grep -qx 42 && break; sleep 0.3; done
+  curl -sf -H "$A" "$P/api/v1/sessions/-/$SID?lines=50" | grep -qx 42 || fail "the program's answer is on its screen"
+  [ "$(code -X DELETE $P/api/v1/sessions/-/$SID)" = 204 ] || fail "close the window"
+  pass "a program in its own window: started, typed into, read, closed"
+else echo "SKIP  programs (no tmux here)"; fi
+
 echo "== 12. dangerous actions from Telegram: a fresh 2FA code every time"
 totp() { python3 -c "import hmac,hashlib,struct,time,base64,sys;k=base64.b32decode(sys.argv[1]+'='*(-len(sys.argv[1])%8));c=int(time.time()//30)+int(sys.argv[2]);h=hmac.new(k,struct.pack('>Q',c),hashlib.sha1).digest();o=h[19]&15;print('%06d'%((struct.unpack('>I',h[o:o+4])[0]&0x7fffffff)%1000000))" "$1" "$2"; }
 code $R/api/v1/telegram >/dev/null; CODE=$(jget "d['pair_code']")

@@ -425,6 +425,31 @@ pub fn tools(mcp: &[crate::mcp::McpServer], farms: &[Farm], browser: bool) -> Va
                 "path": {"type": "string"}, "content": {"type": "string"}, "node": node
             }, "required": ["path", "content"]}}},
         {"type": "function", "function": {
+            "name": "program_start",
+            "description": "Start a long-running or interactive program (nmap scan, tshark capture, a REPL, msfconsole, a build, a server) in its own window on a farm node. It keeps running after this call; the owner sees it in the panel (Programs) and can switch to it. Use program_output to read it and program_input to type into it. Several programs on several nodes can run at once.",
+            "parameters": {"type": "object", "properties": {
+                "command": {"type": "string"}, "title": {"type": "string", "description": "short name for the window"},
+                "purpose": {"type": "string"}, "node": node
+            }, "required": ["command", "purpose"]}}},
+        {"type": "function", "function": {
+            "name": "program_list",
+            "description": "List the program windows on all farm nodes: id, node, command, finished or not.",
+            "parameters": {"type": "object", "properties": {}}}},
+        {"type": "function", "function": {
+            "name": "program_output",
+            "description": "Read the screen and recent output of a program window.",
+            "parameters": {"type": "object", "properties": {"id": {"type": "string"}, "node": node, "lines": {"type": "integer"}}, "required": ["id"]}}},
+        {"type": "function", "function": {
+            "name": "program_input",
+            "description": "Type text into a program window (Enter after it unless enter=false), or press a key: Enter, C-c, C-d, C-z, Tab, Escape, Up, Down, q, y, n.",
+            "parameters": {"type": "object", "properties": {
+                "id": {"type": "string"}, "node": node, "text": {"type": "string"}, "key": {"type": "string"}, "enter": {"type": "boolean"}
+            }, "required": ["id"]}}},
+        {"type": "function", "function": {
+            "name": "program_stop",
+            "description": "Close a program window (stops the program).",
+            "parameters": {"type": "object", "properties": {"id": {"type": "string"}, "node": node}, "required": ["id"]}}},
+        {"type": "function", "function": {
             "name": "finish",
             "description": "The task is done (or impossible): give the summary for the owner.",
             "parameters": {"type": "object", "properties": {"summary": {"type": "string"}}, "required": ["summary"]}}},
@@ -581,7 +606,9 @@ pub fn needs_approval(policy: &str, name: &str, args: &Value, mcp: &[crate::mcp:
         return (approve && policy != "auto_all").then(|| format!("external tool {server}: {}", args["tool"].as_str().unwrap_or("?")));
     }
     let risk = match name {
-        "run_shell" => risk_of_command(args["command"].as_str().unwrap_or("")),
+        "run_shell" | "program_start" => risk_of_command(args["command"].as_str().unwrap_or("")),
+        "program_input" => risk_of_command(args["text"].as_str().unwrap_or("")),
+        "program_list" | "program_output" | "program_stop" => None,
         "write_file" => risk_of_path(args["path"].as_str().unwrap_or("")),
         // The other farm's AI asks its own owner by its own rules.
         "farm_task" | "remember" | "forget" => None,

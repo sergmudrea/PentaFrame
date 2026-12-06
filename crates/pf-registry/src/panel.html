@@ -156,6 +156,15 @@
   .ai-row.ai-main { grid-template-columns: max-content max-content 1fr 1fr; }
   .ai-row label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   @media (max-width: 860px) { .ai-row, .ai-row.ai-main { grid-template-columns: 1fr 1fr; } }
+  .win-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .win-tab { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; white-space: normal; max-width: 280px; }
+  .win-tab.on { border-color: var(--act); box-shadow: inset 0 -3px 0 var(--act); }
+  .win-tab .sub { font-size: 11.5px; }
+  .win-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  pre.term { margin: 0; background: #0f1418; color: #d6e2ea; font: 12.5px/1.45 var(--mono); padding: 12px 14px; border-radius: var(--r);
+             height: 52vh; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+  .term-in { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  .term-in input { font-family: var(--mono); }
   dl.legend { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 12px 0 0; font-size: 13px; }
   dl.legend dt { font-weight: 600; } dl.legend dd { margin: 0; color: var(--muted); }
   @media (max-width: 860px) { dl.legend { grid-template-columns: 1fr; } dl.legend dd { margin-bottom: 6px; } }
@@ -252,6 +261,7 @@
     <div class="farmstate"><span class="lamp"></span><span id="mode"></span><br><span id="leader"></span></div>
     <nav class="menu" id="menu" aria-label="Разделы">
       <a href="#assistant" data-go="assistant"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg><span class="lbl" id="navAssistant">Ассистент</span><span class="count" id="cntAssistant" hidden></span></a>
+      <a href="#programs" data-go="programs"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M7 9l3 3-3 3M12 15h5"/></svg><span class="lbl">Программы</span><span class="count" id="cntPrograms" hidden style="background:var(--act)"></span></a>
       <a href="#farm" data-go="farm" data-farm><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg><span class="lbl">Ферма</span><span class="count" id="cntFarm" hidden></span></a>
       <a href="#apps" data-go="apps" data-farm><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span class="lbl">Приложения</span></a>
       <a href="#jobs" data-go="jobs" data-farm><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/><path d="M17 15l3 3-3 3"/></svg><span class="lbl">Вычисления</span></a>
@@ -309,6 +319,36 @@
             <div class="actions"><button class="primary" type="submit">Подключить бота</button></div>
           </form>
         </details>
+      </div>
+    </section>
+
+
+    <!-- ================= Programs ================= -->
+    <section class="view" data-view="programs" hidden>
+      <div class="view-head"><div><h1>Программы</h1><p>Программы в окнах на любых компьютерах фермы: nmap на одном, перехват трафика на другом, консоль на третьем. Каждая работает сама по себе, ферма помнит, где что запущено. Ассистент тоже умеет их запускать и читать.</p></div></div>
+      <div class="block">
+        <div class="block-head"><h2>Запустить</h2></div>
+        <form class="job" id="progForm">
+          <label class="wide">Что запустить<select id="progPreset"></select></label>
+          <label class="wide">На каком компьютере<select name="node" id="progNode"></select></label>
+          <label class="wide">Название окна<input name="title" placeholder="например: скан офиса"></label>
+          <label class="full">Команда<input name="command" class="code" required placeholder="nmap -sV 192.168.1.1"></label>
+          <div class="actions"><button class="primary" type="submit">Запустить</button></div>
+        </form>
+      </div>
+      <div class="block">
+        <div class="block-head"><h2>Открытые окна</h2><p>Нажмите на окно, чтобы смотреть его вывод и вводить команды.</p></div>
+        <div class="win-tabs" id="progTabs"></div>
+        <div id="progWin" hidden>
+          <div class="win-head"><span id="progWinTitle" class="mono"></span>
+            <span style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" data-key="C-c" title="Прервать программу">Ctrl+C</button><button type="button" data-key="Tab">Tab</button>
+              <button type="button" data-key="Up">↑</button><button type="button" data-key="Down">↓</button><button type="button" data-key="q">q</button>
+              <button type="button" data-key="Enter">Enter</button>
+              <button type="button" class="danger" id="progClose">Закрыть окно</button></span></div>
+          <pre class="term" id="progOut"></pre>
+          <form id="progIn" class="term-in"><span class="mono">›</span><input name="text" autocomplete="off" spellcheck="false" placeholder="ввод для программы, Enter — отправить"><button class="primary" type="submit">Отправить</button></form>
+        </div>
       </div>
     </section>
 
@@ -725,6 +765,16 @@ const EN = {
   "Включить компьютер по сети (Wake-on-LAN) и вернуть его в работу": "Power the computer on over the network (Wake-on-LAN) and bring it back",
   "Узел перестанет хранить копию управления фермой и останется обычным рабочим. Работающие приложения не трогаются": "The node stops keeping a copy of the farm's management and stays an ordinary worker. Running apps are not touched",
   "Убрать компьютер из фермы навсегда: работа переедет на другие узлы, он больше не подключится. Данные на его диске остаются": "Remove the computer from the farm for good: work moves to other nodes and it never joins again. Data on its disk stays",
+  "Программы": "Programs", "Запустить": "Start", "Что запустить": "What to start", "На каком компьютере": "On which computer", "Название окна": "Window name",
+  "например: скан офиса": "e.g. office scan", "Команда": "Command", "Открытые окна": "Open windows", "Закрыть окно": "Close the window", "Прервать программу": "Interrupt the program",
+  "Нажмите на окно, чтобы смотреть его вывод и вводить команды.": "Click a window to watch its output and type into it.",
+  "ввод для программы, Enter — отправить": "input for the program, Enter sends", "Отправить": "Send", "главный": "control", "этот компьютер": "this computer",
+  "закончилась": "finished", "работает": "running", "Окно закрыто": "Window closed", "Запущено: {t}": "Started: {t}", "Замените АДРЕС на адрес компьютера": "Replace АДРЕС with the computer's address",
+  "Программы в окнах на любых компьютерах фермы: nmap на одном, перехват трафика на другом, консоль на третьем. Каждая работает сама по себе, ферма помнит, где что запущено. Ассистент тоже умеет их запускать и читать.": "Programs in windows on any of the farm's computers: nmap on one, a traffic capture on another, a console on a third. Each runs on its own and the farm remembers where. The assistant can start and read them too.",
+  "Окон пока нет. Запустите программу выше или попросите ассистента: «запусти nmap на одном узле и tshark на другом».": "No windows yet. Start a program above or ask the assistant: “run nmap on one node and tshark on another”.",
+  "Командная строка (bash)": "Command line (bash)", "nmap: найти устройства в сети": "nmap: find devices on the network", "nmap: порты и службы компьютера": "nmap: a computer's ports and services",
+  "tshark: перехват трафика (Wireshark в консоли)": "tshark: capture traffic (Wireshark in the console)", "tcpdump: пакеты в сети": "tcpdump: network packets", "htop: нагрузка компьютера": "htop: the computer's load",
+  "ping: связь с интернетом": "ping: internet connection", "Своя команда": "Your own command",
   "Кто работает": "Who does the work", "Исполнитель": "Worker", "Модель исполнителя": "Worker model", "Модель проверяющего": "Verifier model",
   "Запасной исполнитель": "Backup worker", "Модель запасного": "Backup model", "имя модели": "model name", "Подключённые ИИ": "Connected AIs", "основной": "main",
   "Исполнитель делает задачи, проверяющий смотрит, что всё сделано. Если исполнитель не ответит (сервис упал, кончились деньги на счёте), задачу подхватит запасной.": "The worker does the tasks, the verifier checks they are done. If the worker does not answer (the service is down, the account is out of credit), the backup takes over.",
@@ -1258,7 +1308,8 @@ function renderJobs(jobs) {
 async function refresh() {
   try {
     const [br, rm, ck, tg, tf, up] = await Promise.all([api("/brain"), api("/remote"), api("/chat/keys"), api("/telegram"), api("/auth/2fa"), api("/update")]);
-    renderTwofa(tf); renderUpdate(up); renderBrain(br); if (openTask) showTask(openTask, true); renderRemote(rm); renderChat(ck, tg);
+    renderTwofa(tf); renderUpdate(up); renderBrain(br);
+    if (!document.querySelector('.view[data-view="programs"]').hidden) renderPrograms(); if (openTask) showTask(openTask, true); renderRemote(rm); renderChat(ck, tg);
     if (standalone) {
       $("mode").textContent = t("ИИ-агент"); $("leader").textContent = "";
       $("updated").textContent = t("обновлено {t}", { t: new Date().toLocaleTimeString(lang === "ru" ? "ru-RU" : "en-GB") });
@@ -1427,6 +1478,85 @@ $("otp").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn")
 $("tok").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn").click(); });
 $("logout").onclick = logout;
 $("logsClose").onclick = () => { $("logs").hidden = true; };
+
+// ---------- programs in windows on farm computers ----------
+const NEED = (pkg, bin) => `command -v ${bin || pkg} >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q ${pkg}; `;
+const PROG_PRESETS = [
+  ["Командная строка (bash)", "bash -l"],
+  ["nmap: найти устройства в сети", NEED("nmap") + "nmap -sn $(ip -4 route | awk '/proto kernel/ {print $1; exit}')"],
+  ["nmap: порты и службы компьютера", NEED("nmap") + "nmap -sV -T4 АДРЕС"],
+  ["tshark: перехват трафика (Wireshark в консоли)", NEED("tshark") + "tshark -i any -n"],
+  ["tcpdump: пакеты в сети", NEED("tcpdump") + "tcpdump -i any -n"],
+  ["htop: нагрузка компьютера", NEED("htop") + "htop"],
+  ["ping: связь с интернетом", "ping 1.1.1.1"],
+  ["Python", NEED("python3") + "python3"],
+  ["Своя команда", ""],
+];
+let progOpen = null, progTimer = null, progList = [];
+function fillProgForm(nodes, def) {
+  const sel = $("progNode"), cur = sel.value;
+  sel.innerHTML = nodes.length ? nodes.map(n => `<option value="${esc(n)}">${esc(n)}${n === def ? " — " + esc(t("главный")) : ""}</option>`).join("") : `<option value="">${esc(t("этот компьютер"))}</option>`;
+  sel.value = cur && nodes.includes(cur) ? cur : def || (nodes[0] || "");
+  if (!$("progPreset").options.length) {
+    $("progPreset").innerHTML = PROG_PRESETS.map(([n], i) => `<option value="${i}">${esc(t(n))}</option>`).join("");
+    $("progForm").elements.command.value = PROG_PRESETS[0][1];
+  }
+}
+$("progPreset").addEventListener("change", (e) => { const p = PROG_PRESETS[+e.target.value]; $("progForm").elements.command.value = p[1]; $("progForm").elements.title.value = p[1] ? t(p[0]).split(":")[0] : ""; $("progForm").elements.command.focus(); });
+async function renderPrograms() {
+  try {
+    const r = await api("/sessions"); progList = r.sessions; fillProgForm(r.nodes, r.default_node);
+    $("cntPrograms").hidden = !progList.length; $("cntPrograms").textContent = progList.length;
+    $("progTabs").innerHTML = progList.length ? progList.map(x => `<button type="button" class="win-tab ${progOpen && progOpen.id === x.id ? "on" : ""}" data-win="${esc(x.id)}" data-node="${esc(x.node || "-")}">
+        <b>${esc(x.title)}</b><span class="sub mono">${esc(x.node || t("этот компьютер"))} · ${esc(x.command.length > 60 ? x.command.slice(0, 60) + "…" : x.command)}</span>
+        <span class="badge ${x.finished ? "" : "s-active"}">${esc(t(x.finished ? "закончилась" : "работает"))}</span></button>`).join("")
+      : `<p class="sub">${esc(t("Окон пока нет. Запустите программу выше или попросите ассистента: «запусти nmap на одном узле и tshark на другом».") )}</p>`;
+    if (progOpen && !progList.some(x => x.id === progOpen.id)) closeWin();
+  } catch (e) { /* the farm may be busy; next refresh */ }
+}
+async function pollWin() {
+  if (!progOpen || document.hidden || $("app").hidden) return;
+  try {
+    const r = await fetch(`/api/v1/sessions/${encodeURIComponent(progOpen.node)}/${progOpen.id}?lines=800`, { headers: { "Authorization": "Bearer " + token } });
+    const text = await r.text(); const out = $("progOut");
+    const atEnd = out.scrollTop + out.clientHeight >= out.scrollHeight - 30;
+    if (out.textContent !== text) { out.textContent = text; if (atEnd) out.scrollTop = out.scrollHeight; }
+  } catch (e) {}
+}
+function openWin(id, node) {
+  const x = progList.find(s => s.id === id);
+  progOpen = { id, node };
+  $("progWin").hidden = false; $("progWinTitle").textContent = (x ? x.title + " · " : "") + (node === "-" ? t("этот компьютер") : node) + " · " + id;
+  $("progOut").textContent = "…"; pollWin(); clearInterval(progTimer); progTimer = setInterval(pollWin, 1500);
+  for (const b of document.querySelectorAll(".win-tab")) b.classList.toggle("on", b.dataset.win === id);
+  $("progIn").elements.text.focus();
+}
+function closeWin() { progOpen = null; clearInterval(progTimer); $("progWin").hidden = true; }
+document.addEventListener("click", async (ev) => {
+  const w = ev.target.closest("[data-win]"); if (w) { openWin(w.dataset.win, w.dataset.node); return; }
+  const k = ev.target.closest("#progWin [data-key]");
+  if (k && progOpen) { try { await api(`/sessions/${encodeURIComponent(progOpen.node)}/${progOpen.id}/input`, { method: "POST", body: JSON.stringify({ key: k.dataset.key }) }); setTimeout(pollWin, 300); } catch (e) { toast(e.message, true); } }
+});
+$("progClose").onclick = async () => {
+  if (!progOpen) return;
+  try { await api(`/sessions/${encodeURIComponent(progOpen.node)}/${progOpen.id}`, { method: "DELETE" }); closeWin(); toast("Окно закрыто"); renderPrograms(); } catch (e) { toast(e.message, true); }
+};
+$("progIn").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); if (!progOpen) return;
+  const text = ev.target.elements.text.value;
+  try { await api(`/sessions/${encodeURIComponent(progOpen.node)}/${progOpen.id}/input`, { method: "POST", body: JSON.stringify({ text, enter: true }) }); ev.target.elements.text.value = ""; setTimeout(pollWin, 300); }
+  catch (e) { toast(e.message, true); }
+});
+$("progForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const command = (f.get("command") || "").trim();
+  if (/АДРЕС/.test(command)) { toast(t("Замените АДРЕС на адрес компьютера"), true); return; }
+  try {
+    const s = await api("/sessions", { method: "POST", body: JSON.stringify({ node: f.get("node") || "", command, title: (f.get("title") || "").trim() }) });
+    toast(t("Запущено: {t}", { t: s.title })); await renderPrograms(); openWin(s.id, s.node || "-");
+  } catch (e) { toast(e.message, true); }
+});
 
 // ---------- AI services and MCP tools from ready lists ----------
 let PRESETS = { ai: [], mcp: [] };
@@ -1658,6 +1788,7 @@ function go(v) {
   for (const sec of document.querySelectorAll(".view")) sec.hidden = sec.dataset.view !== v;
   for (const a of document.querySelectorAll("#menu a")) { if (a.dataset.go === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
   try { localStorage.setItem("pf_view", v); } catch (e) {}
+  if (v === "programs" && token) renderPrograms(); else if (v !== "programs") clearInterval(progTimer);
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
 }
 function firstView() { let v = location.hash.slice(1); if (!v) { try { v = localStorage.getItem("pf_view") || ""; } catch (e) {} } return v; }
