@@ -10,6 +10,7 @@ mod db;
 mod leader;
 mod orchestrator;
 mod pxe;
+mod remote;
 mod rules;
 mod settings;
 mod tls;
@@ -65,6 +66,8 @@ struct AppState {
     totp: Option<Vec<u8>>,
     /// Changed from the panel; replicated with the node table.
     settings: std::sync::RwLock<settings::Settings>,
+    /// When this replica last sent "the farm is online" (unix secs).
+    last_notify: Mutex<Option<u64>>,
 }
 
 impl AppState {
@@ -1063,12 +1066,37 @@ fn kube_error(e: anyhow::Error) -> AppError {
 
 async fn list_apps(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Vec<orchestrator::AppStatus>> {
     require_admin(&st, &headers)?;
-    Ok(Json(st.kube.app_statuses(&st.all_apps()).await.map_err(kube_error)?))
+    let mut list = st.kube.app_statuses(&st.all_apps()).await.map_err(kube_error)?;
+    let secrets = st.settings.read().unwrap().app_secrets.clone();
+    for a in list.iter_mut().filter(|a| a.installed) {
+        if let Some(sec) = secrets.get(&a.app.name) {
+            a.secrets = sec.clone();
+        }
+    }
+    Ok(Json(list))
 }
 
 async fn install_app(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
-    let app = st.find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
+    let mut app = st.find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
+    if !app.secret_env.is_empty() {
+        // Passwords are generated once per app and kept across reinstalls.
+        let mut s = st.settings.read().unwrap().clone();
+        let entry = s.app_secrets.entry(app.name.clone()).or_default();
+        let mut changed = false;
+        for k in &app.secret_env {
+            if !entry.contains_key(k) {
+                entry.insert(k.clone(), random_hex(8));
+                changed = true;
+            }
+        }
+        for (k, v) in entry.iter() {
+            app.env.insert(k.clone(), v.clone());
+        }
+        if changed {
+            st.save_settings(s)?;
+        }
+    }
     st.kube.install_app(&app, &st.storage()).await.map_err(kube_error)?;
     tracing::info!(app = %app.name, "app installed");
     Ok(StatusCode::NO_CONTENT)
@@ -1242,6 +1270,248 @@ async fn set_role(
     Ok(StatusCode::NO_CONTENT)
 }
 
+// ---------- remote access: VPN devices and "farm is online" email ----------
+
+#[derive(serde::Serialize)]
+struct RemoteView {
+    /// The WireGuard entrance exists on this control node (setup-remote.sh ran).
+    enabled: bool,
+    endpoint: Option<String>,
+    listen_port: Option<u16>,
+    peers: Vec<RemotePeerView>,
+    notify: Option<NotifyView>,
+    last_notify: Option<u64>,
+}
+
+#[derive(serde::Serialize)]
+struct RemotePeerView {
+    name: String,
+    ip: String,
+    created_at: u64,
+}
+
+#[derive(serde::Serialize)]
+struct NotifyView {
+    email: String,
+    smtp_host: String,
+    smtp_port: u16,
+    smtp_user: String,
+    smtp_from: String,
+    /// The password itself never leaves the registry.
+    password_set: bool,
+    daily: bool,
+}
+
+async fn get_remote(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<RemoteView> {
+    require_admin(&st, &headers)?;
+    let s = st.settings.read().unwrap().clone();
+    let enabled = st.cfg.remote.as_ref().map_or(false, |c| remote::server_public(c).is_some());
+    Ok(Json(RemoteView {
+        enabled,
+        endpoint: s.remote_endpoint,
+        listen_port: st.cfg.remote.as_ref().map(|c| c.listen_port),
+        peers: s.vpn_peers.iter().map(|p| RemotePeerView { name: p.name.clone(), ip: p.ip.clone(), created_at: p.created_at }).collect(),
+        notify: s.notify.map(|n| NotifyView {
+            password_set: !n.smtp_password.is_empty(),
+            email: n.email,
+            smtp_host: n.smtp_host,
+            smtp_port: n.smtp_port,
+            smtp_user: n.smtp_user,
+            smtp_from: n.smtp_from,
+            daily: n.daily,
+        }),
+        last_notify: *st.last_notify.lock().unwrap(),
+    }))
+}
+
+#[derive(Deserialize)]
+struct EndpointReq {
+    endpoint: String,
+}
+
+async fn set_remote_endpoint(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<EndpointReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let e = r.endpoint.trim();
+    if !remote::valid_endpoint(e) {
+        return Err(err(StatusCode::BAD_REQUEST, "address like home.example.org:51820 or 203.0.113.7:51820"));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    s.remote_endpoint = Some(e.to_string());
+    st.save_settings(s)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct PeerReq {
+    name: String,
+}
+
+#[derive(serde::Serialize)]
+struct NewPeer {
+    name: String,
+    ip: String,
+    /// Shown once: the device's private key is not kept anywhere on the farm.
+    config: String,
+    qr_svg: String,
+}
+
+async fn add_vpn_peer(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<PeerReq>) -> ApiResult<NewPeer> {
+    require_admin(&st, &headers)?;
+    let cfg = st.cfg.remote.as_ref().ok_or_else(|| err(StatusCode::CONFLICT, "remote access is off: run deploy/setup-remote.sh and add [remote] to registry.toml"))?;
+    let server_pub = remote::server_public(cfg).ok_or_else(|| err(StatusCode::CONFLICT, "no WireGuard key on this control node: run deploy/setup-remote.sh"))?;
+    if !remote::valid_name(&r.name) {
+        return Err(err(StatusCode::BAD_REQUEST, "device name: lowercase letters, digits and '-'"));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    let endpoint = s.remote_endpoint.clone().ok_or_else(|| err(StatusCode::CONFLICT, "set the farm's internet address first"))?;
+    if s.vpn_peers.iter().any(|p| p.name == r.name) {
+        return Err(err(StatusCode::CONFLICT, "a device with this name exists"));
+    }
+    let ip = remote::next_ip(cfg, &s.vpn_peers).ok_or_else(|| err(StatusCode::CONFLICT, "no free VPN addresses"))?;
+    let (private, public) = remote::keypair();
+    s.vpn_peers.push(remote::VpnPeer { name: r.name.clone(), public_key: public, ip: ip.clone(), created_at: now() });
+    remote::apply(cfg, &s.vpn_peers).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    st.save_settings(s)?;
+    let config = remote::client_conf(cfg, &endpoint, &server_pub, &private, &ip);
+    let qr_svg = remote::qr_svg(&config).map_err(AppError::from)?;
+    tracing::info!(device = %r.name, %ip, "VPN device added");
+    Ok(Json(NewPeer { name: r.name, ip, config, qr_svg }))
+}
+
+async fn remove_vpn_peer(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let cfg = st.cfg.remote.as_ref().ok_or_else(|| err(StatusCode::CONFLICT, "remote access is off"))?;
+    let mut s = st.settings.read().unwrap().clone();
+    let before = s.vpn_peers.len();
+    s.vpn_peers.retain(|p| p.name != name);
+    if s.vpn_peers.len() == before {
+        return Err(err(StatusCode::NOT_FOUND, "no such device"));
+    }
+    remote::apply(cfg, &s.vpn_peers).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    st.save_settings(s)?;
+    tracing::info!(device = %name, "VPN device removed: it can no longer connect");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct NotifyReq {
+    email: String,
+    smtp_host: String,
+    #[serde(default = "default_smtp_port")]
+    smtp_port: u16,
+    smtp_user: String,
+    /// Empty keeps the stored password.
+    #[serde(default)]
+    smtp_password: String,
+    #[serde(default)]
+    smtp_from: String,
+    #[serde(default = "yes_default")]
+    daily: bool,
+}
+fn default_smtp_port() -> u16 {
+    587
+}
+fn yes_default() -> bool {
+    true
+}
+
+async fn set_notify(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<NotifyReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let mut s = st.settings.read().unwrap().clone();
+    if r.email.trim().is_empty() {
+        s.notify = None; // turned off
+        st.save_settings(s)?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    let from_ok = r.smtp_from.is_empty() || remote::valid_email(r.smtp_from.trim());
+    if !remote::valid_email(r.email.trim()) || !remote::valid_host(r.smtp_host.trim()) || !from_ok || r.smtp_user.trim().is_empty() {
+        return Err(err(StatusCode::BAD_REQUEST, "check the email, SMTP server and login"));
+    }
+    let password = if r.smtp_password.is_empty() {
+        s.notify.as_ref().map(|n| n.smtp_password.clone()).unwrap_or_default()
+    } else {
+        r.smtp_password
+    };
+    s.notify = Some(remote::Notify {
+        email: r.email.trim().into(),
+        smtp_host: r.smtp_host.trim().into(),
+        smtp_port: r.smtp_port,
+        smtp_user: r.smtp_user.trim().into(),
+        smtp_password: password,
+        smtp_from: r.smtp_from.trim().into(),
+        daily: r.daily,
+    });
+    st.save_settings(s)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn test_notify(State(st): State<Shared>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let n = st.settings.read().unwrap().notify.clone().ok_or_else(|| err(StatusCode::CONFLICT, "set the email first"))?;
+    let (subject, body) = status_mail(&st, "проверочное письмо").await;
+    remote::send_mail(&n, &subject, &body).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// "The farm is online": address, nodes, how to get in.
+async fn status_mail(st: &AppState, reason: &str) -> (String, String) {
+    let ip = remote::public_ip().await;
+    let (nodes, active, controls) = {
+        let rows = st.db.lock().unwrap().list().unwrap_or_default();
+        let live: Vec<_> = rows.iter().filter(|n| n.status != NodeStatus::Retired).collect();
+        let active = live.iter().filter(|n| n.status == NodeStatus::Active).count();
+        let controls: Vec<String> = live.iter().filter(|n| n.control_actual).map(|n| n.name.clone()).collect();
+        (live.len(), active, controls)
+    };
+    let s = st.settings.read().unwrap().clone();
+    let endpoint = s.remote_endpoint.unwrap_or_else(|| "не задан (Панель → Удалённый доступ)".into());
+    let panel = st.election.url.clone().unwrap_or_else(|| format!("{}://<адрес главного узла>:{}", st.cfg.scheme(), st.cfg.port()));
+    let subject = format!("PENTAFRAME: ферма в сети ({active} из {nodes} узлов)");
+    let body = format!(
+        "Ферма PENTAFRAME в сети ({reason}).\n\n\
+         Время (UTC, unix): {}\n\
+         Внешний адрес дома: {}\n\
+         Вход VPN (WireGuard): {endpoint}\n\
+         Узлы: {active} работают из {nodes}\n\
+         Главные узлы: {}\n\
+         VPN-устройств: {}\n\n\
+         Как зайти: включи VPN «PENTAFRAME» на телефоне или ноутбуке, открой панель {panel}\n\
+         и войди с токеном и кодом из приложения 2FA.\n",
+        now(),
+        ip.unwrap_or_else(|| "не удалось узнать".into()),
+        if controls.is_empty() { "—".into() } else { controls.join(", ") },
+        s.vpn_peers.len(),
+    );
+    (subject, body)
+}
+
+/// Leader only: one email after start, then once a day if asked.
+async fn notify_loop(st: Shared) {
+    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(300));
+    loop {
+        tick.tick().await;
+        if !st.election.is_leader() {
+            continue;
+        }
+        let Some(n) = st.settings.read().unwrap().notify.clone() else { continue };
+        let last = *st.last_notify.lock().unwrap();
+        let reason = match last {
+            None => "ферма включилась или сменился главный узел",
+            Some(t) if n.daily && now().saturating_sub(t) >= 86_400 => "ежедневная проверка",
+            _ => continue,
+        };
+        let (subject, body) = status_mail(&st, reason).await;
+        match remote::send_mail(&n, &subject, &body).await {
+            Ok(()) => {
+                *st.last_notify.lock().unwrap() = Some(now());
+                tracing::info!(to = %n.email, "status email sent");
+            }
+            Err(e) => tracing::warn!("status email failed: {e:#}"),
+        }
+    }
+}
+
 async fn leader_info(State(st): State<Shared>) -> Json<LeaderInfo> {
     let s = st.election.snapshot();
     Json(LeaderInfo {
@@ -1362,6 +1632,12 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/nodes/{id}/retire", post(retire))
         .route("/api/v1/nodes/{id}/promote", post(promote))
         .route("/api/v1/nodes/{id}/role", post(set_role))
+        .route("/api/v1/remote", get(get_remote))
+        .route("/api/v1/remote/endpoint", axum::routing::put(set_remote_endpoint))
+        .route("/api/v1/remote/peers", post(add_vpn_peer))
+        .route("/api/v1/remote/peers/{name}", axum::routing::delete(remove_vpn_peer))
+        .route("/api/v1/remote/notify", axum::routing::put(set_notify))
+        .route("/api/v1/remote/notify/test", post(test_notify))
         .route("/api/v1/nodes/{id}/sleep", post(sleep_node))
         .route("/api/v1/nodes/{id}/wake", post(wake_node))
         .route("/api/v1/nodes/{id}/reinstall", post(reinstall_node))
@@ -1469,7 +1745,9 @@ async fn main() -> anyhow::Result<()> {
         http,
         sessions: auth::Sessions::default(),
         totp,
+        last_notify: Mutex::new(None),
     });
+    tokio::spawn(notify_loop(state.clone()));
 
     if state.election.ha {
         tokio::spawn(ha_loop(state.clone()));

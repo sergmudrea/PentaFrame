@@ -43,6 +43,8 @@ pub struct Config {
     pub admin: AdminConfig,
     /// Network boot decisions (install to disk or boot locally), see pxe.rs.
     pub pxe: Option<crate::pxe::PxeConfig>,
+    /// Remote access: WireGuard entrance managed from the panel (deploy/setup-remote.sh).
+    pub remote: Option<crate::remote::RemoteConfig>,
 }
 
 /// Two-factor login for the panel/API (see `pf-registry --init-totp`).

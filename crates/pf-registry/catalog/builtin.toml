@@ -64,3 +64,37 @@ data_path = "/opt/adguardhome/work"
 cpu_millis = 100
 mem_mb = 128
 min_node_ram_gb = 1
+
+[[app]]
+name = "desktop"
+title = "Рабочий стол"
+description = "Удалённая рабочая машина: Linux-рабочий стол (XFCE) прямо в браузере. Файлы сохраняются. Открывать через VPN; логин pf, пароль в панели"
+image = "lscr.io/linuxserver/webtop:debian-xfce"
+container_port = 3000
+node_port = 30300
+data_path = "/config"
+cpu_millis = 1000
+mem_mb = 2048
+min_node_ram_gb = 4
+shm_mb = 1024
+secret_env = ["PASSWORD"]
+[app.env]
+CUSTOM_USER = "pf"
+PUID = "1000"
+PGID = "1000"
+TZ = "Etc/UTC"
+
+[[app]]
+name = "rustdesk"
+title = "Свой RustDesk"
+description = "Сервер RustDesk (аналог AnyDesk): удалённый экран, файлы и туннели к компьютерам через вашу ферму. Ключ сервера — в логах"
+image = "rustdesk/rustdesk-server-s6:latest"
+container_port = 21116
+node_port = 31116
+data_path = "/data"
+cpu_millis = 100
+mem_mb = 128
+min_node_ram_gb = 2
+host_network = true
+[app.env]
+ENCRYPTED_ONLY = "1"

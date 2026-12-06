@@ -88,6 +88,15 @@ pub struct App {
     pub prefer_role: Option<String>,
     #[serde(default)]
     pub env: std::collections::BTreeMap<String, String>,
+    /// Size of /dev/shm (desktops and browsers need more than the default 64 MB).
+    #[serde(default)]
+    pub shm_mb: u32,
+    /// Use the node's network directly (many ports, UDP: RustDesk).
+    #[serde(default)]
+    pub host_network: bool,
+    /// Env vars the farm fills with a generated password at install; shown in the panel.
+    #[serde(default)]
+    pub secret_env: Vec<String>,
 }
 
 fn default_app_cpu() -> u32 {
@@ -194,10 +203,15 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
         }
     });
     let mut volumes = vec![];
+    let mut mounts = vec![];
+    if app.shm_mb > 0 {
+        mounts.push(json!({ "name": "shm", "mountPath": "/dev/shm" }));
+        volumes.push(json!({ "name": "shm", "emptyDir": { "medium": "Memory", "sizeLimit": format!("{}Mi", app.shm_mb) } }));
+    }
     if let Some(path) = &app.data_path {
         match storage {
             Storage::Local => {
-                container["volumeMounts"] = json!([{ "name": "data", "mountPath": path }]);
+                mounts.push(json!({ "name": "data", "mountPath": path }));
                 volumes.push(json!({
                     "name": "data",
                     "hostPath": { "path": format!("{data_root}/{}", app.name), "type": "DirectoryOrCreate" }
@@ -205,12 +219,15 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
             }
             Storage::Nfs { server, path: export } => {
                 // subPath: kubelet creates <export>/<app> on first use.
-                container["volumeMounts"] = json!([{ "name": "data", "mountPath": path, "subPath": app.name }]);
+                mounts.push(json!({ "name": "data", "mountPath": path, "subPath": app.name }));
                 volumes.push(json!({ "name": "data", "nfs": { "server": server, "path": export } }));
             }
         }
     }
-    let deployment = json!({
+    if !mounts.is_empty() {
+        container["volumeMounts"] = json!(mounts);
+    }
+    let mut deployment = json!({
         "apiVersion": "apps/v1",
         "kind": "Deployment",
         "metadata": { "name": app.name, "namespace": APPS_NS, "labels": labels },
@@ -229,6 +246,11 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
             }
         }
     });
+    if app.host_network {
+        let spec = &mut deployment["spec"]["template"]["spec"];
+        spec["hostNetwork"] = json!(true);
+        spec["dnsPolicy"] = json!("ClusterFirstWithHostNet");
+    }
     let service = json!({
         "apiVersion": "v1",
         "kind": "Service",
@@ -356,6 +378,9 @@ pub struct AppStatus {
     pub installed: bool,
     pub ready: bool,
     pub node: Option<String>,
+    /// Generated passwords (secret_env) of an installed app.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub secrets: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -500,7 +525,7 @@ impl Kube {
         if self.cfg.dry_run_dir.is_some() {
             for app in catalog {
                 let installed = self.dry_file("app", &app.name).map_or(false, |p| p.exists());
-                out.push(AppStatus { app: app.clone(), installed, ready: installed, node: None });
+                out.push(AppStatus { app: app.clone(), installed, ready: installed, node: None, secrets: Default::default() });
             }
             return Ok(out);
         }
@@ -519,7 +544,7 @@ impl Kube {
             let node = pods["items"].as_array().into_iter().flatten()
                 .find(|p| p["metadata"]["labels"]["app.kubernetes.io/name"] == app.name.as_str())
                 .and_then(|p| p["spec"]["nodeName"].as_str().map(str::to_string));
-            out.push(AppStatus { app: app.clone(), installed: dep.is_some(), ready, node });
+            out.push(AppStatus { app: app.clone(), installed: dep.is_some(), ready, node, secrets: Default::default() });
         }
         Ok(out)
     }

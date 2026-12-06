@@ -29,3 +29,7 @@ ed25519-dalek = "2"
 hmac = "0.12"
 sha1 = "0.10"
 data-encoding = "2"
+# Remote access: WireGuard keys, QR codes for phones, "farm is online" emails.
+x25519-dalek = { version = "2", features = ["static_secrets", "getrandom"] }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls", "hostname"] }

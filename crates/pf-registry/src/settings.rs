@@ -23,6 +23,16 @@ pub struct Settings {
     pub storage_device: Option<String>,
     #[serde(default)]
     pub custom_apps: Vec<App>,
+    /// Address of the farm on the internet for VPN devices, "home.example.org:51820".
+    #[serde(default)]
+    pub remote_endpoint: Option<String>,
+    #[serde(default)]
+    pub vpn_peers: Vec<crate::remote::VpnPeer>,
+    #[serde(default)]
+    pub notify: Option<crate::remote::Notify>,
+    /// Generated passwords of installed apps (app -> env var -> value).
+    #[serde(default)]
+    pub app_secrets: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
 }
 
 /// Anything on the LAN that is not a farm node: a NAS, printer, camera, a GPU
