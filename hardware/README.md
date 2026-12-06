@@ -7,3 +7,7 @@
 - Lenovo ThinkCentre M700/M900 Tiny
 - Dell OptiPlex Micro
 - HP EliteDesk / ProDesk Mini
+
+## Док-станция
+
+Сменные лотки, спиральные кабели, общая шина 48 В, две физические сети: [dock/](dock/README.md).
