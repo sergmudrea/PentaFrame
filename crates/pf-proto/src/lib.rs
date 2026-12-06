@@ -263,6 +263,54 @@ pub struct Heartbeat {
     /// RustDesk ID of this computer, if RustDesk is installed.
     #[serde(default)]
     pub rustdesk_id: Option<String>,
+    /// Space of the disk the farm keeps its programs and data on.
+    #[serde(default)]
+    pub disk: Option<DiskUse>,
+    /// The owner allowed the farm to run commands on this computer (hosts: off by default).
+    #[serde(default)]
+    pub accepts_commands: bool,
+    /// Results of commands the farm asked this computer to run.
+    #[serde(default)]
+    pub exec_results: Vec<ExecResult>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct DiskUse {
+    pub total_mb: u64,
+    pub free_mb: u64,
+}
+
+impl DiskUse {
+    pub fn used_percent(&self) -> u64 {
+        (self.total_mb.saturating_sub(self.free_mb) * 100).checked_div(self.total_mb).unwrap_or(0)
+    }
+}
+
+/// Space on the filesystem holding `path` (via `df`; Unix only).
+pub fn disk_use(path: &str) -> Option<DiskUse> {
+    if cfg!(windows) {
+        return None;
+    }
+    let out = std::process::Command::new("df").args(["-Pk", path]).output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let f: Vec<&str> = text.lines().nth(1)?.split_whitespace().collect();
+    let total: u64 = f.get(1)?.parse().ok()?;
+    let free: u64 = f.get(3)?.parse().ok()?;
+    Some(DiskUse { total_mb: total / 1024, free_mb: free / 1024 })
+}
+
+/// A command for a computer that is not a k3s node (Windows, macOS hosts), run by its agent.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ExecRequest {
+    pub id: String,
+    pub command: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ExecResult {
+    pub id: String,
+    pub code: i32,
+    pub output: String,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -367,6 +415,9 @@ pub struct HeartbeatReply {
     /// everything else is unshared. None: an old registry, leave USB alone.
     #[serde(default)]
     pub usb_share: Option<Vec<String>>,
+    /// Commands to run now (hosts that accept commands).
+    #[serde(default)]
+    pub exec: Vec<ExecRequest>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -461,6 +512,12 @@ pub struct NodeInfo {
     /// Laptops: latest battery report.
     #[serde(default)]
     pub battery: Option<Battery>,
+    /// Latest report of the farm's disk on this computer.
+    #[serde(default)]
+    pub disk: Option<DiskUse>,
+    /// Takes commands from the farm (hosts only when their owner allowed it).
+    #[serde(default)]
+    pub accepts_commands: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

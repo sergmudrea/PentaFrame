@@ -29,6 +29,9 @@ node-name: "$NAME"
 kubelet-arg:
   - "container-log-max-size=10Mi"
   - "container-log-max-files=2"
+  # Unused program images are cleared earlier, so a small disk keeps room for new apps.
+  - "image-gc-high-threshold=75"
+  - "image-gc-low-threshold=60"
 # Pod traffic between nodes goes through WireGuard: encrypted on the wire.
 flannel-backend: wireguard-native
 secrets-encryption: true

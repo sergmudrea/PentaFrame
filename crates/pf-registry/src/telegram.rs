@@ -224,6 +224,23 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
     } else {
         tgcmd::wiz_input(st, chat, ui_ru, text)
     };
+    let routed = if step.is_some() { tgcmd::Route::Ai(text.to_string()) } else { tgcmd::route(text) };
+    let text = match routed {
+        tgcmd::Route::NodeHelp(n) => {
+            send(st, t, chat, &tgcmd::node_help(st, &n, ui_ru), None).await;
+            return;
+        }
+        tgcmd::Route::Shell { command, .. } if command.is_empty() => {
+            send(st, t, chat, if ui_ru { "Пример: df -h · @узел apt install -y htop" } else { "Example: df -h · @node apt install -y htop" }, None).await;
+            return;
+        }
+        tgcmd::Route::Shell { node, command } => {
+            ask_code(st, t, chat, ui_ru, tgcmd::Danger::Shell { node, command }).await;
+            return;
+        }
+        tgcmd::Route::Farm(x) | tgcmd::Route::Ai(x) => x,
+    };
+    let text = text.as_str();
     let r = match step {
         Some(r) => Some(r),
         None if text.starts_with('/') && !matches!(text, "/new" | "/stop") => tgcmd::handle(st, chat, text, ui_ru).await,

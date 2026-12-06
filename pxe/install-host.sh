@@ -66,6 +66,7 @@ YAML
   </array>
   <key>EnvironmentVariables</key><dict>
     <key>PF_VM_USER</key><string>$VMUSER</string>
+    <key>PF_ALLOW_COMMANDS</key><string>${PF_ALLOW_COMMANDS:-}</string>
     <key>PATH</key><string>$(dirname "$BREW"):/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>RunAtLoad</key><true/>

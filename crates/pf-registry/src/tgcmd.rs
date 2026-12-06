@@ -58,11 +58,18 @@ pub fn help(ru: bool) -> String {
     let names: Vec<&str> = presets::AI.iter().filter(|p| !p.local).map(|p| p.id).collect();
     if ru {
         format!(
-            "Пиши задачу обычным текстом — ассистент сделает её на ферме.\n\n\
-             Разговор: /new — новый, /stop — остановить.\n\
+            "Куда идёт строка:\n\
+             • /команда — ферме: /help, /status, /apps, /install files\n\
+             • @имя команда — этому компьютеру: @pc1 apt install -y htop, @pc1 df -h, @win dir C:\\\n\
+             • @имя /help — что это за компьютер и что на нём работает\n\
+             • df -h, ping, apt, nmap… (или $ команда) — главному компьютеру фермы\n\
+             • /install files @pc1 — приложение на нужный компьютер\n\
+             • обычный текст — задача ИИ: «поставь Nextcloud на /srv/cloud»\n\n\
+             Разговор с ИИ: /new — новый, /stop — остановить.\n\
              Ферма: /status, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.\n\
              Программы: /run [@узел] команда — в окне; /run kali: команда или /shell kali — внутри Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh [@узел] команда — выполнить разово.\n\
-             🔐 Опасное (разрешить шаг, /remove) — только с двухфакторным входом: каждый раз спрошу код из приложения.\n\n\
+             Камеры: /recorder — видеорегистратор (место, режим, камеры).\n\
+             🔐 Опасное (команды компьютерам, разрешить шаг, /remove) — в Telegram только с двухфакторным входом: каждый раз спрошу код из приложения.\n\n\
              🤖 ИИ — проще всего по шагам: /ai без параметров (я спрошу сервис, ключ и модель; сообщение с ключом сотру).\n\
              Или одной строкой:\n\
              /key sk-… — основной ключ DeepSeek\n\
@@ -82,10 +89,17 @@ pub fn help(ru: bool) -> String {
         )
     } else {
         format!(
-            "Write a task in plain text and the assistant does it on the farm.\n\n\
-             Conversation: /new, /stop.\nFarm: /status, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.\n\
+            "Where a line goes:\n\
+             • /command — the farm: /help, /status, /apps, /install files\n\
+             • @name command — that computer: @pc1 apt install -y htop, @pc1 df -h, @win dir C:\\\n\
+             • @name /help — what that computer is and what works there\n\
+             • df -h, ping, apt, nmap… (or $ command) — the farm's main computer\n\
+             • /install files @pc1 — an app on the computer you pick\n\
+             • plain text — a task for the AI: \"install Nextcloud on /srv/cloud\"\n\n\
+             AI conversation: /new, /stop.\nFarm: /status, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.\n\
              Programs: /run [@node] command in a window; /run kali: command or /shell kali — inside Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh [@node] command — run once.\n\
-             🔐 Dangerous things (allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.\n\n\
+             Cameras: /recorder — the camera recorder (space, mode, cameras).\n\
+             🔐 Dangerous things (commands for computers, allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.\n\n\
              🤖 AI — easiest step by step: /ai alone (I ask for the service, key and model; I delete the key message).\n\
              Or in one line:\n\
              /key sk-… — the main DeepSeek key\n\
@@ -728,7 +742,7 @@ fn devices(st: &AppState, ru: bool) -> String {
 
 fn access(st: &AppState, ru: bool) -> String {
     let s = st.settings.read().unwrap().clone();
-    let vpn_on = st.cfg.remote.as_ref().is_some_and(|c| remote::server_public(c).is_some());
+    let vpn_on = st.remote_cfg().as_ref().is_some_and(|c| remote::server_public(c).is_some());
     let mut out = vec![];
     out.push(if vpn_on {
         format!("🛡 VPN: {} · {} {}", if ru { "включён" } else { "on" }, s.vpn_peers.len(), if ru { "устройств" } else { "devices" })
@@ -865,13 +879,13 @@ pub fn welcome(st: &AppState, ru: bool) -> String {
         (true, false) => "👋 I am the PENTAFRAME farm assistant. Write a task in plain text or pick a section below. All commands: /help".into(),
         (false, true) => "👋 Я ассистент фермы PENTAFRAME. Сначала подключи ИИ — одной командой (ключ я сразу сотру из чата):\n\n\
             /key sk-… — DeepSeek (основной)\n\
-            /ai openrouter ключ модель — или другой: openai, anthropic, gemini, groq, mistral, xai, qwen, kimi…\n\n\
-            Ферму можно смотреть уже сейчас — кнопки ниже. Все команды: /help"
+            /ai — выбрать из 20 сервисов по шагам (или 🏠 Ollama на своём компьютере)\n\n\
+            Без ИИ уже работает: команды ферме (/status, /install files), компьютерам (df -h, @имя apt install -y htop) и кнопки ниже. Все команды: /help"
             .into(),
         (false, false) => "👋 I am the PENTAFRAME farm assistant. First connect an AI with one command (I delete the key from the chat at once):\n\n\
             /key sk-… — DeepSeek (main)\n\
-            /ai openrouter key model — or another one: openai, anthropic, gemini, groq, mistral, xai, qwen, kimi…\n\n\
-            You can look at the farm right away with the buttons below. All commands: /help"
+            /ai — pick one of 20 services step by step (or 🏠 Ollama on your own computer)\n\n\
+            Without an AI these work already: farm commands (/status, /install files), computer commands (df -h, @name apt install -y htop) and the buttons below. All commands: /help"
             .into(),
     }
 }
@@ -1333,5 +1347,308 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
             },
             secret,
         ),
+    }
+}
+
+// ---------- one input for everything: who gets a line ----------
+
+/// Commands of the farm itself (the menu); everything else after "/" is a program.
+pub const FARM_CMDS: &[&str] = &[
+    "help", "commands", "menu", "start", "nodes", "devices", "access", "settings", "key", "ai", "ais", "delai", "mcp", "mcps", "delmcp", "lang", "status",
+    "tasks", "apps", "install", "remove", "update", "programs", "run", "shell", "sh", "logs", "kill", "recorder", "cancel", "new", "stop",
+];
+
+/// First words that are programs on a computer, not a request to the AI.
+pub const SHELL_WORDS: &[&str] = &[
+    "ls",
+    "cd",
+    "pwd",
+    "cat",
+    "less",
+    "head",
+    "tail",
+    "grep",
+    "find",
+    "df",
+    "du",
+    "free",
+    "top",
+    "htop",
+    "btop",
+    "ps",
+    "pkill",
+    "killall",
+    "uname",
+    "uptime",
+    "whoami",
+    "id",
+    "ip",
+    "ifconfig",
+    "ping",
+    "traceroute",
+    "tracepath",
+    "mtr",
+    "dig",
+    "nslookup",
+    "host",
+    "curl",
+    "wget",
+    "ss",
+    "netstat",
+    "nmap",
+    "masscan",
+    "tcpdump",
+    "tshark",
+    "arp",
+    "apt",
+    "apt-get",
+    "apt-cache",
+    "dpkg",
+    "dnf",
+    "yum",
+    "rpm",
+    "pacman",
+    "apk",
+    "zypper",
+    "snap",
+    "flatpak",
+    "brew",
+    "systemctl",
+    "journalctl",
+    "service",
+    "docker",
+    "podman",
+    "kubectl",
+    "k3s",
+    "crictl",
+    "man",
+    "which",
+    "whereis",
+    "lsblk",
+    "lscpu",
+    "lsusb",
+    "lspci",
+    "lsof",
+    "mount",
+    "umount",
+    "sudo",
+    "chmod",
+    "chown",
+    "mkdir",
+    "rmdir",
+    "rm",
+    "cp",
+    "mv",
+    "ln",
+    "touch",
+    "echo",
+    "tar",
+    "zip",
+    "unzip",
+    "gzip",
+    "python3",
+    "python",
+    "pip",
+    "pip3",
+    "node",
+    "npm",
+    "git",
+    "nano",
+    "vim",
+    "vi",
+    "sensors",
+    "nmcli",
+    "iw",
+    "iwconfig",
+    "hostname",
+    "hostnamectl",
+    "date",
+    "timedatectl",
+    "dmesg",
+    "env",
+    "export",
+    "wc",
+    "sort",
+    "uniq",
+    "awk",
+    "sed",
+    "ssh",
+    "scp",
+    "rsync",
+    "openssl",
+    "smartctl",
+    "nvidia-smi",
+    "reboot",
+    "shutdown",
+    "poweroff",
+    "ipconfig",
+    "dir",
+    "tasklist",
+    "taskkill",
+    "systeminfo",
+    "winget",
+    "choco",
+    "scoop",
+    "powershell",
+    "pwsh",
+    "cmd",
+    "netsh",
+    "sc",
+    "wmic",
+    "type",
+    "cls",
+    "get-process",
+    "get-service",
+    "get-childitem",
+    "get-netipaddress",
+    "get-computerinfo",
+    "test-netconnection",
+    "stop-process",
+    "restart-computer",
+    "get-volume",
+];
+
+/// Where a line typed into the console (or the Telegram chat) goes.
+#[derive(Debug, PartialEq)]
+pub enum Route {
+    /// A farm command ("/install files @node"), handled by `handle`.
+    Farm(String),
+    /// A program to run on a computer ("" = the main one).
+    Shell { node: String, command: String },
+    /// "@node /help": what that computer is and what works there.
+    NodeHelp(String),
+    /// Anything else: the AI.
+    Ai(String),
+}
+
+/// "/help" farm, "@pc /help" that computer, "/apt install x" or "apt install x" a program on the
+/// main computer, "@pc apt install x" on that one, "$ cmd" always a program, other text the AI.
+pub fn route(text: &str) -> Route {
+    let text = text.trim();
+    let (node, rest) = match text.split_once(char::is_whitespace) {
+        Some((n, rest)) if n.starts_with('@') && n.len() > 1 => (n[1..].to_string(), rest.trim()),
+        _ if text.starts_with('@') && !text.contains(' ') && text.len() > 1 => (text[1..].to_string(), ""),
+        _ => (String::new(), text),
+    };
+    if !node.is_empty() && rest.is_empty() {
+        return Route::NodeHelp(node);
+    }
+    if let Some(cmd) = rest.strip_prefix('$').or_else(|| rest.strip_prefix('!')) {
+        return Route::Shell { node, command: cmd.trim().to_string() };
+    }
+    if let Some(body) = rest.strip_prefix('/') {
+        let word = body.split_whitespace().next().unwrap_or("").split('@').next().unwrap_or("").to_lowercase();
+        if !node.is_empty() && matches!(word.as_str(), "help" | "commands" | "start" | "menu" | "") {
+            return Route::NodeHelp(node);
+        }
+        if FARM_CMDS.contains(&word.as_str()) {
+            return Route::Farm(if node.is_empty() { rest.to_string() } else { format!("{rest} @{node}") });
+        }
+        if SHELL_WORDS.contains(&word.as_str()) || !node.is_empty() {
+            return Route::Shell { node, command: body.trim().to_string() };
+        }
+        return Route::Farm(rest.to_string());
+    }
+    if !node.is_empty() {
+        return Route::Shell { node, command: rest.to_string() };
+    }
+    let first = rest.split_whitespace().next().unwrap_or("").to_lowercase();
+    let cyrillic = rest.chars().any(|c| ('\u{400}'..='\u{4ff}').contains(&c));
+    if !cyrillic && !rest.contains('\n') && (SHELL_WORDS.contains(&first.as_str()) || first.starts_with("./")) {
+        return Route::Shell { node, command: rest.to_string() };
+    }
+    Route::Ai(rest.to_string())
+}
+
+/// "@node /help": the computer, how to talk to it, examples for its system.
+pub fn node_help(st: &AppState, name: &str, ru: bool) -> String {
+    let rows = st.db.lock().unwrap().list().unwrap_or_default();
+    let Some(n) = rows.iter().find(|n| n.name.eq_ignore_ascii_case(name) && n.status != NodeStatus::Retired) else {
+        let names: Vec<String> = rows.iter().filter(|n| n.status == NodeStatus::Active).map(|n| format!("@{}", n.name)).collect();
+        return if ru {
+            format!("Нет компьютера «{name}». В ферме: {}", if names.is_empty() { "пока только главный".into() } else { names.join(", ") })
+        } else {
+            format!("No computer \"{name}\". In the farm: {}", if names.is_empty() { "only the main one so far".into() } else { names.join(", ") })
+        };
+    };
+    let p = &n.passport;
+    let os = format!("{} {}", p.os, p.os_version).trim().to_string();
+    let osl = os.to_lowercase();
+    let at = format!("@{}", n.name);
+    let (pkg, ex): (&str, &str) = if n.host.is_some() && p.os == "windows" {
+        ("winget install VideoLAN.VLC", "Get-Process | Sort CPU -desc | Select -first 5")
+    } else if n.host.is_some() && p.os == "macos" {
+        ("brew install htop", "top -l 1 | head -12")
+    } else if osl.contains("fedora") || osl.contains("rhel") || osl.contains("centos") || osl.contains("rocky") {
+        ("dnf install -y htop", "df -h")
+    } else if osl.contains("arch") {
+        ("pacman -S --noconfirm htop", "df -h")
+    } else if osl.contains("alpine") {
+        ("apk add htop", "df -h")
+    } else {
+        ("apt install -y htop", "df -h")
+    };
+    let live = st.live.lock().unwrap().get(&n.node_id).copied();
+    let accepts = n.host.is_none() || live.is_some_and(|l| l.1);
+    let disk = live
+        .and_then(|l| l.0)
+        .map(|d| format!(" · {} {}/{} GB ({}%)", if ru { "диск" } else { "disk" }, (d.total_mb - d.free_mb) / 1024, d.total_mb / 1024, d.used_percent()))
+        .unwrap_or_default();
+    let head = format!(
+        "🖥 {at} — {os}, {}, {} {} {} GB RAM{disk}{}",
+        p.cpu_model,
+        p.cpu_threads,
+        if ru { "потоков," } else { "threads," },
+        p.ram_mb / 1024,
+        if n.status == NodeStatus::Active {
+            ""
+        } else if ru {
+            " · не в работе"
+        } else {
+            " · not active"
+        }
+    );
+    if n.host.is_some() && !accepts {
+        return if ru {
+            format!("{head}\n\nЭто личный компьютер владельца ({os}): команды фермы на нём выключены. Включить: на нём заново поставить агент с PF_ALLOW_COMMANDS=1 (Windows: $env:PF_ALLOW_COMMANDS='1' перед установкой).")
+        } else {
+            format!(
+                "{head}\n\nThe owner's own computer ({os}): farm commands are off there. Switch on: install the agent on it again with PF_ALLOW_COMMANDS=1."
+            )
+        };
+    }
+    let farm = if n.host.is_some() {
+        String::new()
+    } else if ru {
+        format!("\n/install files {at} — поставить приложение на этот компьютер\n/run {at} htop — программа в окне\n/shell kali {at} — консоль Kali на нём")
+    } else {
+        format!("\n/install files {at} — put an app on this computer\n/run {at} htop — a program in a window\n/shell kali {at} — a Kali console on it")
+    };
+    if ru {
+        format!("{head}\n\nКоманда этому компьютеру — начните строку с {at}:\n{at} {ex}\n{at} /{pkg} — то же со слешем\n{at} $ любая команда{farm}\n\nБез {at} команда идёт на главный компьютер, а обычный текст — ИИ.")
+    } else {
+        format!("{head}\n\nA command for this computer — start the line with {at}:\n{at} {ex}\n{at} /{pkg} — the same with a slash\n{at} $ any command{farm}\n\nWithout {at} a command goes to the main computer, and plain text to the AI.")
+    }
+}
+
+#[cfg(test)]
+mod route_tests {
+    use super::*;
+
+    #[test]
+    fn lines_go_where_they_belong() {
+        assert_eq!(route("/help"), Route::Farm("/help".into()));
+        assert_eq!(route("@pc1 /help"), Route::NodeHelp("pc1".into()));
+        assert_eq!(route("@pc1"), Route::NodeHelp("pc1".into()));
+        assert_eq!(route("/install files"), Route::Farm("/install files".into()));
+        assert_eq!(route("@pc1 /install files"), Route::Farm("/install files @pc1".into()));
+        assert_eq!(route("@pc1 /apt install htop"), Route::Shell { node: "pc1".into(), command: "apt install htop".into() });
+        assert_eq!(route("/apt install htop"), Route::Shell { node: "".into(), command: "apt install htop".into() });
+        assert_eq!(route("@win dir C:\\"), Route::Shell { node: "win".into(), command: "dir C:\\".into() });
+        assert_eq!(route("man ls"), Route::Shell { node: "".into(), command: "man ls".into() });
+        assert_eq!(route("$ echo hi"), Route::Shell { node: "".into(), command: "echo hi".into() });
+        assert_eq!(route("ip адрес фермы?"), Route::Ai("ip адрес фермы?".into()));
+        assert_eq!(route("поставь nextcloud"), Route::Ai("поставь nextcloud".into()));
+        assert_eq!(route("/nosuch"), Route::Farm("/nosuch".into()));
     }
 }

@@ -19,28 +19,215 @@ pub struct AiPreset {
     pub key_page: &'static str,
     /// A model name to start with (empty: see the service's list).
     pub model: &'static str,
+    /// Models to pick from, with their kind: fast, smart, code, reason, search, small.
+    /// The service's own full list is one button away ("load from the service").
+    pub models: &'static [(&'static str, &'static str)],
 }
 
-const fn cloud(id: &'static str, title: &'static str, url: &'static str, key_page: &'static str, model: &'static str) -> AiPreset {
-    AiPreset { id, title, url, key: true, local: false, key_page, model }
+const fn cloud(id: &'static str, title: &'static str, url: &'static str, key_page: &'static str, models: &'static [(&'static str, &'static str)]) -> AiPreset {
+    AiPreset { id, title, url, key: true, local: false, key_page, model: models[0].0, models }
 }
 const fn home(id: &'static str, title: &'static str, url: &'static str, model: &'static str) -> AiPreset {
-    AiPreset { id, title, url, key: false, local: true, key_page: "", model }
+    AiPreset { id, title, url, key: false, local: true, key_page: "", model, models: LOCAL }
 }
 
+/// Models that run on the farm's own computers (Ollama names; "hf.co/..." pulls a GGUF
+/// from Hugging Face). Kind: the memory a computer needs for it.
+pub const LOCAL: &[(&str, &str)] = &[
+    ("qwen3:1.7b", "2 GB"),
+    ("qwen3:4b", "4 GB"),
+    ("qwen3:8b", "8 GB"),
+    ("qwen3:14b", "12 GB"),
+    ("qwen3:30b", "24 GB"),
+    ("gemma3:1b", "2 GB"),
+    ("gemma3:4b", "4 GB"),
+    ("gemma3:12b", "12 GB"),
+    ("llama3.2:3b", "4 GB"),
+    ("llama3.1:8b", "8 GB"),
+    ("phi4-mini", "4 GB"),
+    ("phi4", "12 GB"),
+    ("mistral:7b", "8 GB"),
+    ("deepseek-r1:7b", "8 GB"),
+    ("deepseek-r1:14b", "12 GB"),
+    ("qwen2.5-coder:7b", "8 GB"),
+    ("qwen2.5-coder:14b", "12 GB"),
+    ("granite3.3:8b", "8 GB"),
+    ("gpt-oss:20b", "16 GB"),
+    ("smollm2:1.7b", "2 GB"),
+    ("hf.co/unsloth/Qwen3-4B-GGUF:Q4_K_M", "4 GB"),
+    ("hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M", "4 GB"),
+    ("hf.co/unsloth/gemma-3-4b-it-GGUF:Q4_K_M", "4 GB"),
+    ("hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M", "8 GB"),
+];
+
 pub const AI: &[AiPreset] = &[
-    cloud("deepseek", "DeepSeek", "https://api.deepseek.com", "platform.deepseek.com/api_keys", "deepseek-flash"),
-    cloud("openai", "OpenAI", "https://api.openai.com/v1", "platform.openai.com/api-keys", ""),
-    cloud("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openrouter.ai/keys", ""),
-    cloud("anthropic", "Anthropic (Claude)", "https://api.anthropic.com/v1", "console.anthropic.com/settings/keys", ""),
-    cloud("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "aistudio.google.com/apikey", ""),
-    cloud("groq", "Groq", "https://api.groq.com/openai/v1", "console.groq.com/keys", ""),
-    cloud("mistral", "Mistral", "https://api.mistral.ai/v1", "console.mistral.ai/api-keys", ""),
-    cloud("xai", "xAI (Grok)", "https://api.x.ai/v1", "console.x.ai", ""),
-    cloud("together", "Together AI", "https://api.together.xyz/v1", "api.together.ai/settings/api-keys", ""),
-    cloud("perplexity", "Perplexity", "https://api.perplexity.ai", "perplexity.ai/settings/api", ""),
-    cloud("qwen", "Qwen (Alibaba)", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "modelstudio.console.alibabacloud.com", ""),
-    cloud("kimi", "Kimi (Moonshot)", "https://api.moonshot.ai/v1", "platform.moonshot.ai/console/api-keys", ""),
+    cloud(
+        "deepseek",
+        "DeepSeek",
+        "https://api.deepseek.com",
+        "platform.deepseek.com/api_keys",
+        &[("deepseek-flash", "fast"), ("deepseek-v4-pro", "smart"), ("deepseek-chat", "fast"), ("deepseek-reasoner", "reason")],
+    ),
+    cloud(
+        "openai",
+        "OpenAI",
+        "https://api.openai.com/v1",
+        "platform.openai.com/api-keys",
+        &[("gpt-5-mini", "fast"), ("gpt-5", "smart"), ("gpt-5-nano", "small"), ("gpt-4.1", "code"), ("o4-mini", "reason")],
+    ),
+    cloud(
+        "anthropic",
+        "Anthropic (Claude)",
+        "https://api.anthropic.com/v1",
+        "console.anthropic.com/settings/keys",
+        &[("claude-sonnet-5-5", "smart"), ("claude-haiku-5-5", "fast"), ("claude-opus-5-5", "reason")],
+    ),
+    cloud(
+        "gemini",
+        "Google Gemini",
+        "https://generativelanguage.googleapis.com/v1beta/openai",
+        "aistudio.google.com/apikey",
+        &[("gemini-2.5-flash", "fast"), ("gemini-2.5-pro", "smart"), ("gemini-2.5-flash-lite", "small"), ("gemini-3-pro-preview", "reason")],
+    ),
+    cloud(
+        "openrouter",
+        "OpenRouter (hundreds of models)",
+        "https://openrouter.ai/api/v1",
+        "openrouter.ai/keys",
+        &[
+            ("deepseek/deepseek-chat", "fast"),
+            ("openai/gpt-5-mini", "smart"),
+            ("google/gemini-2.5-flash", "fast"),
+            ("qwen/qwen3-coder", "code"),
+            ("meta-llama/llama-3.3-70b-instruct", "smart"),
+        ],
+    ),
+    cloud(
+        "groq",
+        "Groq (very fast)",
+        "https://api.groq.com/openai/v1",
+        "console.groq.com/keys",
+        &[
+            ("llama-3.3-70b-versatile", "smart"),
+            ("llama-3.1-8b-instant", "fast"),
+            ("openai/gpt-oss-120b", "reason"),
+            ("openai/gpt-oss-20b", "fast"),
+            ("qwen/qwen3-32b", "code"),
+        ],
+    ),
+    cloud(
+        "mistral",
+        "Mistral",
+        "https://api.mistral.ai/v1",
+        "console.mistral.ai/api-keys",
+        &[
+            ("mistral-medium-latest", "smart"),
+            ("mistral-small-latest", "fast"),
+            ("mistral-large-latest", "smart"),
+            ("codestral-latest", "code"),
+            ("magistral-medium-latest", "reason"),
+        ],
+    ),
+    cloud("xai", "xAI (Grok)", "https://api.x.ai/v1", "console.x.ai", &[("grok-4", "smart"), ("grok-3-mini", "fast"), ("grok-code-fast-1", "code")]),
+    cloud(
+        "together",
+        "Together AI",
+        "https://api.together.xyz/v1",
+        "api.together.ai/settings/api-keys",
+        &[
+            ("meta-llama/Llama-3.3-70B-Instruct-Turbo", "smart"),
+            ("deepseek-ai/DeepSeek-V3", "smart"),
+            ("Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8", "code"),
+            ("openai/gpt-oss-120b", "reason"),
+        ],
+    ),
+    cloud(
+        "perplexity",
+        "Perplexity (web search)",
+        "https://api.perplexity.ai",
+        "perplexity.ai/settings/api",
+        &[("sonar", "search"), ("sonar-pro", "search"), ("sonar-reasoning-pro", "reason"), ("sonar-deep-research", "search")],
+    ),
+    cloud(
+        "qwen",
+        "Qwen (Alibaba)",
+        "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+        "modelstudio.console.alibabacloud.com",
+        &[("qwen-plus", "smart"), ("qwen-turbo", "fast"), ("qwen-max", "smart"), ("qwen3-coder-plus", "code")],
+    ),
+    cloud(
+        "kimi",
+        "Kimi (Moonshot)",
+        "https://api.moonshot.ai/v1",
+        "platform.moonshot.ai/console/api-keys",
+        &[("kimi-k2-0905-preview", "smart"), ("kimi-k2-turbo-preview", "fast"), ("kimi-latest", "smart")],
+    ),
+    cloud(
+        "zai",
+        "Z.ai (GLM)",
+        "https://api.z.ai/api/paas/v4",
+        "z.ai/manage-apikey/apikey-list",
+        &[("glm-4.6", "smart"), ("glm-4.5", "smart"), ("glm-4.5-air", "fast")],
+    ),
+    cloud(
+        "fireworks",
+        "Fireworks AI",
+        "https://api.fireworks.ai/inference/v1",
+        "fireworks.ai/account/api-keys",
+        &[
+            ("accounts/fireworks/models/deepseek-v3", "smart"),
+            ("accounts/fireworks/models/llama-v3p3-70b-instruct", "smart"),
+            ("accounts/fireworks/models/qwen3-coder-480b-a35b-instruct", "code"),
+            ("accounts/fireworks/models/gpt-oss-120b", "reason"),
+        ],
+    ),
+    cloud(
+        "cerebras",
+        "Cerebras (very fast)",
+        "https://api.cerebras.ai/v1",
+        "cloud.cerebras.ai",
+        &[("llama-3.3-70b", "smart"), ("llama3.1-8b", "fast"), ("gpt-oss-120b", "reason"), ("qwen-3-32b", "code")],
+    ),
+    cloud(
+        "sambanova",
+        "SambaNova",
+        "https://api.sambanova.ai/v1",
+        "cloud.sambanova.ai/apis",
+        &[("Meta-Llama-3.3-70B-Instruct", "smart"), ("DeepSeek-V3-0324", "smart"), ("Qwen3-32B", "code")],
+    ),
+    cloud(
+        "deepinfra",
+        "DeepInfra",
+        "https://api.deepinfra.com/v1/openai",
+        "deepinfra.com/dash/api_keys",
+        &[("meta-llama/Llama-3.3-70B-Instruct", "smart"), ("deepseek-ai/DeepSeek-V3", "smart"), ("Qwen/Qwen3-Coder-480B-A35B-Instruct", "code")],
+    ),
+    cloud(
+        "nvidia",
+        "NVIDIA NIM",
+        "https://integrate.api.nvidia.com/v1",
+        "build.nvidia.com",
+        &[
+            ("meta/llama-3.3-70b-instruct", "smart"),
+            ("deepseek-ai/deepseek-r1", "reason"),
+            ("qwen/qwen3-coder-480b-a35b-instruct", "code"),
+            ("nvidia/llama-3.3-nemotron-super-49b-v1", "smart"),
+        ],
+    ),
+    cloud(
+        "cohere",
+        "Cohere",
+        "https://api.cohere.ai/compatibility/v1",
+        "dashboard.cohere.com/api-keys",
+        &[("command-a-03-2025", "smart"), ("command-r-plus-08-2024", "smart"), ("command-r7b-12-2024", "fast")],
+    ),
+    cloud(
+        "novita",
+        "Novita AI",
+        "https://api.novita.ai/v3/openai",
+        "novita.ai/settings/key-management",
+        &[("deepseek/deepseek-v3-0324", "smart"), ("meta-llama/llama-3.3-70b-instruct", "smart"), ("qwen/qwen3-coder-480b-a35b-instruct", "code")],
+    ),
     home("ollama", "Ollama", "http://ADDRESS:11434/v1", "qwen3:4b"),
     home("lmstudio", "LM Studio", "http://ADDRESS:1234/v1", ""),
     home("llamacpp", "llama.cpp server", "http://ADDRESS:8080/v1", ""),

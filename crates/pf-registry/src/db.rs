@@ -80,6 +80,8 @@ impl NodeRow {
             ip: self.last_ip.clone(),
             usb_shared: vec![],
             battery: None,
+            disk: None,
+            accepts_commands: false,
         }
     }
 }

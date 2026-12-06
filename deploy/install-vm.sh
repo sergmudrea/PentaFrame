@@ -3,7 +3,7 @@
 # The VM joins your home network as its own computer and becomes the farm's
 # first control node by itself.
 #   curl -sfL https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.sh | sh
-# Options: PF_VM_RAM_MB, PF_VM_CPUS. Needs VirtualBox (virtualbox.org) and unzip.
+# Options: PF_VM_RAM_MB, PF_VM_CPUS, PF_DISK_GB=96 (make the VM disk bigger; it only grows). Needs VirtualBox (virtualbox.org) and unzip.
 set -eu
 REL=${REL:-https://github.com/sergmudrea/PentaFrame/releases/download/latest}
 DIR=${PF_VM_DIR:-$HOME/PENTAFRAME-VM}
@@ -46,7 +46,9 @@ TOKEN_FILE="$DIR/admin-token.txt"
 [ -s "$TOKEN_FILE" ] || { od -An -tx1 -N24 /dev/urandom | tr -d ' \n' > "$TOKEN_FILE"; chmod 600 "$TOKEN_FILE"; }
 TOKEN=$(cat "$TOKEN_FILE")
 
-if [ ! -f "$DIR/pentaframe.vmdk" ]; then
+# A disk made bigger lives as a .vdi (VirtualBox cannot grow a .vmdk).
+DISK="$DIR/pentaframe.vmdk"; [ -f "$DIR/pentaframe.vdi" ] && DISK="$DIR/pentaframe.vdi"
+if [ ! -f "$DISK" ]; then
   echo "downloading the farm VM (about 500 MB)..."
   curl -fL -o "$DIR/pentaframe-vm.zip" "$REL/pentaframe-vm.zip"
   (cd "$DIR" && unzip -o -q pentaframe-vm.zip && rm pentaframe-vm.zip)
@@ -57,7 +59,7 @@ if ! VBoxManage list vms | grep -q "\"$NAME\""; then
     --nic1 bridged --bridgeadapter1 "$BRIDGE" --nictype1 82540EM \
     --uart1 0x3F8 4 --uartmode1 file "$DIR/logs/vm-console.log"
   VBoxManage storagectl "$NAME" --name SATA --add sata --controller IntelAhci --portcount 1
-  VBoxManage storageattach "$NAME" --storagectl SATA --port 0 --device 0 --type hdd --medium "$DIR/pentaframe.vmdk"
+  VBoxManage storageattach "$NAME" --storagectl SATA --port 0 --device 0 --type hdd --medium "$DISK"
   VBoxManage setextradata "$NAME" VBoxInternal/Devices/pcbios/0/Config/DmiSystemSerial "pftoken-$TOKEN"
 fi
 # Running this again is the update: the VM restarts and takes the latest programs at start.
@@ -68,9 +70,24 @@ if VBoxManage showvminfo "$NAME" --machinereadable | grep -q '^VMState="running"
 fi
 if ! VBoxManage showvminfo "$NAME" --machinereadable | grep -q '^VMState="running"'; then
   VBoxManage modifyvm "$NAME" --memory "$MEM" --cpus "$CPUS" || true
+  if [ -n "${PF_DISK_GB:-}" ]; then
+    CAP=$(VBoxManage showmediuminfo disk "$DISK" | awk '/^Capacity:/ {print $2}')
+    step "disk now $((CAP / 1024)) GB, asked for $PF_DISK_GB GB"
+    if [ "$((PF_DISK_GB * 1024))" -gt "${CAP:-0}" ]; then
+      if [ "$DISK" = "$DIR/pentaframe.vmdk" ]; then
+        step "one-time: copying the disk to VDI, which VirtualBox can grow"
+        VBoxManage clonemedium disk "$DISK" "$DIR/pentaframe.vdi" --format VDI
+        VBoxManage storageattach "$NAME" --storagectl SATA --port 0 --device 0 --type hdd --medium "$DIR/pentaframe.vdi"
+        VBoxManage closemedium disk "$DISK" --delete || true
+        DISK="$DIR/pentaframe.vdi"
+      fi
+      VBoxManage modifymedium disk "$DISK" --resize "$((PF_DISK_GB * 1024))"
+      step "disk grown to $PF_DISK_GB GB: the farm takes the new space at its start"
+    fi
+  fi
   VBoxManage storagectl "$NAME" --name SATA --hostiocache "$HDD" || true
   if [ "$HDD" = on ]; then SSD=off; else SSD=on; fi
-  VBoxManage storageattach "$NAME" --storagectl SATA --port 0 --device 0 --type hdd --medium "$DIR/pentaframe.vmdk" --nonrotational "$SSD" --discard "$SSD" || true
+  VBoxManage storageattach "$NAME" --storagectl SATA --port 0 --device 0 --type hdd --medium "$DISK" --nonrotational "$SSD" --discard "$SSD" || true
   VBoxManage startvm "$NAME" --type headless
 fi
 echo "VM: $MEM MB, $CPUS threads, bridged to $BRIDGE. First start takes 5-15 minutes..."

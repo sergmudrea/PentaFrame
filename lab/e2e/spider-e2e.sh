@@ -273,6 +273,13 @@ if command -v tmux >/dev/null; then
   pass "a program in its own window: started, typed into, read, closed"
 else echo "SKIP  programs (no tmux here)"; fi
 
+echo "== 11b. one input: farm command, computer command or the AI"
+code $R/api/v1/console >/dev/null; grep -q '"apt"' "$W/out" || fail "the router's words for the panel"
+code -X POST -d '{"text":"echo routed $((6*7))"}' $R/api/v1/console >/dev/null; grep -q 'routed 42' "$W/out" || fail "a Linux command goes to the computer: $(cat $W/out)"
+code -X POST -d '{"text":"@nosuchpc /help"}' $R/api/v1/console >/dev/null; grep -q 'nosuchpc' "$W/out" || fail "@computer /help answers about that computer"
+code -X POST -d '{"text":"/help"}' $R/api/v1/console >/dev/null; grep -q '@' "$W/out" || fail "/help explains where lines go"
+pass "the console sends /commands to the farm, Linux commands to a computer"
+
 echo "== 12. dangerous actions from Telegram: a fresh 2FA code every time"
 totp() { python3 -c "import hmac,hashlib,struct,time,base64,sys;k=base64.b32decode(sys.argv[1]+'='*(-len(sys.argv[1])%8));c=int(time.time()//30)+int(sys.argv[2]);h=hmac.new(k,struct.pack('>Q',c),hashlib.sha1).digest();o=h[19]&15;print('%06d'%((struct.unpack('>I',h[o:o+4])[0]&0x7fffffff)%1000000))" "$1" "$2"; }
 code $R/api/v1/telegram >/dev/null; CODE=$(jget "d['pair_code']")

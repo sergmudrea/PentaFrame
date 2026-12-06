@@ -57,6 +57,10 @@ struct Cli {
     /// Do not touch the system: write files under <state_dir>/dry-run, log commands.
     #[arg(long)]
     dry_run: bool,
+    /// Hosts (Windows, macOS): let the farm run commands on this computer (off by default:
+    /// the computer stays the owner's). Linux nodes of the farm always run its commands.
+    #[arg(long, env = "PF_ALLOW_COMMANDS")]
+    allow_commands: bool,
     /// Join, send one heartbeat and exit (for tests).
     #[arg(long)]
     once: bool,
@@ -124,6 +128,40 @@ struct Agent {
     bases: Mutex<(Vec<String>, usize)>,
     cli: Cli,
     sys: apply::System,
+    /// Results of the farm's commands, sent with the next heartbeat.
+    exec_out: std::sync::Arc<Mutex<Vec<ExecResult>>>,
+    /// Heartbeat every 2 s until then (a command is running or was just asked for).
+    fast_until: Mutex<Option<std::time::Instant>>,
+}
+
+/// Runs one of the farm's commands (PowerShell on Windows, sh elsewhere), at most 2 minutes.
+async fn run_command(command: &str) -> (i32, String) {
+    let mut c = if cfg!(windows) {
+        let mut c = tokio::process::Command::new("powershell.exe");
+        c.args(["-NoProfile", "-NonInteractive", "-Command", command]);
+        c
+    } else {
+        let mut c = tokio::process::Command::new("sh");
+        c.args(["-c", command]);
+        c
+    };
+    c.kill_on_drop(true).stdin(std::process::Stdio::null());
+    match tokio::time::timeout(Duration::from_secs(120), c.output()).await {
+        Ok(Ok(o)) => {
+            let mut text = String::from_utf8_lossy(&o.stdout).to_string();
+            text.push_str(&String::from_utf8_lossy(&o.stderr));
+            if text.len() > 20_000 {
+                let mut cut = text.len() - 20_000;
+                while !text.is_char_boundary(cut) {
+                    cut += 1;
+                }
+                text = text[cut..].to_string();
+            }
+            (o.status.code().unwrap_or(-1), text)
+        }
+        Ok(Err(e)) => (-1, format!("could not start: {e}")),
+        Err(_) => (-1, "stopped after 2 minutes; long programs belong in /run windows".into()),
+    }
 }
 
 impl Agent {
@@ -306,6 +344,9 @@ impl Agent {
             battery: if self.host.is_none() { passport::battery_state(std::path::Path::new("/sys/class/power_supply")) } else { None },
             gpus_ready: self.host.is_none().then(|| passport::gpus_ready(std::path::Path::new("/"))),
             rustdesk_id: platform::rustdesk_id(),
+            disk: if self.host.is_some() { None } else { disk_use(if std::path::Path::new("/var/lib/rancher").exists() { "/var/lib/rancher" } else { "/" }) },
+            accepts_commands: self.host.is_none() || self.cli.allow_commands,
+            exec_results: std::mem::take(&mut *self.exec_out.lock().unwrap()),
         };
         let r = self.http.post(self.url(&format!("/nodes/{}/heartbeat", st.node_id))).bearer_auth(&st.node_key).json(&hb).send().await?;
         let status = r.status();
@@ -440,7 +481,18 @@ async fn main() -> Result<()> {
             power::prepare_laptop(&sys, passport::battery_dir().as_deref(), power::limit_from_env()).await;
         }
     }
-    let agent = Agent { host, state_dir, metrics: Mutex::new(platform::Metrics::new()), http, key, bases: Mutex::new((bases, 0)), cli, sys };
+    let agent = Agent {
+        host,
+        state_dir,
+        metrics: Mutex::new(platform::Metrics::new()),
+        http,
+        key,
+        bases: Mutex::new((bases, 0)),
+        cli,
+        sys,
+        exec_out: Default::default(),
+        fast_until: Mutex::new(None),
+    };
 
     if agent.cli.bootstrap_control {
         agent.sys.write(&agent.control_marker(), "1\n", 0o644)?;
@@ -480,6 +532,17 @@ async fn main() -> Result<()> {
                                 tracing::warn!("USB sharing: {e:#}");
                             }
                         }
+                        for x in reply.exec {
+                            *agent.fast_until.lock().unwrap() = Some(std::time::Instant::now() + Duration::from_secs(150));
+                            let out = agent.exec_out.clone();
+                            let allowed = agent.host.is_none() || agent.cli.allow_commands;
+                            tracing::info!(id = %x.id, command = %x.command, "running a command from the farm");
+                            tokio::spawn(async move {
+                                let (code, output) =
+                                    if allowed { run_command(&x.command).await } else { (-1, "commands from the farm are switched off here".into()) };
+                                out.lock().unwrap().push(ExecResult { id: x.id, code, output });
+                            });
+                        }
                         if let Some(d) = reply.directive {
                             if let Err(e) = agent.obey(d).await {
                                 tracing::error!("directive failed: {e:#}; will retry on next heartbeat");
@@ -511,7 +574,8 @@ async fn main() -> Result<()> {
                 tracing::info!(heartbeats = sent, "test mode: exiting");
                 return Ok(());
             }
-            tokio::time::sleep(Duration::from_secs(st.heartbeat_secs)).await;
+            let fast = agent.fast_until.lock().unwrap().is_some_and(|t| std::time::Instant::now() < t);
+            tokio::time::sleep(Duration::from_secs(if fast { 2 } else { st.heartbeat_secs })).await;
         }
     }
 }

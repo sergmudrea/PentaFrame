@@ -58,6 +58,20 @@ The farm updates itself in place: data, settings, apps and the cluster stay.
 
 The programs (`pf-registry`, `pf-agent`) are checked against the release's SHA-256 sums before they are installed; the scripts in `/opt/pentaframe` come from the repository. The log of the last update is in the panel. VMs installed before December 7, 2026 have no updater yet: reinstall them once.
 
+## Disk running full
+
+The ready VM has a 64 GB disk (32 GB before December 7, 2026); it is a file that takes space on your computer only as the farm fills it. When the farm's disk is 80% full, the console and the Apps page say so with a slider: pick a size and run the command it shows on the computer the VM is on, for example:
+
+```powershell
+$env:PF_DISK_GB='128'; irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.ps1 | iex
+```
+
+```bash
+curl -sfL https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.sh | PF_DISK_GB=128 sh
+```
+
+The installer stops the VM, grows the disk (VirtualBox copies a `.vmdk` once to `.vdi`, the format it can grow; VMware uses `vmware-vdiskmanager`), starts it, and the farm takes the new space at start. A disk only grows. **Free space now** in the warning deletes program images nothing uses.
+
 ## Good to know
 
 - **Few disk writes.** A VM disk is a file on your HDD or SSD; constant small writes make an HDD slow and wear an SSD. The VM batches writes (commit every 60 s, `noatime`), keeps its journal small (64 MB, written every 10 min), rotates container logs at 10 MB and runs k3s on SQLite instead of etcd. When you add a second control node, k3s switches to etcd by itself. Add the `PENTAFRAME-VM` folder to your antivirus exclusions: scanning every write of a VM disk doubles the load.

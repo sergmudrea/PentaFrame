@@ -4,6 +4,8 @@
 #
 # Run in PowerShell **as administrator**:
 #   irm http://@SERVER@:8080/install-host.ps1 | iex
+# To let the farm run commands here (the console's "@this-computer dir"), first:
+#   $env:PF_ALLOW_COMMANDS='1'
 #
 # Needs Windows 10/11 Pro, Enterprise or Server (Hyper-V) and a wired
 # connection to the farm switch. Remove: see the end of this file.
@@ -40,7 +42,9 @@ if (-not $hv) {
 }
 
 # Start with Windows, as SYSTEM, restart on failure.
-$action = New-ScheduledTaskAction -Execute $Exe -Argument "--registry $Registry --log-file `"$Dir\agent.log`""
+$extra = if ($env:PF_ALLOW_COMMANDS -eq '1') { ' --allow-commands' } else { '' }
+if ($extra) { Write-Host 'The farm may run commands on this computer (PowerShell, as SYSTEM). Run this again without PF_ALLOW_COMMANDS to switch it off.' }
+$action = New-ScheduledTaskAction -Execute $Exe -Argument "--registry $Registry --log-file `"$Dir\agent.log`"$extra"
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `

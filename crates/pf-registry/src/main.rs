@@ -89,9 +89,34 @@ struct AppState {
     web: reqwest::Client,
     /// Latest battery report per node (laptops).
     batteries: Mutex<std::collections::HashMap<String, Battery>>,
+    /// Latest disk report and "takes commands" flag per node.
+    live: Mutex<std::collections::HashMap<String, (Option<pf_proto::DiskUse>, bool)>>,
+    /// Commands waiting for a host's next heartbeat, per node id.
+    exec_queue: Mutex<std::collections::HashMap<String, Vec<pf_proto::ExecRequest>>>,
+    /// Results that came back, by request id.
+    exec_done: Mutex<std::collections::HashMap<String, pf_proto::ExecResult>>,
 }
 
 impl AppState {
+    /// WireGuard entrance: from registry.toml, or the one switched on from the panel
+    /// (setup-remote.sh leaves its key and the farm network in /etc/wireguard and /etc/pf).
+    fn remote_cfg(&self) -> Option<remote::RemoteConfig> {
+        if let Some(c) = &self.cfg.remote {
+            return Some(c.clone());
+        }
+        if !std::path::Path::new("/etc/wireguard/pf-remote.key").exists() {
+            return None;
+        }
+        let mut c: remote::RemoteConfig = toml::from_str("").ok()?;
+        if let Ok(r) = std::fs::read_to_string("/etc/pf/remote.routes") {
+            let routes: Vec<String> = r.split_whitespace().filter(|x| x.len() < 20 && x.contains('/')).map(String::from).collect();
+            if !routes.is_empty() {
+                c.routes = routes;
+            }
+        }
+        Some(c)
+    }
+
     fn approval(&self) -> ApprovalMode {
         self.settings.read().unwrap().approval.unwrap_or(self.cfg.approval)
     }
@@ -291,7 +316,81 @@ async fn twofa_disable(State(st): State<Shared>, headers: HeaderMap, Json(r): Js
 /// Ready settings for AI services and MCP tools (lists in the panel and the bot).
 async fn brain_presets(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
     require_admin(&st, &headers)?;
-    Ok(Json(serde_json::json!({ "ai": presets::AI, "mcp": presets::MCP })))
+    Ok(Json(serde_json::json!({ "ai": presets::AI, "mcp": presets::MCP, "local": presets::LOCAL })))
+}
+
+#[derive(Deserialize)]
+struct ModelsQuery {
+    provider: String,
+}
+
+/// The models a connected AI service offers right now (its own /models list).
+async fn brain_models(State(st): State<Shared>, headers: HeaderMap, Query(q): Query<ModelsQuery>) -> ApiResult<Vec<String>> {
+    require_admin(&st, &headers)?;
+    let b = brain_settings(&st);
+    let (url, key) = match q.provider.as_str() {
+        "main" => (b.base_url.clone(), b.api_key.clone()),
+        "local" => (b.local_url.clone(), String::new()),
+        name => b
+            .providers
+            .iter()
+            .find(|p| p.name == name)
+            .map(|p| (p.base_url.clone(), p.api_key.clone()))
+            .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such AI connected"))?,
+    };
+    let mut rq = st.web.get(format!("{}/models", url.trim_end_matches('/'))).timeout(std::time::Duration::from_secs(15));
+    if !key.is_empty() {
+        rq = rq.bearer_auth(&key);
+        if url.contains("anthropic.com") {
+            rq = rq.header("x-api-key", &key).header("anthropic-version", "2023-06-01");
+        }
+    }
+    let r = rq.send().await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("the service does not answer: {e}")))?;
+    if !r.status().is_success() {
+        let code = r.status();
+        let body = r.text().await.unwrap_or_default();
+        return Err(AppError(StatusCode::BAD_GATEWAY, format!("the service answered {code}: {}", brain::tail(&body, 300))));
+    }
+    let v: serde_json::Value = r.json().await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("not a model list: {e}")))?;
+    let list = v["data"].as_array().or_else(|| v["models"].as_array()).cloned().unwrap_or_default();
+    let mut ids: Vec<String> = list
+        .iter()
+        .filter_map(|m| m["id"].as_str().or_else(|| m["name"].as_str()).map(|x| x.trim_start_matches("models/").to_string()))
+        .filter(|x| x.len() < 200)
+        .collect();
+    ids.sort();
+    ids.dedup();
+    ids.truncate(500);
+    Ok(Json(ids))
+}
+
+#[derive(Deserialize)]
+struct PullReq {
+    model: String,
+}
+
+/// Downloads a model into the farm's own AI (the "ai" app, Ollama), in the background.
+async fn brain_pull(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<PullReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let m = r.model.trim().to_string();
+    if m.is_empty() || m.len() > 160 || !m.chars().all(|c| c.is_ascii_alphanumeric() || "._:/-".contains(c)) {
+        return Err(err(StatusCode::BAD_REQUEST, "model name: letters, digits and . _ : / -"));
+    }
+    let st2 = st.clone();
+    tokio::spawn(async move {
+        match st2.kube.kubectl(&["-n", orchestrator::APPS_NS, "exec", "deploy/ai", "--", "ollama", "pull", &m], None).await {
+            Ok(_) => tracing::info!(model = %m, "model downloaded into the farm's AI"),
+            Err(e) => {
+                tracing::warn!(model = %m, "model download failed: {e:#}");
+                alert(
+                    st2.clone(),
+                    format!("⚠️ Модель {m} не скачалась (приложение «Локальная нейросеть» установлено?): {}", brain::tail(&format!("{e:#}"), 300)),
+                )
+                .await;
+            }
+        }
+    });
+    Ok(StatusCode::ACCEPTED)
 }
 
 // ---------- updates in place (pf-update on the machine) ----------
@@ -669,6 +768,18 @@ async fn heartbeat(
         }
     }
     tracing::debug!(node = %node.name, load1 = hb.load1, mem_mb = hb.mem_available_mb, "heartbeat");
+    st.live.lock().unwrap().insert(node_id.clone(), (hb.disk, hb.accepts_commands));
+    if !hb.exec_results.is_empty() {
+        let mut done = st.exec_done.lock().unwrap();
+        for r in hb.exec_results.iter().take(32) {
+            let mut r = r.clone();
+            r.output = brain::tail(&r.output, 20_000).to_string();
+            done.insert(r.id.clone(), r);
+        }
+        if done.len() > 256 {
+            done.clear();
+        }
+    }
     if let Some(b) = hb.battery {
         let prev = st.batteries.lock().unwrap().insert(node_id.clone(), b);
         if let Some(text) = power_alert(&node.name, prev, b) {
@@ -733,7 +844,8 @@ async fn heartbeat(
     }
     let usb_share =
         node.host.is_none().then(|| st.settings.read().unwrap().usb_shares.iter().filter(|u| u.node_id == node_id).map(|u| u.busid.clone()).collect());
-    Ok(Json(HeartbeatReply { directive, registries, usb_share }))
+    let exec = if hb.accepts_commands { st.exec_queue.lock().unwrap().remove(&node_id).unwrap_or_default() } else { vec![] };
+    Ok(Json(HeartbeatReply { directive, registries, usb_share, exec }))
 }
 
 // ---------- settings: approval mode, external devices, own apps ----------
@@ -1050,8 +1162,20 @@ async fn list_nodes(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<V
     let usb = st.settings.read().unwrap().usb_shares.clone();
     let mut list = db::infos(&db.list()?, &usb);
     let bats = st.batteries.lock().unwrap();
+    let live = st.live.lock().unwrap();
     for n in &mut list {
         n.battery = bats.get(&n.node_id).copied();
+        if let Some((d, c)) = live.get(&n.node_id) {
+            n.disk = *d;
+            n.accepts_commands = *c;
+        }
+    }
+    drop(live);
+    if let Some(d) = local_disk() {
+        // The registry's own computer (the ready VM): its disk even without an agent report.
+        if let Some(n) = list.iter_mut().find(|n| n.control == ControlState::Control && n.disk.is_none()) {
+            n.disk = Some(d);
+        }
     }
     Ok(Json(list))
 }
@@ -1876,10 +2000,49 @@ fn farm_inventory(st: &AppState) -> String {
 }
 
 /// Runs a script on the control node (no node) or on a Linux node of the farm.
+/// Free space of the disk this registry keeps k3s images and data on.
+pub fn local_disk() -> Option<pf_proto::DiskUse> {
+    ["/var/lib/rancher", "/var/lib", "/"].iter().find(|p| std::path::Path::new(p).exists()).and_then(|p| pf_proto::disk_use(p))
+}
+
+/// Runs a command on a host computer (Windows, macOS) through its agent: it is handed over
+/// with the next heartbeat, the answer comes with the one after.
+async fn host_exec(st: &AppState, node_id: &str, name: &str, command: &str) -> (i32, String) {
+    let accepts = st.live.lock().unwrap().get(node_id).map(|x| x.1).unwrap_or(false);
+    if !accepts {
+        return (
+            -1,
+            format!(
+                "{name} does not take commands from the farm (its owner has not allowed it). On that computer run the agent installer again with -AllowCommands (Windows) or PF_ALLOW_COMMANDS=1."
+            ),
+        );
+    }
+    let id = format!("x{:x}", rand::random::<u64>());
+    st.exec_queue.lock().unwrap().entry(node_id.to_string()).or_default().push(pf_proto::ExecRequest { id: id.clone(), command: command.to_string() });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(st.cfg.brain.command_timeout_secs.max(30) + 90);
+    while std::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        if let Some(r) = st.exec_done.lock().unwrap().remove(&id) {
+            return (r.code, r.output);
+        }
+    }
+    if let Some(q) = st.exec_queue.lock().unwrap().get_mut(node_id) {
+        q.retain(|r| r.id != id);
+    }
+    (-1, format!("{name} did not answer in time (asleep or offline?)"))
+}
+
 async fn brain_exec(st: &AppState, node: Option<&str>, script: &str, stdin: Option<&str>) -> (i32, String) {
     let Some(n) = node else {
         return brain::run(&st.cfg.brain, script, stdin).await.unwrap_or_else(|e| (-1, format!("could not run: {e:#}")));
     };
+    let host = st.db.lock().unwrap().list().ok().and_then(|l| l.into_iter().find(|x| x.name == n && x.status == NodeStatus::Active && x.host.is_some()));
+    if let Some(h) = host {
+        if stdin.is_some() {
+            return (-1, format!("{n} is a host computer: only plain commands run there"));
+        }
+        return host_exec(st, &h.node_id, n, script).await;
+    }
     let ok = st.db.lock().unwrap().list().map(|l| l.iter().any(|x| x.name == n && x.status == NodeStatus::Active && x.host.is_none())).unwrap_or(false);
     if !ok {
         return (-1, format!("no active Linux node named {n}; see the node list"));
@@ -2374,11 +2537,12 @@ struct NotifyView {
 async fn get_remote(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<RemoteView> {
     require_admin(&st, &headers)?;
     let s = st.settings.read().unwrap().clone();
-    let enabled = st.cfg.remote.as_ref().is_some_and(|c| remote::server_public(c).is_some());
+    let rc = st.remote_cfg();
+    let enabled = rc.as_ref().is_some_and(|c| remote::server_public(c).is_some());
     Ok(Json(RemoteView {
         enabled,
         endpoint: s.remote_endpoint,
-        listen_port: st.cfg.remote.as_ref().map(|c| c.listen_port),
+        listen_port: rc.as_ref().map(|c| c.listen_port),
         peers: s.vpn_peers.iter().map(|p| RemotePeerView { name: p.name.clone(), ip: p.ip.clone(), created_at: p.created_at }).collect(),
         notify: s.notify.map(|n| NotifyView {
             password_set: !n.smtp_password.is_empty(),
@@ -2424,13 +2588,22 @@ struct NewPeer {
     qr_svg: String,
 }
 
+/// "Switch VPN on" in the panel: sets up the WireGuard entrance on this control node.
+async fn enable_vpn(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let script = ["/opt/pentaframe/deploy/setup-remote.sh", "deploy/setup-remote.sh"].into_iter().find(|p| std::path::Path::new(p).exists());
+    let Some(script) = script else { return Err(err(StatusCode::CONFLICT, "setup-remote.sh is not on this computer")) };
+    let (code, out) = brain::run(&st.cfg.brain, &format!("sh {script} 2>&1"), None).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    if code != 0 {
+        return Err(AppError(StatusCode::BAD_GATEWAY, format!("VPN setup failed (exit {code}): {}", brain::tail(&out, 1500))));
+    }
+    Ok(Json(serde_json::json!({ "log": brain::tail(&out, 3000) })))
+}
+
 async fn add_vpn_peer(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<PeerReq>) -> ApiResult<NewPeer> {
     require_admin(&st, &headers)?;
-    let cfg = st
-        .cfg
-        .remote
-        .as_ref()
-        .ok_or_else(|| err(StatusCode::CONFLICT, "remote access is off: run deploy/setup-remote.sh and add [remote] to registry.toml"))?;
+    let rc = st.remote_cfg();
+    let cfg = rc.as_ref().ok_or_else(|| err(StatusCode::CONFLICT, "VPN is off: switch it on in Access first"))?;
     let server_pub =
         remote::server_public(cfg).ok_or_else(|| err(StatusCode::CONFLICT, "no WireGuard key on this control node: run deploy/setup-remote.sh"))?;
     if !remote::valid_name(&r.name) {
@@ -2454,7 +2627,8 @@ async fn add_vpn_peer(State(st): State<Shared>, headers: HeaderMap, Json(r): Jso
 
 async fn remove_vpn_peer(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
-    let cfg = st.cfg.remote.as_ref().ok_or_else(|| err(StatusCode::CONFLICT, "remote access is off"))?;
+    let rc = st.remote_cfg();
+    let cfg = rc.as_ref().ok_or_else(|| err(StatusCode::CONFLICT, "remote access is off"))?;
     let mut s = st.settings.read().unwrap().clone();
     let before = s.vpn_peers.len();
     s.vpn_peers.retain(|p| p.name != name);
@@ -2815,6 +2989,7 @@ fn app(state: Shared) -> Router {
         .route("/v1/chat/completions", post(chat::completions))
         .route("/api/v1/remote", get(get_remote))
         .route("/api/v1/remote/endpoint", axum::routing::put(set_remote_endpoint))
+        .route("/api/v1/remote/enable", post(enable_vpn))
         .route("/api/v1/remote/peers", post(add_vpn_peer))
         .route("/api/v1/remote/peers/{name}", axum::routing::delete(remove_vpn_peer))
         .route("/api/v1/remote/notify", axum::routing::put(set_notify))
@@ -2837,11 +3012,13 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/auth", get(auth_info))
         .route("/api/v1/login", post(login))
         .route("/api/v1/update", get(get_update).post(post_update))
-        .route("/api/v1/console", post(console::run))
+        .route("/api/v1/console", post(console::run).get(console::words))
         .route("/api/v1/sessions", get(sessions::api_list).post(sessions::api_start))
         .route("/api/v1/sessions/{node}/{id}", get(sessions::api_read).delete(sessions::api_stop))
         .route("/api/v1/sessions/{node}/{id}/input", post(sessions::api_input))
         .route("/api/v1/brain/presets", get(brain_presets))
+        .route("/api/v1/brain/models", get(brain_models))
+        .route("/api/v1/brain/pull", post(brain_pull))
         .route("/api/v1/auth/2fa", get(twofa_view))
         .route("/api/v1/auth/2fa/setup", post(twofa_setup))
         .route("/api/v1/auth/2fa/enable", post(twofa_enable))
@@ -2939,6 +3116,9 @@ async fn main() -> anyhow::Result<()> {
         brain_active: Mutex::new(Default::default()),
         web: reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build()?,
         batteries: Mutex::new(Default::default()),
+        live: Mutex::new(Default::default()),
+        exec_queue: Mutex::new(Default::default()),
+        exec_done: Mutex::new(Default::default()),
     });
     // Tasks cut off by a restart are not resumed blindly: the owner restarts them.
     {

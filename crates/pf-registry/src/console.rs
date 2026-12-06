@@ -59,25 +59,34 @@ pub async fn run(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<Req
     if text.is_empty() {
         return Ok(Json(Out::default()));
     }
-    // "$ ls", "! ls", "@node $ ls": a Linux command, run once.
-    let (node, rest) = match text.split_once(' ') {
-        Some((n, rest)) if n.starts_with('@') && n.len() > 1 => (n[1..].to_string(), rest.trim()),
-        _ => (String::new(), text),
-    };
-    if let Some(cmd) = rest.strip_prefix('$').or_else(|| rest.strip_prefix('!')) {
-        let cmd = cmd.trim();
-        if cmd.is_empty() {
-            return Ok(Json(Out {
-                text: if ru { "Пример: $ df -h или @узел $ ip a".into() } else { "Example: $ df -h or @node $ ip a".into() },
-                ..Default::default()
-            }));
-        }
-        return Ok(Json(Out { text: tgcmd::do_danger(&st, tgcmd::Danger::Shell { node, command: cmd.to_string() }, ru).await, ..Default::default() }));
-    }
     if text == "/cancel" {
         tgcmd::wiz_cancel(PANEL_CHAT);
         return Ok(Json(Out { text: if ru { "Отменено.".into() } else { "Cancelled.".into() }, ..Default::default() }));
     }
+    // A step-by-step setup takes the next line as its answer.
+    if !text.starts_with('/') {
+        if let Some(r) = tgcmd::wiz_input(&st, PANEL_CHAT, ru, text) {
+            return Ok(Json(from(r)));
+        }
+    }
+    let text = match tgcmd::route(text) {
+        tgcmd::Route::NodeHelp(n) => return Ok(Json(Out { text: tgcmd::node_help(&st, &n, ru), ..Default::default() })),
+        tgcmd::Route::Shell { command, .. } if command.is_empty() => {
+            return Ok(Json(Out {
+                text: if ru {
+                    "Пример: df -h · $ ls · @узел apt install -y htop".into()
+                } else {
+                    "Example: df -h · $ ls · @node apt install -y htop".into()
+                },
+                ..Default::default()
+            }))
+        }
+        tgcmd::Route::Shell { node, command } => {
+            return Ok(Json(Out { text: tgcmd::do_danger(&st, tgcmd::Danger::Shell { node, command }, ru).await, ..Default::default() }))
+        }
+        tgcmd::Route::Farm(t) | tgcmd::Route::Ai(t) => t,
+    };
+    let text = text.as_str();
     if text.starts_with('/') {
         tgcmd::wiz_cancel(PANEL_CHAT);
         if let Some(r) = tgcmd::handle(&st, PANEL_CHAT, text, ru).await {
@@ -109,9 +118,6 @@ pub async fn run(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<Req
             ..Default::default()
         }));
     }
-    if let Some(r) = tgcmd::wiz_input(&st, PANEL_CHAT, ru, text) {
-        return Ok(Json(from(r)));
-    }
     // Anything else: a task for the AI.
     match brain_start(&st, text, if ru { "ru" } else { "en" }, "panel", "", false) {
         Ok(id) => Ok(Json(Out {
@@ -122,4 +128,10 @@ pub async fn run(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<Req
         }
         Err(e) => Err(e),
     }
+}
+
+/// The words the router knows, so the panel shows where a line goes before it is sent.
+pub async fn words(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    Ok(Json(serde_json::json!({ "farm": tgcmd::FARM_CMDS, "shell": tgcmd::SHELL_WORDS })))
 }

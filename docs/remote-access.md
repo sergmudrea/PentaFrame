@@ -14,13 +14,13 @@ Nothing but the VPN faces the internet. One UDP port is open, and only devices a
 
 ## 1. VPN — the way in
 
-On the control node, once:
+**Easiest:** panel → **Access** → VPN → **Switch VPN on**. Or on the control node, once:
 
 ```bash
 sudo sh deploy/setup-remote.sh
 ```
 
-The script brings up WireGuard (`pf-remote`) and lets VPN devices reach the farm network only. At the end it prints a `[remote]` block: add it to `/etc/pf/registry.toml` and restart `pf-registry`.
+Either way WireGuard (`pf-remote`) comes up and VPN devices reach only the home network the control node is on (and the farm network, if there is one); nothing to add to `registry.toml`.
 
 **On the router** forward **UDP 51820** to the control node's home address (the script prints it). If your provider gives you no public IP (CGNAT), ask for one or use a cheap VPS as a relay.
 
@@ -89,6 +89,8 @@ The device appears as if plugged into the laptop. Detach: `usbip detach -p 0`, o
 ## 6. Windows computers of the farm
 
 Computers with the farm plugin ([other-os.md](other-os.md)) are reachable through the VPN with ordinary **Remote Desktop (RDP)**: `mstsc` → the computer's farm address. RDP must be enabled in Windows settings. RustDesk works too.
+
+**Commands from the console.** A Windows or Mac computer is its owner's, so the farm does not run commands there unless the owner allows it: install the plugin with `$env:PF_ALLOW_COMMANDS='1'` set first (Windows) or `PF_ALLOW_COMMANDS=1` (macOS). Then `@laptop Get-Process`, `@laptop winget install VideoLAN.VLC` in the panel console run there (PowerShell, as SYSTEM; 2 minutes at most per command). In Telegram each such command asks for a 2FA code.
 
 ## With several control nodes
 

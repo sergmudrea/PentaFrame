@@ -10,7 +10,7 @@ ACCEL=tcg; [ -w /dev/kvm ] && ACCEL=kvm
 (cd "$IMG" && python3 -m http.server 8090 > "$W/http.log" 2>&1 &)
 
 echo "== 1. write the appliance disk"
-qemu-img create -f qcow2 "$W/disk.qcow2" 32G >/dev/null
+qemu-img create -f qcow2 "$W/disk.qcow2" 64G >/dev/null
 timeout 1500 qemu-system-x86_64 -machine q35,accel=$ACCEL -m 3072 -smp 2 -display none -no-reboot -serial file:"$W/build.log" \
   -kernel "$IMG/vmlinuz" -initrd "$IMG/initrd.img" \
   -append "boot=live fetch=http://10.0.2.2:8090/filesystem.squashfs ip=dhcp pf.install=disk pf.appliance=1 console=ttyS0,115200" \

@@ -34,6 +34,29 @@ Then: **panel → AI agent → settings** → paste the DeepSeek key (or another
 
 In standalone mode the panel shows only the agent, chat windows and remote access. There are no nodes, services or jobs, and no k3s.
 
+## One line for everything: where it goes
+
+The panel's main page is the **farm console**, and the Telegram bot reads lines the same way. The colour badge under the input shows where a line will go before you press Enter.
+
+| You type | Goes to | Example |
+|---|---|---|
+| `/command` | the farm | `/help`, `/status`, `/apps`, `/install files`, `/recorder` |
+| `/command @name` | the farm, on that computer | `/install files @pc1`, `/run @pc1 htop`, `/shell kali @pc1` |
+| a Linux/Windows command | the farm's main computer (known by its first word) | `df -h`, `ping 8.8.8.8`, `apt install -y htop`, `man ls` |
+| `$ anything` | the main computer, whatever the first word | `$ ./backup.sh` |
+| `@name command` or `@name /command` | that computer | `@pc1 apt install -y nmap`, `@pc1 /apt install -y nmap`, `@laptop Get-Process` |
+| `@name` or `@name /help` | what that computer is and what works there | `@pc1 /help` |
+| plain text | the connected AI | `install Nextcloud with data in /srv/cloud` |
+
+Text with Cyrillic letters always goes to the AI ("ip адрес фермы?" is a question, not the `ip` program). Computer commands and farm commands work with no AI connected. In Telegram every computer command asks for a fresh 2FA code; the panel is already signed in. Windows and Mac computers take commands only when their owner allowed it ([remote-access.md](remote-access.md#6-windows-computers-of-the-farm)).
+
+## AIs: who works, who checks
+
+Panel → Settings → **Who works**: the worker, the verifier and the fallback each pick a service and a model.
+- The service list has the connected AIs and, below them, **20 cloud services** (DeepSeek, OpenAI, Anthropic, Gemini, OpenRouter, Groq, Mistral, xAI, Together, Perplexity, Qwen, Kimi, Z.ai, Fireworks, Cerebras, SambaNova, DeepInfra, NVIDIA NIM, Cohere, Novita) and **6 home servers** (Ollama, LM Studio, llama.cpp, vLLM, LocalAI, Jan). Picking one that is not connected adds it with its address filled in; only the key is left.
+- The model field offers 3–5 models of that service marked fast, smart, for code, reasons, searches the web; **↻ all models** loads the service's full list with your key.
+- **The farm's own AI** (the Local AI app, Ollama) offers 20 models with the memory each needs, plus GGUF models from Hugging Face (`hf.co/...`); **⬇ download into the farm** fetches the chosen one.
+
 ## Chat windows
 
 All windows lead to the same brain. A task started in Telegram is visible in the panel, and the other way round.

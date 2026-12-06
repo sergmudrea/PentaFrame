@@ -26,6 +26,20 @@ mount_data() { # device
 
 part() { blkid -t PARTLABEL="$1" -o device 2>/dev/null | head -1; }
 
+# The disk was made bigger (VM disk resized): the data partition, the last one, takes the space.
+grow() { # partition
+  command -v growpart >/dev/null 2>&1 || return 0
+  name=$(basename "$1"); pk=$(lsblk -no PKNAME "$1" 2>/dev/null | head -1); num=$(cat "/sys/class/block/$name/partition" 2>/dev/null)
+  [ -n "$pk" ] && [ -n "$num" ] || return 0
+  if out=$(growpart "/dev/$pk" "$num" 2>&1); then log "data partition grew: $out"; udevadm settle; else
+    case "$out" in *NOCHANGE*) ;; *) log "growpart: $out";; esac
+  fi
+}
+# Grow the mounted data filesystem to its partition (no-op when it already fills it).
+grow_fs() { # device
+  resize2fs "$1" >/dev/null 2>&1 && log "data filesystem: $(df -h /mnt/pf | awk 'NR==2 {print $2 " total, " $4 " free"}')"
+}
+
 # Encrypts (TPM 2.0) or formats a pf-data partition and mounts it.
 setup_part() { # partition
   if [ -e /dev/tpmrm0 ]; then
@@ -48,12 +62,16 @@ setup_part() { # partition
 # 1. a PENTAFRAME data partition already exists (installed node, or earlier RAM boot)
 EXIST="$(part pf-data)"
 if [ -n "$EXIST" ] && [ "$WIPE" = no ]; then
+  grow "$EXIST"
   if cryptsetup isLuks "$EXIST" 2>/dev/null; then
     /usr/lib/systemd/systemd-cryptsetup attach pfdata "$EXIST" - tpm2-device=auto || { log "cannot unlock $EXIST with TPM"; exit 1; }
-    mount_data /dev/mapper/pfdata; exit $?
+    cryptsetup resize pfdata 2>/dev/null || true
+    mount_data /dev/mapper/pfdata || exit 1
+    grow_fs /dev/mapper/pfdata; exit 0
   fi
   if [ -n "$(blkid -s TYPE -o value "$EXIST")" ]; then
-    mount_data "$EXIST"; exit $?
+    mount_data "$EXIST" || exit 1
+    grow_fs "$EXIST"; exit 0
   fi
   log "new data partition $EXIST (left by the installer)"
   setup_part "$EXIST"; exit $?

@@ -6,7 +6,8 @@
 # PowerShell as your normal user (NOT as administrator: VirtualBox keeps the VMs of an
 # elevated session apart, so the VM would not show up in the VirtualBox window):
 #   irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.ps1 | iex
-# Options: $env:PF_HYPERVISOR = 'virtualbox' | 'vmware'; $env:PF_VM_RAM_MB, $env:PF_VM_CPUS.
+# Options: $env:PF_HYPERVISOR = 'virtualbox' | 'vmware'; $env:PF_VM_RAM_MB, $env:PF_VM_CPUS;
+#   $env:PF_DISK_GB = 96  - make the VM disk bigger (it only grows; the farm takes the space at its next start).
 # Remove (VirtualBox): VBoxManage unregistervm PENTAFRAME --delete
 # Run it again to update: the VM restarts and takes the latest programs; data stays.
 # Every step and everything printed goes to %USERPROFILE%\PENTAFRAME-VM\logs\install-vm-<date>.log
@@ -111,7 +112,10 @@ if (Test-Path $tokenFile) { $token = (Get-Content $tokenFile -Raw).Trim(); Step 
 
 Step '3/6 VM disk'
 $vmdk = Join-Path $Dir 'pentaframe.vmdk'
-if (-not (Test-Path $vmdk)) {
+# A disk that was made bigger in VirtualBox lives as a .vdi (VirtualBox cannot grow a .vmdk).
+$vdi = Join-Path $Dir 'pentaframe.vdi'
+$wantGb = if ($env:PF_DISK_GB) { [int]$env:PF_DISK_GB } else { 0 }
+if (-not (Test-Path $vmdk) -and -not (Test-Path $vdi)) {
   $zip = Join-Path $Dir 'pentaframe-vm.zip'
   Step 'downloading the farm VM (about 500 MB)...'
   Download "$Rel/pentaframe-vm.zip" $zip
@@ -119,7 +123,8 @@ if (-not (Test-Path $vmdk)) {
   Expand-Archive -Path $zip -DestinationPath $Dir -Force
   Remove-Item $zip
 }
-Step ('  disk: {0} ({1:N0} MB)' -f $vmdk, ((Get-Item $vmdk).Length / 1MB))
+$disk = if (Test-Path $vdi) { $vdi } else { $vmdk }
+Step ('  disk: {0} ({1:N0} MB on this computer)' -f $disk, ((Get-Item $disk).Length / 1MB))
 
 Step '4/6 network'
 # The network card the computer uses for the internet: the VM is bridged to it.
@@ -140,7 +145,7 @@ if ($hv -eq 'virtualbox') {
       '--nic1', 'bridged', '--bridgeadapter1', $nic.InterfaceDescription, '--nictype1', '82540EM',
       '--uart1', '0x3F8', '4', '--uartmode1', 'file', (Join-Path $LogDir 'vm-console.log'))
     Run $vbox @('storagectl', $Name, '--name', 'SATA', '--add', 'sata', '--controller', 'IntelAhci', '--portcount', '1')
-    Run $vbox @('storageattach', $Name, '--storagectl', 'SATA', '--port', '0', '--device', '0', '--type', 'hdd', '--medium', $vmdk)
+    Run $vbox @('storageattach', $Name, '--storagectl', 'SATA', '--port', '0', '--device', '0', '--type', 'hdd', '--medium', $disk)
     # The admin token reaches the VM as its BIOS serial number (read once on first boot).
     Step '> VBoxManage setextradata PENTAFRAME DmiSystemSerial pftoken-<token>'
     & $vbox setextradata $Name 'VBoxInternal/Devices/pcbios/0/Config/DmiSystemSerial' "pftoken-$token"
@@ -161,8 +166,27 @@ if ($hv -eq 'virtualbox') {
   if ("$state" -notmatch 'running') {
     # Sizing and disk settings for this computer (also updates a VM made by an older installer).
     Run $vbox @('modifyvm', $Name, '--memory', "$mem", '--cpus', "$cpus", '--uart1', '0x3F8', '4', '--uartmode1', 'file', (Join-Path $LogDir 'vm-console.log')) -NoThrow
+    if ($wantGb -gt 0) {
+      # A bigger disk: the space is taken on this computer only as the farm fills it.
+      $capMb = 0; foreach ($l in (& $vbox showmediuminfo disk $disk)) { if ($l -match '^Capacity:\s+(\d+)\s+MBytes') { $capMb = [int64]$Matches[1] } }
+      $freeGb = try { [int]((Get-PSDrive (Split-Path $Dir -Qualifier).TrimEnd(':')).Free / 1GB) } catch { 0 }
+      Step "  disk now $([int]($capMb / 1024)) GB, asked for $wantGb GB; free on this computer: $freeGb GB"
+      if ($wantGb * 1024 -le $capMb) { Step '  the disk is already that big (a disk only grows)' }
+      elseif ($freeGb -and ($wantGb - $capMb / 1024) -gt $freeGb) { Step "  NOT resized: this computer has only $freeGb GB free; free some space or ask for less" }
+      else {
+        if ($disk -eq $vmdk) {
+          Step '  one-time: copying the disk to the VDI format VirtualBox can grow (a few minutes; the copy needs as much free space as the disk uses)'
+          Run $vbox @('clonemedium', 'disk', $vmdk, $vdi, '--format', 'VDI')
+          Run $vbox @('storageattach', $Name, '--storagectl', 'SATA', '--port', '0', '--device', '0', '--type', 'hdd', '--medium', $vdi)
+          Run $vbox @('closemedium', 'disk', $vmdk, '--delete') -NoThrow
+          $disk = $vdi
+        }
+        Run $vbox @('modifymedium', 'disk', $disk, '--resize', "$($wantGb * 1024)")
+        Step "  disk grown to $wantGb GB: the farm takes the new space at its start"
+      }
+    }
     Run $vbox @('storagectl', $Name, '--name', 'SATA', '--hostiocache', $(if ($hdd) { 'on' } else { 'off' })) -NoThrow
-    Run $vbox @('storageattach', $Name, '--storagectl', 'SATA', '--port', '0', '--device', '0', '--type', 'hdd', '--medium', $vmdk,
+    Run $vbox @('storageattach', $Name, '--storagectl', 'SATA', '--port', '0', '--device', '0', '--type', 'hdd', '--medium', $disk,
       '--nonrotational', $(if ($hdd) { 'off' } else { 'on' }), '--discard', $(if ($hdd) { 'off' } else { 'on' })) -NoThrow
   } else { Step "  the VM is running: its size and disk settings apply after it is stopped and this is run again" }
   if ("$state" -notmatch 'running') { Run $vbox @('startvm', $Name, '--type', 'headless') }
@@ -179,6 +203,11 @@ if ($hv -eq 'virtualbox') {
   $type = if ($vmrun -match 'Player') { 'player' } else { 'ws' }
   # Running again: a soft stop first, so the VM updates itself at start.
   Run $vmrun @('-T', $type, 'stop', $vmx, 'soft') -NoThrow
+  if ($wantGb -gt 0) {
+    $vdm = Join-Path (Split-Path $vmrun) 'vmware-vdiskmanager.exe'
+    if (Test-Path $vdm) { Run $vdm @('-x', "${wantGb}GB", $vmdk) -NoThrow; Step "  disk grown to $wantGb GB (if it was smaller): the farm takes the new space at its start" }
+    else { Step "  vmware-vdiskmanager.exe not found next to vmrun: grow the disk in VMware (VM settings -> Hard Disk -> Expand) to $wantGb GB" }
+  }
   Run $vmrun @('-T', $type, 'start', $vmx, 'nogui')
   $start = "-T $type start `"$vmx`" nogui"
   $exe = $vmrun

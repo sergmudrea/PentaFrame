@@ -529,7 +529,22 @@ fn pod_reason(p: &Value) -> (String, String) {
     let sched = p["status"]["conditions"].as_array().into_iter().flatten().find(|c| c["type"] == "PodScheduled" && c["status"] == "False");
     if let Some(c) = sched {
         let msg = c["message"].as_str().unwrap_or("").to_string();
-        let code = if msg.contains("Insufficient memory") || msg.contains("Insufficient cpu") { "no_memory" } else { "no_node" };
+        let code = if msg.contains("disk-pressure") || msg.contains("ephemeral-storage") {
+            "no_disk"
+        } else if msg.contains("Insufficient memory") || msg.contains("Insufficient cpu") || msg.contains("memory-pressure") {
+            "no_memory"
+        } else {
+            "no_node"
+        };
+        return (code.into(), msg);
+    }
+    if p["status"]["reason"] == "Evicted" {
+        let msg = p["status"]["message"].as_str().unwrap_or("").to_string();
+        let code = if msg.contains("ephemeral-storage") || msg.contains("DiskPressure") || msg.contains("nodefs") || msg.contains("imagefs") {
+            "no_disk"
+        } else {
+            "no_memory"
+        };
         return (code.into(), msg);
     }
     let waiting = p["status"]["containerStatuses"]
@@ -542,7 +557,9 @@ fn pod_reason(p: &Value) -> (String, String) {
         let r = w.get("reason").and_then(|r| r.as_str()).unwrap_or("");
         let msg = w.get("message").and_then(|r| r.as_str()).unwrap_or(r).to_string();
         let code = match r {
-            "ContainerCreating" | "PodInitializing" | "ErrImagePull" | "ImagePullBackOff" => "pulling",
+            "ContainerCreating" | "PodInitializing" => "pulling",
+            "ErrImagePull" | "ImagePullBackOff" if msg.contains("no space left") => "no_disk",
+            "ErrImagePull" | "ImagePullBackOff" => "pull_failed",
             "CrashLoopBackOff" | "CreateContainerError" | "CreateContainerConfigError" => "crash",
             _ => "starting",
         };

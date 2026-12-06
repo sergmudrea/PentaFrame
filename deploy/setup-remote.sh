@@ -3,20 +3,27 @@
 # Devices (phone, laptop) are then added in the panel: Remote access -> Add device
 # gives a QR code for the WireGuard app.
 #
-#   sudo sh deploy/setup-remote.sh [FARM_NET=10.77.0.0/24] [VPN_NET=10.78.0] [PORT=51820]
+#   sudo sh deploy/setup-remote.sh [FARM_NET="192.168.1.0/24 10.77.0.0/24"] [VPN_NET=10.78.0] [PORT=51820]
 #
-# Then on the home router forward UDP PORT to this machine's home address,
-# add the printed [remote] block to /etc/pf/registry.toml and restart pf-registry.
+# The panel runs it too (Access -> VPN -> Switch on). Without FARM_NET the devices reach the
+# home network this computer is on (and the farm network, if there is one).
+# Then on the home router forward UDP PORT to this machine's home address.
 set -eu
 for a in "$@"; do eval "$a"; done
-FARM_NET="${FARM_NET:-10.77.0.0/24}"
+if [ -z "${FARM_NET:-}" ]; then
+  DEV=$(ip -4 route show default | awk '{print $5; exit}')
+  FARM_NET=$(ip -4 route show dev "$DEV" scope link proto kernel 2>/dev/null | awk '{print $1; exit}')
+  ip -4 route | grep -q '^10\.77\.0\.0/24' && FARM_NET="$FARM_NET 10.77.0.0/24"
+  FARM_NET=$(echo "${FARM_NET:-10.77.0.0/24}" | xargs)
+fi
+NETS=$(echo "$FARM_NET" | tr ' ' ',')
 VPN_NET="${VPN_NET:-10.78.0}"
 PORT="${PORT:-51820}"
 IF=pf-remote
 D=/etc/wireguard
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
 
-apt-get install -y -qq wireguard-tools nftables >/dev/null
+command -v wg >/dev/null && command -v nft >/dev/null || apt-get install -y -qq wireguard-tools nftables >/dev/null
 mkdir -p "$D"; chmod 700 "$D"
 [ -s "$D/$IF.key" ] || (umask 077; wg genkey > "$D/$IF.key")
 # Peers are managed by pf-registry in $IF.wg (wg syncconf); start with none.
@@ -40,15 +47,17 @@ table inet pf_remote {
   }
   chain forward {
     type filter hook forward priority 0; policy accept;
-    iifname "$IF" ip daddr $FARM_NET accept
+    iifname "$IF" ip daddr { $NETS } accept
     iifname "$IF" drop
   }
   chain postrouting {
     type nat hook postrouting priority 100; policy accept;
-    iifname "$IF" ip saddr $VPN_NET.0/24 ip daddr $FARM_NET masquerade
+    iifname "$IF" ip saddr $VPN_NET.0/24 ip daddr { $NETS } masquerade
   }
 }
 NFT
+# The registry reads the networks from here (no [remote] block needed in registry.toml).
+echo "$FARM_NET" > /etc/pf/remote.routes
 echo 'net.ipv4.ip_forward=1' > /etc/sysctl.d/90-pf-remote.conf
 sysctl -q -p /etc/sysctl.d/90-pf-remote.conf
 systemctl enable --now "wg-quick@$IF"
@@ -60,14 +69,7 @@ WireGuard entrance is up on UDP $PORT.
 
 1. On the home router: forward UDP $PORT to $HOME_IP (this machine).
    No public address (CGNAT)? Ask the provider for one, or use a VPS relay.
-2. Add to /etc/pf/registry.toml and restart pf-registry:
-
-[remote]
-interface = "$IF"
-address_prefix = "$VPN_NET"
-listen_port = $PORT
-routes = ["$FARM_NET"]
-
-3. Panel -> Remote access: set the farm's internet address (a DDNS name is best,
+2. Devices on the VPN reach: $FARM_NET
+3. Panel -> Access -> VPN: set the farm's internet address (a DDNS name is best,
    e.g. myfarm.duckdns.org:$PORT), then "Add device" and scan the QR code.
 MSG
