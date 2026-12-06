@@ -48,24 +48,8 @@ pub fn menu_keyboard(ru: bool) -> serde_json::Value {
     serde_json::json!({ "inline_keyboard": row.chunks(2).map(|c| c.to_vec()).collect::<Vec<_>>() })
 }
 
-/// Ready AI services: name, OpenAI-compatible address. "deepseek" is the main key.
-const PRESETS: &[(&str, &str)] = &[
-    ("deepseek", "https://api.deepseek.com"),
-    ("openai", "https://api.openai.com/v1"),
-    ("openrouter", "https://openrouter.ai/api/v1"),
-    ("anthropic", "https://api.anthropic.com/v1"),
-    ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai"),
-    ("groq", "https://api.groq.com/openai/v1"),
-    ("mistral", "https://api.mistral.ai/v1"),
-    ("xai", "https://api.x.ai/v1"),
-    ("together", "https://api.together.xyz/v1"),
-    ("perplexity", "https://api.perplexity.ai"),
-    ("qwen", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
-    ("kimi", "https://api.moonshot.ai/v1"),
-];
-
 pub fn help(ru: bool) -> String {
-    let names: Vec<&str> = PRESETS.iter().map(|p| p.0).collect();
+    let names: Vec<&str> = presets::AI.iter().filter(|p| !p.local).map(|p| p.id).collect();
     if ru {
         format!(
             "Пиши задачу обычным текстом — ассистент сделает её на ферме.\n\n\
@@ -207,7 +191,7 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
             Some(Reply { text: r.unwrap_or_else(|e| format!("⚠️ {e}")), secret: true, keyboard: None, danger: None })
         }
         "ai" if args.is_empty() => Some(wiz_start(chat, Wiz::AiPick, ru)),
-        "mcp" if args.is_empty() => Some(wiz_start(chat, Wiz::McpName, ru)),
+        "mcp" if args.is_empty() => Some(wiz_start(chat, Wiz::McpPick, ru)),
         "lang" => {
             let Some(code) = args.first().map(|c| c.to_lowercase()) else {
                 return Some(Reply {
@@ -370,7 +354,19 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
                     _ => "⚪",
                 };
                 let title = if ru { a.title_ru.clone().unwrap_or_else(|| a.title.clone()) } else { a.title.clone() };
-                out.push(format!("{mark} {} — {title}", a.name));
+                let why = match s.map(|x| x.reason.as_str()) {
+                    Some("no_memory") | Some("no_node") => {
+                        if ru {
+                            format!("\n   ⚠️ не хватает памяти узлов (нужно от {} ГБ). Демо-режим: /install {} lite", a.min_node_ram_gb, a.name)
+                        } else {
+                            format!("\n   ⚠️ not enough memory on the nodes (needs {} GB). Demo mode: /install {} lite", a.min_node_ram_gb, a.name)
+                        }
+                    }
+                    Some("pulling") => say("\n   ⬇️ скачивается образ", "\n   ⬇️ downloading the image"),
+                    Some("crash") => say("\n   ❌ падает при запуске — смотри логи в панели", "\n   ❌ crashes on start; see the logs in the panel"),
+                    _ => String::new(),
+                };
+                out.push(format!("{mark} {} — {title}{why}", a.name));
             }
             out.push(say(
                 "\n🟢 работает · 🟡 запускается · ⚪ не установлено\nУстановить: кнопкой или /install имя",
@@ -387,7 +383,8 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
         }
         "install" => {
             let Some(n) = args.first() else { return plain(say("Пример: /install cctv", "Example: /install cctv")) };
-            plain(match install_app_named(st, n).await {
+            let lite = args.get(1).is_some_and(|a| *a == "lite" || *a == "demo");
+            plain(match install_app_named(st, n, lite).await {
                 Ok(()) => say("📦 Ставлю — ферма сама выберет узел. Проверить: /apps", "📦 Installing; the farm picks the node. Check: /apps"),
                 Err(AppError(_, e)) => format!("⚠️ {e}"),
             })
@@ -431,7 +428,7 @@ fn add_ai(st: &AppState, args: &[&str], ru: bool) -> Result<String, String> {
     let (url, key, model) = match args.get(1) {
         Some(u) if u.starts_with("http://") || u.starts_with("https://") => (u.to_string(), args.get(2).copied().ok_or_else(usage)?, args.get(3).copied()),
         Some(k) => {
-            let url = PRESETS.iter().find(|p| p.0 == name).map(|p| p.1.to_string()).ok_or_else(|| {
+            let url = presets::ai(&name).filter(|p| !p.local).map(|p| p.url.to_string()).ok_or_else(|| {
                 say(
                     "Такого готового нет: добавь адрес API, например /ai имя https://адрес/v1 ключ модель",
                     "Not a ready one: give its API address, e.g. /ai name https://address/v1 key model",
@@ -441,6 +438,7 @@ fn add_ai(st: &AppState, args: &[&str], ru: bool) -> Result<String, String> {
         }
         None => return Err(usage()),
     };
+    let key = if key == "-" { "" } else { key };
     if name == "deepseek" {
         return edit_brain(st, |b| {
             b.api_key = key.to_string();
@@ -770,6 +768,10 @@ pub fn welcome(st: &AppState, ru: bool) -> String {
 
 #[derive(Clone, Debug)]
 pub enum Wiz {
+    McpPick,
+    McpPresetAddr { id: String },
+    McpPresetKey { id: String, addr: String },
+    AiLocalAddr { id: String },
     McpName,
     McpTarget { name: String },
     McpAuth { name: String, target: String },
@@ -812,6 +814,53 @@ fn wiz_prompt(w: &Wiz, ru: bool) -> Reply {
     let t = |r: &str, e: &str| if ru { r.to_string() } else { e.to_string() };
     let cancel = t("\n\nОтмена: /cancel", "\n\nCancel: /cancel");
     match w {
+        Wiz::McpPick => {
+            let mut rows: Vec<Vec<serde_json::Value>> = presets::MCP
+                .chunks(3)
+                .map(|c| c.iter().map(|p| serde_json::json!({"text": p.title, "callback_data": format!("w:{}", p.id)})).collect())
+                .collect();
+            rows.push(vec![serde_json::json!({"text": t("✏️ Другое (свой адрес или команда)", "✏️ Other (own address or command)"), "callback_data": "w:custom"})]);
+            let list: Vec<String> = presets::MCP.iter().map(|p| format!("• {} — {}", p.title, if ru { p.ru } else { p.en })).collect();
+            reply(
+                t("🧰 Подключаем инструмент MCP. Выбери готовый — я сам подставлю адрес и спрошу только ключ:\n\n", "🧰 Connecting an MCP tool. Pick a ready one; I fill in the address and ask only for the key:\n\n")
+                    + &list.join("\n")
+                    + &cancel,
+                Some(serde_json::json!({ "inline_keyboard": rows })),
+                false,
+            )
+        }
+        Wiz::McpPresetAddr { id } => {
+            let p = presets::mcp(id);
+            reply(
+                if ru {
+                    format!("Пришли адрес {} (ссылку целиком). {}", p.map(|p| p.title).unwrap_or(""), p.map(|p| p.ru).unwrap_or(""))
+                } else {
+                    format!("Send the address of {} (the whole link). {}", p.map(|p| p.title).unwrap_or(""), p.map(|p| p.en).unwrap_or(""))
+                } + &cancel,
+                None,
+                false,
+            )
+        }
+        Wiz::McpPresetKey { id, .. } => {
+            let p = presets::mcp(id);
+            let page = p.map(|p| p.key_page).filter(|k| !k.is_empty()).map(|k| if ru { format!("\nГде взять: {k}") } else { format!("\nWhere to get it: {k}") }).unwrap_or_default();
+            let opt = if p.is_some_and(|p| p.optional) { t("\nКлюч необязателен: «-» — без него.", "\nThe key is optional: \"-\" for none.") } else { String::new() };
+            reply(
+                if ru { format!("Пришли ключ для {}.{page}{opt}\nСообщение с ключом я сразу сотру.", p.map(|p| p.title).unwrap_or("")) } else { format!("Send the key for {}.{page}{opt}\nI delete the message at once.", p.map(|p| p.title).unwrap_or("")) }
+                    + &cancel,
+                None,
+                false,
+            )
+        }
+        Wiz::AiLocalAddr { id } => reply(
+            if ru {
+                format!("На каком компьютере работает {}? Пришли его IP-адрес или имя (например 192.168.1.50) или полный адрес API.", presets::ai(id).map(|p| p.title).unwrap_or(""))
+            } else {
+                format!("Which computer runs {}? Send its IP address or name (e.g. 192.168.1.50) or the full API address.", presets::ai(id).map(|p| p.title).unwrap_or(""))
+            } + &cancel,
+            None,
+            false,
+        ),
         Wiz::McpName => reply(
             t("🧰 Подключаем инструмент MCP. Шаг 1 из 4.\nКак его назвать? Латиница, цифры, - или _, например: muapi", "🧰 Connecting an MCP tool. Step 1 of 4.\nWhat to call it? Letters, digits, - or _, e.g. muapi") + &cancel,
             None,
@@ -850,11 +899,17 @@ fn wiz_prompt(w: &Wiz, ru: bool) -> Reply {
             false,
         ),
         Wiz::AiPick => {
-            let mut rows: Vec<Vec<serde_json::Value>> =
-                PRESETS.chunks(3).map(|c| c.iter().map(|(n, _)| serde_json::json!({"text": n, "callback_data": format!("w:{n}")})).collect()).collect();
+            let mut rows: Vec<Vec<serde_json::Value>> = presets::AI
+                .chunks(3)
+                .map(|c| {
+                    c.iter()
+                        .map(|p| serde_json::json!({"text": if p.local { format!("🏠 {}", p.title) } else { p.title.to_string() }, "callback_data": format!("w:{}", p.id)}))
+                        .collect()
+                })
+                .collect();
             rows.push(vec![serde_json::json!({"text": t("✏️ Другой (свой адрес)", "✏️ Another (own address)"), "callback_data": "w:custom"})]);
             reply(
-                t("🤖 Подключаем ИИ. Шаг 1 из 3.\nВыбери сервис. Ключ API берётся в кабинете сервиса (раздел API keys).", "🤖 Connecting an AI. Step 1 of 3.\nPick the service. The API key is on the service's account page (API keys).")
+                t("🤖 Подключаем ИИ. Шаг 1 из 3.\nВыбери сервис. 🏠 — модели на твоём компьютере (Ollama, LM Studio…): ключ не нужен.", "🤖 Connecting an AI. Step 1 of 3.\nPick the service. 🏠 — models on your own computer (Ollama, LM Studio…): no key needed.")
                     + &cancel,
                 Some(serde_json::json!({ "inline_keyboard": rows })),
                 false,
@@ -867,13 +922,18 @@ fn wiz_prompt(w: &Wiz, ru: bool) -> Reply {
             false,
         ),
         Wiz::AiKey { name, .. } => reply(
-            if ru { format!("Шаг 2 из 3. Пришли ключ API для {name}. Сообщение с ключом я сразу сотру.") } else { format!("Step 2 of 3. Send the API key for {name}. I delete the message at once.") }
-                + &cancel,
+            {
+                let page = presets::ai(name).map(|p| p.key_page).filter(|k| !k.is_empty());
+                let page = page.map(|k| if ru { format!("\nГде взять: {k}") } else { format!("\nWhere to get it: {k}") }).unwrap_or_default();
+                if ru { format!("Шаг 2 из 3. Пришли ключ API для {name}.{page}\nСообщение с ключом я сразу сотру.") } else { format!("Step 2 of 3. Send the API key for {name}.{page}\nI delete the message at once.") }
+            } + &cancel,
             None,
             false,
         ),
         Wiz::AiModel { name, .. } => reply(
-            if name == "deepseek" {
+            if let Some(m) = presets::ai(name).map(|p| p.model).filter(|m| !m.is_empty() && name != "deepseek") {
+                if ru { format!("Шаг 3 из 3. Модель: «-» — взять {m}, или пришли имя другой.") } else { format!("Step 3 of 3. Model: \"-\" for {m}, or send another name.") }
+            } else if name == "deepseek" {
                 t("Шаг 3 из 3. Модель: - (оставить как есть) или имя модели из документации DeepSeek.", "Step 3 of 3. Model: - (keep as is) or a model name from DeepSeek's docs.")
             } else {
                 t(
@@ -908,6 +968,55 @@ pub fn wiz_input(st: &AppState, chat: i64, ru: bool, input: &str) -> Option<Repl
         Some(r)
     };
     match cur {
+        Wiz::McpPick => {
+            if input == "custom" {
+                return next(Wiz::McpName, false);
+            }
+            let Some(p) = presets::mcp(&input.to_lowercase()) else {
+                return again(t("Выбери кнопкой или «Другое».", "Pick a button or \"Other\"."), &cur);
+            };
+            let id = p.id.to_string();
+            if p.url == "PASTE" {
+                next(Wiz::McpPresetAddr { id }, false)
+            } else if matches!(p.auth, presets::Auth::None) {
+                next(Wiz::McpAsk { name: id, line: presets::mcp_line(p, "", "") }, false)
+            } else {
+                next(Wiz::McpPresetKey { id, addr: String::new() }, false)
+            }
+        }
+        Wiz::McpPresetAddr { id } => {
+            let p = presets::mcp(&id)?;
+            if !(input.starts_with("https://") || input.starts_with("http://")) || input.contains(char::is_whitespace) {
+                return again(t("Нужна ссылка целиком: https://…", "The whole link, please: https://…"), &Wiz::McpPresetAddr { id });
+            }
+            if matches!(p.auth, presets::Auth::None) {
+                next(Wiz::McpAsk { name: id, line: presets::mcp_line(p, input, "") }, false)
+            } else {
+                next(Wiz::McpPresetKey { id, addr: input.to_string() }, false)
+            }
+        }
+        Wiz::McpPresetKey { id, addr } => {
+            let p = presets::mcp(&id)?;
+            if skip && !p.optional {
+                return again(t("Без ключа этот сервис не пустит.", "This service needs the key."), &Wiz::McpPresetKey { id, addr });
+            }
+            let key = if skip { "" } else { input.trim_start_matches("Bearer ").trim() };
+            next(Wiz::McpAsk { name: id.clone(), line: presets::mcp_line(p, &addr, key) }, !skip)
+        }
+        Wiz::AiLocalAddr { id } => {
+            let p = presets::ai(&id)?;
+            let url = if input.starts_with("http://") || input.starts_with("https://") {
+                input.to_string()
+            } else if !input.is_empty() && input.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == ':') {
+                p.url.replace("ADDRESS", input)
+            } else {
+                return again(
+                    t("Пришли IP-адрес, имя компьютера или адрес http://…", "Send an IP address, a computer name or an http://… address."),
+                    &Wiz::AiLocalAddr { id },
+                );
+            };
+            next(Wiz::AiModel { name: id, url: Some(url), key: String::new() }, false)
+        }
         Wiz::McpName => {
             if !ident_ok(input) {
                 return again(t("Имя: только латиница, цифры, - и _.", "Name: letters, digits, - and _ only."), &cur);
@@ -935,18 +1044,17 @@ pub fn wiz_input(st: &AppState, chat: i64, ru: bool, input: &str) -> Option<Repl
             let noask = input == "noask";
             let full = if noask { format!("{line} noask") } else { line };
             wiz_set(chat, None);
+            let prog = m_needs(&full);
             let r = match mcp::parse_line(&full) {
-                Ok(m) if m.valid() => {
-                    edit_brain(st, |b| {
-                        b.mcp.retain(|x| x.name != m.name);
-                        b.mcp.push(m);
-                        Ok(if ru {
-                            format!("✅ Инструмент «{name}» подключён. Проверь: напиши ассистенту «какие инструменты {name} у тебя есть?». Список: /mcps, убрать: /delmcp {name}")
-                        } else {
-                            format!("✅ Tool \"{name}\" connected. Check it: ask the assistant \"what {name} tools do you have?\". List: /mcps, remove: /delmcp {name}")
-                        })
+                Ok(m) if m.valid() => edit_brain(st, |b| {
+                    b.mcp.retain(|x| x.name != m.name);
+                    b.mcp.push(m);
+                    Ok(if ru {
+                        format!("✅ Инструмент «{name}» подключён.{} Проверь: напиши ассистенту «какие инструменты {name} у тебя есть?». Список: /mcps, убрать: /delmcp {name}", if prog { " Ему нужны Node.js/uv на ферме: если не запустится, скажи ассистенту «поставь Node.js и uv»." } else { "" })
+                    } else {
+                        format!("✅ Tool \"{name}\" connected.{} Check it: ask the assistant \"what {name} tools do you have?\". List: /mcps, remove: /delmcp {name}", if prog { " It needs Node.js/uv on the farm: if it does not start, ask the assistant to install Node.js and uv." } else { "" })
                     })
-                }
+                }),
                 Ok(_) => Err(t(
                     "Не получилось: проверь адрес или команду. Начать заново: /mcp",
                     "That did not work: check the address or the command. Start again: /mcp",
@@ -960,8 +1068,11 @@ pub fn wiz_input(st: &AppState, chat: i64, ru: bool, input: &str) -> Option<Repl
                 return next(Wiz::AiCustomName, false);
             }
             let name = input.to_lowercase();
-            if !PRESETS.iter().any(|p| p.0 == name) {
+            let Some(p) = presets::ai(&name) else {
                 return again(t("Выбери кнопкой или напиши имя из списка.", "Pick a button or type a name from the list."), &cur);
+            };
+            if p.local {
+                return next(Wiz::AiLocalAddr { id: name }, false);
             }
             next(Wiz::AiKey { name, url: None }, false)
         }
@@ -986,15 +1097,23 @@ pub fn wiz_input(st: &AppState, chat: i64, ru: bool, input: &str) -> Option<Repl
         }
         Wiz::AiModel { name, url, key } => {
             wiz_set(chat, None);
+            let preset_model = presets::ai(&name).map(|p| p.model).filter(|m| !m.is_empty() && name != "deepseek");
+            let model = if skip { preset_model.unwrap_or("") } else { input };
+            let key = if key.is_empty() { "-".to_string() } else { key };
             let mut args: Vec<&str> = vec![&name];
             if let Some(u) = &url {
                 args.push(u);
             }
             args.push(&key);
-            if !skip {
-                args.push(input);
+            if !model.is_empty() {
+                args.push(model);
             }
             Some(reply(add_ai(st, &args, ru).unwrap_or_else(|e| format!("⚠️ {e}")), None, false))
         }
     }
+}
+
+/// A program tool started with npx or uvx (needs Node.js or uv on the farm).
+fn m_needs(line: &str) -> bool {
+    line.split_whitespace().nth(1).is_some_and(|w| w == "npx" || w == "uvx")
 }

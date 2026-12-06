@@ -151,6 +151,11 @@
   details.add > summary::before { content: "+"; font-size: 16px; line-height: 1; }
   details.add[open] > summary::before { content: "−"; }
   details.add > form, details.add > div { margin-top: 12px; }
+  .ai-row { display: grid; grid-template-columns: 1.2fr 1fr 1.6fr 1.2fr auto; gap: 8px 10px; align-items: end; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+  .ai-row > b { align-self: center; } .ai-row > span.sub { align-self: center; }
+  .ai-row.ai-main { grid-template-columns: max-content max-content 1fr 1fr; }
+  .ai-row label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  @media (max-width: 860px) { .ai-row, .ai-row.ai-main { grid-template-columns: 1fr 1fr; } }
   dl.legend { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 12px 0 0; font-size: 13px; }
   dl.legend dt { font-weight: 600; } dl.legend dd { margin: 0; color: var(--muted); }
   @media (max-width: 860px) { dl.legend { grid-template-columns: 1fr; } dl.legend dd { margin-bottom: 6px; } }
@@ -293,7 +298,7 @@
         <div class="apps" id="chat"></div>
         <details class="add"><summary>Создать ключ для чат-приложения</summary>
           <form class="job" id="keyForm">
-            <label class="wide">Имя ключа<input name="name" placeholder="webui" pattern="[A-Za-z0-9_-]{1,40}" required></label>
+            <label class="wide">Имя ключа<input name="name" placeholder="webui" pattern="[A-Za-z0-9_\-]{1,40}" required></label>
             <div class="actions"><button class="primary" type="submit">Создать ключ для чата</button></div>
           </form>
         </details>
@@ -343,7 +348,7 @@
         <div class="block-head"><h2>Своё приложение</h2><p>Любой образ Docker как пункт каталога.</p></div>
         <details class="add"><summary>Добавить своё приложение</summary>
           <form class="job" id="appForm">
-            <label class="wide">Название (латиницей)<input name="name" placeholder="nextcloud" required pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?" maxlength="50"></label>
+            <label class="wide">Название (латиницей)<input name="name" placeholder="nextcloud" required pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" maxlength="50"></label>
             <label class="wide">Заголовок<input name="title" placeholder="Облако" required></label>
             <label class="wide">Образ Docker<input name="image" placeholder="nextcloud:stable" required></label>
             <label>Порт внутри<input name="container_port" type="number" min="1" max="65535" value="80"></label>
@@ -368,7 +373,7 @@
         </table></div>
         <details class="add"><summary>Новая задача</summary>
           <form class="job" id="jobForm">
-            <label class="wide">Название<input name="name" placeholder="render-1" required pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?" maxlength="50"></label>
+            <label class="wide">Название<input name="name" placeholder="render-1" required pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" maxlength="50"></label>
             <label class="wide">Образ<input name="image" placeholder="alpine:3" required></label>
             <label>Частей<input name="completions" type="number" min="1" max="1000" value="4"></label>
             <label>Одновременно<input name="parallelism" type="number" min="1" max="100" value="2"></label>
@@ -396,7 +401,7 @@
         </table></div>
         <details class="add"><summary>Подключить устройство</summary>
           <form class="job" id="devForm">
-            <label class="wide">Имя<input name="name" placeholder="synology" required pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?"></label>
+            <label class="wide">Имя<input name="name" placeholder="synology" required pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?"></label>
             <label>Тип<select name="kind"><option value="nas">NAS</option><option value="printer">принтер</option><option value="camera">камера</option><option value="server">сервер</option><option value="other">другое</option></select></label>
             <label class="wide">IP-адрес<input name="address" placeholder="10.77.0.20" required></label>
             <label>Порты через запятую<input name="ports" placeholder="2049, 5000" required></label>
@@ -422,7 +427,7 @@
       <div class="block">
         <div class="block-head"><h2>Устройства в VPN</h2><p>Телефон или ноутбук получит свой ключ и QR-код для приложения WireGuard.</p></div>
         <form class="job" id="peerForm">
-          <label class="wide">Устройство<input name="name" placeholder="my-phone" pattern="[a-z0-9-]{1,32}" required></label>
+          <label class="wide">Устройство<input name="name" placeholder="my-phone" pattern="[a-z0-9\-]{1,32}" required></label>
           <div class="actions" style="grid-column:auto / span 4;align-items:flex-end"><button class="primary" type="submit">Добавить устройство в VPN</button></div>
         </form>
         <div id="peerNew" hidden class="card" style="margin-top:12px"></div>
@@ -450,28 +455,37 @@
         <div class="block-head"><h2>Ассистент</h2></div>
         <form class="job" id="brainForm">
           <fieldset>
-            <legend>Основной ИИ</legend>
-            <p class="note">По умолчанию DeepSeek: исполнитель делает, проверяющий проверяет результат.</p>
-            <label class="wide">Ключ API<input name="api_key" type="password" placeholder="пусто = не менять"></label>
-            <label class="wide">Адрес API<input name="base_url" value="https://api.deepseek.com"></label>
-            <label>Модель-исполнитель<input name="planner_model" value="deepseek-flash"></label>
-            <label>Модель-проверяющий<input name="verifier_model" value="deepseek-v4-pro"></label>
-            <label class="wide">Проверяющий<select name="verifier"><option value="external">внешний ИИ</option><option value="local">внутренний ИИ фермы</option><option value="off">без проверки</option></select></label>
+            <legend>Кто работает</legend>
+            <p class="note">Исполнитель делает задачи, проверяющий смотрит, что всё сделано. Если исполнитель не ответит (сервис упал, кончились деньги на счёте), задачу подхватит запасной.</p>
+            <label class="wide">Исполнитель<select id="wProv"></select></label>
+            <label class="wide">Модель исполнителя<input id="wModel" list="modelHints" placeholder="имя модели"></label>
+            <span class="wide"></span>
+            <label class="wide">Проверяющий<select id="vProv"></select></label>
+            <label class="wide">Модель проверяющего<input id="vModel" list="modelHints" placeholder="имя модели"></label>
+            <span class="wide"></span>
+            <label class="wide">Запасной исполнитель<select id="bProv"></select></label>
+            <label class="wide">Модель запасного<input id="bModel" list="modelHints" placeholder="имя модели"></label>
+            <span class="wide"></span>
             <label class="wide">Одобрение шагов<select name="policy"><option value="safe_auto">спрашивать только опасные</option><option value="ask_all">спрашивать всё</option><option value="auto_all">ничего не спрашивать</option></select></label>
             <label>Лимит шагов<input name="max_steps" type="number" value="40"></label>
+            <datalist id="modelHints"></datalist>
+            <input type="hidden" name="planner_model"><input type="hidden" name="verifier_model"><input type="hidden" name="verifier">
+            <input type="hidden" name="planner_chain"><input type="hidden" name="verifier_chain"><textarea name="providers" hidden></textarea>
+          </fieldset>
+          <fieldset>
+            <legend>Подключённые ИИ</legend>
+            <p class="note">Выберите сервис из списка — адрес подставится сам, останется вставить ключ. 🏠 — модели на своём компьютере (Ollama, LM Studio…): нужен только его адрес.</p>
+            <div class="full ai-row ai-main"><b>DeepSeek</b> <span class="sub">основной</span>
+              <label>Ключ API<input name="api_key" type="password" placeholder="пусто = не менять" autocomplete="off"></label>
+              <label>Адрес API<input name="base_url" value="https://api.deepseek.com"></label></div>
+            <div class="full" id="aiRows"></div>
+            <div class="full"><button type="button" id="aiAdd">+ Добавить ИИ</button></div>
           </fieldset>
           <fieldset>
             <legend>Внутренний ИИ фермы</legend>
             <label class="wide">Внутренний ИИ (адрес)<input name="local_url" value="http://127.0.0.1:31434/v1"></label>
             <label class="wide">Внутренняя модель<input name="local_model" value="qwen3:4b"></label>
             <label class="wide">Только внутренний ИИ<select name="local_only"><option value="0">нет</option><option value="1">да, ничего не отправлять наружу</option></select></label>
-          </fieldset>
-          <fieldset>
-            <legend>Другие ИИ и запасные варианты</legend>
-            <label class="full">Другие ИИ: по строке «имя адрес ключ» (OpenAI, OpenRouter, Groq, ещё один DeepSeek…)
-              <textarea name="providers" class="code" rows="2" placeholder="openrouter https://openrouter.ai/api/v1 sk-or-…"></textarea></label>
-            <label class="full">Цепочка исполнителей<input name="planner_chain" class="code" placeholder="main/deepseek-flash, openrouter/qwen/qwen3-coder, local/qwen3:4b"></label>
-            <label class="full">Цепочка проверяющих<input name="verifier_chain" class="code" placeholder="main/deepseek-v4-pro, openrouter/anthropic/claude-sonnet-4.5"></label>
           </fieldset>
           <fieldset>
             <legend>Расписание и память</legend>
@@ -489,7 +503,13 @@
           </fieldset>
           <fieldset>
             <legend>Инструменты MCP</legend>
-            <label class="full">Инструменты MCP: по строке «имя адрес» или «имя команда». Ключи: ИМЯ=значение, заголовки: bearer=токен; noask — без подтверждения
+            <p class="note">Выберите готовый инструмент — адрес и параметры подставятся сами, останется ключ. Остальное — строкой ниже («Другое»).</p>
+            <label class="wide">Готовый инструмент<select id="mcpPick"></select></label>
+            <label class="wide" id="mcpAddrL" hidden>Адрес (ссылка целиком)<input id="mcpAddr" placeholder="https://…"></label>
+            <label class="wide" id="mcpKeyL" hidden>Ключ<input id="mcpKey" type="password" autocomplete="off"></label>
+            <div class="full sub" id="mcpInfo"></div>
+            <div class="full"><button type="button" class="primary" id="mcpAdd" disabled>Подключить</button></div>
+            <label class="full">Подключённые инструменты и «Другое»: по строке «имя адрес» или «имя команда». Ключи: ИМЯ=значение, заголовки: bearer=токен; noask — без подтверждения
               <textarea name="mcp" class="code" rows="3" placeholder="canva npx -y mcp-remote https://mcp.canva.com/mcp
 elevenlabs uvx elevenlabs-mcp ELEVENLABS_API_KEY=sk_…
 github https://api.githubcopilot.com/mcp/ bearer=ghp_…"></textarea></label>
@@ -705,6 +725,25 @@ const EN = {
   "Включить компьютер по сети (Wake-on-LAN) и вернуть его в работу": "Power the computer on over the network (Wake-on-LAN) and bring it back",
   "Узел перестанет хранить копию управления фермой и останется обычным рабочим. Работающие приложения не трогаются": "The node stops keeping a copy of the farm's management and stays an ordinary worker. Running apps are not touched",
   "Убрать компьютер из фермы навсегда: работа переедет на другие узлы, он больше не подключится. Данные на его диске остаются": "Remove the computer from the farm for good: work moves to other nodes and it never joins again. Data on its disk stays",
+  "Кто работает": "Who does the work", "Исполнитель": "Worker", "Модель исполнителя": "Worker model", "Модель проверяющего": "Verifier model",
+  "Запасной исполнитель": "Backup worker", "Модель запасного": "Backup model", "имя модели": "model name", "Подключённые ИИ": "Connected AIs", "основной": "main",
+  "Исполнитель делает задачи, проверяющий смотрит, что всё сделано. Если исполнитель не ответит (сервис упал, кончились деньги на счёте), задачу подхватит запасной.": "The worker does the tasks, the verifier checks they are done. If the worker does not answer (the service is down, the account is out of credit), the backup takes over.",
+  "Выберите сервис из списка — адрес подставится сам, останется вставить ключ. 🏠 — модели на своём компьютере (Ollama, LM Studio…): нужен только его адрес.": "Pick a service from the list: the address fills in by itself, then paste the key. 🏠 — models on your own computer (Ollama, LM Studio…): only its address is needed.",
+  "+ Добавить ИИ": "+ Add an AI", "Сервис": "Service", "Имя": "Name", "Адрес (компьютер с моделью)": "Address (the computer with the model)", "Ключ": "Key", "не нужен": "not needed",
+  "Другой (свой адрес)": "Another (own address)", "Укажите модель для «{p}»": "Give a model for \"{p}\"",
+  "Выберите готовый инструмент — адрес и параметры подставятся сами, останется ключ. Остальное — строкой ниже («Другое»).": "Pick a ready tool: the address and settings fill in by themselves, then the key. Anything else goes in the lines below (\"Other\").",
+  "Готовый инструмент": "Ready tool", "Адрес (ссылка целиком)": "Address (the whole link)", "Подключить": "Connect", "— выберите —": "— pick one —",
+  "Ключ: {k}": "Key: {k}", "ключ необязателен": "the key is optional", "Вставьте адрес целиком: https://…": "Paste the whole address: https://…", "Вставьте ключ": "Paste the key",
+  "Программа на ферме: нужен {r}. Если не запустится — попросите ассистента «поставь Node.js и uv».": "A program on the farm: needs {r}. If it does not start, ask the assistant to install Node.js and uv.",
+  "Подключённые инструменты и «Другое»: по строке «имя адрес» или «имя команда». Ключи: ИМЯ=значение, заголовки: bearer=токен; noask — без подтверждения": "Connected tools and \"Other\": one per line, \"name address\" or \"name command\". Keys: NAME=value, headers: bearer=token; noask: no approval",
+  "Запустить как демо": "Run as a demo", "демо": "demo", "Запускается как демо — без требований к памяти": "Starting as a demo, with no memory requirements",
+  "Без требований к памяти и с маленьким резервом: чтобы посмотреть, как это работает, на слабом компьютере. Может работать медленно": "No memory requirements and small reservations: to see how it works on a small computer. It may run slowly",
+  "Не хватает памяти: нужно от {n} ГБ, у самого большого узла {m} ГБ.": "Not enough memory: needs {n} GB, the biggest node has {m} GB.",
+  "Нет подходящего узла: нужно от {n} ГБ ОЗУ, у самого большого {m} ГБ.": "No fitting node: needs {n} GB of RAM, the biggest has {m} GB.",
+  "Скачивается образ — на медленной сети это несколько минут.": "Downloading the image; on a slow network this takes a few minutes.",
+  "Падает при запуске — откройте логи.": "Crashes on start; open the logs.", "Запускается…": "Starting…",
+  "Можно запустить как демо — посмотреть, что работает.": "You can run it as a demo to see that it works.",
+  "Нужно от {n} ГБ ОЗУ, у самого большого узла {m} ГБ. Можно запустить как демо: без требований к памяти, может работать медленнее.": "Needs {n} GB of RAM; the biggest node has {m} GB. You can run it as a demo: no memory requirements, it may run slower.",
   "Обновление": "Updates", "Обновить сейчас": "Update now", "Обновляется…": "Updating…", "Ещё не проверялось": "Not checked yet",
   "Последняя проверка: {w}": "Last check: {w}", "Последняя проверка не удалась: {w}": "Last check failed: {w}", "версия {v}": "version {v}",
   "Журнал последнего обновления": "Log of the last update", "Обновление запущено: программы перезапустятся сами": "Update started: the programs restart by themselves",
@@ -891,6 +930,7 @@ function hostLine(n) {
 }
 
 function renderNodes(list) {
+  maxNodeRam = Math.max(0, ...list.filter(n => n.status === "active" && !n.host).map(n => Math.round((n.passport.ram_mb || 0) / 1024)));
   const rows = list.filter(n => n.status !== "retired");
   if (!rows.length) {
     $("nodes").innerHTML = `<tr><td colspan="10" class="empty">Узлов пока нет. Включите компьютер с загрузкой по сети — он появится здесь сам.</td></tr>`;
@@ -935,20 +975,31 @@ function renderNodes(list) {
   }).join("");
 }
 
+let maxNodeRam = 0; // GB of the biggest working node: decides whether an app fits or needs the demo mode
 function renderApps(apps) {
   $("apps").innerHTML = apps.map(a => {
     const url = `${a.tls ? "https" : "http"}://${location.hostname}:${a.node_port}`;
     const state = !a.installed ? '<span class="sub">не установлен</span>'
       : a.ready ? `<span class="badge s-active">${a.node ? t("работает на {n}", { n: esc(a.node) }) : t("работает")}</span>`
       : '<span class="badge s-pending">запускается</span>';
+    const fits = !maxNodeRam || maxNodeRam >= a.min_node_ram_gb;
+    const lite = `<button data-act="install" data-lite="1" data-app="${esc(a.name)}" title="Без требований к памяти и с маленьким резервом: чтобы посмотреть, как это работает, на слабом компьютере. Может работать медленно">Запустить как демо</button>`;
     const btn = a.installed
       ? `<span><button data-act="logs" data-app="${esc(a.name)}">Логи</button> <button class="danger" data-act="remove" data-app="${esc(a.name)}">Удалить</button></span>`
-      : `<button class="primary" data-act="install" data-app="${esc(a.name)}">Установить</button>`;
+      : fits ? `<button class="primary" data-act="install" data-app="${esc(a.name)}">Установить</button>` : lite;
+    const why = { no_memory: t("Не хватает памяти: нужно от {n} ГБ, у самого большого узла {m} ГБ.", { n: a.min_node_ram_gb, m: maxNodeRam }),
+                  no_node: t("Нет подходящего узла: нужно от {n} ГБ ОЗУ, у самого большого {m} ГБ.", { n: a.min_node_ram_gb, m: maxNodeRam }),
+                  pulling: t("Скачивается образ — на медленной сети это несколько минут."), crash: t("Падает при запуске — откройте логи."),
+                  starting: t("Запускается…") }[a.reason || ""] || "";
+    const fix = (a.reason === "no_memory" || a.reason === "no_node") && !a.lite_installed ? `<div class="row"><span class="sub">${t("Можно запустить как демо — посмотреть, что работает.")}</span>${lite}</div>` : "";
+    const tooBig = !a.installed && !fits ? `<div class="hint" style="margin:0">${t("Нужно от {n} ГБ ОЗУ, у самого большого узла {m} ГБ. Можно запустить как демо: без требований к памяти, может работать медленнее.", { n: a.min_node_ram_gb, m: maxNodeRam })}</div>` : "";
     return `<div class="card">
       <h3>${esc(lang === "ru" && a.title_ru ? a.title_ru : a.title)}</h3>
       <p>${esc(lang === "ru" && a.description_ru ? a.description_ru : t(a.description))}</p>
       <div class="sub mono">${t("от {n} ГБ RAM", { n: a.min_node_ram_gb })}${a.prefer_role ? t(" · роль {r}", { r: esc(a.prefer_role) }) : ""}</div>
-      <div class="row">${state}${btn}</div>
+      ${tooBig}
+      <div class="row">${state}${a.lite_installed ? ` <span class="os">${t("демо")}</span>` : ""}${btn}</div>
+      ${why ? `<div class="sub"${a.detail ? ` title="${esc(a.detail)}"` : ""}>${esc(why)}</div>` : ""}${fix}
       ${a.secrets ? Object.entries(a.secrets).map(([k, v]) => `<div class="sub mono">${esc(k.toLowerCase() === "password" ? t("пароль") : k)}: <span class="secret" title="${t("нажмите, чтобы показать")}">${esc(v)}</span></div>`).join("") : ""}
       ${a.installed ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>` : ""}
     </div>`;
@@ -1035,6 +1086,7 @@ function renderBrain(b) {
     f.elements.memory.value = (s.memory || []).join("\n");
     f.elements.mcp.value = (s.mcp || []).map(mcpText).join("\n");
     f.elements.stt_url.value = s.stt_url || ""; f.elements.stt_model.value = s.stt_model || "";
+    loadPresets().then(() => fillAiForm(s));
     f.elements.stt_key.__ru_placeholder = s.stt_key ? "ключ задан; пусто = не менять" : "пусто = не менять";
     f.elements.stt_key.placeholder = t(f.elements.stt_key.__ru_placeholder);
     f.elements.api_key.__ru_placeholder = b.key_set ? "ключ задан; пусто = не менять" : "sk-…";
@@ -1114,6 +1166,7 @@ $("brainTask").addEventListener("submit", async (ev) => {
 });
 $("brainForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
+  try { syncAiForm(ev.target); } catch (e) { toast(e.message, true); return; }
   const f = new FormData(ev.target);
   const body = Object.fromEntries(["api_key", "base_url", "planner_model", "verifier", "verifier_model", "local_url", "local_model", "policy"].map(k => [k, (f.get(k) || "").trim()]));
   body.local_only = f.get("local_only") === "1"; body.max_steps = parseInt(f.get("max_steps"), 10) || 40;
@@ -1271,7 +1324,7 @@ document.addEventListener("click", async (ev) => {
     }
     if (act === "promote") { await api(`/nodes/${b.dataset.id}/promote`, { method: "POST" }); toast("Узел становится главным — займёт около минуты"); }
     if (act === "demote")  { await api(`/nodes/${b.dataset.id}/demote`, { method: "POST" }); toast("Узел снимается с главных и станет рабочим"); }
-    if (act === "install") { await api(`/apps/${b.dataset.app}/install`, { method: "POST" }); toast("Сервис ставится — ферма сама выберет узел"); }
+    if (act === "install") { await api(`/apps/${b.dataset.app}/install${b.dataset.lite ? "?lite=true" : ""}`, { method: "POST" }); toast(b.dataset.lite ? "Запускается как демо — без требований к памяти" : "Сервис ставится — ферма сама выберет узел"); }
     if (act === "remove")  { await api(`/apps/${b.dataset.app}/remove`, { method: "POST" }); toast("Сервис удалён, данные на диске сохранены"); }
     if (act === "deljob")  { await api(`/jobs/${b.dataset.job}`, { method: "DELETE" }); toast("Задача удалена"); }
   } catch (e) { toast(e.message, true); }
@@ -1374,6 +1427,111 @@ $("otp").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn")
 $("tok").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn").click(); });
 $("logout").onclick = logout;
 $("logsClose").onclick = () => { $("logs").hidden = true; };
+
+// ---------- AI services and MCP tools from ready lists ----------
+let PRESETS = { ai: [], mcp: [] };
+async function loadPresets() { if (!PRESETS.ai.length) { try { PRESETS = await api("/brain/presets"); } catch (e) {} } fillMcpPick(); }
+const aiTypeOf = (url) => (PRESETS.ai.find(p => !p.local && url.startsWith(p.url)) || PRESETS.ai.find(p => p.local && new RegExp("^" + p.url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace("ADDRESS", "[^/:]+") + "$").test(url)) || { id: "custom" }).id;
+function aiRow(r) {
+  const opts = PRESETS.ai.map(p => `<option value="${p.id}" ${r.type === p.id ? "selected" : ""}>${p.local ? "🏠 " : ""}${esc(p.title)}</option>`).join("") + `<option value="custom" ${r.type === "custom" ? "selected" : ""}>${esc(t("Другой (свой адрес)"))}</option>`;
+  const p = PRESETS.ai.find(x => x.id === r.type);
+  return `<div class="ai-row" data-row>
+    <label>${t("Сервис")}<select data-f="type">${opts}</select></label>
+    <label>${t("Имя")}<input data-f="name" value="${esc(r.name)}" pattern="[A-Za-z0-9_\\-]{1,40}"></label>
+    <label>${p && p.local ? t("Адрес (компьютер с моделью)") : t("Адрес API")}<input data-f="url" value="${esc(r.url)}" ${p && !p.local ? "readonly" : ""} placeholder="${p && p.local ? esc(p.url.replace("ADDRESS", "192.168.1.50")) : "https://…/v1"}"></label>
+    <label>${t("Ключ")}${p && p.key_page ? ` <span class="sub">${esc(p.key_page)}</span>` : ""}<input data-f="key" type="password" autocomplete="off" value="${esc(r.key)}" placeholder="${esc(r.key === "•" ? t("ключ задан; пусто = не менять") : p && !p.key ? t("не нужен") : "")}"></label>
+    <button type="button" class="danger" data-ai-del title="${esc(t("Убрать"))}">×</button></div>`;
+}
+function aiRows() {
+  return [...document.querySelectorAll("#aiRows [data-row]")].map(el => {
+    const g = f => el.querySelector(`[data-f="${f}"]`).value.trim();
+    return { type: g("type"), name: g("name"), url: g("url"), key: g("key") };
+  }).filter(r => r.name);
+}
+function provOptions(sel, withOff, withNone) {
+  const names = [["main", "DeepSeek"], ...aiRows().map(r => [r.name, r.name]), ["local", t("внутренний ИИ фермы")]];
+  const cur = sel.value;
+  sel.innerHTML = (withNone ? `<option value="">${esc(t("нет"))}</option>` : "") + names.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("") + (withOff ? `<option value="off">${esc(t("без проверки"))}</option>` : "");
+  if (cur && [...sel.options].some(o => o.value === cur)) sel.value = cur;
+}
+function refreshRoleSelects() { provOptions($("wProv"), false, false); provOptions($("vProv"), true, false); provOptions($("bProv"), false, true);
+  const hints = new Set(["deepseek-flash", "deepseek-v4-pro"]); PRESETS.ai.forEach(p => p.model && hints.add(p.model));
+  $("modelHints").innerHTML = [...hints].map(m => `<option value="${esc(m)}">`).join(""); }
+const splitSpec = (x) => { const i = (x || "").indexOf("/"); return i < 0 ? [x || "", ""] : [x.slice(0, i), x.slice(i + 1)]; };
+function fillAiForm(s) {
+  $("aiRows").innerHTML = (s.providers || []).map(p => aiRow({ type: aiTypeOf(p.base_url), name: p.name, url: p.base_url, key: p.api_key })).join("");
+  refreshRoleSelects();
+  const [wp, wm] = s.local_only ? ["local", s.local_model] : splitSpec((s.planner_chain || [])[0] || "main/" + s.planner_model);
+  const [bp, bm] = splitSpec((s.planner_chain || [])[1] || "");
+  const [vp, vm] = s.verifier === "off" ? ["off", ""] : s.verifier === "local" && !(s.verifier_chain || []).length ? ["local", s.local_model] : splitSpec((s.verifier_chain || [])[0] || "main/" + s.verifier_model);
+  $("wProv").value = wp; $("wModel").value = wm; $("vProv").value = vp; $("vModel").value = vm; $("bProv").value = bp; $("bModel").value = bm;
+}
+/** The friendly fields → the settings the brain reads (providers, chains, models). */
+function syncAiForm(f) {
+  const rows = aiRows();
+  f.elements.providers.value = rows.map(r => [r.name, r.url, r.key || "•"].join(" ")).join("\n");
+  const w = [$("wProv").value, $("wModel").value.trim()], v = [$("vProv").value, $("vModel").value.trim()], b = [$("bProv").value, $("bModel").value.trim()];
+  for (const [p, m] of [w, v, b]) if (p && p !== "off" && p !== "local" && !m) throw new Error(t("Укажите модель для «{p}»", { p }));
+  const spec = ([p, m]) => p === "local" ? "local/" + (m || f.elements.local_model.value) : p + "/" + m;
+  if (w[0] === "main") f.elements.planner_model.value = w[1];
+  f.elements.planner_chain.value = (w[0] === "main" && !b[0]) ? "" : [spec(w), ...(b[0] ? [spec(b)] : [])].join(", ");
+  if (v[0] === "off") { f.elements.verifier.value = "off"; f.elements.verifier_chain.value = ""; }
+  else if (v[0] === "main") { f.elements.verifier.value = "external"; f.elements.verifier_model.value = v[1]; f.elements.verifier_chain.value = ""; }
+  else if (v[0] === "local") { f.elements.verifier.value = "local"; f.elements.verifier_chain.value = ""; }
+  else { f.elements.verifier.value = "external"; f.elements.verifier_chain.value = spec(v); }
+}
+$("aiAdd").onclick = () => {
+  const used = new Set(aiRows().map(r => r.name)); const p = PRESETS.ai.find(x => x.id !== "deepseek" && !used.has(x.id)) || { id: "custom", url: "" };
+  $("aiRows").insertAdjacentHTML("beforeend", aiRow({ type: p.id, name: p.id === "custom" ? "" : p.id, url: p.local ? "" : p.url, key: "" }));
+  refreshRoleSelects();
+};
+document.addEventListener("change", (ev) => {
+  const sel = ev.target.closest('#aiRows [data-f="type"]');
+  if (sel) {
+    const row = sel.closest("[data-row]"), p = PRESETS.ai.find(x => x.id === sel.value);
+    const cur = { type: sel.value, name: p ? p.id : row.querySelector('[data-f="name"]').value, url: p && !p.local ? p.url : "", key: row.querySelector('[data-f="key"]').value };
+    row.outerHTML = aiRow(cur); refreshRoleSelects(); return;
+  }
+  if (ev.target.closest('#aiRows [data-f="name"]')) refreshRoleSelects();
+});
+document.addEventListener("click", (ev) => { const d = ev.target.closest("[data-ai-del]"); if (d) { d.closest("[data-row]").remove(); refreshRoleSelects(); } });
+
+function fillMcpPick() {
+  const sel = $("mcpPick"); if (sel.options.length > 1 || !PRESETS.mcp.length) return;
+  sel.innerHTML = `<option value="">${esc(t("— выберите —"))}</option>` + PRESETS.mcp.map(p => `<option value="${p.id}">${esc(p.title)} — ${esc(lang === "ru" ? p.ru : p.en)}</option>`).join("");
+}
+function mcpPicked() {
+  const p = PRESETS.mcp.find(x => x.id === $("mcpPick").value);
+  $("mcpAdd").disabled = !p;
+  $("mcpAddrL").hidden = !(p && p.url === "PASTE");
+  $("mcpKeyL").hidden = !(p && p.auth.type !== "none");
+  $("mcpInfo").textContent = !p ? "" : [p.key_page ? t("Ключ: {k}", { k: p.key_page }) : "", p.optional ? t("ключ необязателен") : "",
+    p.command ? t("Программа на ферме: нужен {r}. Если не запустится — попросите ассистента «поставь Node.js и uv».", { r: p.command.startsWith("uvx") ? "uv" : "Node.js" }) : ""].filter(Boolean).join(" · ");
+}
+$("mcpPick").addEventListener("change", mcpPicked);
+$("mcpAdd").onclick = () => {
+  const p = PRESETS.mcp.find(x => x.id === $("mcpPick").value); if (!p) return;
+  const key = $("mcpKey").value.trim(), addr = $("mcpAddr").value.trim();
+  if (p.url === "PASTE" && !/^https?:\/\//.test(addr)) { toast(t("Вставьте адрес целиком: https://…"), true); return; }
+  if (p.auth.type !== "none" && !key && !p.optional) { toast(t("Вставьте ключ"), true); return; }
+  let line = [p.id];
+  if (p.url) {
+    let url = p.url === "PASTE" ? addr : p.url;
+    if (p.auth.type === "query" && key) url += (url.includes("?") ? "&" : "?") + p.auth.name + "=" + key;
+    line.push(url);
+    if (p.auth.type === "bearer" && key) line.push("bearer=" + key);
+    if (p.auth.type === "header" && key) line.push(p.auth.name + "=" + key);
+  } else {
+    line.push(...p.command.split(/\s+/));
+    if (p.auth.type === "env" && key) line.push(p.auth.name + "=" + key);
+    if (p.env) line.push(...p.env.split(/\s+/));
+  }
+  const ta = $("brainForm").elements.mcp;
+  const kept = ta.value.split("\n").filter(l => l.trim() && l.trim().split(/\s+/)[0] !== p.id);
+  ta.value = [...kept, line.join(" ")].join("\n");
+  $("mcpKey").value = ""; $("mcpAddr").value = ""; $("mcpPick").value = ""; mcpPicked();
+  $("brainForm").requestSubmit();
+};
 
 // ---------- updates in place ----------
 function renderUpdate(u) {

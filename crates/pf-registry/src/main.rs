@@ -13,6 +13,7 @@ mod files;
 mod leader;
 mod mcp;
 mod orchestrator;
+mod presets;
 mod pxe;
 mod remote;
 mod rules;
@@ -283,6 +284,12 @@ async fn twofa_disable(State(st): State<Shared>, headers: HeaderMap, Json(r): Js
     st.save_settings(s)?;
     tracing::warn!("two-factor login turned off in the panel");
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Ready settings for AI services and MCP tools (lists in the panel and the bot).
+async fn brain_presets(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    Ok(Json(serde_json::json!({ "ai": presets::AI, "mcp": presets::MCP })))
 }
 
 // ---------- updates in place (pf-update on the machine) ----------
@@ -1168,15 +1175,23 @@ async fn list_apps(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Ve
     Ok(Json(list))
 }
 
-async fn install_app(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+#[derive(Deserialize, Default)]
+struct InstallQuery {
+    #[serde(default)]
+    lite: bool,
+}
+
+async fn install_app(State(st): State<Shared>, Path(name): Path<String>, Query(q): Query<InstallQuery>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
-    install_app_named(&st, &name).await?;
+    install_app_named(&st, &name, q.lite).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Installs a catalog app (the panel and the Telegram /install).
-async fn install_app_named(st: &Shared, name: &str) -> Result<(), AppError> {
+/// Installs a catalog app (the panel and the Telegram /install). Lite: a demo that
+/// fits a small computer (no minimum RAM, tiny reservations).
+async fn install_app_named(st: &Shared, name: &str, lite: bool) -> Result<(), AppError> {
     let mut app = st.find_app(name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
+    app.lite = lite;
     if !app.secret_env.is_empty() {
         // Passwords are generated once per app and kept across reinstalls.
         let mut s = st.settings.read().unwrap().clone();
@@ -2716,6 +2731,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/auth", get(auth_info))
         .route("/api/v1/login", post(login))
         .route("/api/v1/update", get(get_update).post(post_update))
+        .route("/api/v1/brain/presets", get(brain_presets))
         .route("/api/v1/auth/2fa", get(twofa_view))
         .route("/api/v1/auth/2fa/setup", post(twofa_setup))
         .route("/api/v1/auth/2fa/enable", post(twofa_enable))

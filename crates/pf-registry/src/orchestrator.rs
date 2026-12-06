@@ -116,6 +116,9 @@ pub struct App {
     /// The app serves HTTPS on its port (the panel links with https://).
     #[serde(default)]
     pub tls: bool,
+    /// Demo on a small computer: no minimum RAM, tiny reservations (it may run slowly).
+    #[serde(default)]
+    pub lite: bool,
 }
 
 fn default_app_cpu() -> u32 {
@@ -252,7 +255,11 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
         "ports": [{ "containerPort": app.container_port }],
         "env": env,
         "resources": {
-            "requests": { "cpu": format!("{}m", app.cpu_millis), "memory": format!("{}Mi", app.mem_mb) },
+            "requests": if app.lite {
+                json!({ "cpu": "50m", "memory": "64Mi" })
+            } else {
+                json!({ "cpu": format!("{}m", app.cpu_millis), "memory": format!("{}Mi", app.mem_mb) })
+            },
             "limits":   { "memory": format!("{}Mi", app.mem_mb * 2) }
         }
     });
@@ -329,7 +336,7 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
     let mut deployment = json!({
         "apiVersion": "apps/v1",
         "kind": "Deployment",
-        "metadata": { "name": app.name, "namespace": APPS_NS, "labels": labels },
+        "metadata": { "name": app.name, "namespace": APPS_NS, "labels": labels, "annotations": { "pf/lite": app.lite.to_string() } },
         "spec": {
             "replicas": 1,
             // Data lives on one node's disk: never run two copies at once.
@@ -338,7 +345,7 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
             "template": {
                 "metadata": { "labels": labels },
                 "spec": {
-                    "affinity": affinity(app.min_node_ram_gb, app.prefer_role.as_deref(), app.prefer_gpu),
+                    "affinity": affinity(if app.lite { 0 } else { app.min_node_ram_gb }, app.prefer_role.as_deref(), app.prefer_gpu),
                     "initContainers": init,
                     "containers": [container],
                     "volumes": volumes
@@ -494,6 +501,41 @@ pub struct AppStatus {
     /// Generated passwords (secret_env) of an installed app.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub secrets: std::collections::BTreeMap<String, String>,
+    /// Why it is not running yet: "no_memory", "no_node", "pulling", "crash", "starting" (empty: running or not installed).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub reason: String,
+    /// The scheduler's or the container's own words.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub detail: String,
+    /// Installed as a demo with small reservations.
+    pub lite_installed: bool,
+}
+
+/// Why a pod is not running: (code, detail).
+fn pod_reason(p: &Value) -> (String, String) {
+    let sched = p["status"]["conditions"].as_array().into_iter().flatten().find(|c| c["type"] == "PodScheduled" && c["status"] == "False");
+    if let Some(c) = sched {
+        let msg = c["message"].as_str().unwrap_or("").to_string();
+        let code = if msg.contains("Insufficient memory") || msg.contains("Insufficient cpu") { "no_memory" } else { "no_node" };
+        return (code.into(), msg);
+    }
+    let waiting = p["status"]["containerStatuses"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .chain(p["status"]["initContainerStatuses"].as_array().into_iter().flatten())
+        .find_map(|c| c["state"]["waiting"].as_object().cloned());
+    if let Some(w) = waiting {
+        let r = w.get("reason").and_then(|r| r.as_str()).unwrap_or("");
+        let msg = w.get("message").and_then(|r| r.as_str()).unwrap_or(r).to_string();
+        let code = match r {
+            "ContainerCreating" | "PodInitializing" | "ErrImagePull" | "ImagePullBackOff" => "pulling",
+            "CrashLoopBackOff" | "CreateContainerError" | "CreateContainerConfigError" => "crash",
+            _ => "starting",
+        };
+        return (code.into(), msg);
+    }
+    ("starting".into(), String::new())
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -694,7 +736,16 @@ impl Kube {
         if self.cfg.dry_run_dir.is_some() {
             for app in catalog {
                 let installed = self.dry_file("app", &app.name).is_some_and(|p| p.exists());
-                out.push(AppStatus { app: app.clone(), installed, ready: installed, node: None, secrets: Default::default() });
+                out.push(AppStatus {
+                    app: app.clone(),
+                    installed,
+                    ready: installed,
+                    node: None,
+                    secrets: Default::default(),
+                    reason: String::new(),
+                    detail: String::new(),
+                    lite_installed: false,
+                });
             }
             return Ok(out);
         }
@@ -705,13 +756,15 @@ impl Kube {
         for app in catalog {
             let dep = deps["items"].as_array().into_iter().flatten().find(|d| d["metadata"]["name"] == app.name.as_str());
             let ready = dep.is_some_and(|d| d["status"]["readyReplicas"].as_u64().unwrap_or(0) > 0);
-            let node = pods["items"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|p| p["metadata"]["labels"]["app.kubernetes.io/name"] == app.name.as_str())
-                .and_then(|p| p["spec"]["nodeName"].as_str().map(str::to_string));
-            out.push(AppStatus { app: app.clone(), installed: dep.is_some(), ready, node, secrets: Default::default() });
+            let pod = pods["items"].as_array().into_iter().flatten().find(|p| p["metadata"]["labels"]["app.kubernetes.io/name"] == app.name.as_str());
+            let node = pod.and_then(|p| p["spec"]["nodeName"].as_str().map(str::to_string));
+            let (reason, detail) = match (dep.is_some(), ready, pod) {
+                (true, false, Some(p)) => pod_reason(p),
+                (true, false, None) => ("starting".into(), String::new()),
+                _ => (String::new(), String::new()),
+            };
+            let lite_installed = dep.is_some_and(|d| d["metadata"]["annotations"]["pf/lite"] == "true");
+            out.push(AppStatus { app: app.clone(), installed: dep.is_some(), ready, node, secrets: Default::default(), reason, detail, lite_installed });
         }
         Ok(out)
     }
