@@ -489,6 +489,10 @@ github https://api.githubcopilot.com/mcp/ bearer=ghp_…"></textarea></label>
           <div class="actions"><button class="primary" type="submit">Сохранить</button></div>
         </form>
       </div>
+      <div class="block">
+        <div class="block-head"><h2>Вход в панель</h2><p>Двухфакторный вход: кроме токена нужен 6-значный код из приложения на телефоне (Google Authenticator, Aegis, FreeOTP, 1Password…).</p></div>
+        <div id="twofa"></div>
+      </div>
       <div class="block" data-farm>
         <div class="block-head"><h2>Ферма</h2></div>
         <div class="apps" id="settings"></div>
@@ -669,6 +673,13 @@ const EN = {
   "Сначала укажите ключ DeepSeek в «Настройках» (или включите «только внутренний ИИ»)": "First enter the DeepSeek key in Settings (or turn on “local AI only”)",
   "Открыть настройки": "Open settings", "Файл ещё загружается": "A file is still uploading", "Не удалось загрузить {n}: {e}": "Could not upload {n}: {e}",
   "Приложенные файлы (лежат на ферме):": "Attached files (stored on the farm):", "Убрать": "Remove",
+  "Вход в панель": "Signing in", "Включён": "On", "Выключен": "Off", "Сейчас для входа достаточно токена.": "Right now the token alone signs you in.",
+  "Двухфакторный вход: кроме токена нужен 6-значный код из приложения на телефоне (Google Authenticator, Aegis, FreeOTP, 1Password…).": "Two-factor sign-in: besides the token you need a 6-digit code from a phone app (Google Authenticator, Aegis, FreeOTP, 1Password…).",
+  "Включить 2FA": "Turn on 2FA", "Выключить 2FA": "Turn off 2FA", "Код из приложения": "Code from the app", "1. Отсканируйте QR-код": "1. Scan the QR code",
+  "Или введите ключ вручную:": "Or enter the key by hand:", "2. Введите код из приложения": "2. Enter the code from the app", "Подтвердить и включить": "Confirm and turn on", "Отмена": "Cancel",
+  "Сохраните ключ в надёжном месте: без телефона войти можно будет только им.": "Keep the key somewhere safe: without the phone it is the only way in.",
+  "Задан в registry.toml (admin.totp_secret); выключается там же.": "Set in registry.toml (admin.totp_secret); turn it off there.",
+  "Двухфакторный вход включён": "Two-factor sign-in is on", "Двухфакторный вход выключен": "Two-factor sign-in is off",
   "Почтовый сервис отправителя": "Sender's mail service", "Свой вариант": "Other (enter yourself)", "Microsoft 365 (рабочая почта)": "Microsoft 365 (work mail)",
   "Яндекс Почта": "Yandex Mail", "Рамблер": "Rambler", "Proton Mail (через Bridge)": "Proton Mail (via Bridge)",
   "Укажите SMTP-сервер и порт своей почты (465 — шифрование сразу, 587 — STARTTLS).": "Enter your mail's SMTP server and port (465: TLS from the start, 587: STARTTLS).",
@@ -872,7 +883,7 @@ function renderNodes(list) {
     if (!n.parent && (n.control === "control" || n.control === "promoting"))
       act += `<button class="danger" data-act="demote" data-id="${esc(n.node_id)}">Снять с главных</button>`;
     return `<tr>
-      <td><div class="mono">${esc(n.name)}${osBadge(p)}${CONTROL[n.control] ? `<span class="crown ${CONTROL[n.control][1]}">${CONTROL[n.control][0]}</span>` : ""}</div><div class="sub">${esc(p.vendor)} ${esc(p.model)}<span class="node-hw"> · ${esc(p.cpu_model)}</span></div>${hwLine(n)}${hostLine(n)}${p.public_key ? `<div class="sub mono" title="Отпечаток ключа узла: сверьте с экраном узла перед одобрением">${t("ключ {k}", { k: esc(p.public_key.slice(0, 12)) })}</div>` : ""}</td>
+      <td><div class="mono">${esc(n.name)}${osBadge(p)}${CONTROL[n.control] ? `<span class="crown ${CONTROL[n.control][1]}">${CONTROL[n.control][0]}</span>` : ""}</div><div class="sub">${esc(p.vendor)} ${esc(p.model)}<span class="node-hw"> · ${esc(p.cpu_model)}</span></div>${hwLine(n)}${hostLine(n)}${p.rustdesk_id ? `<div class="sub">RustDesk ID <b class="mono" style="user-select:all">${esc(p.rustdesk_id.replace(/^(\d{3})(\d{3})(\d+)$/, "$1 $2 $3"))}</b></div>` : ""}${p.public_key ? `<div class="sub mono" title="Отпечаток ключа узла: сверьте с экраном узла перед одобрением">${t("ключ {k}", { k: esc(p.public_key.slice(0, 12)) })}</div>` : ""}</td>
       <td><span class="badge s-${n.asleep ? "asleep" : esc(n.status)}">${n.asleep ? "спит" : esc(STATUS[n.status] || n.status)}</span><div class="sub">${ago(n.last_seen)}</div></td>
       <td class="mono">${n.role === "host" ? "компьютер" : esc(n.role || "—")}</td>
       <td class="mono">${p.cpu_threads}</td>
@@ -1155,8 +1166,8 @@ function renderJobs(jobs) {
 
 async function refresh() {
   try {
-    const [br, rm, ck, tg] = await Promise.all([api("/brain"), api("/remote"), api("/chat/keys"), api("/telegram")]);
-    renderBrain(br); if (openTask) showTask(openTask, true); renderRemote(rm); renderChat(ck, tg);
+    const [br, rm, ck, tg, tf] = await Promise.all([api("/brain"), api("/remote"), api("/chat/keys"), api("/telegram"), api("/auth/2fa")]);
+    renderTwofa(tf); renderBrain(br); if (openTask) showTask(openTask, true); renderRemote(rm); renderChat(ck, tg);
     if (standalone) {
       $("mode").textContent = t("ИИ-агент"); $("leader").textContent = "";
       $("updated").textContent = t("обновлено {t}", { t: new Date().toLocaleTimeString(lang === "ru" ? "ru-RU" : "en-GB") });
@@ -1325,6 +1336,52 @@ $("otp").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn")
 $("tok").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn").click(); });
 $("logout").onclick = logout;
 $("logsClose").onclick = () => { $("logs").hidden = true; };
+
+// ---------- two-factor login ----------
+let twofaSetup = null;
+function renderTwofa(v) {
+  if (twofaSetup) return; // a QR code is on screen: leave it
+  $("twofa").innerHTML = v.enabled
+    ? `<p><span class="badge s-active">Включён</span></p>
+       ${v.in_file ? `<p class="sub">Задан в registry.toml (admin.totp_secret); выключается там же.</p>`
+         : `<form class="job" id="tfOff"><label class="wide">Код из приложения<input name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required></label>
+            <div class="actions" style="grid-column:auto / span 4;align-items:flex-end"><button class="danger" type="submit">Выключить 2FA</button></div></form>`}`
+    : `<p><span class="badge s-offline">Выключен</span> <span class="sub">Сейчас для входа достаточно токена.</span></p>
+       <div style="margin-top:10px"><button class="primary" type="button" id="tfStart">Включить 2FA</button></div>`;
+  translateStatic($("twofa"));
+}
+document.addEventListener("click", async (ev) => {
+  if (!ev.target.closest("#tfStart")) return;
+  try {
+    twofaSetup = await api("/auth/2fa/setup", { method: "POST", body: "{}" });
+    $("twofa").innerHTML = `<div class="apps"><div class="card" style="align-items:flex-start">
+        <h3>1. Отсканируйте QR-код</h3>
+        <div style="background:#fff;padding:8px;border-radius:6px;line-height:0">${twofaSetup.qr}</div>
+        <p class="sub">Или введите ключ вручную:</p><code class="cmd">${esc(twofaSetup.secret)}</code></div>
+      <div class="card"><h3>2. Введите код из приложения</h3>
+        <form id="tfOn" style="display:flex;flex-direction:column;gap:10px">
+          <input name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456" required>
+          <div style="display:flex;gap:8px"><button class="primary" type="submit">Подтвердить и включить</button><button type="button" id="tfCancel">Отмена</button></div>
+        </form>
+        <p class="sub">Сохраните ключ в надёжном месте: без телефона войти можно будет только им.</p></div></div>`;
+    translateStatic($("twofa"));
+  } catch (e) { toast(e.message, true); }
+});
+document.addEventListener("click", (ev) => { if (ev.target.closest("#tfCancel")) { twofaSetup = null; refresh(); } });
+document.addEventListener("submit", async (ev) => {
+  if (ev.target.id === "tfOn") {
+    ev.preventDefault();
+    try {
+      const r = await api("/auth/2fa/enable", { method: "POST", body: JSON.stringify({ code: ev.target.elements.code.value.trim() }) });
+      token = r.session; try { sessionStorage.setItem("pf_token", token); } catch (e) {}
+      twofaSetup = null; $("otp").hidden = false; toast("Двухфакторный вход включён"); refresh();
+    } catch (e) { toast(e.message, true); }
+  } else if (ev.target.id === "tfOff") {
+    ev.preventDefault();
+    try { await api("/auth/2fa/disable", { method: "POST", body: JSON.stringify({ code: ev.target.elements.code.value.trim() }) }); $("otp").hidden = true; toast("Двухфакторный вход выключен"); refresh(); }
+    catch (e) { toast(e.message, true); }
+  }
+});
 
 // ---------- email: ready settings of popular mail services ----------
 const APPPW = "Нужен «пароль приложения» из настроек безопасности почты (включите двухэтапный вход), не обычный пароль.";

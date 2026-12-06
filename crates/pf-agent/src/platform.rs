@@ -142,6 +142,7 @@ pub fn host_passport(vm_backend: Option<String>) -> Passport {
         gpus: vec![],
         battery: false,
         gpus_ready: vec![],
+        rustdesk_id: String::new(),
     }
 }
 
@@ -180,6 +181,38 @@ pub fn power_command(reboot: bool) -> (&'static str, Vec<&'static str>) {
         (_, false) => ("shutdown", vec!["-p", "now"]),
         (_, true) => ("shutdown", vec!["-r", "now"]),
     }
+}
+
+/// The RustDesk ID of this computer (RustDesk client installed), checked every 5 minutes.
+pub fn rustdesk_id() -> Option<String> {
+    use std::sync::Mutex;
+    static CACHE: Mutex<Option<(std::time::Instant, Option<String>)>> = Mutex::new(None);
+    let mut c = CACHE.lock().unwrap();
+    if let Some((at, id)) = c.as_ref() {
+        if at.elapsed() < std::time::Duration::from_secs(300) {
+            return id.clone();
+        }
+    }
+    let candidates: &[&str] = if cfg!(windows) {
+        &[r"C:\Program Files\RustDesk\rustdesk.exe"]
+    } else if cfg!(target_os = "macos") {
+        &["/Applications/RustDesk.app/Contents/MacOS/RustDesk"]
+    } else {
+        &["/usr/bin/rustdesk", "/usr/local/bin/rustdesk"]
+    };
+    let id = candidates
+        .iter()
+        .filter(|p| std::path::Path::new(p).exists())
+        .find_map(|p| std::process::Command::new(p).arg("--get-id").output().ok())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|s| valid_rustdesk_id(s));
+    *c = Some((std::time::Instant::now(), id.clone()));
+    id
+}
+
+/// Digits (the usual 9-10) or a custom ID: letters, digits, - _; up to 32.
+pub fn valid_rustdesk_id(s: &str) -> bool {
+    (6..=32).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 #[cfg(test)]

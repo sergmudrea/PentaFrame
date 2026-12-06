@@ -18,6 +18,7 @@ mod remote;
 mod rules;
 mod settings;
 mod telegram;
+mod tgcmd;
 mod tls;
 
 use anyhow::Context;
@@ -71,7 +72,10 @@ struct AppState {
     /// For proxying requests to the leader.
     http: reqwest::Client,
     sessions: auth::Sessions,
+    /// Two-factor secret from registry.toml (fixed); the panel's own lives in settings.
     totp: Option<Vec<u8>>,
+    /// A secret shown as a QR code, waiting for its first code to turn 2FA on.
+    totp_pending: Mutex<Option<String>>,
     /// Changed from the panel; replicated with the node table.
     settings: std::sync::RwLock<settings::Settings>,
     /// When this replica last sent "the farm is online" (unix secs).
@@ -102,6 +106,11 @@ impl AppState {
 
     fn storage(&self) -> orchestrator::Storage {
         self.settings.read().unwrap().storage_override().unwrap_or_else(|| self.kube.default_storage().clone())
+    }
+
+    /// The two-factor secret in force: registry.toml's, else the one turned on in the panel.
+    fn totp_secret(&self) -> Option<Vec<u8>> {
+        self.totp.clone().or_else(|| self.settings.read().unwrap().totp_secret.as_deref().and_then(auth::decode_secret))
     }
 
     fn save_settings(&self, s: settings::Settings) -> anyhow::Result<()> {
@@ -162,12 +171,12 @@ fn require_admin(st: &AppState, headers: &HeaderMap) -> Result<(), AppError> {
     let ok = match bearer(headers) {
         Some(t) if t.starts_with("pfs_") => st.sessions.valid(t, now()),
         // With two-factor on, the bare admin token is not enough.
-        Some(t) => st.totp.is_none() && secret_eq(t, &st.cfg.admin_token),
+        Some(t) => st.totp_secret().is_none() && secret_eq(t, &st.cfg.admin_token),
         None => false,
     };
     if ok {
         Ok(())
-    } else if st.totp.is_some() {
+    } else if st.totp_secret().is_some() {
         Err(err(StatusCode::UNAUTHORIZED, "login with admin token and 2FA code required"))
     } else {
         Err(err(StatusCode::UNAUTHORIZED, "admin token required"))
@@ -196,16 +205,16 @@ struct AuthInfo {
 }
 
 async fn auth_info(State(st): State<Shared>) -> Json<AuthInfo> {
-    Json(AuthInfo { totp: st.totp.is_some(), pairing_code: st.cfg.admin.require_pairing_code, standalone: st.cfg.standalone })
+    Json(AuthInfo { totp: st.totp_secret().is_some(), pairing_code: st.cfg.admin.require_pairing_code, standalone: st.cfg.standalone })
 }
 
 async fn login(State(st): State<Shared>, Json(req): Json<LoginRequest>) -> ApiResult<LoginReply> {
     let token_ok = secret_eq(&req.token, &st.cfg.admin_token);
-    let Some(secret) = &st.totp else {
+    let Some(secret) = st.totp_secret() else {
         // No 2FA configured: the token itself is the credential.
         return if token_ok { Ok(Json(LoginReply { session: req.token, expires_at: 0 })) } else { Err(err(StatusCode::UNAUTHORIZED, "wrong admin token")) };
     };
-    match st.sessions.login(secret, &req.code, token_ok, now()) {
+    match st.sessions.login(&secret, &req.code, token_ok, now()) {
         Ok((session, expires_at)) => {
             tracing::info!("admin logged in with 2FA");
             Ok(Json(LoginReply { session, expires_at }))
@@ -216,6 +225,64 @@ async fn login(State(st): State<Shared>, Json(req): Json<LoginRequest>) -> ApiRe
             Err(err(StatusCode::UNAUTHORIZED, "wrong admin token or 2FA code"))
         }
     }
+}
+
+// ---------- two-factor login, turned on and off in the panel ----------
+
+#[derive(Deserialize)]
+struct CodeReq {
+    #[serde(default)]
+    code: String,
+}
+
+async fn twofa_view(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    Ok(Json(serde_json::json!({ "enabled": st.totp_secret().is_some(), "in_file": st.totp.is_some() })))
+}
+
+/// A new secret as a QR code for the authenticator app; it starts working after the first code.
+async fn twofa_setup(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let sec = auth::new_secret();
+    let uri = format!("otpauth://totp/PENTAFRAME:admin?secret={sec}&issuer=PENTAFRAME&digits=6&period=30");
+    let qr = remote::qr_svg(&uri)?;
+    *st.totp_pending.lock().unwrap() = Some(sec.clone());
+    Ok(Json(serde_json::json!({ "secret": sec, "uri": uri, "qr": qr })))
+}
+
+async fn twofa_enable(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<CodeReq>) -> ApiResult<LoginReply> {
+    require_admin(&st, &headers)?;
+    let sec = st.totp_pending.lock().unwrap().clone().ok_or_else(|| err(StatusCode::CONFLICT, "start again: no QR code is waiting"))?;
+    let key = auth::decode_secret(&sec).ok_or_else(|| err(StatusCode::CONFLICT, "start again"))?;
+    let (session, expires_at) = match st.sessions.login(&key, &r.code, true, now()) {
+        Ok(x) => x,
+        Err(auth::LoginError::Locked(s)) => return Err(AppError(StatusCode::TOO_MANY_REQUESTS, format!("too many failed attempts, wait {s} s"))),
+        Err(auth::LoginError::Bad) => return Err(err(StatusCode::BAD_REQUEST, "wrong code: check the phone's clock and try the next code")),
+    };
+    let mut s = st.settings.read().unwrap().clone();
+    s.totp_secret = Some(sec);
+    st.save_settings(s)?;
+    *st.totp_pending.lock().unwrap() = None;
+    tracing::info!("two-factor login turned on in the panel");
+    Ok(Json(LoginReply { session, expires_at }))
+}
+
+async fn twofa_disable(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<CodeReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    if st.totp.is_some() {
+        return Err(err(StatusCode::CONFLICT, "2FA is set in registry.toml (admin.totp_secret): remove it there"));
+    }
+    let Some(key) = st.totp_secret() else { return Ok(StatusCode::NO_CONTENT) };
+    match st.sessions.login(&key, &r.code, true, now()) {
+        Ok((session, _)) => st.sessions.logout(&session),
+        Err(auth::LoginError::Locked(s)) => return Err(AppError(StatusCode::TOO_MANY_REQUESTS, format!("too many failed attempts, wait {s} s"))),
+        Err(auth::LoginError::Bad) => return Err(err(StatusCode::BAD_REQUEST, "wrong code")),
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    s.totp_secret = None;
+    st.save_settings(s)?;
+    tracing::warn!("two-factor login turned off in the panel");
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn logout(State(st): State<Shared>, headers: HeaderMap) -> StatusCode {
@@ -538,6 +605,13 @@ async fn heartbeat(
             db.update_passport(&node_id, &p)?;
             tracing::info!(node = %node.name, gpus = ?ready, "GPUs ready for containers changed");
             tokio::spawn(label_gpus(st.clone(), node.name.clone(), ready.clone()));
+        }
+    }
+    if let Some(id) = hb.rustdesk_id.as_ref().filter(|i| (6..=32).contains(&i.len()) && i.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')) {
+        if *id != node.passport.rustdesk_id {
+            let mut p = node.passport.clone();
+            p.rustdesk_id = id.clone();
+            db.update_passport(&node_id, &p)?;
         }
     }
     if let Some(hs) = &node.host {
@@ -1056,7 +1130,13 @@ async fn list_apps(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Ve
 
 async fn install_app(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
-    let mut app = st.find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
+    install_app_named(&st, &name).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Installs a catalog app (the panel and the Telegram /install).
+async fn install_app_named(st: &Shared, name: &str) -> Result<(), AppError> {
+    let mut app = st.find_app(name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
     if !app.secret_env.is_empty() {
         // Passwords are generated once per app and kept across reinstalls.
         let mut s = st.settings.read().unwrap().clone();
@@ -1080,7 +1160,7 @@ async fn install_app(State(st): State<Shared>, Path(name): Path<String>, headers
     }
     st.kube.install_app(&app, &st.storage()).await.map_err(kube_error)?;
     tracing::info!(app = %app.name, gpu = %app.gpu, "app installed");
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 async fn remove_app(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
@@ -2595,6 +2675,10 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/leader", get(leader_info))
         .route("/api/v1/auth", get(auth_info))
         .route("/api/v1/login", post(login))
+        .route("/api/v1/auth/2fa", get(twofa_view))
+        .route("/api/v1/auth/2fa/setup", post(twofa_setup))
+        .route("/api/v1/auth/2fa/enable", post(twofa_enable))
+        .route("/api/v1/auth/2fa/disable", post(twofa_disable))
         .route("/api/v1/logout", post(logout))
         .layer(axum::middleware::from_fn_with_state(state.clone(), follow_leader))
         .with_state(state)
@@ -2684,6 +2768,7 @@ async fn main() -> anyhow::Result<()> {
         sessions: auth::Sessions::default(),
         totp,
         last_notify: Mutex::new(None),
+        totp_pending: Mutex::new(None),
         brain_active: Mutex::new(Default::default()),
         web: reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build()?,
         batteries: Mutex::new(Default::default()),

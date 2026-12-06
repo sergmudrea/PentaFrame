@@ -15,6 +15,9 @@ pub const EXT_NS: &str = "pf-ext";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Settings {
+    /// Two-factor login turned on in the panel (base32); admin.totp_secret in registry.toml wins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub totp_secret: Option<String>,
     /// Overrides `approval` from registry.toml when set.
     pub approval: Option<ApprovalMode>,
     #[serde(default)]

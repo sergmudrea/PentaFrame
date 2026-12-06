@@ -19,12 +19,23 @@ fn cut(s: &str) -> String {
     }
 }
 
-async fn call(st: &AppState, t: &settings::Telegram, method: &str, body: serde_json::Value) -> anyhow::Result<serde_json::Value> {
+pub async fn call(st: &AppState, t: &settings::Telegram, method: &str, body: serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let r: serde_json::Value = st.web.post(api(t, method)).timeout(std::time::Duration::from_secs(70)).json(&body).send().await?.json().await?;
     if r["ok"] != true {
         anyhow::bail!("telegram {method}: {}", r["description"].as_str().unwrap_or("error"));
     }
     Ok(r["result"].clone())
+}
+
+/// A message with any inline buttons.
+pub async fn send_kb(st: &AppState, t: &settings::Telegram, chat: i64, text: &str, keyboard: Option<serde_json::Value>) {
+    let mut body = serde_json::json!({"chat_id": chat, "text": cut(text)});
+    if let Some(k) = keyboard {
+        body["reply_markup"] = k;
+    }
+    if let Err(e) = call(st, t, "sendMessage", body).await {
+        tracing::warn!("telegram send failed: {e:#}");
+    }
 }
 
 async fn send(st: &AppState, t: &settings::Telegram, chat: i64, text: &str, approve_id: Option<&str>) {
@@ -61,6 +72,80 @@ fn answer_later(st: Shared, chat: i64, id: String) {
     });
 }
 
+/// Dangerous actions waiting for a 2FA code, per chat (5 minutes).
+static WAITING_CODE: std::sync::Mutex<Vec<(i64, tgcmd::Danger, u64)>> = std::sync::Mutex::new(Vec::new());
+
+/// Asks for a code from the authenticator app; without two-factor sign-in it refuses.
+async fn ask_code(st: &AppState, t: &settings::Telegram, chat: i64, ru: bool, d: tgcmd::Danger) {
+    if st.totp_secret().is_none() {
+        let msg = if ru {
+            "🔐 Опасные действия из Telegram — только с двухфакторным входом. Включи его в панели: Настройки → Вход в панель. До тех пор это можно сделать в панели."
+        } else {
+            "🔐 Dangerous actions from Telegram need two-factor sign-in. Turn it on in the panel: Settings → Signing in. Until then, do it in the panel."
+        };
+        send(st, t, chat, msg, None).await;
+        return;
+    }
+    let what = d.describe(ru);
+    {
+        let mut w = WAITING_CODE.lock().unwrap();
+        w.retain(|(c, _, _)| *c != chat);
+        w.push((chat, d, now() + 300));
+    }
+    let msg = if ru { format!("🔐 Чтобы {what}, пришли 6-значный код из приложения-аутентификатора.") } else { format!("🔐 To {what}, send the 6-digit code from your authenticator app.") };
+    send(st, t, chat, &msg, None).await;
+}
+
+/// A 6-digit message while a dangerous action waits: checks it (no reuse, lockout) and acts.
+async fn try_code(st: &Shared, t: &settings::Telegram, chat: i64, ru: bool, text: &str) -> bool {
+    let pending = {
+        let mut w = WAITING_CODE.lock().unwrap();
+        w.retain(|(_, _, until)| *until > now());
+        w.iter().find(|(c, _, _)| *c == chat).map(|(_, d, _)| d.clone())
+    };
+    let Some(d) = pending else { return false };
+    if !(text.len() == 6 && text.chars().all(|c| c.is_ascii_digit())) {
+        WAITING_CODE.lock().unwrap().retain(|(c, _, _)| *c != chat); // something else: the action is dropped
+        return false;
+    }
+    let Some(key) = st.totp_secret() else { return false };
+    match st.sessions.login(&key, text, true, now()) {
+        Ok((session, _)) => st.sessions.logout(&session),
+        Err(auth::LoginError::Locked(s)) => {
+            send(st, t, chat, &format!("⛔ {}", if ru { format!("Слишком много ошибок, подожди {s} с.") } else { format!("Too many wrong codes, wait {s} s.") }), None).await;
+            return true;
+        }
+        Err(auth::LoginError::Bad) => {
+            send(st, t, chat, if ru { "❌ Неверный код. Попробуй следующий." } else { "❌ Wrong code. Try the next one." }, None).await;
+            return true;
+        }
+    }
+    WAITING_CODE.lock().unwrap().retain(|(c, _, _)| *c != chat);
+    tracing::info!(chat, action = ?d, "telegram: dangerous action confirmed with 2FA");
+    match d {
+        tgcmd::Danger::Approve(id) => match brain_decide(st, &id, true) {
+            Ok(()) => {
+                send(st, t, chat, "✅", None).await;
+                answer_later(st.clone(), chat, id);
+            }
+            Err(AppError(_, e)) => send(st, t, chat, &format!("⚠️ {e}"), None).await,
+        },
+        tgcmd::Danger::RemoveApp(name) => {
+            let r = match st.find_app(&name) {
+                Some(app) => st.kube.remove_app(&app).await.map_err(|e| format!("{e:#}")),
+                None => Err("no such app".into()),
+            };
+            let msg = match (r, ru) {
+                (Ok(()), true) => format!("🗑 {name} удалено, данные на диске сохранены."),
+                (Ok(()), false) => format!("🗑 {name} removed; its data stays on disk."),
+                (Err(e), _) => format!("⚠️ {e}"),
+            };
+            send(st, t, chat, &msg, None).await;
+        }
+    }
+    true
+}
+
 fn paired(st: &AppState, chat: i64) -> bool {
     st.settings.read().unwrap().telegram.as_ref().is_some_and(|t| t.chats.contains(&chat))
 }
@@ -76,9 +161,10 @@ fn set_active(st: &AppState, chat: i64, id: Option<&str>) {
     }
 }
 
-async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, text: &str) {
+async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64, tg_lang: &str, text: &str) {
     let text = text.trim();
-    let ru = chat::lang_of(text) == "ru";
+    // Commands are Latin: then the Telegram app's language decides.
+    let ru = chat::lang_of(text) == "ru" || (text.starts_with('/') && tg_lang.starts_with("ru"));
     if !t.chats.contains(&chat) {
         let code = text.trim_start_matches("/start").trim();
         if !t.pair_code.is_empty() && secret_eq(code, &t.pair_code) {
@@ -92,23 +178,29 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, text: &str) 
             tracing::info!(chat, "telegram chat paired");
             send(st, t, chat, "✅ Paired. Write what to do; /new starts a new conversation, /stop stops the current one.\n✅ Подключено. Пиши задачу; /new — новый разговор, /stop — остановить текущий.", None).await;
         } else {
-            send(st, t, chat, "🔒 Send the pairing code from the PENTAFRAME panel (Farm brain → Telegram).\n🔒 Отправь код подключения из панели PENTAFRAME (Мозг фермы → Telegram).", None).await;
+            send(st, t, chat, "🔒 Send the pairing code from the PENTAFRAME panel (Assistant → Other places to talk).\n🔒 Отправь код подключения из панели PENTAFRAME (Ассистент → Где ещё говорить с ассистентом).", None).await;
         }
         return;
     }
     let active = t.active.get(&chat.to_string()).cloned();
-    match text {
-        "/start" | "/help" => {
-            send(
-                st,
-                t,
-                chat,
-                "Write a task or a question. /new — new conversation, /stop — stop.\nПиши задачу или вопрос. /new — новый разговор, /stop — остановить.",
-                None,
-            )
-            .await;
+    if try_code(st, t, chat, ru || tg_lang.starts_with("ru"), text).await {
+        return;
+    }
+    if text.starts_with('/') && !matches!(text, "/new" | "/stop") {
+        // The same settings and actions as the panel; a message with a key is wiped from the chat.
+        if let Some(r) = tgcmd::handle(st, text, ru).await {
+            if r.secret {
+                let _ = call(st, t, "deleteMessage", serde_json::json!({"chat_id": chat, "message_id": msg_id})).await;
+            }
+            if let Some(d) = r.danger {
+                ask_code(st, t, chat, ru, d).await;
+            } else {
+                send_kb(st, t, chat, &r.text, r.keyboard).await;
+            }
             return;
         }
+    }
+    match text {
         "/new" => {
             set_active(st, chat, None);
             send(st, t, chat, if ru { "🆕 Новый разговор." } else { "🆕 New conversation." }, None).await;
@@ -150,6 +242,15 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, text: &str) 
             let _ = call(st, t, "sendChatAction", serde_json::json!({"chat_id": chat, "action": "typing"})).await;
             answer_later(st.clone(), chat, id);
         }
+        // No AI connected yet: show how, instead of a bare error.
+        Err(AppError(StatusCode::CONFLICT, _)) => {
+            let head = if ru {
+                "Чтобы я начал работать, подключи ИИ (ключ я сразу сотру из чата).\n\n"
+            } else {
+                "Connect an AI so I can work (I delete the key from the chat at once).\n\n"
+            };
+            send_kb(st, t, chat, &format!("{head}{}", tgcmd::help(ru)), Some(tgcmd::menu_keyboard(ru))).await
+        }
         Err(AppError(_, e)) => send(st, t, chat, &format!("⚠️ {e}"), None).await,
     }
 }
@@ -161,11 +262,30 @@ async fn on_button(st: &Shared, t: &settings::Telegram, q: &serde_json::Value) {
     if !paired(st, chat) {
         return;
     }
+    let ru = q["from"]["language_code"].as_str().unwrap_or("").starts_with("ru");
     let (allow, id) = match data.split_once(':') {
         Some(("y", id)) => (true, id),
         Some(("n", id)) => (false, id),
+        // The button menu and "install" buttons: the same as the commands.
+        Some(("m", cmd)) => {
+            if let Some(r) = tgcmd::handle(st, &format!("/{cmd}"), ru).await {
+                send_kb(st, t, chat, &r.text, r.keyboard).await;
+            }
+            return;
+        }
+        Some(("i", app)) => {
+            if let Some(r) = tgcmd::handle(st, &format!("/install {app}"), ru).await {
+                send_kb(st, t, chat, &r.text, r.keyboard).await;
+            }
+            return;
+        }
         _ => return,
     };
+    if allow {
+        // Allowing a risky step from Telegram needs a fresh 2FA code.
+        ask_code(st, t, chat, ru, tgcmd::Danger::Approve(id.to_string())).await;
+        return;
+    }
     match brain_decide(st, id, allow) {
         Ok(()) => {
             send(st, t, chat, if allow { "✅" } else { "⛔" }, None).await;
@@ -208,12 +328,12 @@ async fn transcribe(st: &AppState, t: &settings::Telegram, file_id: &str) -> any
 
 async fn on_voice(st: &Shared, t: &settings::Telegram, chat: i64, file_id: &str) {
     if !t.chats.contains(&chat) {
-        return on_message(st, t, chat, "").await; // asks for the pairing code
+        return on_message(st, t, chat, 0, "", "").await; // asks for the pairing code
     }
     match transcribe(st, t, file_id).await {
         Ok(text) => {
             send(st, t, chat, &format!("🎙 «{text}»"), None).await;
-            on_message(st, t, chat, &text).await;
+            on_message(st, t, chat, 0, "", &text).await;
         }
         Err(e) => send(st, t, chat, &format!("⚠️ {e:#}"), None).await,
     }
@@ -222,12 +342,17 @@ async fn on_voice(st: &Shared, t: &settings::Telegram, chat: i64, file_id: &str)
 /// Long-polls the Bot API on the leader. No webhook: works behind home NAT.
 pub async fn bot_loop(st: Shared) {
     let mut offset: i64 = 0;
+    let mut menu_for = String::new();
     loop {
         let t = st.settings.read().unwrap().telegram.clone();
         let Some(t) = t.filter(|t| !t.token.is_empty() && st.election.is_leader()) else {
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             continue;
         };
+        if menu_for != t.token {
+            tgcmd::set_menu(&st, &t).await; // the "/" menu in Telegram
+            menu_for = t.token.clone();
+        }
         let updates =
             match call(&st, &t, "getUpdates", serde_json::json!({"offset": offset, "timeout": 25, "allowed_updates": ["message", "callback_query"]})).await {
                 Ok(u) => u,
@@ -242,7 +367,8 @@ pub async fn bot_loop(st: Shared) {
             let chat = u["message"]["chat"]["id"].as_i64().unwrap_or(0);
             let voice = u["message"]["voice"]["file_id"].as_str().or(u["message"]["audio"]["file_id"].as_str());
             if let Some(text) = u["message"]["text"].as_str() {
-                on_message(&st, &t, chat, text).await;
+                let lang = u["message"]["from"]["language_code"].as_str().unwrap_or("");
+                on_message(&st, &t, chat, u["message"]["message_id"].as_i64().unwrap_or(0), lang, text).await;
             } else if let Some(fid) = voice {
                 on_voice(&st, &t, chat, fid).await;
             } else if u["callback_query"].is_object() {

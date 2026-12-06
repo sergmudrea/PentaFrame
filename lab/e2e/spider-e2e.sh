@@ -128,11 +128,34 @@ inject '{"message":{"chat":{"id":555},"text":"RISKY: clean up"}}'
 tg_wait "callback_data"
 TID=$(grep callback_data "$W/tg.log" | tail -1 | python3 -c "import json,sys;print(json.loads(sys.stdin.read())['reply_markup']['inline_keyboard'][0][0]['callback_data'][2:])")
 inject '{"message":{"chat":{"id":777},"text":"RISKY: from a stranger"}}'
+# Allowing a risky step from Telegram needs two-factor sign-in (off here): refused; Deny works.
 inject "{\"callback_query\":{\"id\":\"q1\",\"data\":\"y:$TID\",\"message\":{\"chat\":{\"id\":555}}}}"
-tg_wait "risky done"
+tg_wait "need two-factor sign-in"
+task $R $TID | grep -q '"status":"waiting_approval"' || fail "not allowed without 2FA"
+inject "{\"callback_query\":{\"id\":\"q1b\",\"data\":\"n:$TID\",\"message\":{\"chat\":{\"id\":555}}}}"
+tg_wait '"text": "⛔"'
+
+# The menu and the panel's settings from the chat; a message with a key is deleted.
+tg_wait '"method": "setMyCommands"'
+inject '{"message":{"chat":{"id":555},"message_id":41,"text":"/ai openrouter sk-or-secret123"}}'
+tg_wait 'AI \\"openrouter\\" connected'
+tg_wait '"message_id": 41'
+inject '{"message":{"chat":{"id":555},"text":"/ais"}}'
+tg_wait 'openrouter: https://openrouter.ai/api/v1'
+grep -q "sk-or-secret123" "$W/tg.log" && fail "the key is never echoed back"
+inject '{"message":{"chat":{"id":555},"message_id":42,"text":"/mcp gh https://example.org/mcp bearer=tok123 noask"}}'
+tg_wait 'Tool \\"gh\\" connected'
+code $R/api/v1/brain >/dev/null; grep -q '"name":"gh"' "$W/out" || fail "MCP tool added from Telegram"
+inject '{"message":{"chat":{"id":555},"text":"/menu"}}'
+tg_wait '"callback_data": "m:status"'
+inject '{"callback_query":{"id":"q2","data":"m:status","message":{"chat":{"id":555}}}}'
+tg_wait 'Nodes up'
+inject '{"message":{"chat":{"id":555},"text":"/delai openrouter"}}'
+inject '{"message":{"chat":{"id":555},"text":"/delmcp gh"}}'
+tg_wait 'Removed'
 code $R/api/v1/telegram >/dev/null; grep -q '"chats":\[555\]' "$W/out" || fail "only the paired chat"
 [ "$(code -X DELETE $R/api/v1/telegram/chats/555)" = 204 ] || fail "unpair"
-pass "paired with the code; answers, approval buttons; strangers ignored"
+pass "paired with the code; answers, approval buttons (allow needs 2FA); strangers ignored; command menu, AI and MCP set up from the chat"
 
 echo "== 5. a personal computer (standalone) hands work to the farm"
 curl -sf $P/api/v1/auth | grep -q '"standalone":true' || fail "standalone mode reported"
@@ -218,4 +241,24 @@ task $R $BID | grep -q "Thanks Serghei" || { task $R $BID | head -c 2000; fail "
 [ -s "$W/browser/shop.json" ] || fail "cookies kept per session"
 pass "headless Chromium: opened, filled, clicked, read; session saved"
 else echo "SKIP  browser (no Playwright here)"; fi
+echo "== 12. dangerous actions from Telegram: a fresh 2FA code every time"
+totp() { python3 -c "import hmac,hashlib,struct,time,base64,sys;k=base64.b32decode(sys.argv[1]+'='*(-len(sys.argv[1])%8));c=int(time.time()//30)+int(sys.argv[2]);h=hmac.new(k,struct.pack('>Q',c),hashlib.sha1).digest();o=h[19]&15;print('%06d'%((struct.unpack('>I',h[o:o+4])[0]&0x7fffffff)%1000000))" "$1" "$2"; }
+code $R/api/v1/telegram >/dev/null; CODE=$(jget "d['pair_code']")
+inject "{\"message\":{\"chat\":{\"id\":556},\"text\":\"/start $CODE\"}}"
+for i in $(seq 1 40); do grep -q '"chat_id": 556, "text": "✅ Paired' "$W/tg.log" && break; sleep 0.5; done
+[ "$(code -X POST -d '{}' $R/api/v1/auth/2fa/setup)" = 200 ] || fail "2FA setup"
+SEC=$(jget "d['secret']"); grep -q "<svg" "$W/out" || fail "QR code for the app"
+[ "$(code -X POST -d '{"code":"000000"}' $R/api/v1/auth/2fa/enable)" = 400 ] || fail "wrong first code refused"
+[ "$(code -X POST -d "{\"code\":\"$(totp $SEC 0)\"}" $R/api/v1/auth/2fa/enable)" = 200 ] || fail "2FA on"
+[ "$(code $R/api/v1/brain)" = 401 ] || fail "the admin token alone no longer opens the API"
+inject '{"message":{"chat":{"id":556},"text":"RISKY: wipe the cache"}}'
+for i in $(seq 1 60); do grep -q '"chat_id": 556, "reply_markup".*callback_data": "y:' "$W/tg.log" && break; sleep 0.5; done
+TID2=$(grep '"chat_id": 556, "reply_markup".*callback_data": "y:' "$W/tg.log" | tail -1 | python3 -c "import json,sys;print(json.loads(sys.stdin.read())['reply_markup']['inline_keyboard'][0][0]['callback_data'][2:])") || fail "approval buttons"
+inject "{\"callback_query\":{\"id\":\"q3\",\"data\":\"y:$TID2\",\"message\":{\"chat\":{\"id\":556}}}}"
+tg_wait "send the 6-digit code"
+inject '{"message":{"chat":{"id":556},"text":"111111"}}'
+tg_wait "Wrong code"
+inject "{\"message\":{\"chat\":{\"id\":556},\"text\":\"$(totp $SEC 1)\"}}"
+tg_wait "risky done"
+pass "2FA turned on in the panel; a risky step allowed from Telegram only with a fresh code"
 echo "ALL SPIDER CHECKS PASSED"

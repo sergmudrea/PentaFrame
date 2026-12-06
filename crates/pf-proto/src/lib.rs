@@ -65,6 +65,9 @@ pub struct Passport {
     /// installed): "nvidia", "amd", "intel". Updated with heartbeats.
     #[serde(default)]
     pub gpus_ready: Vec<String>,
+    /// RustDesk ID when the RustDesk client is installed: connect by ID through any NAT.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub rustdesk_id: String,
 }
 
 /// A USB device that can be shared over the network (USB/IP).
@@ -257,6 +260,9 @@ pub struct Heartbeat {
     /// Linux nodes: GPU makers ready for containers.
     #[serde(default)]
     pub gpus_ready: Option<Vec<String>>,
+    /// RustDesk ID of this computer, if RustDesk is installed.
+    #[serde(default)]
+    pub rustdesk_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]

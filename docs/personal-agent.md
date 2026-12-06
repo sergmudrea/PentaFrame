@@ -61,13 +61,30 @@ On another computer, open the panel over RustDesk or the VPN, or set `LISTEN=0.0
 
 ### Telegram
 1. Create a bot with **@BotFather** and copy its token.
-2. **Panel → Chat windows → Telegram bot token → Connect the bot.** The panel shows a **pairing code**.
+2. **Panel → Assistant → Connect a Telegram bot.** The panel shows a **pairing code**.
 3. Send the code to the bot. That chat is now paired; the code changes after each pairing.
 
 Then every message is a task or a follow-up:
 - `/new` starts a new conversation;
 - `/stop` stops the current one;
-- risky steps come with **✅ Allow / ⛔ Deny** buttons.
+- risky steps come with **✅ Allow / ⛔ Deny** buttons. **Allow** (and `/remove`) works only with two-factor sign-in turned on (Panel → Settings → Signing in): the bot asks for a fresh 6-digit code from the authenticator app every time. Without 2FA, allow it in the panel.
+
+The "/" button in Telegram lists the commands; `/menu` shows them as buttons. Anything that is not a command goes to the assistant as a chat message.
+
+| Command | What it does |
+|---|---|
+| `/status`, `/nodes`, `/tasks` | the farm, its computers (with RustDesk IDs), recent tasks |
+| `/apps`, `/install name`, `/remove name` | apps: installed and available, install with a button |
+| `/devices`, `/access`, `/settings` | external devices and USB; VPN, email, chats, 2FA; the assistant's settings |
+| `/key sk-…` | the main DeepSeek key |
+| `/ai name key [model]` | another AI: deepseek, openai, openrouter, anthropic, gemini, groq, mistral, xai, together, perplexity, qwen, kimi |
+| `/ai name https://address/v1 key model` | any OpenAI-compatible API |
+| `/ais`, `/delai name` | list and remove AIs |
+| `/mcp name https://address [bearer=token] [noask]` | an MCP tool over HTTP |
+| `/mcp name command args [KEY=value] [noask]` | an MCP tool as a program |
+| `/mcps`, `/delmcp name` | list and remove MCP tools |
+
+A message with a key is deleted from the chat right after it is saved, and keys are shown masked.
 
 Messages from unpaired chats are not acted on. The bot long-polls Telegram, so it works behind home NAT without opening ports.
 

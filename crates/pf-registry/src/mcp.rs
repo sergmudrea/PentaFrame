@@ -38,6 +38,45 @@ pub struct McpServer {
     pub approve: bool,
 }
 
+/// One line as in the panel: "name https://url [bearer=t] [Header=v] [noask]"
+/// or "name command args [KEY=value] [noask]".
+pub fn parse_line(line: &str) -> Result<McpServer, String> {
+    let mut w = line.split_whitespace();
+    let name = w.next().ok_or("no name")?.to_string();
+    let rest: Vec<&str> = w.collect();
+    let first = rest.first().ok_or("no address or command")?;
+    let mut m = McpServer { name, command: vec![], env: Default::default(), url: String::new(), headers: Default::default(), approve: true };
+    if first.starts_with("http://") || first.starts_with("https://") {
+        m.url = first.to_string();
+        for x in &rest[1..] {
+            if *x == "noask" {
+                m.approve = false;
+                continue;
+            }
+            let (k, v) = x.split_once('=').filter(|(k, _)| !k.is_empty()).ok_or_else(|| format!("not understood: {x}"))?;
+            if k.eq_ignore_ascii_case("bearer") {
+                m.headers.insert("Authorization".into(), format!("Bearer {v}"));
+            } else {
+                m.headers.insert(k.into(), v.into());
+            }
+        }
+    } else {
+        for x in &rest {
+            let env = x.split_once('=').filter(|(k, _)| {
+                k.chars().next().is_some_and(|c| c.is_ascii_uppercase()) && k.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+            });
+            if *x == "noask" {
+                m.approve = false;
+            } else if let Some((k, v)) = env {
+                m.env.insert(k.into(), v.into());
+            } else {
+                m.command.push(x.to_string());
+            }
+        }
+    }
+    Ok(m)
+}
+
 impl McpServer {
     pub fn valid(&self) -> bool {
         let name_ok = !self.name.is_empty() && self.name.len() <= 40 && self.name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');

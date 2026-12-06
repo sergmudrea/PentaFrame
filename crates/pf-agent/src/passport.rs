@@ -131,6 +131,7 @@ pub fn collect() -> Passport {
         gpus: gpus(Path::new("/sys/bus/pci/devices")),
         battery: battery_dir().is_some(),
         gpus_ready: gpus_ready(Path::new("/")),
+        rustdesk_id: crate::platform::rustdesk_id().unwrap_or_default(),
     }
 }
 

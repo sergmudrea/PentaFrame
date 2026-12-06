@@ -305,6 +305,7 @@ impl Agent {
             usb: self.host.is_none().then(usb::list),
             battery: if self.host.is_none() { passport::battery_state(std::path::Path::new("/sys/class/power_supply")) } else { None },
             gpus_ready: self.host.is_none().then(|| passport::gpus_ready(std::path::Path::new("/"))),
+            rustdesk_id: platform::rustdesk_id(),
         };
         let r = self.http.post(self.url(&format!("/nodes/{}/heartbeat", st.node_id))).bearer_auth(&st.node_key).json(&hb).send().await?;
         let status = r.status();
