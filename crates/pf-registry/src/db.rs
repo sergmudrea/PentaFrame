@@ -155,6 +155,10 @@ impl Db {
                  passport      TEXT NOT NULL,
                  created_at    INTEGER NOT NULL
              );
+             CREATE TABLE IF NOT EXISTS settings (
+                 key   TEXT PRIMARY KEY,
+                 value TEXT NOT NULL
+             );
              CREATE TABLE IF NOT EXISTS pxe_installed (
                  mac          TEXT PRIMARY KEY,
                  installed_at INTEGER NOT NULL
@@ -265,6 +269,21 @@ impl Db {
                     status = CASE WHEN status = 'offline' THEN 'active' ELSE status END
              WHERE node_id = ?1",
             params![node_id, now as i64, load1, mem_mb as i64, control as i64, ip, temp_c],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_setting(&self, key: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row("SELECT value FROM settings WHERE key = ?1", params![key], |r| r.get(0))
+            .optional()?)
+    }
+
+    pub fn put_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2",
+            params![key, value],
         )?;
         Ok(())
     }

@@ -1,0 +1,136 @@
+//! Settings changed from the panel at runtime (not in registry.toml):
+//! approval mode, external devices (NAS, printers, cameras, any LAN device),
+//! shared storage on an external NAS, and the user's own apps.
+//!
+//! Stored in the local database and replicated to every control node together
+//! with the node table (state secret), so a new leader keeps them.
+
+use crate::config::ApprovalMode;
+use crate::orchestrator::{valid_k8s_name, App, Storage};
+use anyhow::{bail, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+pub const EXT_NS: &str = "pf-ext";
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct Settings {
+    /// Overrides `approval` from registry.toml when set.
+    pub approval: Option<ApprovalMode>,
+    #[serde(default)]
+    pub devices: Vec<ExternalDevice>,
+    /// Device name whose NFS export holds app data (overrides orchestrator.storage).
+    pub storage_device: Option<String>,
+    #[serde(default)]
+    pub custom_apps: Vec<App>,
+}
+
+/// Anything on the LAN that is not a farm node: a NAS, printer, camera, a GPU
+/// box, a smart-home hub. Apps in the farm reach it by a stable name:
+/// `<name>.pf-ext.svc.cluster.local:<port>`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExternalDevice {
+    pub name: String,
+    /// nas | printer | camera | server | other
+    pub kind: String,
+    pub address: String,
+    #[serde(default)]
+    pub ports: Vec<u16>,
+    /// NFS export path on a NAS (for shared app storage).
+    pub nfs_path: Option<String>,
+    #[serde(default)]
+    pub note: String,
+}
+
+impl Settings {
+    pub fn storage_override(&self) -> Option<Storage> {
+        let name = self.storage_device.as_deref()?;
+        let d = self.devices.iter().find(|d| d.name == name)?;
+        Some(Storage::Nfs { server: d.address.clone(), path: d.nfs_path.clone()? })
+    }
+}
+
+pub fn validate_device(d: &ExternalDevice) -> Result<()> {
+    if !valid_k8s_name(&d.name) {
+        bail!("device name: lowercase letters, digits and '-'");
+    }
+    if !["nas", "printer", "camera", "server", "other"].contains(&d.kind.as_str()) {
+        bail!("kind must be nas, printer, camera, server or other");
+    }
+    if d.address.parse::<std::net::Ipv4Addr>().is_err() {
+        bail!("address must be an IPv4 address");
+    }
+    if d.ports.is_empty() || d.ports.len() > 16 || d.ports.contains(&0) {
+        bail!("give 1-16 ports");
+    }
+    if let Some(p) = &d.nfs_path {
+        if !p.starts_with('/') || p.chars().any(|c| c.is_whitespace()) {
+            bail!("nfs_path must be an absolute path");
+        }
+    }
+    if d.note.len() > 200 {
+        bail!("note too long");
+    }
+    Ok(())
+}
+
+/// A Service without selector + an EndpointSlice: cluster DNS name for a LAN device.
+pub fn device_manifests(d: &ExternalDevice) -> Vec<Value> {
+    let ports: Vec<Value> = d.ports.iter().map(|p| json!({ "name": format!("p{p}"), "port": p, "protocol": "TCP" })).collect();
+    let ep_ports: Vec<Value> = d.ports.iter().map(|p| json!({ "name": format!("p{p}"), "port": p, "protocol": "TCP" })).collect();
+    let labels = json!({ "pf/managed": "true", "pf/device-kind": d.kind });
+    vec![
+        json!({ "apiVersion": "v1", "kind": "Namespace", "metadata": { "name": EXT_NS } }),
+        json!({
+            "apiVersion": "v1", "kind": "Service",
+            "metadata": { "name": d.name, "namespace": EXT_NS, "labels": labels },
+            "spec": { "ports": ports }
+        }),
+        json!({
+            "apiVersion": "discovery.k8s.io/v1", "kind": "EndpointSlice",
+            "metadata": {
+                "name": format!("{}-lan", d.name), "namespace": EXT_NS,
+                "labels": { "kubernetes.io/service-name": d.name, "pf/managed": "true" }
+            },
+            "addressType": "IPv4",
+            "endpoints": [{ "addresses": [d.address] }],
+            "ports": ep_ports
+        }),
+    ]
+}
+
+pub fn approval_str(m: ApprovalMode) -> &'static str {
+    match m {
+        ApprovalMode::Strict => "strict",
+        ApprovalMode::Trusted => "trusted",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn nas() -> ExternalDevice {
+        ExternalDevice {
+            name: "synology".into(),
+            kind: "nas".into(),
+            address: "10.77.0.20".into(),
+            ports: vec![2049, 5000],
+            nfs_path: Some("/volume1/pf".into()),
+            note: String::new(),
+        }
+    }
+
+    #[test]
+    fn device_service_and_storage() {
+        assert!(validate_device(&nas()).is_ok());
+        let m = device_manifests(&nas());
+        assert_eq!(m[2]["endpoints"][0]["addresses"][0], "10.77.0.20");
+        assert_eq!(m[2]["metadata"]["labels"]["kubernetes.io/service-name"], "synology");
+        let s = Settings { devices: vec![nas()], storage_device: Some("synology".into()), ..Default::default() };
+        assert!(matches!(s.storage_override(), Some(Storage::Nfs { .. })));
+        let mut bad = nas();
+        bad.address = "nas.local".into();
+        assert!(validate_device(&bad).is_err());
+    }
+}

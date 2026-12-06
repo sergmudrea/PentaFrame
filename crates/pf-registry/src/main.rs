@@ -11,6 +11,7 @@ mod leader;
 mod orchestrator;
 mod pxe;
 mod rules;
+mod settings;
 mod tls;
 
 use anyhow::Context;
@@ -62,6 +63,35 @@ struct AppState {
     http: reqwest::Client,
     sessions: auth::Sessions,
     totp: Option<Vec<u8>>,
+    /// Changed from the panel; replicated with the node table.
+    settings: std::sync::RwLock<settings::Settings>,
+}
+
+impl AppState {
+    fn approval(&self) -> ApprovalMode {
+        self.settings.read().unwrap().approval.unwrap_or(self.cfg.approval)
+    }
+
+    /// Catalog apps plus the user's own apps added in the panel.
+    fn all_apps(&self) -> Vec<orchestrator::App> {
+        let mut v = self.kube.catalog().to_vec();
+        v.extend(self.settings.read().unwrap().custom_apps.iter().cloned());
+        v
+    }
+
+    fn find_app(&self, name: &str) -> Option<orchestrator::App> {
+        self.all_apps().into_iter().find(|a| a.name == name)
+    }
+
+    fn storage(&self) -> orchestrator::Storage {
+        self.settings.read().unwrap().storage_override().unwrap_or_else(|| self.kube.default_storage().clone())
+    }
+
+    fn save_settings(&self, s: settings::Settings) -> anyhow::Result<()> {
+        self.db.lock().unwrap().put_setting("settings", &serde_json::to_string(&s)?)?;
+        *self.settings.write().unwrap() = s;
+        Ok(())
+    }
 }
 type Shared = Arc<AppState>;
 
@@ -242,10 +272,10 @@ async fn register(State(st): State<Shared>, Json(p): Json<Passport>) -> ApiResul
         db.update_passport(&existing.node_id, &p)?;
         // ...unless it shows up with a different identity key: reinstall or impostor.
         // Trusted mode (plug and play) accepts the new key; strict mode asks again.
-        if old_key.is_some() && old_key != p.public_key && st.cfg.approval == ApprovalMode::Trusted {
+        if old_key.is_some() && old_key != p.public_key && st.approval() == ApprovalMode::Trusted {
             tracing::warn!(node = %existing.name, "identity key changed (reinstall?): accepted in trusted mode");
         }
-        if existing.status == NodeStatus::Pending && st.cfg.approval == ApprovalMode::Trusted {
+        if existing.status == NodeStatus::Pending && st.approval() == ApprovalMode::Trusted {
             db.set_status(&existing.node_id, NodeStatus::Approved)?;
             return Ok(Json(RegisterResponse {
                 node_id: existing.node_id,
@@ -256,7 +286,7 @@ async fn register(State(st): State<Shared>, Json(p): Json<Passport>) -> ApiResul
         if old_key.is_some()
             && old_key != p.public_key
             && existing.status != NodeStatus::Retired
-            && st.cfg.approval == ApprovalMode::Strict
+            && st.approval() == ApprovalMode::Strict
         {
             db.set_status(&existing.node_id, NodeStatus::Pending)?;
             tracing::warn!(node = %existing.name, "identity key changed: node needs approval again");
@@ -275,7 +305,7 @@ async fn register(State(st): State<Shared>, Json(p): Json<Passport>) -> ApiResul
     }
     let node_id = random_hex(8);
     let name = rules::hostname_for(&st.cfg.hostname_prefix, &p, &node_id);
-    let status = match st.cfg.approval {
+    let status = match st.approval() {
         ApprovalMode::Strict => NodeStatus::Pending,
         ApprovalMode::Trusted => NodeStatus::Approved,
     };
@@ -492,6 +522,135 @@ async fn heartbeat(
         });
     }
     Ok(Json(HeartbeatReply { directive, registries }))
+}
+
+// ---------- settings: approval mode, external devices, own apps ----------
+
+#[derive(serde::Serialize)]
+struct SettingsView {
+    approval: &'static str,
+    approval_from_config: &'static str,
+    devices: Vec<settings::ExternalDevice>,
+    storage_device: Option<String>,
+    storage: &'static str,
+    custom_apps: Vec<orchestrator::App>,
+    /// First 16 hex of sha256(ca.crt): compare with what install-node.sh prints.
+    ca_fingerprint: Option<String>,
+    /// One-liner that joins an ordinary Linux computer to the farm.
+    join_command: Option<String>,
+}
+
+async fn get_settings(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<SettingsView> {
+    require_admin(&st, &headers)?;
+    let s = st.settings.read().unwrap().clone();
+    let storage = match st.storage() {
+        orchestrator::Storage::Local => "local",
+        orchestrator::Storage::Nfs { .. } => "nfs",
+    };
+    Ok(Json(SettingsView {
+        approval: settings::approval_str(st.approval()),
+        approval_from_config: settings::approval_str(st.cfg.approval),
+        devices: s.devices,
+        storage_device: s.storage_device,
+        storage,
+        custom_apps: s.custom_apps,
+        ca_fingerprint: std::fs::read(&st.cfg.tls.ca_cert).ok().map(|b| hex::encode(Sha256::digest(&b))[..16].to_string()),
+        join_command: st
+            .cfg
+            .pxe
+            .as_ref()
+            .map(|p| format!("curl -sfL {}/install-node.sh | sudo sh", p.image_url.trim_end_matches('/'))),
+    }))
+}
+
+#[derive(Deserialize)]
+struct ApprovalReq {
+    approval: ApprovalMode,
+}
+
+async fn set_approval(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<ApprovalReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let mut s = st.settings.read().unwrap().clone();
+    s.approval = Some(r.approval);
+    st.save_settings(s)?;
+    tracing::warn!(mode = settings::approval_str(r.approval), "approval mode changed from the panel");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn add_device(State(st): State<Shared>, headers: HeaderMap, Json(d): Json<settings::ExternalDevice>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    settings::validate_device(&d).map_err(bad_request)?;
+    st.kube.apply_device(&d).await.map_err(kube_error)?;
+    let mut s = st.settings.read().unwrap().clone();
+    s.devices.retain(|x| x.name != d.name);
+    tracing::info!(device = %d.name, kind = %d.kind, address = %d.address, "external device connected");
+    s.devices.push(d);
+    st.save_settings(s)?;
+    Ok(StatusCode::CREATED)
+}
+
+async fn remove_device(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let mut s = st.settings.read().unwrap().clone();
+    if s.storage_device.as_deref() == Some(name.as_str()) {
+        return Err(err(StatusCode::CONFLICT, "this NAS holds app data: switch storage away from it first"));
+    }
+    if !orchestrator::valid_k8s_name(&name) {
+        return Err(err(StatusCode::BAD_REQUEST, "bad name"));
+    }
+    st.kube.remove_device(&name).await.map_err(kube_error)?;
+    s.devices.retain(|x| x.name != name);
+    st.save_settings(s)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct StorageReq {
+    /// NAS device name, or null for the default from registry.toml.
+    device: Option<String>,
+}
+
+async fn set_storage(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<StorageReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let mut s = st.settings.read().unwrap().clone();
+    if let Some(name) = &r.device {
+        let ok = s.devices.iter().any(|d| &d.name == name && d.nfs_path.is_some());
+        if !ok {
+            return Err(err(StatusCode::BAD_REQUEST, "pick a connected NAS that has an NFS path"));
+        }
+    }
+    s.storage_device = r.device;
+    st.save_settings(s)?;
+    tracing::warn!("app storage changed: applies to apps installed from now on");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn add_custom_app(State(st): State<Shared>, headers: HeaderMap, Json(a): Json<orchestrator::App>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    orchestrator::validate_app(&a).map_err(bad_request)?;
+    if st.kube.catalog().iter().any(|x| x.name == a.name) {
+        return Err(err(StatusCode::CONFLICT, "a catalog app already has this name"));
+    }
+    if st.all_apps().iter().any(|x| x.node_port == a.node_port && x.name != a.name) {
+        return Err(err(StatusCode::CONFLICT, "this port is used by another app"));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    s.custom_apps.retain(|x| x.name != a.name);
+    tracing::info!(app = %a.name, image = %a.image, "own app added");
+    s.custom_apps.push(a);
+    st.save_settings(s)?;
+    Ok(StatusCode::CREATED)
+}
+
+async fn remove_custom_app(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let app = st.settings.read().unwrap().custom_apps.iter().find(|a| a.name == name).cloned();
+    let Some(app) = app else { return Err(err(StatusCode::NOT_FOUND, "no such own app")) };
+    st.kube.remove_app(&app).await.map_err(kube_error)?;
+    let mut s = st.settings.read().unwrap().clone();
+    s.custom_apps.retain(|x| x.name != name);
+    st.save_settings(s)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 // ---------- network boot ----------
@@ -754,10 +913,7 @@ async fn cluster(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Clus
         ram_gb: active.iter().map(|n| n.passport.ram_gb()).sum(),
         ram_free_gb: active.iter().filter_map(|n| n.mem_available_mb).sum::<u64>() as f64 / 1024.0,
         disk_gb: active.iter().map(|n| n.passport.disk_total_gb()).sum(),
-        approval: match st.cfg.approval {
-            ApprovalMode::Strict => "strict",
-            ApprovalMode::Trusted => "trusted",
-        },
+        approval: settings::approval_str(st.approval()),
     }))
 }
 
@@ -773,21 +929,21 @@ fn kube_error(e: anyhow::Error) -> AppError {
 
 async fn list_apps(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Vec<orchestrator::AppStatus>> {
     require_admin(&st, &headers)?;
-    Ok(Json(st.kube.app_statuses().await.map_err(kube_error)?))
+    Ok(Json(st.kube.app_statuses(&st.all_apps()).await.map_err(kube_error)?))
 }
 
 async fn install_app(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
-    let app = st.kube.find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
-    st.kube.install_app(app).await.map_err(kube_error)?;
+    let app = st.find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
+    st.kube.install_app(&app, &st.storage()).await.map_err(kube_error)?;
     tracing::info!(app = %app.name, "app installed");
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn remove_app(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
-    let app = st.kube.find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
-    st.kube.remove_app(app).await.map_err(kube_error)?;
+    let app = st.find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
+    st.kube.remove_app(&app).await.map_err(kube_error)?;
     tracing::info!(app = %app.name, "app removed");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -808,8 +964,8 @@ async fn app_logs(
     headers: HeaderMap,
 ) -> Result<String, AppError> {
     require_admin(&st, &headers)?;
-    let app = st.kube.find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
-    st.kube.app_logs(app, q.lines).await.map_err(kube_error)
+    let app = st.find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
+    st.kube.app_logs(&app, q.lines).await.map_err(kube_error)
 }
 
 async fn list_jobs(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Vec<orchestrator::JobStatus>> {
@@ -1000,6 +1156,13 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/nodes/{id}/sleep", post(sleep_node))
         .route("/api/v1/nodes/{id}/wake", post(wake_node))
         .route("/api/v1/nodes/{id}/reinstall", post(reinstall_node))
+        .route("/api/v1/settings", get(get_settings))
+        .route("/api/v1/settings/approval", axum::routing::put(set_approval))
+        .route("/api/v1/settings/storage", axum::routing::put(set_storage))
+        .route("/api/v1/devices", post(add_device))
+        .route("/api/v1/devices/{name}", axum::routing::delete(remove_device))
+        .route("/api/v1/custom-apps", post(add_custom_app))
+        .route("/api/v1/custom-apps/{name}", axum::routing::delete(remove_custom_app))
         .route("/pxe/boot/{mac}", get(pxe_boot))
         .route("/pxe/installed/{mac}", post(pxe_installed))
         .route("/metrics", get(metrics))
@@ -1083,7 +1246,12 @@ async fn main() -> anyhow::Result<()> {
     if totp.is_none() {
         tracing::warn!("two-factor admin login is off: set admin.totp_secret (pf-registry --init-totp)");
     }
+    let initial_settings: settings::Settings = db
+        .get_setting("settings")?
+        .and_then(|v| serde_json::from_str(&v).ok())
+        .unwrap_or_default();
     let state = Arc::new(AppState {
+        settings: std::sync::RwLock::new(initial_settings),
         cfg,
         cfg_text,
         db: Mutex::new(db),
@@ -1184,6 +1352,16 @@ async fn ha_loop(st: Shared) {
                 Ok(None) => tracing::info!("no state snapshot yet: starting from local database"),
                 Err(e) => tracing::error!("state load failed: {e:#}"),
             }
+            if let Ok(Some(js)) = leader::load_settings(&st.kube).await {
+                match serde_json::from_str::<settings::Settings>(&js) {
+                    Ok(s) => {
+                        if let Err(e) = st.save_settings(s) {
+                            tracing::error!("settings restore failed: {e:#}");
+                        }
+                    }
+                    Err(e) => tracing::error!("bad settings snapshot: {e}"),
+                }
+            }
             let mut files = vec![("registry.toml".to_string(), st.cfg_text.clone())];
             if st.cfg.tls.enabled {
                 // New control nodes need the CA to issue their own certificates.
@@ -1203,9 +1381,10 @@ async fn ha_loop(st: Shared) {
             if gained || since_save >= 2 {
                 since_save = 0;
                 let rows = st.db.lock().unwrap().list();
+                let settings_json = serde_json::to_string(&*st.settings.read().unwrap()).unwrap_or_default();
                 match rows.map(|r| serde_json::to_string(&r)) {
                     Ok(Ok(json)) => {
-                        if let Err(e) = leader::save_state(&st.kube, &json).await {
+                        if let Err(e) = leader::save_state(&st.kube, &json, &settings_json).await {
                             tracing::warn!("state snapshot failed: {e:#}");
                         }
                     }

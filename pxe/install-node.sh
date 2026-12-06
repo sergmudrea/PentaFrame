@@ -1,0 +1,31 @@
+#!/bin/sh
+# Connects an ordinary computer that already runs Linux (Debian/Ubuntu) to the
+# farm as a node: a big desktop, a laptop, a server. No network boot needed.
+#
+#   curl -sfL http://10.77.0.1:8080/install-node.sh | sudo sh
+#
+# Files come from the control node's boot server (setup-pxe.sh puts them there).
+set -eu
+SERVER="${SERVER:-@SERVER@}"
+REGISTRY="${REGISTRY:-@REGISTRY@}"
+BASE="http://$SERVER:8080"
+[ "$(id -u)" = 0 ] || { echo "run as root (sudo)"; exit 1; }
+command -v systemctl >/dev/null || { echo "needs a systemd Linux"; exit 1; }
+
+echo "PENTAFRAME: connecting $(hostname) to the farm at $REGISTRY"
+if command -v apt-get >/dev/null; then
+  apt-get update -qq && apt-get install -y -qq curl ca-certificates nfs-common wireguard-tools iptables >/dev/null
+fi
+mkdir -p /etc/pf /usr/local/bin /etc/systemd/system
+curl -sfL "$BASE/bin/pf-agent" -o /usr/local/bin/pf-agent
+curl -sfL "$BASE/bin/k3s" -o /usr/local/bin/k3s
+chmod 755 /usr/local/bin/pf-agent /usr/local/bin/k3s
+for u in pf-agent.service k3s-agent.service k3s.service; do curl -sfL "$BASE/units/$u" -o "/etc/systemd/system/$u"; done
+curl -sfL "$BASE/ca.crt" -o /etc/pf/ca.crt
+echo "farm CA fingerprint: $(sha256sum /etc/pf/ca.crt | cut -c1-16) (compare with the panel, Settings)"
+printf 'PF_REGISTRY=%s\n' "$REGISTRY" > /etc/default/pf-agent
+date -u +%FT%TZ > /etc/pf/installed
+systemctl daemon-reload
+systemctl enable --now pf-agent.service
+echo "done: the computer appears in the panel in a minute"
+echo "to leave the farm: Retire it in the panel, then: systemctl disable --now pf-agent k3s-agent"

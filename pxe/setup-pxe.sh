@@ -33,6 +33,13 @@ server {
 }
 CFG
 ln -sf /etc/nginx/sites-available/pf-pxe /etc/nginx/sites-enabled/pf-pxe
+
+# for ordinary computers joining without network boot (install-node.sh)
+mkdir -p /srv/pf-pxe/http/bin /srv/pf-pxe/http/units
+cp /usr/local/bin/pf-agent /usr/local/bin/k3s /srv/pf-pxe/http/bin/
+cp "$HERE/../deploy/pf-agent.service" "$HERE/../deploy/k3s-agent.service" "$HERE/../deploy/k3s.service" /srv/pf-pxe/http/units/
+cp /etc/pf/ca.crt /srv/pf-pxe/http/ca.crt
+sed -e "s#@SERVER@#$SERVER#g" -e "s#@REGISTRY@#$REGISTRY#g" "$HERE/install-node.sh" > /srv/pf-pxe/http/install-node.sh
 systemctl restart nginx dnsmasq
 
 cat <<CFG

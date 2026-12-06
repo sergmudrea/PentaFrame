@@ -103,7 +103,7 @@ struct CatalogFile {
     app: Vec<App>,
 }
 
-fn validate_app(a: &App) -> Result<()> {
+pub fn validate_app(a: &App) -> Result<()> {
     if !valid_k8s_name(&a.name) {
         bail!("app name {:?}: lowercase letters, digits and '-'", a.name);
     }
@@ -425,12 +425,33 @@ impl Kube {
         Ok(())
     }
 
-    pub fn find_app(&self, name: &str) -> Option<&App> {
-        self.catalog.iter().find(|a| a.name == name)
+    /// Built-in + /etc/pf/catalog apps.
+    pub fn catalog(&self) -> &[App] {
+        &self.catalog
     }
 
-    pub async fn install_app(&self, app: &App) -> Result<()> {
-        self.apply("app", &app.name, app_manifests(app, &self.cfg.data_root, &self.cfg.storage)).await
+    pub fn default_storage(&self) -> &Storage {
+        &self.cfg.storage
+    }
+
+    pub async fn install_app(&self, app: &App, storage: &Storage) -> Result<()> {
+        self.apply("app", &app.name, app_manifests(app, &self.cfg.data_root, storage)).await
+    }
+
+    /// Registers a LAN device in the cluster DNS (Service + EndpointSlice).
+    pub async fn apply_device(&self, d: &crate::settings::ExternalDevice) -> Result<()> {
+        self.apply("device", &d.name, crate::settings::device_manifests(d)).await
+    }
+
+    pub async fn remove_device(&self, name: &str) -> Result<()> {
+        if let Some(path) = self.dry_file("device", name) {
+            let _ = std::fs::remove_file(path);
+            return Ok(());
+        }
+        let slice = format!("{name}-lan");
+        self.kubectl(&["delete", "-n", crate::settings::EXT_NS, "service", name, "--ignore-not-found"], None).await?;
+        self.kubectl(&["delete", "-n", crate::settings::EXT_NS, "endpointslice", &slice, "--ignore-not-found"], None).await?;
+        Ok(())
     }
 
     /// Last lines of the app's log.
@@ -474,10 +495,10 @@ impl Kube {
         Ok(())
     }
 
-    pub async fn app_statuses(&self) -> Result<Vec<AppStatus>> {
+    pub async fn app_statuses(&self, catalog: &[App]) -> Result<Vec<AppStatus>> {
         let mut out = Vec::new();
         if self.cfg.dry_run_dir.is_some() {
-            for app in &self.catalog {
+            for app in catalog {
                 let installed = self.dry_file("app", &app.name).map_or(false, |p| p.exists());
                 out.push(AppStatus { app: app.clone(), installed, ready: installed, node: None });
             }
@@ -491,7 +512,7 @@ impl Kube {
             &self.kubectl(&["get", "pods", "-n", APPS_NS, "-o", "json"], None).await
                 .unwrap_or_else(|_| "{\"items\":[]}".into()),
         )?;
-        for app in &self.catalog {
+        for app in catalog {
             let dep = deps["items"].as_array().into_iter().flatten()
                 .find(|d| d["metadata"]["name"] == app.name.as_str());
             let ready = dep.map_or(false, |d| d["status"]["readyReplicas"].as_u64().unwrap_or(0) > 0);

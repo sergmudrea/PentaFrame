@@ -79,7 +79,14 @@
   form.job .wide { grid-column: span 2; } form.job .full { grid-column: 1 / -1; }
   input { font: inherit; font-family: var(--mono); font-size: 13px; background: var(--bg); color: var(--text);
           border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; width: 100%; }
-  input:focus { outline: none; border-color: var(--accent); }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  select { font: inherit; font-size: 13px; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+           border-radius: 7px; padding: 7px 9px; width: 100%; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; }
+  .seg button.on { background: var(--accent); color: #1a1206; font-weight: 600; }
+  code.cmd { display: block; font: 12px var(--mono); background: var(--bg); border: 1px solid var(--line);
+             border-radius: 7px; padding: 8px; word-break: break-all; user-select: all; }
   .empty { color: var(--muted); padding: 18px; text-align: center; }
   #login { max-width: 380px; margin: 14vh auto; background: var(--panel); border: 1px solid var(--line);
            border-radius: 12px; padding: 26px; display: flex; flex-direction: column; gap: 12px; }
@@ -126,6 +133,37 @@
 
     <h2>Сервисы</h2>
     <div class="apps" id="apps"></div>
+
+    <h2>Свои приложения</h2>
+    <form class="job" id="appForm">
+      <label class="wide">Название (латиницей)<input name="name" placeholder="nextcloud" required pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?" maxlength="50"></label>
+      <label class="wide">Заголовок<input name="title" placeholder="Облако" required></label>
+      <label class="wide">Образ Docker<input name="image" placeholder="nextcloud:stable" required></label>
+      <label>Порт внутри<input name="container_port" type="number" min="1" max="65535" value="80"></label>
+      <label>Порт фермы<input name="node_port" type="number" min="30000" max="32767" value="30500"></label>
+      <label class="wide">Папка данных<input name="data_path" placeholder="/var/www/html"></label>
+      <label>Мин. RAM, ГБ<input name="min_node_ram_gb" type="number" min="0" value="1"></label>
+      <label>Память, МБ<input name="mem_mb" type="number" min="16" value="512"></label>
+      <label class="wide" style="justify-content:flex-end"><button class="primary" type="submit">Добавить в каталог</button></label>
+    </form>
+
+    <h2>Внешние устройства</h2>
+    <div class="sub" style="margin-bottom:8px">NAS, принтеры, камеры, серверы в сети. Приложения фермы видят их по имени <span class="mono">имя.pf-ext.svc.cluster.local</span>.</div>
+    <div class="scroll"><table>
+      <thead><tr><th>Имя</th><th>Тип</th><th>Адрес</th><th>Порты</th><th>NFS</th><th></th></tr></thead>
+      <tbody id="devices"></tbody>
+    </table></div>
+    <form class="job" id="devForm" style="margin-top:12px">
+      <label class="wide">Имя<input name="name" placeholder="synology" required pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?"></label>
+      <label>Тип<select name="kind"><option value="nas">NAS</option><option value="printer">принтер</option><option value="camera">камера</option><option value="server">сервер</option><option value="other">другое</option></select></label>
+      <label>IP-адрес<input name="address" placeholder="10.77.0.20" required></label>
+      <label class="wide">Порты через запятую<input name="ports" placeholder="2049, 5000" required></label>
+      <label class="wide">Папка NFS (для NAS)<input name="nfs_path" placeholder="/volume1/pf"></label>
+      <label class="wide" style="justify-content:flex-end"><button class="primary" type="submit">Подключить</button></label>
+    </form>
+
+    <h2>Настройки фермы</h2>
+    <div class="apps" id="settings"></div>
 
     <h2>Задачи</h2>
     <form class="job" id="jobForm">
@@ -277,6 +315,30 @@ function renderApps(apps) {
   }).join("");
 }
 
+function renderSettings(st) {
+  const dev = st.devices || [];
+  $("devices").innerHTML = dev.length ? dev.map(d => `<tr>
+      <td class="mono">${esc(d.name)}</td><td>${esc(({nas:"NAS",printer:"принтер",camera:"камера",server:"сервер",other:"другое"})[d.kind] || d.kind)}</td>
+      <td class="mono">${esc(d.address)}</td><td class="mono">${esc(d.ports.join(", "))}</td>
+      <td class="mono">${esc(d.nfs_path || "—")}${st.storage_device === d.name ? ' <span class="crown">данные</span>' : ""}</td>
+      <td style="white-space:nowrap">${d.nfs_path && st.storage_device !== d.name ? `<button data-act="usestorage" data-dev="${esc(d.name)}">Хранить данные здесь</button> ` : ""}<button class="danger" data-act="deldev" data-dev="${esc(d.name)}">Отключить</button></td>
+    </tr>`).join("") : `<tr><td colspan="6" class="empty">Внешних устройств нет</td></tr>`;
+  const trusted = st.approval === "trusted";
+  const own = (st.custom_apps || []).map(a => `<span class="mono">${esc(a.name)}</span> <button class="danger" data-act="delapp" data-app="${esc(a.name)}">×</button>`).join(" ");
+  $("settings").innerHTML = `
+    <div class="card"><h3>Подключение узлов</h3>
+      <div class="seg"><button data-act="mode" data-mode="trusted" class="${trusted ? "on" : ""}">Без проверки</button><button data-act="mode" data-mode="strict" class="${trusted ? "" : "on"}">С проверкой</button></div>
+      <p>${trusted ? "Plug and play: любой компьютер в сети фермы вступает сам. Держите ферму на своём свитче." : "Новый узел ждёт одобрения по 6-значному коду с его экрана."}</p></div>
+    <div class="card"><h3>Хранилище данных приложений</h3>
+      <p>${st.storage === "nfs" ? "Общее (NFS" + (st.storage_device ? ": " + esc(st.storage_device) : "") + "): данные переезжают вместе с приложением." : "Локальный диск узла, на котором работает приложение."}</p>
+      ${st.storage_device ? `<div class="row"><span></span><button data-act="usestorage" data-dev="">Вернуть по умолчанию</button></div>` : ""}</div>
+    <div class="card"><h3>Подключить обычный компьютер</h3>
+      <p>Любой ПК или ноутбук с Linux (Debian/Ubuntu) — выполнить на нём:</p>
+      ${st.join_command ? `<code class="cmd">${esc(st.join_command)}</code>` : `<p class="sub">Сначала настройте сетевую загрузку (pxe/setup-pxe.sh).</p>`}
+      <p class="sub mono">отпечаток центра сертификатов: ${esc(st.ca_fingerprint || "—")}</p></div>
+    ${own ? `<div class="card"><h3>Свои приложения в каталоге</h3><p>${own}</p></div>` : ""}`;
+}
+
 function renderJobs(jobs) {
   if (!jobs.length) { $("jobs").innerHTML = `<tr><td colspan="6" class="empty">Задач нет</td></tr>`; return; }
   $("jobs").innerHTML = jobs.map(j => {
@@ -292,8 +354,8 @@ function renderJobs(jobs) {
 
 async function refresh() {
   try {
-    const [c, n, a, j, l] = await Promise.all([api("/cluster"), api("/nodes"), api("/apps"), api("/jobs"), api("/leader")]);
-    renderTiles(c); renderNodes(n); renderApps(a); renderJobs(j);
+    const [c, n, a, j, l, st] = await Promise.all([api("/cluster"), api("/nodes"), api("/apps"), api("/jobs"), api("/leader"), api("/settings")]);
+    renderTiles(c); renderNodes(n); renderApps(a); renderJobs(j); renderSettings(st);
     const controls = renderControl(n);
     $("leader").textContent = l.ha ? `главных: ${controls}, решает ${l.leader_id || "—"}` : "один управляющий узел";
     $("updated").textContent = "обновлено " + new Date().toLocaleTimeString("ru-RU");
@@ -317,6 +379,10 @@ document.addEventListener("click", async (ev) => {
       toast("Узел одобрен — вступает в кластер");
     }
     if (act === "retire")  { await api(`/nodes/${b.dataset.id}/retire`, { method: "POST" }); toast("Узел выведен из фермы"); }
+    if (act === "mode") { await api("/settings/approval", { method: "PUT", body: JSON.stringify({ approval: b.dataset.mode }) }); toast(b.dataset.mode === "trusted" ? "Узлы подключаются сами" : "Новые узлы ждут одобрения"); }
+    if (act === "usestorage") { await api("/settings/storage", { method: "PUT", body: JSON.stringify({ device: b.dataset.dev || null }) }); toast("Хранилище изменено — для приложений, установленных после этого"); }
+    if (act === "deldev") { await api(`/devices/${b.dataset.dev}`, { method: "DELETE" }); toast("Устройство отключено"); }
+    if (act === "delapp") { await api(`/custom-apps/${b.dataset.app}`, { method: "DELETE" }); toast("Приложение убрано из каталога"); }
     if (act === "reinstall") { await api(`/nodes/${b.dataset.id}/reinstall`, { method: "POST" }); toast("Узел перезагрузится и установит систему заново"); }
     if (act === "sleep") { await api(`/nodes/${b.dataset.id}/sleep`, { method: "POST" }); toast("Работа переехала на другие узлы, узел выключается"); }
     if (act === "wake")  { await api(`/nodes/${b.dataset.id}/wake`, { method: "POST" }); toast("Отправлен сигнал Wake-on-LAN"); }
@@ -349,6 +415,32 @@ $("jobForm").addEventListener("submit", async (ev) => {
     prefer_role: (f.get("prefer_role") || "").trim() || null,
   };
   try { await api("/jobs", { method: "POST", body: JSON.stringify(body) }); toast("Задача отправлена на ферму"); ev.target.reset(); refresh(); }
+  catch (e) { toast(e.message, true); }
+});
+
+$("devForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const body = {
+    name: f.get("name").trim(), kind: f.get("kind"), address: f.get("address").trim(),
+    ports: f.get("ports").split(/[ ,;]+/).filter(Boolean).map(Number),
+    nfs_path: (f.get("nfs_path") || "").trim() || null, note: "",
+  };
+  try { await api("/devices", { method: "POST", body: JSON.stringify(body) }); toast("Устройство подключено к ферме"); ev.target.reset(); refresh(); }
+  catch (e) { toast(e.message, true); }
+});
+
+$("appForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const num = (k) => parseInt(f.get(k), 10);
+  const body = {
+    name: f.get("name").trim(), title: f.get("title").trim(), description: "своё приложение",
+    image: f.get("image").trim(), container_port: num("container_port"), node_port: num("node_port"),
+    data_path: (f.get("data_path") || "").trim() || null, min_node_ram_gb: num("min_node_ram_gb"),
+    mem_mb: num("mem_mb"), cpu_millis: 250, prefer_role: null, env: {},
+  };
+  try { await api("/custom-apps", { method: "POST", body: JSON.stringify(body) }); toast("Добавлено в каталог — установите его в «Сервисах»"); ev.target.reset(); refresh(); }
   catch (e) { toast(e.message, true); }
 });
 

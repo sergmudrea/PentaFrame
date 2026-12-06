@@ -3,7 +3,7 @@ use serde::Deserialize;
 use std::net::Ipv4Addr;
 use std::path::Path;
 
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Deserialize, serde::Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum ApprovalMode {
     /// New nodes wait as `pending` until an admin approves them.

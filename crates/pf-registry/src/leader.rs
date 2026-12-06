@@ -248,8 +248,17 @@ async fn get_secret(kube: &crate::orchestrator::Kube, name: &str, key: &str) -> 
     Ok(Some(String::from_utf8(raw)?))
 }
 
-pub async fn save_state(kube: &crate::orchestrator::Kube, nodes_json: &str) -> Result<()> {
-    put_secret(kube, STATE_SECRET, &[("nodes.json".into(), nodes_json.into())]).await
+pub async fn save_state(kube: &crate::orchestrator::Kube, nodes_json: &str, settings_json: &str) -> Result<()> {
+    put_secret(
+        kube,
+        STATE_SECRET,
+        &[("nodes.json".into(), nodes_json.into()), ("settings.json".into(), settings_json.into())],
+    )
+    .await
+}
+
+pub async fn load_settings(kube: &crate::orchestrator::Kube) -> Result<Option<String>> {
+    get_secret(kube, STATE_SECRET, "settings.json").await
 }
 
 pub async fn load_state(kube: &crate::orchestrator::Kube) -> Result<Option<String>> {
