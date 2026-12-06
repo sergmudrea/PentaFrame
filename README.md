@@ -11,6 +11,7 @@ Plug a computer into the farm switch and it installs itself and joins. Give the 
 
 ## Contents
 
+- [Why PENTAFRAME](#why-pentaframe)
 - [Why](#why)
 - [What you can do with it](#what-you-can-do-with-it)
 - [A $200 home lab](#a-200-home-lab)
@@ -23,6 +24,31 @@ Plug a computer into the farm switch and it installs itself and joins. Give the 
 - [Relation to PENTAFRAME](#relation-to-pentaframe)
 
 ---
+
+## Why PENTAFRAME
+
+**What it is.** PENTAFRAME turns any computers you have into one home server that installs, heals and runs itself, and that you manage by talking to an AI. Old office PCs, laptops, a gaming desktop, a Raspberry Pi: plug them in, and they become one pool of power, storage and services.
+
+**Why it is needed.**
+- **Good computers end up in the bin.** A 5-year-old office PC is retired while it still has a working CPU, memory and disk. Alone it is weak; ten of them are a serious server. Nobody joins them because it takes days of expert work.
+- **Computing moved to rented clouds.** Files, photos, AI, backups and work tools live on someone else's servers, paid monthly, under someone else's rules. Running your own was possible, but only for administrators.
+- **Clustering is solved, but only for experts.** Kubernetes, network boot, certificates and VPNs already do everything needed. They are just too hard to put together at home.
+
+**How PENTAFRAME does it.**
+- **Plug and play.** A machine boots from the network or a USB stick, installs itself and joins. No setup screens, no per-machine configuration.
+- **The administrator is an AI.** You write "set up a cloud for the family photos with a nightly backup" in a chat, Telegram or the panel. One AI does the work, a second one checks it, and risky steps wait for your "yes".
+- **Any hardware, any OS.** x86 and ARM, laptops with a battery as a UPS, GPUs used by AI and video services, Windows and macOS computers lending a VM.
+- **It survives failures.** Three control nodes, services move off a dead machine, and data disks are encrypted with each machine's own TPM.
+- **Open and private.** Apache-2.0, everything runs at home, and AI can be fully local.
+
+**How it should change computing.**
+1. **Power you own adds up.** A new task does not mean a new computer or a bigger subscription: you plug in one more used machine and the farm grows. Computing becomes like building blocks, not appliances.
+2. **Nothing useful is thrown away.** Every retired PC, laptop or board stays useful for years as part of the farm.
+3. **You state the goal, not the steps.** Installing, updating, fixing and wiring services together stop being skills a person needs. People state goals; the farm's AI carries them out and shows its work.
+4. **Your data and your AI stay at home.** A family, a small business, a school or a lab gets its own cloud, its own AI and its own remote access, without renting them.
+5. **Computing for everyone, for about $200.** What used to need a server room and an administrator fits on a shelf and is run from a phone.
+
+**Honest limits.** One ordinary program does not get faster by spreading over machines: the farm shares services and jobs, not a single app. The project is young; it is checked in CI on emulated hardware, not yet at scale on real machines.
 
 ## Why
 
