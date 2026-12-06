@@ -34,6 +34,16 @@ pub fn labels_for(passport: &Passport, role: &str) -> BTreeMap<String, String> {
     l.insert("pf/cpu-threads".into(), passport.cpu_threads.to_string());
     l.insert("pf/ram-gb".into(), passport.ram_gb().to_string());
     l.insert("pf/disk-gb".into(), passport.disk_total_gb().to_string());
+    if !passport.form.is_empty() {
+        l.insert("pf/form".into(), label_value(&passport.form));
+    }
+    // One label per GPU maker: pf/gpu-nvidia=true lets apps prefer that node.
+    for g in &passport.gpus {
+        l.insert(format!("pf/gpu-{}", label_value(g)), "true".into());
+    }
+    if !passport.gpus.is_empty() {
+        l.insert("pf/gpu".into(), "true".into());
+    }
     let model = label_value(&passport.model);
     if !model.is_empty() && model != "unknown" {
         l.insert("pf/model".into(), model);
@@ -77,6 +87,7 @@ mod tests {
             os_version: String::new(),
             vm_backend: None,
             usb: vec![],
+            ..Default::default()
         }
     }
 
@@ -101,5 +112,13 @@ mod tests {
         assert_eq!(l["pf/ram-gb"], "8");
         assert_eq!(l["pf/cpu-threads"], "4");
         assert_eq!(l["pf/model"], "ThinkCentre-M600");
+        assert!(!l.contains_key("pf/gpu"));
+        let mut p = m600();
+        p.form = "laptop".into();
+        p.gpus = vec!["nvidia".into()];
+        let l = labels_for(&p, "compute");
+        assert_eq!(l["pf/form"], "laptop");
+        assert_eq!(l["pf/gpu"], "true");
+        assert_eq!(l["pf/gpu-nvidia"], "true");
     }
 }

@@ -169,6 +169,14 @@
       <label class="wide">Цепочка проверяющих<input name="verifier_chain" placeholder="main/deepseek-v4-pro, openrouter/anthropic/claude-sonnet-4.5"></label>
       <label class="full">Другие фермы для поручений: по строке «имя адрес токен»
         <textarea name="farms" rows="2" placeholder="home https://192.168.1.10:8443 admin-token" style="width:100%;font:12px var(--mono);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
+      <label class="full">Задачи по расписанию: по строке «когда | что сделать». Когда: 03:00, пн,пт 03:00 или каждые 6 ч
+        <textarea name="schedules" rows="3" placeholder="03:00 | проверь, что ночной бэкап на NAS прошёл, и пришли итог
+каждые 6 ч | проверь свободное место на дисках" style="width:100%;font:12px var(--mono);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
+      <label class="full">Память: что агент помнит между разговорами (по строке; он дополняет сам)
+        <textarea name="memory" rows="3" placeholder="NAS: nas.pf-ext, данные в /srv" style="width:100%;font:12px var(--mono);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
+      <label class="wide">Распознавание речи (адрес, для голосовых в Telegram)<input name="stt_url" placeholder="http://127.0.0.1:30800/v1"></label>
+      <label>Ключ распознавания<input name="stt_key" type="password" placeholder="пусто = не менять"></label>
+      <label>Модель распознавания<input name="stt_model" value="Systran/faster-whisper-small"></label>
       <label class="full">Сертификат этих ферм (PEM из /etc/pf/ca.crt), если они на своём центре сертификатов
         <textarea name="farm_ca" rows="2" placeholder="-----BEGIN CERTIFICATE-----" style="width:100%;font:12px var(--mono);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
       <label style="justify-content:flex-end"><button class="primary" type="submit">Сохранить</button></label>
@@ -361,7 +369,15 @@ const EN = {
   "Сертификат этих ферм (PEM из /etc/pf/ca.crt), если они на своём центре сертификатов": "Those farms' certificate (PEM from /etc/pf/ca.crt) if they use their own CA",
   "Окна чата: Open WebUI, LibreChat, Chatbox, Telegram": "Chat windows: Open WebUI, LibreChat, Chatbox, Telegram",
   "Имя ключа": "Key name", "Создать ключ для чата": "Create a chat key", "Токен бота Telegram (от @BotFather)": "Telegram bot token (from @BotFather)", "Подключить бота": "Connect the bot",
-  "Ответить или уточнить…": "Reply or add details…", "Отправить": "Send", "Отправлено": "Sent", "ИИ-агент": "AI agent", "вы": "you",
+  "Ответить или уточнить…": "Reply or add details…",
+  "Задачи по расписанию: по строке «когда | что сделать». Когда: 03:00, пн,пт 03:00 или каждые 6 ч": "Scheduled tasks: one per line \"when | what to do\". When: 03:00, mon,fri 03:00 or every 6 h",
+  "Память: что агент помнит между разговорами (по строке; он дополняет сам)": "Memory: what the agent remembers between conversations (one per line; it adds to it itself)",
+  "Распознавание речи (адрес, для голосовых в Telegram)": "Speech to text (address, for Telegram voice messages)", "Ключ распознавания": "Speech-to-text key", "Модель распознавания": "Speech-to-text model",
+  "каждые {n} ч": "every {n} h", "В строке расписания нет «|»: {l}": "No \"|\" in the schedule line: {l}", "Не понял время в строке: {l}": "Could not read the time in: {l}",
+  "NAS: nas.pf-ext, данные в /srv": "NAS: nas.pf-ext, data in /srv",
+  "03:00 | проверь, что ночной бэкап на NAS прошёл, и пришли итог\nкаждые 6 ч | проверь свободное место на дисках": "03:00 | check that the nightly backup to the NAS worked and send me the result\nevery 6 h | check free disk space",
+  "ноутбук": "laptop", "настольный": "desktop", "плата (Raspberry Pi и др.)": "board (Raspberry Pi etc.)", "виртуальная машина": "virtual machine",
+  "от сети": "on mains power", "от батареи — нет питания?": "on battery — power cut?", "Отправить": "Send", "Отправлено": "Sent", "ИИ-агент": "AI agent", "вы": "you",
   "Чат-приложения (OpenAI-совместимый API)": "Chat apps (OpenAI-compatible API)",
   "В приложении выберите «OpenAI-совместимый» сервер: адрес {u}, модель {m}, ключ — создайте ниже. Каждый разговор в приложении — одна задача здесь.": "In the app pick an \"OpenAI-compatible\" server: address {u}, model {m}, key — create one below. Each conversation there is one task here.",
   "Ключей пока нет.": "No keys yet.", "Отозвать": "Revoke",
@@ -538,6 +554,18 @@ const VMST = { absent: "ВМ не создана", stopped: "ВМ останов
 function osBadge(p) {
   return p.os && p.os !== "linux" ? `<span class="os" title="${esc(p.os_version || "")}">${esc(OS[p.os] || p.os)}</span>` : "";
 }
+const FORM = { laptop: ["💻", "ноутбук"], desktop: ["🖥", "настольный"], server: ["🗄", "сервер"], sbc: ["🍓", "плата (Raspberry Pi и др.)"], vm: ["☁", "виртуальная машина"] };
+// Kind of machine, ARM, graphics cards, battery: one compact line.
+function hwLine(n) {
+  const p = n.passport, bits = [];
+  if (FORM[p.form]) bits.push(`<span title="${esc(t(FORM[p.form][1]))}">${FORM[p.form][0]} ${esc(t(FORM[p.form][1]))}</span>`);
+  if (p.arch && p.arch !== "x86_64") bits.push(`<span class="mono">${esc(p.arch === "aarch64" ? "ARM64" : p.arch)}</span>`);
+  if (p.gpus && p.gpus.length) bits.push(`GPU: ${esc([...new Set(p.gpus)].map(g => g.toUpperCase()).join(", "))}`);
+  const b = n.battery;
+  if (b) bits.push(`<span class="${!b.on_ac ? "vm-err" : ""}" title="${esc(t(b.on_ac ? "от сети" : "от батареи — нет питания?"))}">${b.on_ac ? "🔌" : "🔋"} ${b.percent}%</span>`);
+  else if (p.battery) bits.push("🔋");
+  return bits.length ? `<div class="sub">${bits.join(" · ")}</div>` : "";
+}
 function hostLine(n) {
   if (n.parent) return `<div class="sub">${t("виртуальная машина на {h} — роль меняется там", { h: esc(n.parent) })}</div>`;
   const h = n.host;
@@ -579,7 +607,7 @@ function renderNodes(list) {
     if (!n.parent && (n.control === "control" || n.control === "promoting"))
       act += `<button class="danger" data-act="demote" data-id="${esc(n.node_id)}">Снять с главных</button>`;
     return `<tr>
-      <td><div class="mono">${esc(n.name)}${osBadge(p)}${CONTROL[n.control] ? `<span class="crown ${CONTROL[n.control][1]}">${CONTROL[n.control][0]}</span>` : ""}</div><div class="sub">${esc(p.vendor)} ${esc(p.model)}<span class="node-hw"> · ${esc(p.cpu_model)}</span></div>${hostLine(n)}${p.public_key ? `<div class="sub mono" title="Отпечаток ключа узла: сверьте с экраном узла перед одобрением">${t("ключ {k}", { k: esc(p.public_key.slice(0, 12)) })}</div>` : ""}</td>
+      <td><div class="mono">${esc(n.name)}${osBadge(p)}${CONTROL[n.control] ? `<span class="crown ${CONTROL[n.control][1]}">${CONTROL[n.control][0]}</span>` : ""}</div><div class="sub">${esc(p.vendor)} ${esc(p.model)}<span class="node-hw"> · ${esc(p.cpu_model)}</span></div>${hwLine(n)}${hostLine(n)}${p.public_key ? `<div class="sub mono" title="Отпечаток ключа узла: сверьте с экраном узла перед одобрением">${t("ключ {k}", { k: esc(p.public_key.slice(0, 12)) })}</div>` : ""}</td>
       <td><span class="badge s-${n.asleep ? "asleep" : esc(n.status)}">${n.asleep ? "спит" : esc(STATUS[n.status] || n.status)}</span><div class="sub">${ago(n.last_seen)}</div></td>
       <td class="mono">${n.role === "host" ? "компьютер" : esc(n.role || "—")}</td>
       <td class="mono">${p.cpu_threads}</td>
@@ -631,6 +659,21 @@ function renderUsb(nodes) {
 const TST = { running: ["работает", "s-pending"], waiting_approval: ["ждёт вашего «да»", "s-approved"], verifying: ["проверяется", "s-pending"],
               done: ["готово", "s-active"], failed: ["не удалось", "s-offline"], cancelled: ["отменено", ""] };
 let brainFilled = false, openTask = null;
+// Schedule lines: "03:00 | task", "mon,fri 03:00 | task", "every 6 h | task" (also in Russian).
+function parseSched(line) {
+  const i = line.indexOf("|");
+  if (i < 0) throw new Error(t("В строке расписания нет «|»: {l}", { l: line }));
+  const when = line.slice(0, i).trim().toLowerCase(), goal = line.slice(i + 1).trim();
+  const every = when.match(/^(?:every|каждые|каждый|каждую)\s*(\d+)\s*(?:h|ч|час\S*)$/);
+  if (every) return { at: "", days: "", every_hours: +every[1], goal, lang };
+  const m = when.match(/^(?:([a-zа-я,\s]+?)\s+)?(\d{1,2}):(\d{2})$/);
+  if (!m) throw new Error(t("Не понял время в строке: {l}", { l: line }));
+  return { at: m[2].padStart(2, "0") + ":" + m[3], days: (m[1] || "").replace(/\s/g, ""), every_hours: 0, goal, lang };
+}
+function schedText(x) {
+  const when = x.every_hours && !x.at ? t("каждые {n} ч", { n: x.every_hours }) : (x.days ? x.days + " " : "") + x.at;
+  return `${when} | ${x.goal}`;
+}
 function renderBrain(b) {
   $("brainTasks").innerHTML = b.tasks.length ? b.tasks.map(t => `<tr>
       <td style="max-width:520px">${esc(t.goal.length > 140 ? t.goal.slice(0, 140) + "…" : t.goal)}<div class="sub">${ago(t.created_at)} · ${t.planner === "local" ? t_("внутренний ИИ") : "DeepSeek"}</div></td>
@@ -647,6 +690,11 @@ function renderBrain(b) {
     f.elements.verifier_chain.value = (s.verifier_chain || []).join(", ");
     f.elements.farms.value = (s.farms || []).map(x => [x.name, x.url, x.token].filter(Boolean).join(" ")).join("\n");
     f.elements.farm_ca.value = ((s.farms || []).find(x => x.ca_pem) || {}).ca_pem || "";
+    f.elements.schedules.value = (s.schedules || []).map(schedText).join("\n");
+    f.elements.memory.value = (s.memory || []).join("\n");
+    f.elements.stt_url.value = s.stt_url || ""; f.elements.stt_model.value = s.stt_model || "";
+    f.elements.stt_key.__ru_placeholder = s.stt_key ? "ключ задан; пусто = не менять" : "пусто = не менять";
+    f.elements.stt_key.placeholder = t(f.elements.stt_key.__ru_placeholder);
     f.elements.api_key.__ru_placeholder = b.key_set ? "ключ задан; пусто = не менять" : "sk-…";
     f.elements.api_key.placeholder = t(f.elements.api_key.__ru_placeholder);
     brainFilled = true;
@@ -729,6 +777,11 @@ $("brainForm").addEventListener("submit", async (ev) => {
   const ca = (f.get("farm_ca") || "").trim();
   body.farms = lines("farms").map(w => ({ name: w[0], url: w[1] || "", token: w[2] || "", ca_pem: ca }));
   body.planner_chain = list("planner_chain"); body.verifier_chain = list("verifier_chain");
+  try { body.schedules = (f.get("schedules") || "").split("\n").map(l => l.trim()).filter(Boolean).map(parseSched); }
+  catch (e) { toast(e.message, true); return; }
+  body.memory = (f.get("memory") || "").split("\n").map(l => l.trim()).filter(Boolean);
+  body.stt_url = (f.get("stt_url") || "").trim(); body.stt_key = (f.get("stt_key") || "").trim(); body.stt_model = (f.get("stt_model") || "").trim() || "Systran/faster-whisper-small";
+  body.tz_offset_min = -new Date().getTimezoneOffset();
   try { await api("/brain/settings", { method: "PUT", body: JSON.stringify(body) }); ev.target.elements.api_key.value = ""; brainFilled = false; toast("Настройки мозга сохранены"); }
   catch (e) { toast(e.message, true); }
   refresh();

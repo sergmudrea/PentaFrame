@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 pub const API_VERSION: &str = "v1";
 
 /// Hardware passport a node sends when it boots.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct Passport {
     /// Stable identity: DMI product UUID, falling back to the first MAC address.
     pub machine_id: String,
@@ -48,6 +48,19 @@ pub struct Passport {
     /// USB devices plugged into the node (updated with heartbeats).
     #[serde(default)]
     pub usb: Vec<UsbDevice>,
+    /// What kind of machine: "laptop", "desktop", "server", "sbc" (Raspberry Pi
+    /// and other boards), "vm", or "" when unknown.
+    #[serde(default)]
+    pub form: String,
+    /// CPU architecture: "x86_64", "aarch64".
+    #[serde(default)]
+    pub arch: String,
+    /// Graphics/compute cards: "nvidia", "amd", "intel" (one entry per card).
+    #[serde(default)]
+    pub gpus: Vec<String>,
+    /// Has a battery (laptops): it rides through power cuts like a UPS.
+    #[serde(default)]
+    pub battery: bool,
 }
 
 /// A USB device that can be shared over the network (USB/IP).
@@ -234,6 +247,16 @@ pub struct Heartbeat {
     /// USB devices plugged in now (Linux nodes).
     #[serde(default)]
     pub usb: Option<Vec<UsbDevice>>,
+    /// Laptops: charge and whether mains power is there.
+    #[serde(default)]
+    pub battery: Option<Battery>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct Battery {
+    pub percent: u8,
+    /// Mains power is connected (charging, full or held at the charge limit).
+    pub on_ac: bool,
 }
 
 /// What a host reports about its farm VM.
@@ -422,6 +445,9 @@ pub struct NodeInfo {
     /// Bus ids of its USB devices shared over the network.
     #[serde(default)]
     pub usb_shared: Vec<String>,
+    /// Laptops: latest battery report.
+    #[serde(default)]
+    pub battery: Option<Battery>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

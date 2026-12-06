@@ -90,14 +90,26 @@ pub fn collect() -> Passport {
     let model = if vendor.eq_ignore_ascii_case("lenovo") { product_version.clone().or(product_name.clone()) } else { product_name.clone() }
         .unwrap_or_else(|| "unknown".into());
 
+    // Boards without DMI (Raspberry Pi and other ARM boards): the device tree.
+    let dt_model = read("/proc/device-tree/model").map(|m| m.trim_end_matches('\0').to_string());
+    let (vendor, model) = match (&dt_model, vendor.as_str()) {
+        (Some(m), "unknown") => (m.split_whitespace().take(2).collect::<Vec<_>>().join(" "), m.clone()),
+        _ => (vendor, model),
+    };
     let nics = physical_nics();
+    let board_serial =
+        read("/proc/device-tree/serial-number").map(|s| s.trim_end_matches('\0').trim_start_matches('0').to_lowercase()).filter(|s| !s.is_empty());
     let machine_id = read(dmi.join("product_uuid"))
         .filter(|u| !is_bogus_uuid(u))
         .map(|u| u.to_lowercase())
+        .or_else(|| board_serial.map(|s| format!("board-{s}")))
         .or_else(|| nics.first().map(|n| format!("mac-{}", n.mac.replace(':', ""))))
         .unwrap_or_else(|| "unknown".into());
 
-    let (cpu_model, cpu_threads) = cpu();
+    let (mut cpu_model, cpu_threads) = cpu();
+    if cpu_model == "unknown" {
+        cpu_model = arm_cpu().unwrap_or(cpu_model);
+    }
     Passport {
         machine_id,
         vendor,
@@ -114,7 +126,81 @@ pub fn collect() -> Passport {
         os_version: read("/etc/debian_version").map(|v| format!("Debian {v}")).unwrap_or_default(),
         vm_backend: None,
         usb: crate::usb::list(),
+        form: form(read(dmi.join("chassis_type")).as_deref(), dt_model.is_some(), &product_name.unwrap_or_default()),
+        arch: std::env::consts::ARCH.into(),
+        gpus: gpus(Path::new("/sys/bus/pci/devices")),
+        battery: battery_dir().is_some(),
     }
+}
+
+/// Kind of machine from the SMBIOS chassis type (DMI), or "sbc" for boards with a device tree.
+pub fn form(chassis: Option<&str>, device_tree: bool, product: &str) -> String {
+    let p = product.to_lowercase();
+    if ["virtual machine", "kvm", "qemu", "vmware", "virtualbox", "bochs"].iter().any(|v| p.contains(v)) {
+        return "vm".into();
+    }
+    match chassis.and_then(|c| c.parse::<u32>().ok()) {
+        Some(8 | 9 | 10 | 14 | 30 | 31 | 32) => "laptop",
+        Some(17 | 23 | 25 | 28 | 29) => "server",
+        Some(3..=7 | 13 | 15 | 16 | 34..=36) => "desktop",
+        Some(1) if p.contains("virtual") => "vm",
+        _ if device_tree => "sbc",
+        _ => "",
+    }
+    .into()
+}
+
+/// GPU makers from PCI display controllers (class 0x03xx).
+pub fn gpus(pci: &Path) -> Vec<String> {
+    let mut v = Vec::new();
+    if let Ok(rd) = fs::read_dir(pci) {
+        for e in rd.flatten() {
+            let class = read(e.path().join("class")).unwrap_or_default();
+            if !class.starts_with("0x03") {
+                continue;
+            }
+            let maker = match read(e.path().join("vendor")).as_deref() {
+                Some("0x10de") => "nvidia",
+                Some("0x1002") => "amd",
+                Some("0x8086") => "intel",
+                _ => continue,
+            };
+            v.push(maker.to_string());
+        }
+    }
+    v.sort();
+    v
+}
+
+/// CPU name on ARM boards, where /proc/cpuinfo has no "model name".
+fn arm_cpu() -> Option<String> {
+    let compat = fs::read("/proc/device-tree/compatible").ok()?;
+    let parts: Vec<String> = compat.split(|b| *b == 0).filter(|p| !p.is_empty()).map(|p| String::from_utf8_lossy(p).to_string()).collect();
+    parts.last().map(|s| s.split(',').next_back().unwrap_or(s).to_uppercase())
+}
+
+/// The first battery in /sys/class/power_supply.
+pub fn battery_dir() -> Option<std::path::PathBuf> {
+    battery_in(Path::new("/sys/class/power_supply"))
+}
+
+pub fn battery_in(root: &Path) -> Option<std::path::PathBuf> {
+    let mut found: Vec<_> = fs::read_dir(root).ok()?.flatten().map(|e| e.path()).filter(|p| read(p.join("type")).as_deref() == Some("Battery")).collect();
+    found.sort();
+    found.into_iter().next()
+}
+
+/// Charge and mains power, for heartbeats.
+pub fn battery_state(root: &Path) -> Option<pf_proto::Battery> {
+    let b = battery_in(root)?;
+    let percent: u8 = read(b.join("capacity")).and_then(|c| c.parse().ok())?;
+    let status = read(b.join("status")).unwrap_or_default();
+    let ac_online = fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .filter(|e| read(e.path().join("type")).as_deref() == Some("Mains"))
+        .any(|e| read(e.path().join("online")).as_deref() == Some("1"));
+    Some(pf_proto::Battery { percent: percent.min(100), on_ac: ac_online || status != "Discharging" })
 }
 
 /// Hottest thermal sensor in °C (thermal zones and hwmon), if any.
@@ -164,6 +250,40 @@ mod tests {
         assert!(is_bogus_uuid("FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF"));
         assert!(is_bogus_uuid("03000200-0400-0500-0006-000700080009"));
         assert!(!is_bogus_uuid("4c4c4544-0042-3510-8048-b4c04f4e3132"));
+    }
+
+    #[test]
+    fn forms() {
+        assert_eq!(form(Some("10"), false, "ThinkPad T480"), "laptop");
+        assert_eq!(form(Some("35"), false, "ThinkCentre M600"), "desktop");
+        assert_eq!(form(Some("23"), false, "PowerEdge R730"), "server");
+        assert_eq!(form(Some("1"), false, "Virtual Machine"), "vm");
+        assert_eq!(form(None, true, ""), "sbc");
+        assert_eq!(form(None, false, ""), "");
+    }
+
+    #[test]
+    fn battery_and_gpus() {
+        let d = std::env::temp_dir().join(format!("pf-ps-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        for (dir, files) in
+            [("BAT0", vec![("type", "Battery"), ("capacity", "57"), ("status", "Discharging")]), ("AC", vec![("type", "Mains"), ("online", "0")])]
+        {
+            fs::create_dir_all(d.join("ps").join(dir)).unwrap();
+            for (f, v) in files {
+                fs::write(d.join("ps").join(dir).join(f), v).unwrap();
+            }
+        }
+        assert_eq!(battery_state(&d.join("ps")), Some(pf_proto::Battery { percent: 57, on_ac: false }));
+        fs::write(d.join("ps/AC/online"), "1").unwrap();
+        assert!(battery_state(&d.join("ps")).unwrap().on_ac);
+        for (dev, class, vendor) in [("0000:01:00.0", "0x030000", "0x10de"), ("0000:00:02.0", "0x030000", "0x8086"), ("0000:00:1f.0", "0x060100", "0x8086")] {
+            fs::create_dir_all(d.join("pci").join(dev)).unwrap();
+            fs::write(d.join("pci").join(dev).join("class"), class).unwrap();
+            fs::write(d.join("pci").join(dev).join("vendor"), vendor).unwrap();
+        }
+        assert_eq!(gpus(&d.join("pci")), vec!["intel".to_string(), "nvidia".to_string()]);
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

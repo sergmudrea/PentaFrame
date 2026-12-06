@@ -27,7 +27,8 @@ If the registry is unreachable or unsure, the node **always boots from disk**: a
 | `dnsmasq-pentaframe.conf.in` | proxy-DHCP when the farm shares the home router's network |
 | `boot.ipxe.in` | the first iPXE script: ask the registry what to do with this machine |
 | `build-image.sh` | builds the Debian 13 image (mmdebstrap): k3s, pf-agent, pf-registry, farm CA, units, GRUB, usbip |
-| `install-node.sh` | joins an ordinary Linux computer with one command (x86_64 and arm64) |
+| `install-node.sh` | joins any Linux computer with one command: desktops, laptops (lid, sleep, battery limit), servers, Raspberry Pi 4/5 (64-bit), Debian/Ubuntu/Fedora/Arch/openSUSE, cable or Wi-Fi |
+| `check-hardware.sh` | read-only check of what a computer can be in the farm ([any-hardware.md](../docs/any-hardware.md)) |
 | `install-host.ps1` | plugin for Windows: agent + Hyper-V ([docs/other-os.md](../docs/other-os.md)) |
 | `install-host.sh` | plugin for macOS (Lima) and FreeBSD (bhyve) |
 | `overlay/usr/local/sbin/pf-install` | the disk installer. Writes only to an empty disk or a farm disk unless `wipe_foreign_disks` allows it |

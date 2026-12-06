@@ -31,6 +31,7 @@ data_path = "/config"
 cpu_millis = 1000
 mem_mb = 1024
 min_node_ram_gb = 4
+prefer_gpu = true
 prefer_role = "storage"
 
 [[app]]
@@ -61,6 +62,7 @@ cpu_millis = 2000
 mem_mb = 6144
 min_node_ram_gb = 8
 prefer_role = "heavy"
+prefer_gpu = true
 
 [[app]]
 name = "dns"
@@ -113,3 +115,19 @@ min_node_ram_gb = 2
 host_network = true
 [app.env]
 ENCRYPTED_ONLY = "1"
+
+[[app]]
+name = "speech"
+title = "Speech to text"
+title_ru = "Распознавание речи"
+description = "Speaches (Whisper): voice messages to text for the farm brain, nothing leaves home"
+description_ru = "Speaches (Whisper): голосовые сообщения в текст для мозга фермы, ничего не уходит из дома"
+image = "ghcr.io/speaches-ai/speaches:latest-cpu"
+container_port = 8000
+node_port = 30800
+data_path = "/home/ubuntu/.cache/huggingface/hub"
+cpu_millis = 2000
+mem_mb = 2048
+min_node_ram_gb = 4
+prefer_gpu = true
+env = { WHISPER__COMPUTE_TYPE = "int8" }

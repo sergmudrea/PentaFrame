@@ -175,6 +175,50 @@ async fn on_button(st: &Shared, t: &settings::Telegram, q: &serde_json::Value) {
     }
 }
 
+fn file_url(t: &settings::Telegram, path: &str) -> String {
+    let base = if t.api_base.is_empty() { "https://api.telegram.org" } else { t.api_base.trim_end_matches('/') };
+    format!("{base}/file/bot{}/{path}", t.token)
+}
+
+/// Voice message -> text with the speech-to-text service from the brain settings.
+async fn transcribe(st: &AppState, t: &settings::Telegram, file_id: &str) -> anyhow::Result<String> {
+    let b = st.settings.read().unwrap().brain.clone().unwrap_or_default();
+    if b.stt_url.is_empty() {
+        anyhow::bail!("voice messages are off: set a speech-to-text address in the brain settings (the \"Speech to text\" service)");
+    }
+    let f = call(st, t, "getFile", serde_json::json!({"file_id": file_id})).await?;
+    let path = f["file_path"].as_str().ok_or_else(|| anyhow::anyhow!("no file path"))?;
+    let audio = st.web.get(file_url(t, path)).send().await?.error_for_status()?.bytes().await?;
+    if audio.len() > 20 * 1024 * 1024 {
+        anyhow::bail!("voice message too long");
+    }
+    let part = reqwest::multipart::Part::bytes(audio.to_vec()).file_name("voice.ogg").mime_str("audio/ogg")?;
+    let form = reqwest::multipart::Form::new().part("file", part).text("model", b.stt_model.clone());
+    let mut req = st.web.post(format!("{}/audio/transcriptions", b.stt_url.trim_end_matches('/'))).multipart(form);
+    if !b.stt_key.is_empty() {
+        req = req.bearer_auth(&b.stt_key);
+    }
+    let r: serde_json::Value = req.send().await?.error_for_status()?.json().await?;
+    let text = r["text"].as_str().unwrap_or("").trim().to_string();
+    if text.is_empty() {
+        anyhow::bail!("could not make out any words");
+    }
+    Ok(text)
+}
+
+async fn on_voice(st: &Shared, t: &settings::Telegram, chat: i64, file_id: &str) {
+    if !t.chats.contains(&chat) {
+        return on_message(st, t, chat, "").await; // asks for the pairing code
+    }
+    match transcribe(st, t, file_id).await {
+        Ok(text) => {
+            send(st, t, chat, &format!("🎙 «{text}»"), None).await;
+            on_message(st, t, chat, &text).await;
+        }
+        Err(e) => send(st, t, chat, &format!("⚠️ {e:#}"), None).await,
+    }
+}
+
 /// Long-polls the Bot API on the leader. No webhook: works behind home NAT.
 pub async fn bot_loop(st: Shared) {
     let mut offset: i64 = 0;
@@ -195,9 +239,12 @@ pub async fn bot_loop(st: Shared) {
             };
         for u in updates.as_array().cloned().unwrap_or_default() {
             offset = offset.max(u["update_id"].as_i64().unwrap_or(0) + 1);
+            let chat = u["message"]["chat"]["id"].as_i64().unwrap_or(0);
+            let voice = u["message"]["voice"]["file_id"].as_str().or(u["message"]["audio"]["file_id"].as_str());
             if let Some(text) = u["message"]["text"].as_str() {
-                let chat = u["message"]["chat"]["id"].as_i64().unwrap_or(0);
                 on_message(&st, &t, chat, text).await;
+            } else if let Some(fid) = voice {
+                on_voice(&st, &t, chat, fid).await;
             } else if u["callback_query"].is_object() {
                 on_button(&st, &t, &u["callback_query"]).await;
             }

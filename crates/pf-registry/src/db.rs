@@ -79,6 +79,7 @@ impl NodeRow {
             parent: None,
             ip: self.last_ip.clone(),
             usb_shared: vec![],
+            battery: None,
         }
     }
 }

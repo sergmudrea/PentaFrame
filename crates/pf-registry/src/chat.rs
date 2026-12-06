@@ -88,7 +88,7 @@ pub async fn delete_key(State(st): State<Shared>, Path(name): Path<String>, head
 }
 
 /// Name of the chat key in the request, or "admin" for an admin session.
-fn caller(st: &AppState, headers: &HeaderMap) -> Result<String, AppError> {
+pub fn caller(st: &AppState, headers: &HeaderMap) -> Result<String, AppError> {
     if let Some(t) = bearer(headers) {
         if t.starts_with("pfk_") {
             let h = sha256_hex(t);

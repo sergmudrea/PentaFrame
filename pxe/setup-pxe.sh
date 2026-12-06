@@ -41,6 +41,7 @@ cp "$HERE/../deploy/pf-agent.service" "$HERE/../deploy/k3s-agent.service" "$HERE
    "$HERE/overlay/etc/systemd/system/pf-usbipd.service" /srv/pf-pxe/http/units/
 cp /etc/pf/ca.crt /srv/pf-pxe/http/ca.crt
 sed -e "s#@SERVER@#$SERVER#g" -e "s#@REGISTRY@#$REGISTRY#g" "$HERE/install-node.sh" > /srv/pf-pxe/http/install-node.sh
+install -m 0644 "$HERE/check-hardware.sh" /srv/pf-pxe/http/check-hardware.sh
 
 # Plugins for Windows, macOS, FreeBSD (and arm64 Linux for the VM on Apple Silicon):
 # unpack the CI artifact "pentaframe-plugins" into $PLUGINS first.

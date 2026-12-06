@@ -24,6 +24,8 @@ class H(BaseHTTPRequestHandler):
         if not self.path.startswith(f"/bot{TOKEN}/"):
             return self.reply({"ok": False, "description": "Unauthorized"})
         method = self.path.rsplit("/", 1)[1]
+        if method == "getFile":
+            return self.reply({"ok": True, "result": {"file_id": body.get("file_id"), "file_path": "voice/file_1.oga"}})
         if method == "getMe":
             return self.reply({"ok": True, "result": {"username": "pf_test_bot"}})
         if method == "getUpdates":
@@ -38,5 +40,13 @@ class H(BaseHTTPRequestHandler):
         with open(f"{W}/tg.log", "a") as f:
             f.write(json.dumps({"method": method, **body}, ensure_ascii=False) + "\n")
         return self.reply({"ok": True, "result": True})
+
+def do_GET(self):
+    if self.path == f"/file/bot{TOKEN}/voice/file_1.oga":
+        b = b"OggS-fake-voice"
+        self.send_response(200); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    else:
+        self.send_response(404); self.end_headers()
+H.do_GET = do_GET
 
 ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()

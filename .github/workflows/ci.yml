@@ -15,6 +15,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace -- -D warnings
       - run: cargo test --workspace
+      - name: Hardware check script
+        run: sh pxe/check-hardware.sh
       - run: cargo build --release --workspace
       - name: Windows/macOS/FreeBSD hosts (fake hypervisor)
         run: B=target/release bash lab/e2e/host-e2e.sh
@@ -22,7 +24,11 @@ jobs:
         run: B=target/release bash lab/e2e/brain-e2e.sh
       - name: Remote access (VPN devices, email, app passwords)
         run: B=target/release bash lab/e2e/remote-e2e.sh
-      - name: Spider mode (providers, chat API, Telegram, standalone agent)
+      - name: Browser for the brain (Playwright + Chromium)
+        run: |
+          python3 -m pip install --quiet --break-system-packages playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Spider mode (providers, chat API, Telegram, voice, schedules, memory, browser, standalone agent)
         run: B=target/release bash lab/e2e/spider-e2e.sh
 
   e2e-k3s:

@@ -104,7 +104,38 @@ If the farm uses its own CA, paste `/etc/pf/ca.crt` of the farm into the certifi
 
 The brain gets the tool `farm_task`. "Install Jellyfin on the farm and connect the NAS" goes to the farm's brain, which does it on its nodes with its own approvals; the report comes back into your chat. The farm's own approval rules apply there: a risky step waits in the farm's panel.
 
-If the farm has two-factor login, the bare admin token is refused. Use a farm without 2FA on the LAN or VPN for now; per-farm agent keys are on the roadmap.
+**With 2FA on the farm:** create a **chat key** in the farm's panel (Chat windows → Create a chat key) and put it in place of the token. The key can only start tasks and read its own tasks; it cannot touch nodes or settings, and it can be revoked with one button.
+
+## Memory between conversations
+
+The agent keeps short facts with the tools `remember` and `forget`: where the NAS is, which editor you like, what it installed. Every new conversation starts with them. **Panel → settings → Memory** shows the list: edit it, or ask "forget …". At most 100 lines; it does not keep secrets on purpose.
+
+## Scheduled tasks
+
+**Panel → settings → Scheduled tasks**, one per line `when | what to do`:
+
+```
+03:00 | check that the nightly backup to the NAS worked and send me the result
+mon,fri 04:30 | update all services and tell me what changed
+every 6 h | check free disk space; warn me under 15%
+```
+
+Times are in your browser's time zone; days are `mon…sun` or `пн…вс`. The result of every run goes to the paired Telegram chats and to the status email. The run also stays in the task list. A missed slot runs if the farm comes back within an hour.
+
+## Voice messages
+
+Send a voice message to the bot: it is turned into text and handled like typed text. The bot repeats what it heard (🎙 «…»). You need a speech-to-text service with an OpenAI-compatible `/audio/transcriptions` API:
+
+- **at home, private:** install **Speech to text** from the catalog. Set the address `http://<node>:30800/v1` and model `Systran/faster-whisper-small`, then ask the brain once: "download the speech model Systran/faster-whisper-small into the Speech to text service";
+- **or a cloud one:** OpenAI (`https://api.openai.com/v1`, model `whisper-1`) or Groq (`https://api.groq.com/openai/v1`, model `whisper-large-v3`) with its key.
+
+## Browser
+
+With `sudo sh deploy/setup-browser.sh` (or `WITH_BROWSER=1` for `install-standalone.sh`), the brain gets a real browser: headless Chromium. It can open sites, fill forms, click, read the result and take screenshots. Cookies are kept per session name, so a login lasts.
+
+- Steps that type a **password or card data**, or click **pay / order / delete**, wait for your approval.
+- Reading and searching run by themselves.
+- Passwords are not stored by the agent: log in yourself through a screenshot step, or give it a site you are already logged in to.
 
 ## Is this a replacement for OpenClaw?
 
@@ -118,9 +149,10 @@ For "an AI on my computer that does things, which I talk to from a chat", yes:
 | Second AI checks the result | no | yes, external or local |
 | Several AI providers with fallback | partly | yes, per role |
 | Third-party "skills" marketplace | yes (a known malware vector) | no; MCP servers you add yourself |
+| Memory, schedules, voice, browser | yes | yes |
 | Home server / farm | no | yes, delegates to the farm's brain |
 
-What it does **not** have (yet): voice, a browser it drives itself, scheduled tasks, other messengers (WhatsApp, Signal). Telegram, chat apps and the panel cover the chat side.
+Since the last update it also has memory between conversations, scheduled tasks, voice messages and its own browser. What it does **not** have yet: other messengers (WhatsApp, Signal) and spoken answers.
 
 ## Safety notes
 
@@ -135,6 +167,10 @@ What it does **not** have (yet): voice, a browser it drives itself, scheduled ta
 - panel follow-ups;
 - chat keys, conversation mapping, approval by "yes" and streaming on the OpenAI API;
 - Telegram pairing, answers and approval buttons;
-- a standalone agent handing a task to a farm.
+- a standalone agent handing a task to a farm, also with a chat key;
+- memory carried into the next conversation;
+- a scheduled task reported to Telegram;
+- a voice message turned into a task;
+- the browser filling a form in real Chromium.
 
 Not yet run with real DeepSeek or Telegram, or with real Open WebUI, LibreChat or Chatbox.

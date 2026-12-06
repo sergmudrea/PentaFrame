@@ -12,6 +12,7 @@ mod apply;
 mod host;
 mod passport;
 mod platform;
+mod power;
 mod usb;
 
 use anyhow::{bail, Context, Result};
@@ -302,6 +303,7 @@ impl Agent {
             temp_c: if self.host.is_some() { None } else { passport::max_temp_c() },
             vm,
             usb: self.host.is_none().then(usb::list),
+            battery: if self.host.is_none() { passport::battery_state(std::path::Path::new("/sys/class/power_supply")) } else { None },
         };
         let r = self.http.post(self.url(&format!("/nodes/{}/heartbeat", st.node_id))).bearer_auth(&st.node_key).json(&hb).send().await?;
         let status = r.status();
@@ -428,6 +430,13 @@ async fn main() -> Result<()> {
             &format!("PENTAFRAME: node pairing code / код подтверждения узла: {} {} (key / ключ {})\n\n", &code[..3], &code[3..], &pk[..12]),
             0o644,
         );
+    }
+    // Laptops: lid closed, no sleep, battery charge limit.
+    if platform::os() == "linux" && host.is_none() && !cli.passport {
+        let p = passport::collect();
+        if p.form == "laptop" || p.battery {
+            power::prepare_laptop(&sys, passport::battery_dir().as_deref(), power::limit_from_env()).await;
+        }
     }
     let agent = Agent { host, state_dir, metrics: Mutex::new(platform::Metrics::new()), http, key, bases: Mutex::new((bases, 0)), cli, sys };
 

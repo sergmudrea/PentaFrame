@@ -85,6 +85,9 @@ pub struct App {
     pub min_node_ram_gb: u32,
     /// Prefer nodes with this pf/role (soft rule).
     pub prefer_role: Option<String>,
+    /// Prefer nodes with a graphics card (soft rule; AI, transcoding).
+    #[serde(default)]
+    pub prefer_gpu: bool,
     #[serde(default)]
     pub env: std::collections::BTreeMap<String, String>,
     /// Size of /dev/shm (desktops and browsers need more than the default 64 MB).
@@ -157,7 +160,7 @@ pub fn load_catalog(dir: Option<&std::path::Path>) -> Result<Vec<App>> {
 }
 
 /// Placement: hard rule on minimum node RAM, soft preference for a role.
-fn affinity(min_ram_gb: u32, prefer_role: Option<&str>) -> Value {
+fn affinity(min_ram_gb: u32, prefer_role: Option<&str>, prefer_gpu: bool) -> Value {
     // pf/ram-gb is a string label; "Gt" compares it as an integer.
     let mut a = json!({
         "nodeAffinity": {
@@ -171,13 +174,15 @@ fn affinity(min_ram_gb: u32, prefer_role: Option<&str>) -> Value {
             }
         }
     });
+    let mut prefs = vec![];
     if let Some(role) = prefer_role {
-        a["nodeAffinity"]["preferredDuringSchedulingIgnoredDuringExecution"] = json!([{
-            "weight": 100,
-            "preference": { "matchExpressions": [{
-                "key": "pf/role", "operator": "In", "values": [role]
-            }]}
-        }]);
+        prefs.push(json!({ "weight": 50, "preference": { "matchExpressions": [{ "key": "pf/role", "operator": "In", "values": [role] }]}}));
+    }
+    if prefer_gpu {
+        prefs.push(json!({ "weight": 100, "preference": { "matchExpressions": [{ "key": "pf/gpu", "operator": "In", "values": ["true"] }]}}));
+    }
+    if !prefs.is_empty() {
+        a["nodeAffinity"]["preferredDuringSchedulingIgnoredDuringExecution"] = json!(prefs);
     }
     a
 }
@@ -271,7 +276,7 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
             "template": {
                 "metadata": { "labels": labels },
                 "spec": {
-                    "affinity": affinity(app.min_node_ram_gb, app.prefer_role.as_deref()),
+                    "affinity": affinity(app.min_node_ram_gb, app.prefer_role.as_deref(), app.prefer_gpu),
                     "containers": [container],
                     "volumes": volumes
                 }
@@ -381,7 +386,7 @@ pub fn job_manifests(j: &JobRequest) -> Vec<Value> {
                 "metadata": { "labels": labels },
                 "spec": {
                     "restartPolicy": "Never",
-                    "affinity": affinity(j.min_node_ram_gb, j.prefer_role.as_deref()),
+                    "affinity": affinity(j.min_node_ram_gb, j.prefer_role.as_deref(), false),
                     // Spread pieces over different nodes when possible.
                     "topologySpreadConstraints": [{
                         "maxSkew": 1,

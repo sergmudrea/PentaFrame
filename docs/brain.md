@@ -38,7 +38,10 @@ you: "Install Nextcloud with data in /srv/cloud"
 | Step approval | ask for risky steps only | or "ask for everything", or "never ask" |
 | More AIs | — | extra OpenAI-compatible providers, one per line: `name address key` |
 | Worker / verifier chain | — | `provider/model` in order, e.g. `main/deepseek-flash, openrouter/qwen/qwen3-coder`; the next one takes over if one fails |
-| Other farms | — | farms this brain can hand tasks to (`farm_task`), one per line: `name address token` |
+| Other farms | — | farms this brain can hand tasks to (`farm_task`), one per line: `name address token` (or a chat key of that farm) |
+| Scheduled tasks | — | `when \| what to do`: `03:00`, `mon,fri 04:30`, `every 6 h`; results go to Telegram and email |
+| Memory | — | facts the brain keeps between conversations (it adds them itself with `remember`) |
+| Speech to text | — | for Telegram voice messages: the **Speech to text** service or OpenAI/Groq |
 
 Chat with the brain from the panel (every task is a conversation), from Open WebUI / LibreChat / Chatbox over the OpenAI-compatible API, or from Telegram — see [personal-agent.md](personal-agent.md). The same page explains running the brain on one ordinary computer.
 

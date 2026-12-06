@@ -34,7 +34,9 @@ All admin calls need `Authorization: Bearer <session>` (token + TOTP via `/api/v
 | `POST /api/v1/nodes/{id}/approve?code=` · `retire` · `promote` · `demote` · `sleep` · `wake` · `reinstall` | node actions |
 | `POST /api/v1/nodes/{id}/role` `{"role":"none|worker|control"}` | role of a Windows/macOS/FreeBSD computer (its VM) |
 | `POST /api/v1/nodes/{id}/usb` `{"busid","share"}` | share a node's USB device over the network |
-| `GET /api/v1/brain` · `PUT .../settings` · `POST .../tasks` · `GET .../tasks/{id}` · `POST .../tasks/{id}/approve` `{"allow"}` · `.../cancel` | farm brain: AI tasks |
+| `GET /api/v1/brain` · `PUT .../settings` · `POST .../tasks` · `GET .../tasks/{id}` · `POST .../tasks/{id}/approve` `{"allow"}` · `.../cancel` · `POST .../tasks/{id}/message` `{"text"}` | farm brain: AI tasks and conversations (tasks also with a chat key) |
+| `GET/POST /api/v1/chat/keys` · `DELETE .../{name}` · `GET/PUT /api/v1/telegram` · `DELETE /api/v1/telegram/chats/{id}` | chat windows: keys for chat apps, the Telegram bot |
+| `GET /v1/models` · `POST /v1/chat/completions` (Bearer `pfk_…`) | OpenAI-compatible API for Open WebUI, LibreChat, Chatbox and others |
 | `GET /api/v1/remote` · `PUT .../endpoint` · `POST/DELETE .../peers` · `PUT .../notify` · `POST .../notify/test` | remote access: VPN devices, email |
 | `PUT /api/v1/settings/approval` · `/settings/storage` | join mode, storage |
 | `POST/DELETE /api/v1/devices` | external devices (NAS, printer, camera…) |

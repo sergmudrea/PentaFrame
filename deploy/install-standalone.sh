@@ -6,6 +6,7 @@
 #   sudo sh deploy/install-standalone.sh                 # panel on http://127.0.0.1:8443
 #   sudo LISTEN=0.0.0.0:8443 sh deploy/install-standalone.sh   # reachable from the LAN/VPN (HTTPS, own CA)
 #   sudo BIN=/path/to/pf-registry sh deploy/install-standalone.sh  # use a ready binary
+#   sudo WITH_BROWSER=1 sh deploy/install-standalone.sh            # also a browser for the agent (Chromium)
 #
 # Then open the panel, sign in with the token printed at the end, set the
 # DeepSeek key (or any OpenAI-compatible API) and write to it.
@@ -114,6 +115,13 @@ WantedBy=multi-user.target
 UNIT
   systemctl daemon-reload
   systemctl enable --now pf-personal.service
+  systemctl restart pf-personal.service
+fi
+
+if [ "${WITH_BROWSER:-0}" = 1 ] && [ "$OS" = Linux ]; then
+  echo "== browser for the agent"
+  sh "$HERE/deploy/setup-browser.sh" >/dev/null
+  grep -q '^browser = ' "$CONF" || sed -i '/^\[brain\]/a browser = ["/opt/pf-browser/bin/python", "/usr/local/lib/pentaframe/pf-browser.py"]' "$CONF"
   systemctl restart pf-personal.service
 fi
 

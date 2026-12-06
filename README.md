@@ -32,7 +32,7 @@ Used office mini PCs — Lenovo ThinkCentre Tiny, Dell OptiPlex Micro, HP EliteD
 
 1. **Plug and play.** A computer plugged into the farm switch boots over the network, installs Debian 13 to its disk, joins the cluster, and shows up in the web panel with its CPU, memory and disks.
 2. **One server out of many machines.** The farm decides where each service runs, moves work off a failed node, and survives the loss of a control node.
-3. **Any computer.** Tiny PCs, big desktops, servers; Windows, macOS and FreeBSD computers join through a plugin and lend the farm a VM.
+3. **Any computer.** Tiny PCs, laptops (lid closed, battery as a UPS), big desktops with GPUs, rack servers, Raspberry Pi 4/5; Windows, macOS and FreeBSD computers join through a plugin and lend the farm a VM. → [docs/any-hardware.md](docs/any-hardware.md)
 4. **Reachable from anywhere.** VPN with a QR code, a daily "farm is online" email, a desktop in the browser, RustDesk, USB over the network.
 5. **A brain.** An AI orchestrator (DeepSeek by default) carries out tasks on the farm — installs, configures, builds documents — while a second AI checks the result and risky steps wait for your approval.
 6. **Talk to it from anywhere, through anything.** The panel chat, any OpenAI-compatible chat app (Open WebUI, LibreChat, Chatbox) and a Telegram bot, all at once; several AI providers with automatic fallback. The same brain also runs **on one ordinary computer** as a personal AI agent (an OpenClaw alternative) that hands work to the farm.
@@ -105,6 +105,7 @@ A node's life: power on → network boot → the registry decides *install* or *
 - **The farm's own subnet** on the station switch: the control node is its router; the home LAN cannot reach in.
 - **Ordinary Linux computers** join with one command; **Reinstall** a node with a button.
 - **Step-by-step BIOS guide** for the first Tiny PC → [docs/first-unit.md](docs/first-unit.md)
+- **Any hardware** → [docs/any-hardware.md](docs/any-hardware.md): laptops keep working with the lid closed, never sleep, hold the battery at 80% and report power cuts (the battery is the farm's UPS); GPUs are detected and preferred by AI and media services; Raspberry Pi 4/5 and ARM servers join with one command; server NIC firmware is in the image; `check-hardware.sh` tells what a machine can be. Every node shows its kind, ARM64, GPU and battery in the panel.
 
 ### Windows, macOS, FreeBSD
 A plugin (the agent built for that OS) lists the computer in the panel. Choose **Worker** or **Control**, and the farm runs a small VM on it (Hyper-V, Lima, bhyve) that joins as an ordinary node; **None** gives the computer back to its owner. → [docs/other-os.md](docs/other-os.md)
@@ -160,7 +161,9 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 - **Several AI providers at once:** DeepSeek, OpenRouter, OpenAI, Groq, Mistral, a local model — a chain per role (worker, verifier); if one fails, the next takes over.
 - **On one computer:** `sudo sh deploy/install-standalone.sh` — the brain without a farm (no k3s, no PXE) as a personal agent for that PC.
 - **Spider:** the personal agent hands tasks to the farm's brain (`farm_task`) and gets the report back in the same chat.
-- **Alerts:** "node offline" to Telegram and email.
+- **Alerts:** "node offline", "power lost / back / battery low" to Telegram and email.
+- **Memory** between conversations, **scheduled tasks** ("03:00 | check the backup") with results in Telegram, **voice messages** (speech to text at home or in the cloud), **its own browser** (headless Chromium; paying, ordering and passwords wait for approval).
+- **Chat keys work with 2FA:** a personal agent hands tasks to a farm whose panel is behind 2FA.
 
 > The panel speaks **English and Russian** — the **EN / RU** button in its header switches, and the choice is remembered. The farm brain answers in the panel's language; the "farm is online" email comes in both.
 
@@ -168,7 +171,7 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 
 1. **First computer → control node:** set the BIOS ([first-unit.md](docs/first-unit.md), part A), install Debian 13, run `deploy/bootstrap-control.sh` ([quickstart.md](docs/quickstart.md), step 1).
 2. **Farm network and boot server:** `pxe/setup-farm-network.sh`, `pxe/setup-pxe.sh`, build the image ([quickstart.md](docs/quickstart.md), step 2).
-3. **Every next node:** BIOS once, plug in the cable ([first-unit.md](docs/first-unit.md), part B).
+3. **Every next node:** check it with `check-hardware.sh`, BIOS once, plug in the cable ([first-unit.md](docs/first-unit.md), part B); laptops without Ethernet, Raspberry Pi and servers: [any-hardware.md](docs/any-hardware.md).
 4. **Other computers:** Linux — one command; Windows/macOS/FreeBSD — plugin ([other-os.md](docs/other-os.md)).
 5. **Services:** install from the panel; add a NAS under **External devices**.
 6. **From outside:** `deploy/setup-remote.sh`, VPN QR code, the email ([remote-access.md](docs/remote-access.md)).
@@ -188,6 +191,7 @@ Binaries and packages: the latest green run on the [Actions](https://github.com/
 | [docs/other-os.md](docs/other-os.md) | Windows, macOS, FreeBSD: plugin, roles, VMs |
 | [docs/remote-access.md](docs/remote-access.md) | VPN, "farm is online" email, desktop, RustDesk, USB over IP, RDP |
 | [docs/brain.md](docs/brain.md) | the farm brain: settings, risk rules, nodes, MCP/HexStrike, costs, examples |
+| [docs/any-hardware.md](docs/any-hardware.md) | laptops, desktops, servers, Raspberry Pi: how each joins, what the farm does for it, the hardware check, the first real launch |
 | [docs/personal-agent.md](docs/personal-agent.md) | personal AI agent on one PC; chat windows (Open WebUI, LibreChat, Chatbox, Telegram); several AI providers; handing work to a farm |
 | [docs/architecture.md](docs/architecture.md) | architecture overview |
 | [docs/roadmap.md](docs/roadmap.md) | what is done and what is next |
@@ -221,7 +225,8 @@ Every push is checked in [GitHub Actions](https://github.com/sergmudrea/pentafra
 - **Windows/macOS/FreeBSD hosts:** the whole role flow with a simulated hypervisor, on Linux and on a real Mac;
 - **remote access:** VPN devices, QR, email settings, service passwords, USB sharing;
 - **farm brain:** a scripted fake AI and a fake MCP server — steps, approval, denial, verifier rejection and fix;
-- **spider mode:** provider fallback, panel chat, the OpenAI-compatible API (keys, conversations, streaming, approval by "yes"), Telegram with a fake Bot API, a standalone agent delegating to a farm;
+- **spider mode:** provider fallback, panel chat, the OpenAI-compatible API (keys, conversations, streaming, approval by "yes"), Telegram with a fake Bot API (also voice), memory, schedules, the browser in real Chromium, a standalone agent delegating to a farm;
+- **any hardware:** machine kind, GPUs and battery from a simulated `/sys`, node labels, power alerts, the hardware check script;
 - plugin builds on real Windows, macOS, FreeBSD and arm64 Linux; static binaries and .deb packages.
 
 **Not yet run on real hardware** — including Hyper-V/Lima/bhyve, a real router with WireGuard, a real mailbox, USB devices, the real DeepSeek and Telegram, and real chat apps. The first step is a Lenovo M600 following [first-unit.md](docs/first-unit.md).

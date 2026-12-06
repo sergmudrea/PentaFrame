@@ -11,5 +11,6 @@
 | `setup-nfs-storage.sh` | узел фермы как общее хранилище NFS (внешний NAS подключается из панели) |
 | `setup-remote.sh` | вход в ферму из интернета: WireGuard `pf-remote`, доступ только к сети фермы ([remote-access.md](remote-access.md)) |
 | `setup-hexstrike-mcp.sh` | подключает инструменты HexStrike к мозгу фермы (MCP) |
+| `setup-browser.sh`, `pf-browser.py` | настоящий браузер (Chromium без окна) для мозга ([personal-agent.md](personal-agent.md#браузер)) |
 | `install-standalone.sh` | мозг на одном обычном компьютере как личный ИИ-агент, без фермы ([personal-agent.md](personal-agent.md)) |
 | `make-deb.sh` | сборка .deb-пакетов (делает CI) |

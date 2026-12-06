@@ -79,6 +79,8 @@ struct AppState {
     brain_active: Mutex<std::collections::HashSet<String>>,
     /// Plain HTTPS client with public roots (AI APIs).
     web: reqwest::Client,
+    /// Latest battery report per node (laptops).
+    batteries: Mutex<std::collections::HashMap<String, Battery>>,
 }
 
 impl AppState {
@@ -534,6 +536,13 @@ async fn heartbeat(
         }
     }
     tracing::debug!(node = %node.name, load1 = hb.load1, mem_mb = hb.mem_available_mb, "heartbeat");
+    if let Some(b) = hb.battery {
+        let prev = st.batteries.lock().unwrap().insert(node_id.clone(), b);
+        if let Some(text) = power_alert(&node.name, prev, b) {
+            tracing::warn!("{text}");
+            tokio::spawn(alert(st.clone(), text));
+        }
+    }
 
     let directive = if node.reinstall_requested && !hb.control && node.passport.installed {
         tracing::info!(node = %node.name, "sending: reboot for reinstall");
@@ -894,7 +903,12 @@ async fn list_nodes(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<V
     require_admin(&st, &headers)?;
     let db = st.db.lock().unwrap();
     let usb = st.settings.read().unwrap().usb_shares.clone();
-    Ok(Json(db::infos(&db.list()?, &usb)))
+    let mut list = db::infos(&db.list()?, &usb);
+    let bats = st.batteries.lock().unwrap();
+    for n in &mut list {
+        n.battery = bats.get(&n.node_id).copied();
+    }
+    Ok(Json(list))
 }
 
 async fn set_status(st: &AppState, headers: &HeaderMap, node_id: &str, status: NodeStatus) -> Result<StatusCode, AppError> {
@@ -1264,6 +1278,9 @@ async fn get_brain(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Br
     for f in &mut s.farms {
         f.token = if f.token.is_empty() { String::new() } else { "•".into() };
     }
+    if !s.stt_key.is_empty() {
+        s.stt_key = "•".into();
+    }
     let tasks = st
         .db
         .lock()
@@ -1310,6 +1327,15 @@ async fn set_brain(State(st): State<Shared>, headers: HeaderMap, Json(mut b): Js
             return Err(err(StatusCode::BAD_REQUEST, "check the farms: name (letters, digits, - _) and panel address"));
         }
     }
+    if b.schedules.len() > 50 || !b.schedules.iter().all(|x| x.valid()) {
+        return Err(err(StatusCode::BAD_REQUEST, "check the schedule: \"HH:MM\" or \"every N h\", days like mon,fri, and a task"));
+    }
+    if b.memory.len() > 100 || b.memory.iter().any(|m| m.len() > 600) {
+        return Err(err(StatusCode::BAD_REQUEST, "memory: up to 100 lines of up to 300 characters"));
+    }
+    if !(b.stt_url.is_empty() || url_ok(&b.stt_url)) || !(-14 * 60..=14 * 60).contains(&b.tz_offset_min) {
+        return Err(err(StatusCode::BAD_REQUEST, "check the speech-to-text address"));
+    }
     for c in b.planner_chain.iter().chain(&b.verifier_chain) {
         if brain::resolve(&b, c).is_none() {
             return Err(err(StatusCode::BAD_REQUEST, &format!("unknown provider or model in the chain: {c} (use provider/model)")));
@@ -1324,6 +1350,17 @@ async fn set_brain(State(st): State<Shared>, headers: HeaderMap, Json(mut b): Js
     for p in &mut b.providers {
         if p.api_key.is_empty() || p.api_key == "•" {
             p.api_key = old.providers.iter().find(|o| o.name == p.name).map(|o| o.api_key.clone()).unwrap_or_default();
+        }
+    }
+    if b.stt_key == "•" {
+        b.stt_key = old.stt_key.clone();
+    }
+    // A schedule keeps its last start time when the list is saved again.
+    for x in &mut b.schedules {
+        if let Some(o) = old.schedules.iter().find(|o| o.same(x)) {
+            x.last_run = o.last_run;
+        } else {
+            x.last_run = now().saturating_sub(120); // new: the next slot (also one in the current minute)
         }
     }
     for f in &mut b.farms {
@@ -1345,8 +1382,10 @@ struct NewTaskReq {
 }
 
 async fn new_brain_task(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<NewTaskReq>) -> ApiResult<serde_json::Value> {
-    require_admin(&st, &headers)?;
-    let id = brain_start(&st, &r.goal, &r.lang, "panel", "", false)?;
+    // The panel (admin), or an agent with a chat key: works with 2FA on.
+    let who = chat::caller(&st, &headers)?;
+    let origin = if who == "admin" { "panel".to_string() } else { format!("api:{who}") };
+    let id = brain_start(&st, &r.goal, &r.lang, &origin, "", false)?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
 
@@ -1369,7 +1408,11 @@ fn brain_start(st: &Shared, goal: &str, lang: &str, origin: &str, conv: &str, lo
         created_at: now(),
         updated_at: now(),
         messages: vec![
-            brain::system_message(&lang, st.cfg.standalone),
+            {
+                let mut m = brain::system_message(&lang, st.cfg.standalone);
+                m["content"] = format!("{}{}", m["content"].as_str().unwrap_or(""), brain::memory_note(&s.memory)).into();
+                m
+            },
             serde_json::json!({"role": "user", "content": format!("{goal}\n\n{}", farm_inventory(st))}),
         ],
         steps: vec![],
@@ -1501,8 +1544,11 @@ fn brain_call_text(call: &serde_json::Value) -> String {
 }
 
 async fn get_brain_task(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
-    require_admin(&st, &headers)?;
+    let who = chat::caller(&st, &headers)?;
     let mut t = st.db.lock().unwrap().brain_get(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "no such task"))?;
+    if who != "admin" && t.origin != format!("api:{who}") {
+        return Err(err(StatusCode::NOT_FOUND, "no such task")); // a key sees only its own tasks
+    }
     t.messages.clear(); // large, and holds the model's reasoning: not for the panel
     Ok(Json(serde_json::to_value(&t).map_err(anyhow::Error::from)?))
 }
@@ -1721,7 +1767,7 @@ fn brain_step(t: &mut brain::Task, kind: &str, detail: &str, purpose: &str, exit
 
 async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
     let s = brain_settings(st);
-    let tools = brain::tools(&st.cfg.brain.mcp, &s.farms);
+    let tools = brain::tools(&st.cfg.brain.mcp, &s.farms, !st.cfg.brain.browser.is_empty());
     loop {
         let mut t = brain_load(st, id)?;
         if t.status != brain::Status::Running {
@@ -1767,6 +1813,47 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
                     let (code, out) = brain_exec(st, node.as_deref(), &format!("mkdir -p -- \"$(dirname -- {q})\" && cat > {q}"), Some(content)).await;
                     brain_step(&mut t, "write", &format!("{at}{path}"), &format!("{} bytes", content.len()), Some(code), &out, risky);
                     format!("exit {code}\n{out}")
+                }
+                "remember" | "forget" => {
+                    let mut set = st.settings.read().unwrap().clone();
+                    let mut b = set.brain.clone().unwrap_or_default();
+                    let reply = if name == "remember" {
+                        let f = args["fact"].as_str().unwrap_or("");
+                        if brain::remember(&mut b.memory, f) {
+                            "remembered".to_string()
+                        } else {
+                            "already known or empty".to_string()
+                        }
+                    } else {
+                        format!("forgot {}", brain::forget(&mut b.memory, args["text"].as_str().unwrap_or("")))
+                    };
+                    set.brain = Some(b);
+                    st.save_settings(set)?;
+                    brain_step(&mut t, "memory", &format!("{name}: {}", args["fact"].as_str().or(args["text"].as_str()).unwrap_or("")), "", None, "", false);
+                    reply
+                }
+                "browser" => {
+                    let session: String = args["session"]
+                        .as_str()
+                        .unwrap_or("default")
+                        .chars()
+                        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+                        .take(40)
+                        .collect();
+                    let input = serde_json::json!({"steps": args["steps"], "session": if session.is_empty() { "default".into() } else { session }}).to_string();
+                    let cmd = st.cfg.brain.browser.iter().map(|a| brain::sh_quote(a)).collect::<Vec<_>>().join(" ");
+                    let (code, out) = brain_exec(st, node.as_deref(), &cmd, Some(&input)).await;
+                    let first = args["steps"].as_array().and_then(|s| s.first()).map(|s| s.to_string()).unwrap_or_default();
+                    brain_step(
+                        &mut t,
+                        "browser",
+                        &format!("{at}{first}"),
+                        &format!("{} steps", args["steps"].as_array().map_or(0, |s| s.len())),
+                        Some(code),
+                        &brain::tail(&out, 3000),
+                        risky,
+                    );
+                    format!("exit {code}\n{}", brain::tail(&out, 8000))
                 }
                 "mcp_list" | "mcp_call" => {
                     let server = args["server"].as_str().unwrap_or("");
@@ -2134,6 +2221,64 @@ async fn status_mail(st: &AppState, reason: (&str, &str)) -> (String, String) {
 }
 
 /// Leader only: one email after start, then once a day if asked.
+/// Starts scheduled brain tasks on the leader; the answer goes to Telegram.
+async fn schedule_loop(st: Shared) {
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));
+    loop {
+        tick.tick().await;
+        if !st.election.is_leader() {
+            continue;
+        }
+        let mut set = st.settings.read().unwrap().clone();
+        let Some(mut b) = set.brain.clone() else { continue };
+        let t = now();
+        let mut started = vec![];
+        for (i, x) in b.schedules.iter_mut().enumerate() {
+            let Some(slot) = x.due(t, b.tz_offset_min) else { continue };
+            x.last_run = slot.max(if x.every_hours > 0 { t } else { slot });
+            started.push((i, x.goal.clone(), if x.lang.is_empty() { "en".to_string() } else { x.lang.clone() }));
+        }
+        if started.is_empty() {
+            continue;
+        }
+        set.brain = Some(b);
+        if let Err(e) = st.save_settings(set) {
+            tracing::error!("schedule: {e:#}");
+            continue;
+        }
+        for (i, goal, lang) in started {
+            match brain_start(&st, &goal, &lang, &format!("schedule:{}", i + 1), "", false) {
+                Ok(id) => {
+                    tracing::info!(task = %id, "scheduled task started");
+                    let st2 = st.clone();
+                    tokio::spawn(async move {
+                        if let Some(task) = brain_wait(&st2, &id, 6 * 3600).await {
+                            let head = if task.lang == "ru" { "⏰ Задача по расписанию" } else { "⏰ Scheduled task" };
+                            alert(st2.clone(), format!("{head}: {}\n\n{}", task.goal, brain_reply(&task))).await;
+                        }
+                    });
+                }
+                Err(AppError(_, e)) => tracing::warn!("scheduled task not started: {e}"),
+            }
+        }
+    }
+}
+
+/// Laptops are the farm's UPS: say when mains power goes, comes back, or runs low.
+fn power_alert(node: &str, prev: Option<Battery>, now: Battery) -> Option<String> {
+    let prev = prev?;
+    let p = now.percent;
+    if prev.on_ac && !now.on_ac {
+        Some(format!("🔌 PENTAFRAME: power lost at {node}, on battery {p}% / пропало питание у {node}, батарея {p}%"))
+    } else if !prev.on_ac && now.on_ac {
+        Some(format!("🔌 PENTAFRAME: power is back at {node} / питание у {node} вернулось"))
+    } else if !now.on_ac && p <= 15 && prev.percent > 15 {
+        Some(format!("🪫 PENTAFRAME: {node} battery low, {p}% / у {node} садится батарея, {p}%"))
+    } else {
+        None
+    }
+}
+
 /// A short alert to every paired Telegram chat and to the status email.
 async fn alert(st: Shared, text: String) {
     let (tg, mail) = {
@@ -2412,6 +2557,7 @@ async fn main() -> anyhow::Result<()> {
         last_notify: Mutex::new(None),
         brain_active: Mutex::new(Default::default()),
         web: reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build()?,
+        batteries: Mutex::new(Default::default()),
     });
     // Tasks cut off by a restart are not resumed blindly: the owner restarts them.
     {
@@ -2426,6 +2572,7 @@ async fn main() -> anyhow::Result<()> {
     }
     tokio::spawn(notify_loop(state.clone()));
     tokio::spawn(telegram::bot_loop(state.clone()));
+    tokio::spawn(schedule_loop(state.clone()));
 
     if state.election.ha {
         tokio::spawn(ha_loop(state.clone()));
@@ -2577,5 +2724,20 @@ async fn ha_loop(st: Shared) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod power_tests {
+    use super::*;
+
+    #[test]
+    fn power_alerts() {
+        let b = |percent, on_ac| Battery { percent, on_ac };
+        assert!(power_alert("pf-1", None, b(50, false)).is_none());
+        assert!(power_alert("pf-1", Some(b(80, true)), b(79, false)).unwrap().contains("power lost"));
+        assert!(power_alert("pf-1", Some(b(40, false)), b(41, true)).unwrap().contains("back"));
+        assert!(power_alert("pf-1", Some(b(16, false)), b(15, false)).unwrap().contains("low"));
+        assert!(power_alert("pf-1", Some(b(15, false)), b(14, false)).is_none());
     }
 }

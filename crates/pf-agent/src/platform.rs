@@ -137,6 +137,10 @@ pub fn host_passport(vm_backend: Option<String>) -> Passport {
         os_version: sysinfo::System::long_os_version().unwrap_or_default(),
         vm_backend,
         usb: vec![],
+        form: String::new(),
+        arch: std::env::consts::ARCH.into(),
+        gpus: vec![],
+        battery: false,
     }
 }
 

@@ -32,7 +32,9 @@ pf-agent                                   pf-registry
 | `POST /api/v1/nodes/{id}/approve?code=` · `retire` · `promote` · `demote` · `sleep` · `wake` · `reinstall` | действия с узлом |
 | `POST /api/v1/nodes/{id}/role` `{"role":"none|worker|control"}` | роль компьютера с Windows/macOS/FreeBSD (его ВМ) |
 | `POST /api/v1/nodes/{id}/usb` `{"busid","share"}` | раздать USB-устройство узла по сети |
-| `GET /api/v1/brain` · `PUT .../settings` · `POST .../tasks` · `GET .../tasks/{id}` · `POST .../tasks/{id}/approve` `{"allow"}` · `.../cancel` | мозг фермы: ИИ-задачи |
+| `GET /api/v1/brain` · `PUT .../settings` · `POST .../tasks` · `GET .../tasks/{id}` · `POST .../tasks/{id}/approve` `{"allow"}` · `.../cancel` · `POST .../tasks/{id}/message` `{"text"}` | мозг фермы: ИИ-задачи и разговоры (задачи — и по ключу для чата) |
+| `GET/POST /api/v1/chat/keys` · `DELETE .../{name}` · `GET/PUT /api/v1/telegram` · `DELETE /api/v1/telegram/chats/{id}` | окна чата: ключи для чат-приложений, бот Telegram |
+| `GET /v1/models` · `POST /v1/chat/completions` (Bearer `pfk_…`) | OpenAI-совместимый API для Open WebUI, LibreChat, Chatbox и других |
 | `GET /api/v1/remote` · `PUT .../endpoint` · `POST/DELETE .../peers` · `PUT .../notify` · `POST .../notify/test` | удалённый доступ: VPN-устройства, письмо |
 | `PUT /api/v1/settings/approval` · `/settings/storage` | режим подключения, хранилище |
 | `POST/DELETE /api/v1/devices` | внешние устройства (NAS, принтер, камера…) |

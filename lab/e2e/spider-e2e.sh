@@ -22,6 +22,12 @@ jget() { python3 -c "import json,sys;d=json.load(open('$W/out'));print(eval(sys.
 ntasks() { curl -sf -H "$A" $1/api/v1/brain | python3 -c "import json,sys;print(len(json.load(sys.stdin)['tasks']))"; }
 
 mkdir -p "$W/work"; echo "k3s-token" > "$W/node-token"
+# The browser step needs Playwright with Chromium (CI installs it; skipped otherwise).
+if python3 -c "import playwright" 2>/dev/null; then BROWSER_CMD="[\"python3\", \"$PWD/deploy/pf-browser.py\"]"; export PF_BROWSER_DIR="$W/browser"; fi
+cat > "$W/form.html" <<'HTML'
+<html><head><title>Shop</title></head><body><h1>Shop</h1><input id="q"><button onclick="document.getElementById('out').textContent='Thanks '+document.getElementById('q').value">Go</button><p id="out"></p></body></html>
+HTML
+(cd "$W" && python3 -m http.server 7808 --bind 127.0.0.1 >/dev/null 2>&1) &
 python3 lab/e2e/fake-llm.py 7805 & python3 lab/e2e/fake-telegram.py 7807 & sleep 0.5
 cat > "$W/reg.toml" <<CFG
 listen = "127.0.0.1:7804"
@@ -37,6 +43,7 @@ enabled = false
 [brain]
 runner = ["bash", "-c"]
 command_timeout_secs = 30
+browser = ${BROWSER_CMD:-[]}
 CFG
 # A personal computer: no farm, no k3s section at all.
 cat > "$W/pc.toml" <<CFG
@@ -138,4 +145,55 @@ task $P $PID | grep -q "delegated: home task" || fail "the farm's report came ba
 task $P $PID | grep -q "Answer: 4" || fail "the farm's answer is in the report"
 curl -sf -H "$A" $R/api/v1/brain | grep -q "CHAT: from the spider" || fail "the farm ran the sub-task"
 pass "standalone brain started without k3s; farm_task delegated to the farm's brain"
+
+echo "== 6. a chat key instead of the admin token (works with 2FA on the farm)"
+[ "$(code -X POST -d '{"name":"pc-agent"}' $R/api/v1/chat/keys)" = 200 ] || fail "key for the PC"
+FK=$(jget "d['key']")
+[ "$(code -X PUT -d "{\"base_url\":\"http://127.0.0.1:7805\",\"farms\":[{\"name\":\"home\",\"url\":\"$R\",\"token\":\"$FK\"}]}" $P/api/v1/brain/settings)" = 204 ] || fail "PC farm with a key"
+[ "$(code -X POST -d '{"goal":"DELEGATE: again"}' $P/api/v1/brain/tasks)" = 200 ] || fail "PC task 2"
+PID2=$(jget "d['id']")
+wait_status $P $PID2 done
+task $P $PID2 | grep -q "delegated: home task" || fail "delegated with a chat key"
+curl -sf -H "$A" $R/api/v1/brain | grep -q '"origin":"api:pc-agent"' || fail "farm task made by the key"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $K" $R/api/v1/brain/tasks/$(curl -sf -H "$A" $R/api/v1/brain | python3 -c "import json,sys;print([t['id'] for t in json.load(sys.stdin)['tasks'] if t['origin']=='api:pc-agent'][0])"))" = 404 ] || fail "another key cannot read it"
+pass "a chat key starts and reads only its own tasks"
+
+echo "== 7. memory between conversations"
+[ "$(code -X POST -d '{"goal":"REMEMBER: my editor"}' $R/api/v1/brain/tasks)" = 200 ] || fail "remember task"
+wait_status $R $(jget "d['id']") done
+code $R/api/v1/brain >/dev/null; grep -q "favourite editor is Helix" "$W/out" || fail "fact stored"
+[ "$(code -X POST -d '{"goal":"RECALL: what editor?"}' $R/api/v1/brain/tasks)" = 200 ] || fail "recall task"
+RID=$(jget "d['id']"); wait_status $R $RID done
+task $R $RID | grep -q "You like Helix" || fail "the next conversation knows it"
+pass "remembered in one conversation, known in the next"
+
+echo "== 8. scheduled task -> answer in Telegram"
+HM=$(date -u +%H:%M)
+[ "$(code -X PUT -d "{\"base_url\":\"http://127.0.0.1:7805\",\"tz_offset_min\":0,\"schedules\":[{\"at\":\"$HM\",\"goal\":\"SCHEDULED: nightly check\",\"lang\":\"en\"},{\"at\":\"\",\"every_hours\":6,\"goal\":\"SCHEDULED: every 6 h\"}]}" $R/api/v1/brain/settings)" = 204 ] || fail "save schedule"
+[ "$(code -X PUT -d '{"base_url":"http://127.0.0.1:7805","schedules":[{"at":"25:61","goal":"x"}]}' $R/api/v1/brain/settings)" = 400 ] || fail "bad time refused"
+inject "{\"message\":{\"chat\":{\"id\":556},\"text\":\"/start $(curl -sf -H "$A" $R/api/v1/telegram | python3 -c 'import json,sys;print(json.load(sys.stdin)["pair_code"])')\"}}"
+tg_wait '"chat_id": 556, "text": "✅ Paired'
+for i in $(seq 1 90); do grep -q "scheduled run ok" "$W/tg.log" && break; sleep 1; done
+grep -q "Scheduled task: SCHEDULED: nightly check" "$W/tg.log" || fail "scheduled answer sent to Telegram"
+curl -sf -H "$A" $R/api/v1/brain | grep -q '"origin":"schedule:1"' || fail "scheduled task in the panel"
+[ "$(curl -sf -H "$A" $R/api/v1/brain | grep -o '"origin":"schedule:2"' | wc -l)" = 0 ] || fail "every-6-h task waits 6 h"
+pass "daily schedule fired once and reported to Telegram"
+
+echo "== 9. Telegram voice message -> speech to text -> task"
+[ "$(code -X PUT -d '{"base_url":"http://127.0.0.1:7805","stt_url":"http://127.0.0.1:7805/v1","stt_key":"stt-secret"}' $R/api/v1/brain/settings)" = 204 ] || fail "set STT"
+code $R/api/v1/brain >/dev/null; grep -q stt-secret "$W/out" && fail "STT key hidden"
+inject '{"message":{"chat":{"id":556},"voice":{"file_id":"v1","duration":2}}}'
+tg_wait "🎙 «CHAT: what did I say?»"
+for i in $(seq 1 40); do [ "$(grep -c 'Answer: 4' "$W/tg.log")" -ge 2 ] && break; sleep 0.5; done
+[ "$(grep -c 'Answer: 4' "$W/tg.log")" -ge 2 ] || fail "voice became a task and was answered"
+pass "voice transcribed and answered"
+
+if [ -n "${BROWSER_CMD:-}" ]; then
+echo "== 10. the brain's browser"
+[ "$(code -X POST -d '{"goal":"BROWSE: http://127.0.0.1:7808/form.html"}' $R/api/v1/brain/tasks)" = 200 ] || fail "browse task"
+BID=$(jget "d['id']"); wait_status $R $BID done
+task $R $BID | grep -q "Thanks Serghei" || { task $R $BID | head -c 2000; fail "browser filled the form and read the result"; }
+[ -s "$W/browser/shop.json" ] || fail "cookies kept per session"
+pass "headless Chromium: opened, filled, clicked, read; session saved"
+else echo "SKIP  browser (no Playwright here)"; fi
 echo "ALL SPIDER CHECKS PASSED"

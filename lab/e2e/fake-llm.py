@@ -19,7 +19,11 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code); self.send_header("content-type", "application/json")
         self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        raw = self.rfile.read(int(self.headers["content-length"]))
+        if self.path.endswith("/audio/transcriptions"):  # speech to text
+            assert b"voice.ogg" in raw and b"OggS-fake" in raw, raw[:200]
+            return self.reply(200, {"text": "CHAT: what did I say?"})
+        body = json.loads(raw)
         with open(f"{W}/llm-requests.log", "a") as f:
             f.write(json.dumps({"auth": self.headers.get("authorization"), "model": body["model"], "tools": "tools" in body}) + "\n")
         if self.headers.get("authorization") != "Bearer sk-test":
@@ -35,9 +39,22 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, {"choices": [{"message": {"role": "assistant", "content": "", "reasoning_content": "hm", "tool_calls": calls}}], "usage": {"prompt_tokens": 9, "completion_tokens": 4}})
         if last_user.startswith("### Task:"):
             return answer("Spider title")
-        spider = any(x in json.dumps(msgs) for x in ("CHAT:", "FOLLOW:", "RISKY:", "DELEGATE:"))
+        spider = any(x in json.dumps(msgs) for x in ("CHAT:", "FOLLOW:", "RISKY:", "DELEGATE:", "REMEMBER:", "RECALL:", "BROWSE:", "SCHEDULED:"))
         if spider and "tools" not in body:
             return answer(json.dumps({"pass": True, "reasons": "ok", "fix": ""}))
+        if "tools" in body and "REMEMBER:" in last_user:
+            return act([call(51, "remember", {"fact": "favourite editor is Helix"})] if k == 0 else [call(52, "finish", {"summary": "noted"})])
+        if "tools" in body and "RECALL:" in last_user:
+            return answer("You like Helix" if "favourite editor is Helix" in msgs[0]["content"] else "I do not know")
+        if "tools" in body and "SCHEDULED:" in last_user:
+            return answer("scheduled run ok")
+        if "tools" in body and "BROWSE:" in last_user:
+            url = last_user.split("BROWSE:", 1)[1].split()[0]
+            if k == 0:
+                assert "browser" in [t["function"]["name"] for t in body["tools"]]
+                return act([call(61, "browser", {"session": "shop", "steps": [{"goto": url}, {"fill": ["#q", "Serghei"]}, {"click": "text=Go"}, {"text": "#out"}]})])
+            got = [m["content"] for m in msgs if m["role"] == "tool"][-1]
+            return act([call(62, "finish", {"summary": "browser said: " + got.replace(chr(10), " | ")})])
         if "tools" in body and "CHAT:" in last_user:
             return answer("Answer: 4")
         if "tools" in body and "FOLLOW:" in last_user:

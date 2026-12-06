@@ -33,7 +33,7 @@ grub-pc-bin,grub-efi-amd64-bin,grub-common,grub2-common,rsync,dosfstools"
 
 echo "building root filesystem ($SUITE)..."
 mmdebstrap --variant=minbase --components=main,contrib,non-free-firmware \
-  --include="$PKGS,firmware-realtek,firmware-misc-nonfree" \
+  --include="$PKGS,firmware-realtek,firmware-misc-nonfree,firmware-bnx2,firmware-bnx2x,firmware-linux-free" \
   --customize-hook="mkdir -p \$1/usr/local/bin \$1/etc/pf \$1/etc/systemd/system" \
   --customize-hook="copy-in $AGENT $REGISTRY $K3S /usr/local/bin" \
   --customize-hook="copy-in $CA /etc/pf" \
