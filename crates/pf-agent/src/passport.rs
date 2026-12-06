@@ -277,7 +277,7 @@ mod tests {
         assert_eq!(battery_state(&d.join("ps")), Some(pf_proto::Battery { percent: 57, on_ac: false }));
         fs::write(d.join("ps/AC/online"), "1").unwrap();
         assert!(battery_state(&d.join("ps")).unwrap().on_ac);
-        for (dev, class, vendor) in [("0000:01:00.0", "0x030000", "0x10de"), ("0000:00:02.0", "0x030000", "0x8086"), ("0000:00:1f.0", "0x060100", "0x8086")] {
+        for (dev, class, vendor) in [("pci-01-00.0", "0x030000", "0x10de"), ("pci-00-02.0", "0x030000", "0x8086"), ("pci-00-1f.0", "0x060100", "0x8086")] {
             fs::create_dir_all(d.join("pci").join(dev)).unwrap();
             fs::write(d.join("pci").join(dev).join("class"), class).unwrap();
             fs::write(d.join("pci").join(dev).join("vendor"), vendor).unwrap();
