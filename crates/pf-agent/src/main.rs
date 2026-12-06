@@ -257,6 +257,8 @@ impl Agent {
                 p.installed = true;
                 p
             }
+            // A node on a non-Linux OS (only in tests): no /sys, ask the OS.
+            None if platform::os() != "linux" => platform::host_passport(None),
             None => passport::collect(),
         };
         if let Some(os) = &self.cli.os {
