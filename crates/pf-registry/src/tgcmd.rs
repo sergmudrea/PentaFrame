@@ -180,7 +180,9 @@ pub async fn handle(st: &Shared, text: &str, ru: bool) -> Option<Reply> {
     let plain = |text: String| Some(Reply { text, secret: false, keyboard: None, danger: None });
     match cmd.as_str() {
         "help" | "commands" => plain(help(ru)),
-        "menu" | "start" => Some(Reply { text: say("Что показать?", "What to show?"), secret: false, keyboard: Some(menu_keyboard(ru)), danger: None }),
+        "menu" | "start" => {
+            Some(Reply { text: say("Что показать?", "What to show?"), secret: false, keyboard: Some(menu_keyboard(ru)), danger: None })
+        }
         "nodes" => plain(nodes(st, ru)),
         "devices" => plain(devices(st, ru)),
         "access" => plain(access(st, ru)),

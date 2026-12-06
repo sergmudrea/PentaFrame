@@ -92,7 +92,11 @@ async fn ask_code(st: &AppState, t: &settings::Telegram, chat: i64, ru: bool, d:
         w.retain(|(c, _, _)| *c != chat);
         w.push((chat, d, now() + 300));
     }
-    let msg = if ru { format!("🔐 Чтобы {what}, пришли 6-значный код из приложения-аутентификатора.") } else { format!("🔐 To {what}, send the 6-digit code from your authenticator app.") };
+    let msg = if ru {
+        format!("🔐 Чтобы {what}, пришли 6-значный код из приложения-аутентификатора.")
+    } else {
+        format!("🔐 To {what}, send the 6-digit code from your authenticator app.")
+    };
     send(st, t, chat, &msg, None).await;
 }
 
@@ -112,7 +116,14 @@ async fn try_code(st: &Shared, t: &settings::Telegram, chat: i64, ru: bool, text
     match st.sessions.login(&key, text, true, now()) {
         Ok((session, _)) => st.sessions.logout(&session),
         Err(auth::LoginError::Locked(s)) => {
-            send(st, t, chat, &format!("⛔ {}", if ru { format!("Слишком много ошибок, подожди {s} с.") } else { format!("Too many wrong codes, wait {s} s.") }), None).await;
+            send(
+                st,
+                t,
+                chat,
+                &format!("⛔ {}", if ru { format!("Слишком много ошибок, подожди {s} с.") } else { format!("Too many wrong codes, wait {s} s.") }),
+                None,
+            )
+            .await;
             return true;
         }
         Err(auth::LoginError::Bad) => {
