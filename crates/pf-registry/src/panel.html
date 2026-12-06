@@ -177,6 +177,10 @@
       <label class="wide">Распознавание речи (адрес, для голосовых в Telegram)<input name="stt_url" placeholder="http://127.0.0.1:30800/v1"></label>
       <label>Ключ распознавания<input name="stt_key" type="password" placeholder="пусто = не менять"></label>
       <label>Модель распознавания<input name="stt_model" value="Systran/faster-whisper-small"></label>
+      <label class="full">Инструменты MCP: по строке «имя адрес» или «имя команда». Ключи: ИМЯ=значение, заголовки: bearer=токен; noask — без подтверждения
+        <textarea name="mcp" rows="3" placeholder="canva npx -y mcp-remote https://mcp.canva.com/mcp
+elevenlabs uvx elevenlabs-mcp ELEVENLABS_API_KEY=sk_…
+github https://api.githubcopilot.com/mcp/ bearer=ghp_…" style="width:100%;font:12px var(--mono);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
       <label class="full">Сертификат этих ферм (PEM из /etc/pf/ca.crt), если они на своём центре сертификатов
         <textarea name="farm_ca" rows="2" placeholder="-----BEGIN CERTIFICATE-----" style="width:100%;font:12px var(--mono);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea></label>
       <label style="justify-content:flex-end"><button class="primary" type="submit">Сохранить</button></label>
@@ -376,6 +380,9 @@ const EN = {
   "каждые {n} ч": "every {n} h", "В строке расписания нет «|»: {l}": "No \"|\" in the schedule line: {l}", "Не понял время в строке: {l}": "Could not read the time in: {l}",
   "NAS: nas.pf-ext, данные в /srv": "NAS: nas.pf-ext, data in /srv",
   "03:00 | проверь, что ночной бэкап на NAS прошёл, и пришли итог\nкаждые 6 ч | проверь свободное место на дисках": "03:00 | check that the nightly backup to the NAS worked and send me the result\nevery 6 h | check free disk space",
+  "Инструменты MCP: по строке «имя адрес» или «имя команда». Ключи: ИМЯ=значение, заголовки: bearer=токен; noask — без подтверждения": "MCP tools: one per line \"name address\" or \"name command\". Keys: NAME=value, headers: bearer=token; noask — no approval needed",
+  "В строке MCP нет адреса или команды: {l}": "No address or command in the MCP line: {l}", "Не понял «{x}» в строке MCP": "Could not read \"{x}\" in the MCP line",
+  "готова для сервисов фермы": "ready for farm services", "нужен драйвер: setup-gpu-node.sh на этом узле": "needs a driver: setup-gpu-node.sh on this node",
   "ноутбук": "laptop", "настольный": "desktop", "плата (Raspberry Pi и др.)": "board (Raspberry Pi etc.)", "виртуальная машина": "virtual machine",
   "от сети": "on mains power", "от батареи — нет питания?": "on battery — power cut?", "Отправить": "Send", "Отправлено": "Sent", "ИИ-агент": "AI agent", "вы": "you",
   "Чат-приложения (OpenAI-совместимый API)": "Chat apps (OpenAI-compatible API)",
@@ -560,7 +567,9 @@ function hwLine(n) {
   const p = n.passport, bits = [];
   if (FORM[p.form]) bits.push(`<span title="${esc(t(FORM[p.form][1]))}">${FORM[p.form][0]} ${esc(t(FORM[p.form][1]))}</span>`);
   if (p.arch && p.arch !== "x86_64") bits.push(`<span class="mono">${esc(p.arch === "aarch64" ? "ARM64" : p.arch)}</span>`);
-  if (p.gpus && p.gpus.length) bits.push(`GPU: ${esc([...new Set(p.gpus)].map(g => g.toUpperCase()).join(", "))}`);
+  if (p.gpus && p.gpus.length) bits.push(`GPU: ${[...new Set(p.gpus)].map(g => (p.gpus_ready || []).includes(g)
+      ? `<span title="${esc(t("готова для сервисов фермы"))}">${esc(g.toUpperCase())} ✓</span>`
+      : `<span title="${esc(t("нужен драйвер: setup-gpu-node.sh на этом узле"))}">${esc(g.toUpperCase())}</span>`).join(", ")}`);
   const b = n.battery;
   if (b) bits.push(`<span class="${!b.on_ac ? "vm-err" : ""}" title="${esc(t(b.on_ac ? "от сети" : "от батареи — нет питания?"))}">${b.on_ac ? "🔌" : "🔋"} ${b.percent}%</span>`);
   else if (p.battery) bits.push("🔋");
@@ -670,6 +679,31 @@ function parseSched(line) {
   if (!m) throw new Error(t("Не понял время в строке: {l}", { l: line }));
   return { at: m[2].padStart(2, "0") + ":" + m[3], days: (m[1] || "").replace(/\s/g, ""), every_hours: 0, goal, lang };
 }
+// MCP lines: "name https://url Header=value bearer=token noask" or "name command args KEY=value noask".
+function parseMcp(line) {
+  const w = line.split(/\s+/), m = { name: w.shift(), command: [], env: {}, url: "", headers: {}, approve: true };
+  if (!w.length) throw new Error(t("В строке MCP нет адреса или команды: {l}", { l: line }));
+  if (/^https?:\/\//.test(w[0])) {
+    m.url = w.shift();
+    for (const x of w) {
+      if (x === "noask") { m.approve = false; continue; }
+      const i = x.indexOf("="); if (i < 1) throw new Error(t("Не понял «{x}» в строке MCP", { x }));
+      const k = x.slice(0, i), v = x.slice(i + 1);
+      if (k.toLowerCase() === "bearer") m.headers.Authorization = v === "•" ? "•" : "Bearer " + v; else m.headers[k] = v;
+    }
+  } else {
+    for (const x of w) {
+      if (x === "noask") m.approve = false;
+      else if (/^[A-Z][A-Z0-9_]*=/.test(x)) { const i = x.indexOf("="); m.env[x.slice(0, i)] = x.slice(i + 1); }
+      else m.command.push(x);
+    }
+  }
+  return m;
+}
+function mcpText(m) {
+  const kv = o => Object.entries(o || {}).map(([k, v]) => k === "Authorization" && v.startsWith("Bearer ") ? "bearer=" + v.slice(7) : k + "=" + v);
+  return [m.name, ...(m.url ? [m.url, ...kv(m.headers)] : [...m.command, ...kv(m.env)]), ...(m.approve ? [] : ["noask"])].join(" ");
+}
 function schedText(x) {
   const when = x.every_hours && !x.at ? t("каждые {n} ч", { n: x.every_hours }) : (x.days ? x.days + " " : "") + x.at;
   return `${when} | ${x.goal}`;
@@ -692,6 +726,7 @@ function renderBrain(b) {
     f.elements.farm_ca.value = ((s.farms || []).find(x => x.ca_pem) || {}).ca_pem || "";
     f.elements.schedules.value = (s.schedules || []).map(schedText).join("\n");
     f.elements.memory.value = (s.memory || []).join("\n");
+    f.elements.mcp.value = (s.mcp || []).map(mcpText).join("\n");
     f.elements.stt_url.value = s.stt_url || ""; f.elements.stt_model.value = s.stt_model || "";
     f.elements.stt_key.__ru_placeholder = s.stt_key ? "ключ задан; пусто = не менять" : "пусто = не менять";
     f.elements.stt_key.placeholder = t(f.elements.stt_key.__ru_placeholder);
@@ -778,6 +813,8 @@ $("brainForm").addEventListener("submit", async (ev) => {
   body.farms = lines("farms").map(w => ({ name: w[0], url: w[1] || "", token: w[2] || "", ca_pem: ca }));
   body.planner_chain = list("planner_chain"); body.verifier_chain = list("verifier_chain");
   try { body.schedules = (f.get("schedules") || "").split("\n").map(l => l.trim()).filter(Boolean).map(parseSched); }
+  catch (e) { toast(e.message, true); return; }
+  try { body.mcp = (f.get("mcp") || "").split("\n").map(l => l.trim()).filter(Boolean).map(parseMcp); }
   catch (e) { toast(e.message, true); return; }
   body.memory = (f.get("memory") || "").split("\n").map(l => l.trim()).filter(Boolean);
   body.stt_url = (f.get("stt_url") || "").trim(); body.stt_key = (f.get("stt_key") || "").trim(); body.stt_model = (f.get("stt_model") || "").trim() || "Systran/faster-whisper-small";

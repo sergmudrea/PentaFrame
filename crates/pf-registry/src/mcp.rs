@@ -1,6 +1,10 @@
-//! Minimal MCP client (stdio transport) for the farm brain: lists and calls
-//! the tools of external MCP servers such as HexStrike. One short-lived
-//! process per request: start, initialize, one request, stop.
+//! Minimal MCP client for the farm brain: lists and calls the tools of
+//! external MCP servers. Two transports:
+//! - stdio: a local program (HexStrike, ElevenLabs via `uvx elevenlabs-mcp`,
+//!   anything via `npx`), one short-lived process per request;
+//! - Streamable HTTP: a remote server by URL (GitHub, Zapier, your own),
+//!   with headers such as `Authorization: Bearer …`. Remote servers that only
+//!   sign in with OAuth in a browser (Canva) run through `npx mcp-remote <url>`.
 
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
@@ -15,30 +19,186 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 /// command = ["/opt/hexstrike-ai/venv/bin/python3", "/opt/hexstrike-ai/hexstrike_mcp.py", "--server", "http://127.0.0.1:30888"]
 /// approve = true   # every call waits for "Allow"
 /// ```
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize, PartialEq)]
 pub struct McpServer {
     pub name: String,
+    /// stdio: the program and its arguments.
+    #[serde(default)]
     pub command: Vec<String>,
+    /// Environment for the program (API keys).
+    #[serde(default)]
+    pub env: std::collections::BTreeMap<String, String>,
+    /// Streamable HTTP: the server's URL (instead of a command).
+    #[serde(default)]
+    pub url: String,
+    /// HTTP headers (Authorization and the like).
+    #[serde(default)]
+    pub headers: std::collections::BTreeMap<String, String>,
     #[serde(default = "yes")]
     pub approve: bool,
+}
+
+impl McpServer {
+    pub fn valid(&self) -> bool {
+        let name_ok = !self.name.is_empty() && self.name.len() <= 40 && self.name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        let url_ok = (self.url.starts_with("https://") || self.url.starts_with("http://")) && !self.url.contains(char::is_whitespace);
+        let kv_ok = |m: &std::collections::BTreeMap<String, String>| {
+            m.len() <= 20
+                && m.iter().all(|(k, v)| {
+                    !k.is_empty()
+                        && k.len() <= 100
+                        && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                        && v.len() <= 4000
+                        && !v.contains(['\r', '\n'])
+                })
+        };
+        name_ok && (url_ok != !self.command.is_empty()) && self.command.len() <= 50 && kv_ok(&self.env) && kv_ok(&self.headers)
+    }
 }
 
 fn yes() -> bool {
     true
 }
 
-struct Session {
+enum Session {
+    Stdio(Box<Stdio>),
+    Http(Http),
+}
+
+impl Session {
+    async fn start(s: &McpServer) -> Result<Self> {
+        if s.url.is_empty() {
+            Ok(Session::Stdio(Box::new(Stdio::start(s).await?)))
+        } else {
+            Ok(Session::Http(Http::start(s).await?))
+        }
+    }
+    async fn request(&mut self, method: &str, params: Value, timeout: Duration) -> Result<Value> {
+        match self {
+            Session::Stdio(x) => x.request(method, params, timeout).await,
+            Session::Http(x) => x.request(method, params, timeout).await,
+        }
+    }
+    async fn stop(self) {
+        match self {
+            Session::Stdio(x) => (*x).stop().await,
+            Session::Http(x) => x.stop().await,
+        }
+    }
+}
+
+fn init_params() -> Value {
+    json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "pentaframe-brain", "version": env!("CARGO_PKG_VERSION")}})
+}
+
+/// The JSON-RPC answer with this id, from a JSON body or an SSE stream.
+fn pick_answer(body: &str, id: u64) -> Option<Value> {
+    let candidates: Vec<Value> = if body.trim_start().starts_with(['{', '[']) {
+        match serde_json::from_str::<Value>(body).ok()? {
+            Value::Array(a) => a,
+            v => vec![v],
+        }
+    } else {
+        // Server-sent events: "data: {...}" lines (an event may span several data lines).
+        let mut out = vec![];
+        let mut buf = String::new();
+        for line in body.lines().chain(std::iter::once("")) {
+            if let Some(d) = line.strip_prefix("data:") {
+                buf.push_str(d.trim_start());
+            } else if line.trim().is_empty() && !buf.is_empty() {
+                if let Ok(v) = serde_json::from_str(&buf) {
+                    out.push(v);
+                }
+                buf.clear();
+            }
+        }
+        out
+    };
+    candidates.into_iter().find(|v| v["id"].as_u64() == Some(id))
+}
+
+fn answer(v: Value) -> Result<Value> {
+    if let Some(e) = v.get("error") {
+        bail!("MCP error: {}", e["message"].as_str().unwrap_or(&e.to_string()));
+    }
+    Ok(v["result"].clone())
+}
+
+struct Http {
+    http: reqwest::Client,
+    url: String,
+    headers: reqwest::header::HeaderMap,
+    session: Option<String>,
+    next_id: u64,
+}
+
+impl Http {
+    async fn start(s: &McpServer) -> Result<Self> {
+        let mut headers = reqwest::header::HeaderMap::new();
+        for (k, v) in &s.headers {
+            headers.insert(reqwest::header::HeaderName::from_bytes(k.as_bytes())?, v.parse()?);
+        }
+        let mut me =
+            Self { http: reqwest::Client::builder().timeout(Duration::from_secs(900)).build()?, url: s.url.clone(), headers, session: None, next_id: 1 };
+        me.request("initialize", init_params(), Duration::from_secs(60)).await?;
+        let _ = me.post(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}), Duration::from_secs(30)).await;
+        Ok(me)
+    }
+
+    async fn post(&mut self, v: &Value, timeout: Duration) -> Result<String> {
+        let mut req = self
+            .http
+            .post(&self.url)
+            .headers(self.headers.clone())
+            .header("accept", "application/json, text/event-stream")
+            .header("mcp-protocol-version", "2025-06-18")
+            .timeout(timeout)
+            .json(v);
+        if let Some(sid) = &self.session {
+            req = req.header("mcp-session-id", sid);
+        }
+        let r = req.send().await.with_context(|| format!("MCP server {} unreachable", self.url))?;
+        if let Some(sid) = r.headers().get("mcp-session-id").and_then(|h| h.to_str().ok()) {
+            self.session = Some(sid.to_string());
+        }
+        let status = r.status();
+        let body = r.text().await?;
+        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+            bail!("MCP server refused access ({status}): set its key/token, or use `npx -y mcp-remote {}` for servers that sign in with OAuth", self.url);
+        }
+        if !status.is_success() {
+            bail!("MCP server answered {status}: {}", body.chars().take(300).collect::<String>());
+        }
+        Ok(body)
+    }
+
+    async fn request(&mut self, method: &str, params: Value, timeout: Duration) -> Result<Value> {
+        let id = self.next_id;
+        self.next_id += 1;
+        let body = self.post(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}), timeout).await?;
+        answer(pick_answer(&body, id).context("no answer from the MCP server")?)
+    }
+
+    async fn stop(self) {
+        if let Some(sid) = &self.session {
+            let _ = self.http.delete(&self.url).headers(self.headers.clone()).header("mcp-session-id", sid).timeout(Duration::from_secs(5)).send().await;
+        }
+    }
+}
+
+struct Stdio {
     child: tokio::process::Child,
     stdin: tokio::process::ChildStdin,
     lines: tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
     next_id: u64,
 }
 
-impl Session {
+impl Stdio {
     async fn start(s: &McpServer) -> Result<Self> {
         let (cmd, args) = s.command.split_first().context("MCP command is empty")?;
         let mut child = tokio::process::Command::new(cmd)
             .args(args)
+            .envs(&s.env)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null())
@@ -48,12 +208,8 @@ impl Session {
         let stdin = child.stdin.take().context("no stdin")?;
         let lines = BufReader::new(child.stdout.take().context("no stdout")?).lines();
         let mut me = Self { child, stdin, lines, next_id: 1 };
-        me.request(
-            "initialize",
-            json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "pentaframe-brain", "version": env!("CARGO_PKG_VERSION")}}),
-            Duration::from_secs(60),
-        )
-        .await?;
+        // First start of `npx`/`uvx` servers downloads them: allow time.
+        me.request("initialize", init_params(), Duration::from_secs(180)).await?;
         me.send(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).await?;
         Ok(me)
     }
@@ -80,10 +236,7 @@ impl Session {
                 if v["id"].as_u64() != Some(id) {
                     continue;
                 }
-                if let Some(e) = v.get("error") {
-                    bail!("MCP error: {}", e["message"].as_str().unwrap_or(&e.to_string()));
-                }
-                return Ok(v["result"].clone());
+                return answer(v);
             }
         };
         tokio::time::timeout(timeout, wait).await.context("MCP server did not answer in time")?
@@ -141,4 +294,29 @@ pub async fn call(s: &McpServer, tool: &str, args: &Value, timeout_secs: u64) ->
         text = r.to_string();
     }
     Ok((r["isError"].as_bool().unwrap_or(false), text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn answers_from_json_and_sse() {
+        assert_eq!(pick_answer(r#"{"jsonrpc":"2.0","id":2,"result":{"ok":1}}"#, 2).unwrap()["result"]["ok"], 1);
+        let sse = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\"}\n\nevent: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"tools\":[]}}\n\n";
+        assert!(pick_answer(sse, 3).unwrap()["result"]["tools"].is_array());
+        assert!(pick_answer(sse, 4).is_none());
+    }
+
+    #[test]
+    fn validation() {
+        let mut m =
+            McpServer { name: "gh".into(), command: vec![], env: Default::default(), url: "https://x/mcp".into(), headers: Default::default(), approve: true };
+        assert!(m.valid());
+        m.command = vec!["npx".into()];
+        assert!(!m.valid(), "either a URL or a command");
+        m.url.clear();
+        m.env.insert("KEY".into(), "a\nb".into());
+        assert!(!m.valid(), "no newlines in values");
+    }
 }

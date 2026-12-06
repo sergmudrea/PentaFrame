@@ -63,6 +63,7 @@ mem_mb = 6144
 min_node_ram_gb = 8
 prefer_role = "heavy"
 prefer_gpu = true
+gpu_images = { amd = "ollama/ollama:rocm" }
 
 [[app]]
 name = "dns"
@@ -123,6 +124,7 @@ title_ru = "Распознавание речи"
 description = "Speaches (Whisper): voice messages to text for the farm brain, nothing leaves home"
 description_ru = "Speaches (Whisper): голосовые сообщения в текст для мозга фермы, ничего не уходит из дома"
 image = "ghcr.io/speaches-ai/speaches:latest-cpu"
+gpu_images = { nvidia = "ghcr.io/speaches-ai/speaches:latest-cuda" }
 container_port = 8000
 node_port = 30800
 data_path = "/home/ubuntu/.cache/huggingface/hub"

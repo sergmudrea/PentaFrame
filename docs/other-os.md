@@ -2,6 +2,8 @@
 
 **English** · [Русский](ru/other-os.md)
 
+> **No farm yet, only a Windows computer?** Start with [windows.md](windows.md): the personal agent or the first control node in WSL2 (Home too).
+
 A computer with another OS joins the farm with a **plugin**: the farm agent built for that system. The computer stays yours — your programs and files keep working — and its role in the farm is chosen in the panel.
 
 ## How it works

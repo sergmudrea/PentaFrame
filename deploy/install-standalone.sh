@@ -5,7 +5,9 @@
 #
 #   sudo sh deploy/install-standalone.sh                 # panel on http://127.0.0.1:8443
 #   sudo LISTEN=0.0.0.0:8443 sh deploy/install-standalone.sh   # reachable from the LAN/VPN (HTTPS, own CA)
-#   sudo BIN=/path/to/pf-registry sh deploy/install-standalone.sh  # use a ready binary
+#   sudo BIN=/path/to/pf-registry sh deploy/install-standalone.sh  # use this binary
+#   sudo PF_BUILD=1 sh deploy/install-standalone.sh                # build from this repository
+# By default the ready program comes from the "latest" release on GitHub (Linux x86_64/arm64).
 #   sudo WITH_BROWSER=1 sh deploy/install-standalone.sh            # also a browser for the agent (Chromium)
 #
 # Then open the panel, sign in with the token printed at the end, set the
@@ -23,7 +25,14 @@ else
   ETC=/etc/pf; STATE=/var/lib/pf-registry; BINDIR=/usr/local/bin
 fi
 
-# 1. The binary: given, or built from this repository.
+# 1. The binary: given, downloaded from the latest release, or built from this repository.
+RELEASE=${RELEASE:-https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest}
+if [ -z "${BIN:-}" ] && [ "${PF_BUILD:-0}" != 1 ] && [ "$OS" = Linux ]; then
+  case "$(uname -m)" in x86_64) A=x86_64 ;; aarch64|arm64) A=aarch64 ;; *) A= ;; esac
+  if [ -n "$A" ] && curl -sfL -o /tmp/pf-registry.dl "$RELEASE/pf-registry-linux-$A"; then
+    chmod +x /tmp/pf-registry.dl && /tmp/pf-registry.dl --help >/dev/null 2>&1 && BIN=/tmp/pf-registry.dl && echo "== downloaded pf-registry ($A) from the latest release"
+  fi
+fi
 if [ -z "${BIN:-}" ]; then
   if ! command -v cargo >/dev/null 2>&1 && [ -x "${SUDO_USER:+/home/$SUDO_USER}/.cargo/bin/cargo" ]; then
     PATH="/home/$SUDO_USER/.cargo/bin:$PATH"
@@ -128,6 +137,8 @@ fi
 SCHEME=http; [ "$TLS" = true ] && SCHEME=https
 HOSTPART=${LISTEN%:*}; PORT=${LISTEN##*:}
 [ "$HOSTPART" = 0.0.0.0 ] && HOSTPART=$(hostname -I 2>/dev/null | awk '{print $1}' || echo "<this-computer>")
+# For installers that call this one (Windows): where the panel is and the token.
+( umask 077; printf 'url=%s://%s:%s/\ntoken=%s\n' "$SCHEME" "$HOSTPART" "$PORT" "$TOKEN" > "$ETC/panel.txt" )
 cat <<DONE
 
 PENTAFRAME personal AI agent is running.

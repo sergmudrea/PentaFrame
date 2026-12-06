@@ -60,6 +60,8 @@ FSTAB
 mkdir -p "$T/etc/pf"
 date -u +%FT%TZ > "$T/etc/pf/installed"
 printf 'PF_REGISTRY=%s\n' "$REGISTRY" > "$T/etc/default/pf-agent"
+# Installed from a USB stick with Wi-Fi settings: the installed system keeps them.
+[ -f /run/pf-wifi.conf ] && install -m 600 /run/pf-wifi.conf "$T/etc/pf/wifi.conf"
 cat > "$T/etc/default/grub" <<GRUB
 GRUB_DEFAULT=0
 GRUB_TIMEOUT=1

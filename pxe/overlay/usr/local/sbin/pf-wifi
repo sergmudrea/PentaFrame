@@ -1,0 +1,27 @@
+#!/bin/sh
+# Wi-Fi for nodes without a cable (laptops): settings come from the USB
+# installer stick (/pentaframe/wifi.conf) or, once installed, /etc/pf/wifi.conf:
+#   SSID="Home"
+#   PSK="password"
+# Every Wi-Fi card gets wpa_supplicant + DHCP (systemd-networkd).
+set -eu
+CONF=""
+for f in /run/live/medium/pentaframe/wifi.conf /etc/pf/wifi.conf; do [ -f "$f" ] && CONF="$f" && break; done
+[ -n "$CONF" ] || exit 0
+SSID=$(sed -n 's/^SSID="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$CONF" | head -1)
+PSK=$(sed -n 's/^PSK="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$CONF" | head -1)
+[ -n "$SSID" ] || { echo "pf-wifi: no SSID in $CONF"; exit 0; }
+install -m 600 "$CONF" /run/pf-wifi.conf   # pf-install copies it to the disk
+for i in /sys/class/net/*; do
+  [ -d "$i/wireless" ] || [ -d "$i/phy80211" ] || continue
+  n=${i##*/}
+  mkdir -p /etc/wpa_supplicant
+  if [ -n "$PSK" ]; then
+    { echo "ctrl_interface=/run/wpa_supplicant"; echo "update_config=0"; wpa_passphrase "$SSID" "$PSK" | grep -v '#psk'; } > "/etc/wpa_supplicant/wpa_supplicant-$n.conf"
+  else
+    printf 'ctrl_interface=/run/wpa_supplicant\nnetwork={\n  ssid="%s"\n  key_mgmt=NONE\n}\n' "$SSID" > "/etc/wpa_supplicant/wpa_supplicant-$n.conf"
+  fi
+  chmod 600 "/etc/wpa_supplicant/wpa_supplicant-$n.conf"
+  systemctl start "wpa_supplicant@$n.service" || true
+  echo "pf-wifi: $n joins \"$SSID\""
+done

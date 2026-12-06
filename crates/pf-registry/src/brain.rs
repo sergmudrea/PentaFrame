@@ -120,6 +120,9 @@ pub struct BrainSettings {
     pub stt_key: String,
     #[serde(default = "default_stt_model")]
     pub stt_model: String,
+    /// MCP servers added in the panel (besides those in registry.toml).
+    #[serde(default)]
+    pub mcp: Vec<crate::mcp::McpServer>,
 }
 
 fn default_stt_model() -> String {
@@ -464,9 +467,10 @@ pub fn tools(mcp: &[crate::mcp::McpServer], farms: &[Farm], browser: bool) -> Va
         let names: Vec<&str> = farms.iter().map(|f| f.name.as_str()).collect();
         t.as_array_mut().unwrap().push(json!({"type": "function", "function": {
             "name": "farm_task",
-            "description": format!("Hand a task to the AI of another farm ({}): it does the work on its own nodes and returns its report. Give it a complete, self-contained task.", names.join(", ")),
+            "description": format!("Hand a task to the AI of another farm ({}): it does the work on its own nodes (more power, GPUs, storage) and returns its report. Give it a complete, self-contained task. Files listed in `send` are uploaded for it; result files it makes come back to this computer (their paths are in the report).", names.join(", ")),
             "parameters": {"type": "object", "properties": {
-                "farm": {"type": "string", "enum": names}, "task": {"type": "string"}
+                "farm": {"type": "string", "enum": names}, "task": {"type": "string"},
+                "send": {"type": "array", "items": {"type": "string"}, "description": "local file paths to upload with the task"}
             }, "required": ["farm", "task"]}}}));
     }
     t
@@ -773,9 +777,21 @@ pub fn sh_quote(s: &str) -> String {
 }
 
 /// `lang`: "ru" or "en", the language of the panel the task came from.
+/// Where to find the tools for documents, OCR, sound and video (installed on demand).
+const TOOLBOX: &str = " Toolbox (install with apt-get -y if missing; deploy/setup-toolbox.sh installs all): \
+OCR: tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng, ocrmypdf (searchable PDFs); \
+PDF: poppler-utils (pdftotext, pdftoppm, pdfimages), qpdf (merge, split, rotate), python3-pypdf; \
+Word/Excel/PowerPoint: libreoffice-nogui (soffice --headless --convert-to pdf|docx|xlsx), pandoc, \
+python3-docx, python3-openpyxl, python3-pptx (edit documents in Python); images: imagemagick; \
+sound and video: ffmpeg, sox; speech to text: the farm's Speech to text service (POST /v1/audio/transcriptions); \
+downloads: yt-dlp. Heavy work (video encoding, AI) goes to a node with a GPU or many threads (see the node list): \
+ffmpeg -hwaccel cuda / -c:v h264_nvenc on NVIDIA, -vaapi_device /dev/dri/renderD128 on Intel/AMD. \
+A node whose GPU is not ready yet is prepared with: curl -sfL http://<control node>:8080/setup-gpu-node.sh | sh (it reboots once). \
+Keep the originals; write results next to them with a new name unless told otherwise.";
+
 pub fn system_message(lang: &str, personal: bool) -> Value {
     let base = if personal { SYSTEM_PERSONAL } else { SYSTEM };
-    json!({"role": "system", "content": format!("{base} The owner's language: {}.", lang_name(lang))})
+    json!({"role": "system", "content": format!("{base}{TOOLBOX} The owner's language: {}.", lang_name(lang))})
 }
 
 pub fn lang_name(lang: &str) -> &'static str {
@@ -863,7 +879,14 @@ mod tests {
     fn policies() {
         let safe = json!({"command": "ls"});
         let bad = json!({"command": "reboot"});
-        let m = vec![crate::mcp::McpServer { name: "hex".into(), command: vec!["x".into()], approve: true }];
+        let m = vec![crate::mcp::McpServer {
+            name: "hex".into(),
+            command: vec!["x".into()],
+            env: Default::default(),
+            url: String::new(),
+            headers: Default::default(),
+            approve: true,
+        }];
         assert_eq!(needs_approval("safe_auto", "run_shell", &safe, &m), None);
         assert!(needs_approval("safe_auto", "run_shell", &bad, &m).is_some());
         assert!(needs_approval("ask_all", "run_shell", &safe, &m).is_some());

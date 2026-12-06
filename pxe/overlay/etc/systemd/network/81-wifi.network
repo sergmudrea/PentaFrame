@@ -1,0 +1,10 @@
+# Wi-Fi cards (laptops without a cable): DHCP once pf-wifi has joined the network.
+[Match]
+Name=wl*
+
+[Network]
+DHCP=yes
+
+[DHCPv4]
+UseHostname=no
+RouteMetric=600

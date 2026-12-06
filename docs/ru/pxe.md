@@ -28,6 +28,8 @@
 | `boot.ipxe.in` | первый скрипт iPXE: спросить реестр, что делать с этой машиной |
 | `build-image.sh` | сборка образа Debian 13 (mmdebstrap): k3s, pf-agent, pf-registry, центр сертификатов, юниты, GRUB |
 | `install-node.sh` | подключение любого компьютера с Linux одной командой: настольные, ноутбуки (крышка, сон, предел заряда), серверы, Raspberry Pi 4/5 (64 бита), Debian/Ubuntu/Fedora/Arch/openSUSE, кабель или Wi-Fi |
+| `make-usb.sh` | установочная флешка (BIOS/UEFI, кабель или Wi-Fi) для машин, которые не грузятся по сети ([any-hardware.md](any-hardware.md#установочная-флешка)) |
+| `setup-gpu-node.sh` | драйвер и container runtime для видеокарты узла: NVIDIA, AMD, Intel ([any-hardware.md](any-hardware.md#видеокарты-как-подключаются-и-как-ими-пользуются-сервисы)) |
 | `check-hardware.sh` | проверка, чем компьютер может быть в ферме, ничего не меняет ([any-hardware.md](any-hardware.md)) |
 | `install-host.ps1` | плагин для Windows: агент + Hyper-V ([docs/other-os.md](other-os.md)) |
 | `install-host.sh` | плагин для macOS (Lima) и FreeBSD (bhyve) |

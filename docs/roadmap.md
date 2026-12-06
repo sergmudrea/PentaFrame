@@ -41,10 +41,12 @@
 **Farm brain** — [brain.md](brain.md)
 - [x] AI orchestrator: DeepSeek works, a second AI (external or local) verifies, risky steps need approval
 - [x] Work on any Linux node; external tools over MCP (HexStrike)
+- [x] MCP servers from the panel (stdio and Streamable HTTP with headers), documents/OCR/media toolbox, files sent with farm tasks and results returned
 - [x] Memory between conversations, scheduled tasks, Telegram voice messages (speech to text), a browser for the agent, chat keys for agents on a 2FA farm
 - [x] "Spider" mode — [personal-agent.md](personal-agent.md): chat conversations; panel + OpenAI-compatible API + Telegram at once; several AI providers with fallback; standalone personal agent on one PC that hands tasks to a farm; "node offline" alerts
 
 **Any hardware** — [any-hardware.md](any-hardware.md)
+- [x] GPUs inside services (NVIDIA runtime class, AMD/Intel device files, per-maker images), `setup-gpu-node.sh`; USB installer stick with Wi-Fi; Windows from scratch through WSL2 (agent or first control node); published "latest" release
 - [x] Laptops (lid, no sleep, charge limit, power-cut alerts), GPU detection and preference, Raspberry Pi 4/5 and ARM, rack servers (NIC firmware, several NICs), machine kind in the panel, `check-hardware.sh`
 
 **Hardware** — [hardware/dock/](../hardware/dock/README.md)
@@ -61,7 +63,8 @@
 - **Real-world checks:** Hyper-V/Lima/bhyve plugins, WireGuard through a router, Gmail, USB/IP with a real device, DeepSeek and HexStrike.
 - More panel languages (English and Russian are done).
 - **Brain:** tasks by email, spoken answers, WhatsApp/Signal.
-- **Any hardware, next:** GPU passthrough into containers (NVIDIA device plugin), IPMI power control for servers, a USB-stick installer image for laptops without Ethernet, the first control node on Windows (Hyper-V VM without an existing farm).
+- **Any hardware, next:** IPMI power control for servers, splitting one GPU between several services (device plugins with time-slicing), a WSL farm that also serves network boot.
+- **Real-world checks:** WSL install on Windows Home/Pro, the USB stick on real laptops with Wi-Fi, NVIDIA/AMD/Intel drivers and GPU services, Canva/ElevenLabs/GitHub MCP.
 - **Plugins:** USB sharing from Windows/Mac hosts (usbipd-win); VPN on several control nodes at once.
 - Automatic sleep of idle nodes (now by button only).
 - Node console in the panel (through the station's USB console).

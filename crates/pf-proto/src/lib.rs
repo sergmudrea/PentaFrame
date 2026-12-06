@@ -61,6 +61,10 @@ pub struct Passport {
     /// Has a battery (laptops): it rides through power cuts like a UPS.
     #[serde(default)]
     pub battery: bool,
+    /// GPU makers whose card is usable by containers now (driver and runtime
+    /// installed): "nvidia", "amd", "intel". Updated with heartbeats.
+    #[serde(default)]
+    pub gpus_ready: Vec<String>,
 }
 
 /// A USB device that can be shared over the network (USB/IP).
@@ -250,6 +254,9 @@ pub struct Heartbeat {
     /// Laptops: charge and whether mains power is there.
     #[serde(default)]
     pub battery: Option<Battery>,
+    /// Linux nodes: GPU makers ready for containers.
+    #[serde(default)]
+    pub gpus_ready: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]

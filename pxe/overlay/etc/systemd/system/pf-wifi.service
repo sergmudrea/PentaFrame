@@ -1,0 +1,13 @@
+[Unit]
+Description=PENTAFRAME Wi-Fi (settings from the USB installer or /etc/pf/wifi.conf)
+After=systemd-udev-settle.service sys-subsystem-net-devices.device
+Before=network-online.target pf-install.service pf-agent.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/pf-wifi
+
+[Install]
+WantedBy=multi-user.target

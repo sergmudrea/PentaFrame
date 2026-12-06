@@ -44,6 +44,9 @@ pub fn labels_for(passport: &Passport, role: &str) -> BTreeMap<String, String> {
     if !passport.gpus.is_empty() {
         l.insert("pf/gpu".into(), "true".into());
     }
+    for g in &passport.gpus_ready {
+        l.insert(format!("pf/gpu-ready-{}", label_value(g)), "true".into());
+    }
     let model = label_value(&passport.model);
     if !model.is_empty() && model != "unknown" {
         l.insert("pf/model".into(), model);

@@ -28,12 +28,12 @@ chmod +x "$K3S"
 
 PKGS="linux-image-amd64,live-boot,busybox,systemd-sysv,systemd-resolved,dbus,udev,kmod,iproute2,iputils-ping,\
 openssh-server,ca-certificates,curl,nfs-common,iptables,wireguard-tools,cryptsetup,tpm2-tools,\
-e2fsprogs,util-linux,parted,ethtool,less,nano,usbip,\
+e2fsprogs,util-linux,parted,ethtool,less,nano,usbip,wpasupplicant,iw,wireless-regdb,\
 grub-pc-bin,grub-efi-amd64-bin,grub-common,grub2-common,rsync,dosfstools"
 
 echo "building root filesystem ($SUITE)..."
 mmdebstrap --variant=minbase --components=main,contrib,non-free-firmware \
-  --include="$PKGS,firmware-realtek,firmware-misc-nonfree,firmware-bnx2,firmware-bnx2x,firmware-linux-free" \
+  --include="$PKGS,firmware-realtek,firmware-misc-nonfree,firmware-bnx2,firmware-bnx2x,firmware-linux-free,firmware-iwlwifi,firmware-atheros,firmware-brcm80211" \
   --customize-hook="mkdir -p \$1/usr/local/bin \$1/etc/pf \$1/etc/systemd/system" \
   --customize-hook="copy-in $AGENT $REGISTRY $K3S /usr/local/bin" \
   --customize-hook="copy-in $CA /etc/pf" \
@@ -41,7 +41,7 @@ mmdebstrap --variant=minbase --components=main,contrib,non-free-firmware \
   --customize-hook="sync-in $HERE/overlay /" \
   --customize-hook="chroot \$1 sh -c 'chmod 755 /usr/local/bin/* /usr/local/sbin/*; \
       ln -sf k3s /usr/local/bin/kubectl; echo pf-node > /etc/hostname; \
-      systemctl enable systemd-networkd systemd-resolved ssh pf-install.service pf-disk.service pf-agent.service pf-usbipd.service; \
+      systemctl enable systemd-networkd systemd-resolved ssh pf-install.service pf-disk.service pf-agent.service pf-usbipd.service pf-wifi.service; \
       passwd -l root'" \
   ${SSH_KEY:+--customize-hook="mkdir -p \$1/root/.ssh" --customize-hook="copy-in $SSH_KEY /root/.ssh"} \
   ${SSH_KEY:+--customize-hook="chroot \$1 sh -c 'mv /root/.ssh/$(basename "$SSH_KEY") /root/.ssh/authorized_keys; chmod 600 /root/.ssh/authorized_keys'"} \

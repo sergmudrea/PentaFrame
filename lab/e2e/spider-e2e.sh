@@ -28,7 +28,7 @@ cat > "$W/form.html" <<'HTML'
 <html><head><title>Shop</title></head><body><h1>Shop</h1><input id="q"><button onclick="document.getElementById('out').textContent='Thanks '+document.getElementById('q').value">Go</button><p id="out"></p></body></html>
 HTML
 (cd "$W" && python3 -m http.server 7808 --bind 127.0.0.1 >/dev/null 2>&1) &
-python3 lab/e2e/fake-llm.py 7805 & python3 lab/e2e/fake-telegram.py 7807 & sleep 0.5
+python3 lab/e2e/fake-llm.py 7805 & python3 lab/e2e/fake-telegram.py 7807 & python3 lab/e2e/fake-mcp-http.py 7809 & sleep 0.5
 cat > "$W/reg.toml" <<CFG
 listen = "127.0.0.1:7804"
 db_path = "$W/reg.db"
@@ -158,6 +158,16 @@ curl -sf -H "$A" $R/api/v1/brain | grep -q '"origin":"api:pc-agent"' || fail "fa
 [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $K" $R/api/v1/brain/tasks/$(curl -sf -H "$A" $R/api/v1/brain | python3 -c "import json,sys;print([t['id'] for t in json.load(sys.stdin)['tasks'] if t['origin']=='api:pc-agent'][0])"))" = 404 ] || fail "another key cannot read it"
 pass "a chat key starts and reads only its own tasks"
 
+echo "== 6b. files go to the farm with the task and the results come back"
+mkdir -p "$W/pcfiles"; echo "hello farm" > "$W/pcfiles/input.txt"; head -c 5000000 /dev/urandom > "$W/pcfiles/big.bin"
+[ "$(code -X POST -d "{\"goal\":\"FILES: $W/pcfiles\"}" $P/api/v1/brain/tasks)" = 200 ] || fail "files task"
+FID=$(jget "d['id']"); wait_status $P $FID done
+OUTF=$(task $P $FID | python3 -c "import json,sys,re;t=json.load(sys.stdin);print(re.search(r'now on this computer: (\S+result.txt)', t['summary']).group(1))") || { task $P $FID | head -c 2000; fail "result path in the report"; }
+grep -qx "HELLO FARM" "$OUTF" || fail "converted file came back"
+grep -qx 5000000 "$(dirname "$OUTF")/size.txt" || fail "a 5 MB file arrived whole"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "$A" -X PUT --data-binary x "$R/api/v1/brain/files/../../etc/x")" != 200 ] || fail "path escape refused"
+pass "inputs uploaded with the task, results downloaded back"
+
 echo "== 7. memory between conversations"
 [ "$(code -X POST -d '{"goal":"REMEMBER: my editor"}' $R/api/v1/brain/tasks)" = 200 ] || fail "remember task"
 wait_status $R $(jget "d['id']") done
@@ -187,6 +197,18 @@ tg_wait "🎙 «CHAT: what did I say?»"
 for i in $(seq 1 40); do [ "$(grep -c 'Answer: 4' "$W/tg.log")" -ge 2 ] && break; sleep 0.5; done
 [ "$(grep -c 'Answer: 4' "$W/tg.log")" -ge 2 ] || fail "voice became a task and was answered"
 pass "voice transcribed and answered"
+
+echo "== 11. a remote MCP server added in the panel (Streamable HTTP, token)"
+[ "$(code -X PUT -d '{"base_url":"http://127.0.0.1:7805","mcp":[{"name":"bad name","url":"x"}]}' $R/api/v1/brain/settings)" = 400 ] || fail "bad MCP refused"
+[ "$(code -X PUT -d '{"base_url":"http://127.0.0.1:7805","mcp":[{"name":"cloudtools","url":"http://127.0.0.1:7809/mcp","headers":{"Authorization":"Bearer mcp-secret"},"approve":false}]}' $R/api/v1/brain/settings)" = 204 ] || fail "add MCP"
+code $R/api/v1/brain >/dev/null; grep -q "mcp-secret" "$W/out" && fail "MCP token hidden"
+# Saved again with the masked value: the token stays.
+[ "$(code -X PUT -d '{"base_url":"http://127.0.0.1:7805","mcp":[{"name":"cloudtools","url":"http://127.0.0.1:7809/mcp","headers":{"Authorization":"•"},"approve":false}]}' $R/api/v1/brain/settings)" = 204 ] || fail "re-save MCP"
+[ "$(code -X POST -d '{"goal":"MCPHTTP: draw a fox"}' $R/api/v1/brain/tasks)" = 200 ] || fail "MCP task"
+MID=$(jget "d['id']"); wait_status $R $MID done
+task $R $MID | grep -q "remote tool said: exit 0.nimage ok: a red fox" || { task $R $MID | head -c 1500; fail "remote MCP tool called"; }
+task $R $MID | grep -q "make_image(prompt)" || fail "remote tool list"
+pass "remote MCP over HTTP: token kept and hidden, tools listed and called"
 
 if [ -n "${BROWSER_CMD:-}" ]; then
 echo "== 10. the brain's browser"

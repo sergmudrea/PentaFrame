@@ -9,6 +9,7 @@ mod brain;
 mod chat;
 mod config;
 mod db;
+mod files;
 mod leader;
 mod mcp;
 mod orchestrator;
@@ -528,6 +529,15 @@ async fn heartbeat(
             let mut p = node.passport.clone();
             p.usb = usb.clone();
             db.update_passport(&node_id, &p)?;
+        }
+    }
+    if let Some(ready) = &hb.gpus_ready {
+        if ready.len() <= 3 && ready.iter().all(|g| ["nvidia", "amd", "intel"].contains(&g.as_str())) && *ready != node.passport.gpus_ready {
+            let mut p = node.passport.clone();
+            p.gpus_ready = ready.clone();
+            db.update_passport(&node_id, &p)?;
+            tracing::info!(node = %node.name, gpus = ?ready, "GPUs ready for containers changed");
+            tokio::spawn(label_gpus(st.clone(), node.name.clone(), ready.clone()));
         }
     }
     if let Some(hs) = &node.host {
@@ -1053,8 +1063,11 @@ async fn install_app(State(st): State<Shared>, Path(name): Path<String>, headers
             st.save_settings(s)?;
         }
     }
+    if app.prefer_gpu && app.gpu.is_empty() {
+        app.gpu = pick_gpu(&st.db.lock().unwrap().list().unwrap_or_default());
+    }
     st.kube.install_app(&app, &st.storage()).await.map_err(kube_error)?;
-    tracing::info!(app = %app.name, "app installed");
+    tracing::info!(app = %app.name, gpu = %app.gpu, "app installed");
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1281,6 +1294,9 @@ async fn get_brain(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Br
     if !s.stt_key.is_empty() {
         s.stt_key = "•".into();
     }
+    for m in &mut s.mcp {
+        m.env.values_mut().chain(m.headers.values_mut()).for_each(|v| *v = "•".into());
+    }
     let tasks = st
         .db
         .lock()
@@ -1330,6 +1346,9 @@ async fn set_brain(State(st): State<Shared>, headers: HeaderMap, Json(mut b): Js
     if b.schedules.len() > 50 || !b.schedules.iter().all(|x| x.valid()) {
         return Err(err(StatusCode::BAD_REQUEST, "check the schedule: \"HH:MM\" or \"every N h\", days like mon,fri, and a task"));
     }
+    if b.mcp.len() > 30 || !b.mcp.iter().all(|m| m.valid()) {
+        return Err(err(StatusCode::BAD_REQUEST, "check the MCP servers: a name, and a command or an https:// address"));
+    }
     if b.memory.len() > 100 || b.memory.iter().any(|m| m.len() > 600) {
         return Err(err(StatusCode::BAD_REQUEST, "memory: up to 100 lines of up to 300 characters"));
     }
@@ -1350,6 +1369,19 @@ async fn set_brain(State(st): State<Shared>, headers: HeaderMap, Json(mut b): Js
     for p in &mut b.providers {
         if p.api_key.is_empty() || p.api_key == "•" {
             p.api_key = old.providers.iter().find(|o| o.name == p.name).map(|o| o.api_key.clone()).unwrap_or_default();
+        }
+    }
+    for m in &mut b.mcp {
+        let o = old.mcp.iter().find(|o| o.name == m.name);
+        for (k, v) in m.env.iter_mut() {
+            if v == "•" {
+                *v = o.and_then(|o| o.env.get(k)).cloned().unwrap_or_default();
+            }
+        }
+        for (k, v) in m.headers.iter_mut() {
+            if v == "•" {
+                *v = o.and_then(|o| o.headers.get(k)).cloned().unwrap_or_default();
+            }
         }
     }
     if b.stt_key == "•" {
@@ -1642,11 +1674,8 @@ fn farm_inventory(st: &AppState) -> String {
     if st.cfg.standalone {
         let host = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
         let mut s = format!("You run on the owner's computer \"{}\" ({}).\n{farms_line}", host.trim(), std::env::consts::OS);
-        if !st.cfg.brain.mcp.is_empty() {
-            s.push_str(&format!(
-                "External tool servers (mcp_list/mcp_call): {}\n",
-                st.cfg.brain.mcp.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ")
-            ));
+        if !all_mcp(st).is_empty() {
+            s.push_str(&format!("External tool servers (mcp_list/mcp_call): {}\n", all_mcp(st).iter().map(|m| m.name.clone()).collect::<Vec<_>>().join(", ")));
         }
         return s;
     }
@@ -1662,13 +1691,20 @@ fn farm_inventory(st: &AppState) -> String {
         } else {
             String::new()
         };
+        let mut note = note;
+        for (on, what) in [
+            (!n.passport.form.is_empty(), n.passport.form.clone()),
+            (!n.passport.gpus.is_empty(), format!("GPU {}", n.passport.gpus.join("+"))),
+            (n.passport.arch == "aarch64", "ARM64".to_string()),
+        ] {
+            if on {
+                note = if note.is_empty() { what } else { format!("{note}, {what}") };
+            }
+        }
         s.push_str(&format!("- {} | {} | {} | {} | {}\n", n.name, n.role.as_deref().unwrap_or("-"), n.passport.cpu_threads, n.passport.ram_gb(), note));
     }
-    if !st.cfg.brain.mcp.is_empty() {
-        s.push_str(&format!(
-            "External tool servers (mcp_list/mcp_call): {}\n",
-            st.cfg.brain.mcp.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ")
-        ));
+    if !all_mcp(st).is_empty() {
+        s.push_str(&format!("External tool servers (mcp_list/mcp_call): {}\n", all_mcp(st).iter().map(|m| m.name.clone()).collect::<Vec<_>>().join(", ")));
     }
     s
 }
@@ -1685,18 +1721,60 @@ async fn brain_exec(st: &AppState, node: Option<&str>, script: &str, stdin: Opti
     st.kube.exec_on_node(n, script, stdin, st.cfg.brain.command_timeout_secs).await.unwrap_or_else(|e| (-1, format!("could not run on {n}: {e:#}")))
 }
 
+/// Node labels follow the card's readiness (k3s only reads its own labels at registration).
+async fn label_gpus(st: Shared, node: String, ready: Vec<String>) {
+    if !st.election.is_leader() {
+        return;
+    }
+    let mut args = vec!["label".to_string(), "node".into(), node.clone(), "--overwrite".into()];
+    for v in ["nvidia", "amd", "intel"] {
+        args.push(if ready.iter().any(|r| r == v) { format!("pf/gpu-ready-{v}=true") } else { format!("pf/gpu-ready-{v}-") });
+    }
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    if let Err(e) = st.kube.kubectl(&refs, None).await {
+        tracing::warn!(%node, "GPU labels: {e:#}");
+    }
+}
+
+/// The GPU maker to use: one with a ready card on an active node, NVIDIA first.
+fn pick_gpu(rows: &[NodeRow]) -> String {
+    let ready: Vec<&String> = rows.iter().filter(|n| n.status == NodeStatus::Active).flat_map(|n| n.passport.gpus_ready.iter()).collect();
+    ["nvidia", "amd", "intel"].iter().find(|v| ready.iter().any(|r| r == *v)).map(|v| v.to_string()).unwrap_or_default()
+}
+
+/// MCP servers from registry.toml plus those added in the panel (the panel's win on a name clash).
+fn all_mcp(st: &AppState) -> Vec<mcp::McpServer> {
+    let panel = brain_settings(st).mcp;
+    let mut v: Vec<mcp::McpServer> = st.cfg.brain.mcp.iter().filter(|m| !panel.iter().any(|p| p.name == m.name)).cloned().collect();
+    v.extend(panel);
+    v
+}
+
 /// Hands a task to another farm's brain and waits for its report ("spider" mode).
-async fn farm_delegate(f: &brain::Farm, task: &str, lang: &str, timeout_secs: u64) -> anyhow::Result<String> {
-    let mut b = reqwest::Client::builder().timeout(std::time::Duration::from_secs(60));
+async fn farm_delegate(st: &AppState, f: &brain::Farm, task: &str, send: &[String], lang: &str, timeout_secs: u64) -> anyhow::Result<String> {
+    // Big files: no overall timeout, only for connecting.
+    let mut b = reqwest::Client::builder().connect_timeout(std::time::Duration::from_secs(20));
     if !f.ca_pem.trim().is_empty() {
         b = b.add_root_certificate(reqwest::Certificate::from_pem(f.ca_pem.as_bytes()).context("the farm's CA certificate")?);
     }
     let http = b.build()?;
     let base = f.url.trim_end_matches('/');
+    let xfer = files::Transfer { http: http.clone(), base: base.to_string(), token: f.token.clone(), job: format!("job-{}", random_hex(5)) };
+    let mut goal = task.to_string();
+    if !send.is_empty() {
+        let dir = xfer.send(send).await?;
+        let names: Vec<String> =
+            send.iter().map(|p| files::clean_name(&std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())).collect();
+        goal.push_str(&format!(
+            "\n\nInput files (on the control node): {dir}/in/ — {}.\nPut every result file into {dir}/out/ (create it): they are sent back automatically.",
+            names.join(", ")
+        ));
+    }
     let r: serde_json::Value = http
         .post(format!("{base}/api/v1/brain/tasks"))
+        .timeout(std::time::Duration::from_secs(60))
         .bearer_auth(&f.token)
-        .json(&serde_json::json!({"goal": task, "lang": lang}))
+        .json(&serde_json::json!({"goal": goal, "lang": lang}))
         .send()
         .await?
         .error_for_status()?
@@ -1706,12 +1784,23 @@ async fn farm_delegate(f: &brain::Farm, task: &str, lang: &str, timeout_secs: u6
     let end = now() + timeout_secs.max(300) * 2;
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-        let t: serde_json::Value = http.get(format!("{base}/api/v1/brain/tasks/{id}")).bearer_auth(&f.token).send().await?.error_for_status()?.json().await?;
+        let t: serde_json::Value = http
+            .get(format!("{base}/api/v1/brain/tasks/{id}"))
+            .timeout(std::time::Duration::from_secs(60))
+            .bearer_auth(&f.token)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
         let status = t["status"].as_str().unwrap_or("");
         match status {
             "done" | "failed" | "cancelled" => {
+                let local = files::root(st).join(format!("from-{}", files::clean_name(&f.name))).join(&xfer.job);
+                let got = xfer.fetch(&local).await.unwrap_or_default();
+                let got = if got.is_empty() { String::new() } else { format!("\nresult files, now on this computer: {}", got.join(", ")) };
                 return Ok(format!(
-                    "{} task {id}: {status}\n{}\nverifier: {}",
+                    "{} task {id}: {status}\n{}\nverifier: {}{got}",
                     f.name,
                     t["summary"].as_str().unwrap_or(""),
                     t["verdict"].as_str().unwrap_or("")
@@ -1767,7 +1856,8 @@ fn brain_step(t: &mut brain::Task, kind: &str, detail: &str, purpose: &str, exit
 
 async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
     let s = brain_settings(st);
-    let tools = brain::tools(&st.cfg.brain.mcp, &s.farms, !st.cfg.brain.browser.is_empty());
+    let mcps = all_mcp(st);
+    let tools = brain::tools(&mcps, &s.farms, !st.cfg.brain.browser.is_empty());
     loop {
         let mut t = brain_load(st, id)?;
         if t.status != brain::Status::Running {
@@ -1780,7 +1870,7 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
             let name = call["function"]["name"].as_str().unwrap_or("").to_string();
             let args: serde_json::Value = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or("{}")).unwrap_or_default();
             if !t.approved.contains(&call_id) {
-                if let Some(reason) = brain::needs_approval(&s.policy, &name, &args, &st.cfg.brain.mcp) {
+                if let Some(reason) = brain::needs_approval(&s.policy, &name, &args, &mcps) {
                     let what = args["command"].as_str().or(args["path"].as_str()).unwrap_or("").to_string();
                     brain_step(&mut t, "note", &format!("waits for approval: {what}"), &reason, None, "", true);
                     t.pending = Some(brain::Pending { call, rest: std::mem::take(&mut t.queue), reason });
@@ -1857,7 +1947,7 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
                 }
                 "mcp_list" | "mcp_call" => {
                     let server = args["server"].as_str().unwrap_or("");
-                    match st.cfg.brain.mcp.iter().find(|m| m.name == server) {
+                    match mcps.iter().find(|m| m.name == server) {
                         None => format!("no tool server named {server}"),
                         Some(m) if name == "mcp_list" => {
                             let filter = args["filter"].as_str().unwrap_or("");
@@ -1880,9 +1970,10 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
                 "farm_task" => {
                     let farm = args["farm"].as_str().unwrap_or("");
                     let task = args["task"].as_str().unwrap_or("");
+                    let send: Vec<String> = args["send"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
                     let (code, out) = match s.farms.iter().find(|f| f.name == farm) {
                         None => (-1, format!("no farm named {farm}")),
-                        Some(f) => match farm_delegate(f, task, &t.lang, st.cfg.brain.command_timeout_secs).await {
+                        Some(f) => match farm_delegate(st, f, task, &send, &t.lang, st.cfg.brain.command_timeout_secs).await {
                             Ok(r) => (0, r),
                             Err(e) => (-1, format!("farm {farm} failed: {e:#}")),
                         },
@@ -2437,6 +2528,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/brain/tasks/{id}/approve", post(approve_brain_task))
         .route("/api/v1/brain/tasks/{id}/cancel", post(cancel_brain_task))
         .route("/api/v1/brain/tasks/{id}/message", post(brain_message))
+        .route("/api/v1/brain/files/{*path}", get(files::get).put(files::put))
         .route("/api/v1/chat/keys", get(chat::list_keys).post(chat::new_key))
         .route("/api/v1/chat/keys/{name}", axum::routing::delete(chat::delete_key))
         .route("/api/v1/telegram", get(telegram::get_view).put(telegram::set_token))

@@ -39,7 +39,7 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, {"choices": [{"message": {"role": "assistant", "content": "", "reasoning_content": "hm", "tool_calls": calls}}], "usage": {"prompt_tokens": 9, "completion_tokens": 4}})
         if last_user.startswith("### Task:"):
             return answer("Spider title")
-        spider = any(x in json.dumps(msgs) for x in ("CHAT:", "FOLLOW:", "RISKY:", "DELEGATE:", "REMEMBER:", "RECALL:", "BROWSE:", "SCHEDULED:"))
+        spider = any(x in json.dumps(msgs) for x in ("CHAT:", "FOLLOW:", "RISKY:", "DELEGATE:", "REMEMBER:", "RECALL:", "BROWSE:", "SCHEDULED:", "MCPHTTP:", "FILES:"))
         if spider and "tools" not in body:
             return answer(json.dumps({"pass": True, "reasons": "ok", "fix": ""}))
         if "tools" in body and "REMEMBER:" in last_user:
@@ -48,6 +48,25 @@ class H(BaseHTTPRequestHandler):
             return answer("You like Helix" if "favourite editor is Helix" in msgs[0]["content"] else "I do not know")
         if "tools" in body and "SCHEDULED:" in last_user:
             return answer("scheduled run ok")
+        if "tools" in body and "Input files (on the control node):" in last_user:  # the farm's side
+            import re
+            d = re.search(r"Input files \(on the control node\): (\S+)/in/", last_user).group(1)
+            if k == 0:
+                return act([call(81, "run_shell", {"command": f"mkdir -p {d}/out && tr a-z A-Z < {d}/in/input.txt > {d}/out/result.txt && wc -c < {d}/in/big.bin > {d}/out/size.txt", "purpose": "convert"})])
+            return act([call(82, "finish", {"summary": "converted"})])
+        if "tools" in body and "FILES:" in last_user:  # the personal computer's side
+            if k == 0:
+                src = last_user.split("FILES:", 1)[1].split()[0]
+                return act([call(83, "farm_task", {"farm": "home", "task": "Make input.txt upper case", "send": [src + "/input.txt", src + "/big.bin"]})])
+            got = [m["content"] for m in msgs if m["role"] == "tool"][-1]
+            return act([call(84, "finish", {"summary": "farm says: " + got.replace(chr(10), " | ")})])
+        if "tools" in body and "MCPHTTP:" in last_user:
+            if k == 0:
+                return act([call(71, "mcp_list", {"server": "cloudtools"})])
+            if k == 1:
+                return act([call(72, "mcp_call", {"server": "cloudtools", "tool": "make_image", "arguments": {"prompt": "a red fox"}})])
+            got = [m["content"] for m in msgs if m["role"] == "tool"][-1]
+            return act([call(73, "finish", {"summary": "remote tool said: " + got.strip()})])
         if "tools" in body and "BROWSE:" in last_user:
             url = last_user.split("BROWSE:", 1)[1].split()[0]
             if k == 0:

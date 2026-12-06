@@ -35,6 +35,7 @@ All admin calls need `Authorization: Bearer <session>` (token + TOTP via `/api/v
 | `POST /api/v1/nodes/{id}/role` `{"role":"none|worker|control"}` | role of a Windows/macOS/FreeBSD computer (its VM) |
 | `POST /api/v1/nodes/{id}/usb` `{"busid","share"}` | share a node's USB device over the network |
 | `GET /api/v1/brain` · `PUT .../settings` · `POST .../tasks` · `GET .../tasks/{id}` · `POST .../tasks/{id}/approve` `{"allow"}` · `.../cancel` · `POST .../tasks/{id}/message` `{"text"}` | farm brain: AI tasks and conversations (tasks also with a chat key) |
+| `PUT/GET /api/v1/brain/files/{path}` (admin or chat key) | files for brain tasks: upload inputs, list a folder, download results |
 | `GET/POST /api/v1/chat/keys` · `DELETE .../{name}` · `GET/PUT /api/v1/telegram` · `DELETE /api/v1/telegram/chats/{id}` | chat windows: keys for chat apps, the Telegram bot |
 | `GET /v1/models` · `POST /v1/chat/completions` (Bearer `pfk_…`) | OpenAI-compatible API for Open WebUI, LibreChat, Chatbox and others |
 | `GET /api/v1/remote` · `PUT .../endpoint` · `POST/DELETE .../peers` · `PUT .../notify` · `POST .../notify/test` | remote access: VPN devices, email |

@@ -141,6 +141,7 @@ pub fn host_passport(vm_backend: Option<String>) -> Passport {
         arch: std::env::consts::ARCH.into(),
         gpus: vec![],
         battery: false,
+        gpus_ready: vec![],
     }
 }
 

@@ -20,7 +20,7 @@ The farm brain also runs **on one ordinary computer**, without a farm. It become
 
 ## Install on a computer
 
-Linux (Debian, Ubuntu, Fedora, Arch, WSL2 on Windows). macOS is supported by the script but not tested yet.
+Linux (Debian, Ubuntu, Fedora, Arch). **On Windows** (Home too) use the one-line installer: see [windows.md](windows.md). macOS is supported by the script but not tested yet.
 
 ```bash
 git clone https://github.com/sergmudrea/pentaframe-pre-model && cd pentaframe-pre-model
@@ -106,6 +106,52 @@ The brain gets the tool `farm_task`. "Install Jellyfin on the farm and connect t
 
 **With 2FA on the farm:** create a **chat key** in the farm's panel (Chat windows → Create a chat key) and put it in place of the token. The key can only start tasks and read its own tasks; it cannot touch nodes or settings, and it can be revoked with one button.
 
+## Tools: MCP servers (Canva, ElevenLabs, GitHub and others)
+
+MCP is the common way to give an AI tools. Add servers in **panel → settings → MCP tools**, one per line:
+
+```
+canva npx -y mcp-remote https://mcp.canva.com/mcp
+elevenlabs uvx elevenlabs-mcp ELEVENLABS_API_KEY=sk_... ELEVENLABS_MCP_BASE_PATH=/var/lib/pf-brain
+github https://api.githubcopilot.com/mcp/ bearer=ghp_...
+files npx -y @modelcontextprotocol/server-filesystem /home/me/Documents
+```
+
+- **A command** (`npx …`, `uvx …`, any program) starts a local server. `NAME=value` words become its environment, typically API keys.
+- **An address** (`https://…`) connects to a remote server over Streamable HTTP. `bearer=…` or `Header=value` words become headers.
+- **Sign-in through a browser (OAuth), as Canva does:** run it through `npx -y mcp-remote <address>`. The first call opens the browser on this computer to sign in, and the sign-in is remembered after that.
+- Every tool call waits for your **Allow** unless the line ends with `noask`.
+- Keys and tokens are stored in the registry only and shown as `•`.
+- `npx` and `uvx` come from `sudo sh deploy/setup-toolbox.sh` (Node.js and uv).
+- **OpenAI** is not an MCP server: add it as an AI provider (worker or verifier chain), see above.
+
+## Documents, OCR, sound and video
+
+The agent knows a toolbox and installs what a task needs. `sudo sh deploy/setup-toolbox.sh` installs it all up front.
+
+| Task | Tools |
+|---|---|
+| OCR, searchable PDF | tesseract (Russian and English), ocrmypdf |
+| PDF: text, pages, merge, split | poppler-utils, qpdf, pypdf |
+| Word, Excel, PowerPoint: read, edit, create, convert | python-docx, openpyxl, python-pptx, LibreOffice headless, pandoc |
+| Images | ImageMagick |
+| Sound and video: cut, join, convert, subtitles, extract audio | ffmpeg, sox; speech to text through the **Speech to text** service |
+
+Examples:
+- "Make /home/me/scan.pdf searchable and pull out the table on page 3 into Excel."
+- "In report.docx replace the company name everywhere, add a chapter from notes.md, save as report-v2.docx and PDF."
+- "Cut the first 30 seconds from video.mp4, add subtitles from speech, compress to 1080p."
+
+## Files: heavy work on the farm
+
+The personal agent decides where to work. Light work runs on your computer. Heavy work goes to the farm with the files: `farm_task` with `send`.
+
+1. Your agent uploads the files to the farm (`PUT /api/v1/brain/files/…`, your key's own folder).
+2. The farm's brain gets the task with the folder of the inputs. It runs the work on the right node (a GPU for video, many threads for batches) and writes results to `out/`.
+3. Your agent downloads `out/` to `/var/lib/pf-registry/brain-files/from-<farm>/<job>/` on your computer and tells you the paths.
+
+Say it plainly, for example: "re-encode these 20 videos to H.265 on the farm, return them here". Big files stream through without being held in memory.
+
 ## Memory between conversations
 
 The agent keeps short facts with the tools `remember` and `forget`: where the NAS is, which editor you like, what it installed. Every new conversation starts with them. **Panel → settings → Memory** shows the list: edit it, or ask "forget …". At most 100 lines; it does not keep secrets on purpose.
@@ -171,6 +217,8 @@ Since the last update it also has memory between conversations, scheduled tasks,
 - memory carried into the next conversation;
 - a scheduled task reported to Telegram;
 - a voice message turned into a task;
-- the browser filling a form in real Chromium.
+- the browser filling a form in real Chromium;
+- a remote MCP server over HTTP with a token (kept, hidden, called);
+- files sent to a farm with a task and the results downloaded back (5 MB check).
 
 Not yet run with real DeepSeek or Telegram, or with real Open WebUI, LibreChat or Chatbox.

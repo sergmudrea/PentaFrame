@@ -5,6 +5,8 @@
 #     sudo sh pxe/setup-pxe.sh SERVER=10.77.0.1 MODE=farm
 #   same LAN as the home router (proxy-DHCP, router untouched):
 #     sudo sh pxe/setup-pxe.sh SERVER=192.168.1.10 MODE=proxy NETWORK=192.168.1.0
+#   only the file server for install-node.sh, no network boot (e.g. a farm in WSL on Windows):
+#     sudo sh pxe/setup-pxe.sh SERVER=192.168.1.10 MODE=http
 #
 # Then build the image into /srv/pf-pxe/http (pxe/build-image.sh OUT=/srv/pf-pxe/http ...),
 # add the printed [pxe] block to /etc/pf/registry.toml, restart pf-registry, and set
@@ -16,10 +18,15 @@ MODE="${MODE:-farm}"
 REGISTRY="${REGISTRY:-https://$SERVER:7700}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
-apt-get install -y dnsmasq ipxe nginx-light
-mkdir -p /srv/pf-pxe/tftp /srv/pf-pxe/http
-cp /usr/lib/ipxe/undionly.kpxe /usr/lib/ipxe/ipxe.efi /srv/pf-pxe/tftp/
-sed -e "s#@PXE@#http://$SERVER:8081#g" "$HERE/boot.ipxe.in" > /srv/pf-pxe/http/boot.ipxe
+if [ "$MODE" = http ]; then
+  apt-get install -y nginx-light
+  mkdir -p /srv/pf-pxe/http
+else
+  apt-get install -y dnsmasq ipxe nginx-light
+  mkdir -p /srv/pf-pxe/tftp /srv/pf-pxe/http
+  cp /usr/lib/ipxe/undionly.kpxe /usr/lib/ipxe/ipxe.efi /srv/pf-pxe/tftp/
+  sed -e "s#@PXE@#http://$SERVER:8081#g" "$HERE/boot.ipxe.in" > /srv/pf-pxe/http/boot.ipxe
+fi
 if [ "$MODE" = proxy ]; then
   : "${NETWORK:?NETWORK=e.g. 192.168.1.0 for proxy mode}"
   sed -e "s#@SERVER@#$SERVER#g" -e "s#@NETWORK@#$NETWORK#g" "$HERE/dnsmasq-pentaframe.conf.in" > /etc/dnsmasq.d/pentaframe.conf
@@ -41,7 +48,7 @@ cp "$HERE/../deploy/pf-agent.service" "$HERE/../deploy/k3s-agent.service" "$HERE
    "$HERE/overlay/etc/systemd/system/pf-usbipd.service" /srv/pf-pxe/http/units/
 cp /etc/pf/ca.crt /srv/pf-pxe/http/ca.crt
 sed -e "s#@SERVER@#$SERVER#g" -e "s#@REGISTRY@#$REGISTRY#g" "$HERE/install-node.sh" > /srv/pf-pxe/http/install-node.sh
-install -m 0644 "$HERE/check-hardware.sh" /srv/pf-pxe/http/check-hardware.sh
+install -m 0644 "$HERE/check-hardware.sh" "$HERE/setup-gpu-node.sh" /srv/pf-pxe/http/
 
 # Plugins for Windows, macOS, FreeBSD (and arm64 Linux for the VM on Apple Silicon):
 # unpack the CI artifact "pentaframe-plugins" into $PLUGINS first.
@@ -56,6 +63,11 @@ fi
 for f in install-host.sh install-host.ps1; do
   sed -e "s#@SERVER@#$SERVER#g" -e "s#@REGISTRY@#$REGISTRY#g" "$HERE/$f" > "/srv/pf-pxe/http/$f"
 done
+if [ "$MODE" = http ]; then
+  systemctl restart nginx
+  echo "file server ready: other computers join with  curl -sfL http://$SERVER:8080/install-node.sh | sudo sh"
+  exit 0
+fi
 systemctl restart nginx dnsmasq
 
 cat <<CFG

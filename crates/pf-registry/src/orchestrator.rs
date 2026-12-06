@@ -88,6 +88,13 @@ pub struct App {
     /// Prefer nodes with a graphics card (soft rule; AI, transcoding).
     #[serde(default)]
     pub prefer_gpu: bool,
+    /// Use a graphics card: "nvidia", "amd" or "intel" (the registry picks one
+    /// for prefer_gpu apps when a node with a ready card exists). Empty: no GPU.
+    #[serde(default)]
+    pub gpu: String,
+    /// Another image per GPU maker ("amd" = "ollama/ollama:rocm").
+    #[serde(default)]
+    pub gpu_images: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub env: std::collections::BTreeMap<String, String>,
     /// Size of /dev/shm (desktops and browsers need more than the default 64 MB).
@@ -261,6 +268,34 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
             }
         }
     }
+    // The graphics card stays in its node: the app is placed on that node and
+    // the card's device files are handed into the container.
+    let mut gpu_runtime = None;
+    match app.gpu.as_str() {
+        "nvidia" => {
+            // nvidia-container-runtime (k3s finds it on the node) mounts the driver and /dev/nvidia*.
+            gpu_runtime = Some("nvidia");
+            let env = container["env"].as_array_mut().unwrap();
+            env.push(json!({ "name": "NVIDIA_VISIBLE_DEVICES", "value": "all" }));
+            env.push(json!({ "name": "NVIDIA_DRIVER_CAPABILITIES", "value": "all" }));
+        }
+        "amd" | "intel" => {
+            // Render nodes (VA-API, Vulkan, OpenCL) and, for AMD compute (ROCm), /dev/kfd.
+            let mut devs = vec!["/dev/dri"];
+            if app.gpu == "amd" {
+                devs.push("/dev/kfd");
+            }
+            for (i, d) in devs.iter().enumerate() {
+                mounts.push(json!({ "name": format!("gpu{i}"), "mountPath": d }));
+                volumes.push(json!({ "name": format!("gpu{i}"), "hostPath": { "path": d } }));
+            }
+            container["securityContext"] = json!({ "privileged": true });
+        }
+        _ => {}
+    }
+    if let Some(img) = app.gpu_images.get(&app.gpu) {
+        container["image"] = json!(img);
+    }
     if !mounts.is_empty() {
         container["volumeMounts"] = json!(mounts);
     }
@@ -283,6 +318,17 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
             }
         }
     });
+    if !app.gpu.is_empty() {
+        let spec = &mut deployment["spec"]["template"]["spec"];
+        // Hard rule: only a node whose card is ready (driver and runtime installed).
+        spec["affinity"]["nodeAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]["nodeSelectorTerms"][0]["matchExpressions"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({ "key": format!("pf/gpu-ready-{}", app.gpu), "operator": "In", "values": ["true"] }));
+        if let Some(rc) = gpu_runtime {
+            spec["runtimeClassName"] = json!(rc);
+        }
+    }
     if app.host_network {
         let spec = &mut deployment["spec"]["template"]["spec"];
         spec["hostNetwork"] = json!(true);
@@ -298,7 +344,13 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
             "ports": [{ "port": app.container_port, "targetPort": app.container_port, "nodePort": app.node_port }]
         }
     });
-    vec![namespace(APPS_NS), deployment, service]
+    let mut out = vec![namespace(APPS_NS)];
+    if gpu_runtime.is_some() {
+        // Newer k3s creates it too; applying it again is harmless.
+        out.push(json!({ "apiVersion": "node.k8s.io/v1", "kind": "RuntimeClass", "metadata": { "name": "nvidia" }, "handler": "nvidia" }));
+    }
+    out.extend([deployment, service]);
+    out
 }
 
 // ---------- jobs ----------
@@ -723,6 +775,18 @@ mod tests {
         let cat = load_catalog(None).unwrap();
         let st = Storage::Nfs { server: "192.168.1.20".into(), path: "/srv/pf".into() };
         let m = app_manifests(cat.iter().find(|a| a.name == "files").unwrap(), "/x", &st);
+        let mut ai = cat.iter().find(|a| a.name == "ai").unwrap().clone();
+        ai.gpu = "nvidia".into();
+        let g = app_manifests(&ai, "/x", &Storage::Local);
+        assert_eq!(g[1]["kind"], "RuntimeClass");
+        let spec = &g[2]["spec"]["template"]["spec"];
+        assert_eq!(spec["runtimeClassName"], "nvidia");
+        assert!(spec["affinity"].to_string().contains("pf/gpu-ready-nvidia"));
+        ai.gpu = "amd".into();
+        let g = app_manifests(&ai, "/x", &Storage::Local);
+        let c = &g[1]["spec"]["template"]["spec"]["containers"][0];
+        assert_eq!(c["image"], "ollama/ollama:rocm");
+        assert!(g[1]["spec"]["template"]["spec"]["volumes"].to_string().contains("/dev/kfd"));
         let spec = &m[1]["spec"]["template"]["spec"];
         assert_eq!(spec["volumes"][0]["nfs"]["server"], "192.168.1.20");
         assert_eq!(spec["containers"][0]["volumeMounts"][0]["subPath"], "files");

@@ -9,5 +9,6 @@ Test bench scripts, all run in CI ([.github/workflows/ci.yml](../.github/workflo
 | [e2e/host-e2e.sh](e2e/host-e2e.sh) | Windows/macOS/FreeBSD hosts with a simulated hypervisor; USB sharing |
 | [e2e/remote-e2e.sh](e2e/remote-e2e.sh) | VPN devices, email settings, generated service passwords |
 | [e2e/brain-e2e.sh](e2e/brain-e2e.sh) | farm brain with a scripted fake AI ([fake-llm.py](e2e/fake-llm.py)) and a fake MCP server ([fake-mcp.py](e2e/fake-mcp.py)) |
-| [e2e/spider-e2e.sh](e2e/spider-e2e.sh) | "spider" mode: provider fallback, panel chat, OpenAI-compatible API, Telegram ([fake-telegram.py](e2e/fake-telegram.py)), memory, schedules, voice, the browser (real Chromium), a standalone agent delegating to a farm |
+| [e2e/usb-boot.sh](e2e/usb-boot.sh) | the USB installer stick in QEMU: installs a blank machine, then boots its disk |
+| [e2e/spider-e2e.sh](e2e/spider-e2e.sh) | "spider" mode: provider fallback, panel chat, OpenAI-compatible API, Telegram ([fake-telegram.py](e2e/fake-telegram.py)), memory, schedules, voice, the browser (real Chromium), a remote MCP server ([fake-mcp-http.py](e2e/fake-mcp-http.py)), files to and from a farm, a standalone agent delegating to a farm |
 | [fake-kubectl.py](fake-kubectl.py) | a tiny kubectl stand-in for leader-election tests |

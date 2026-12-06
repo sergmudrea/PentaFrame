@@ -105,9 +105,13 @@ A node's life: power on → network boot → the registry decides *install* or *
 - **The farm's own subnet** on the station switch: the control node is its router; the home LAN cannot reach in.
 - **Ordinary Linux computers** join with one command; **Reinstall** a node with a button.
 - **Step-by-step BIOS guide** for the first Tiny PC → [docs/first-unit.md](docs/first-unit.md)
+- **USB installer stick** (`pxe/make-usb.sh`) for laptops without Ethernet: installs over Wi-Fi, then hands over to the installed disk.
+- **GPUs inside services:** `setup-gpu-node.sh` installs the driver (NVIDIA, AMD, Intel); Local AI, media and speech services land on the node with the card and get it in their container.
 - **Any hardware** → [docs/any-hardware.md](docs/any-hardware.md): laptops keep working with the lid closed, never sleep, hold the battery at 80% and report power cuts (the battery is the farm's UPS); GPUs are detected and preferred by AI and media services; Raspberry Pi 4/5 and ARM servers join with one command; server NIC firmware is in the image; `check-hardware.sh` tells what a machine can be. Every node shows its kind, ARM64, GPU and battery in the panel.
 
 ### Windows, macOS, FreeBSD
+**Start on a Windows computer** (Home too): one PowerShell line sets up the personal agent or the first control node in WSL2 → [docs/windows.md](docs/windows.md).
+
 A plugin (the agent built for that OS) lists the computer in the panel. Choose **Worker** or **Control**, and the farm runs a small VM on it (Hyper-V, Lima, bhyve) that joins as an ordinary node; **None** gives the computer back to its owner. → [docs/other-os.md](docs/other-os.md)
 
 ### Orchestrator, services, devices
@@ -164,6 +168,9 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 - **Alerts:** "node offline", "power lost / back / battery low" to Telegram and email.
 - **Memory** between conversations, **scheduled tasks** ("03:00 | check the backup") with results in Telegram, **voice messages** (speech to text at home or in the cloud), **its own browser** (headless Chromium; paying, ordering and passwords wait for approval).
 - **Chat keys work with 2FA:** a personal agent hands tasks to a farm whose panel is behind 2FA.
+- **MCP tools from the panel:** local servers (`npx`, `uvx`: ElevenLabs, filesystem…) and remote ones over Streamable HTTP with tokens (GitHub…); OAuth servers such as Canva through `mcp-remote`.
+- **Documents and media:** OCR, PDF, Word/Excel/PowerPoint editing, ffmpeg, speech to text; the agent installs what it needs (`setup-toolbox.sh`).
+- **Files travel with tasks:** your computer sends inputs to the farm, the farm works on the right node (GPU, many threads), results come back.
 
 > The panel speaks **English and Russian** — the **EN / RU** button in its header switches, and the choice is remembered. The farm brain answers in the panel's language; the "farm is online" email comes in both.
 
@@ -179,8 +186,9 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 8. **Chat windows and your PC:** chat keys for Open WebUI & co, a Telegram bot, the personal agent on your computer ([personal-agent.md](docs/personal-agent.md)).
 
 **Only want the AI agent on one computer, no farm?** `sudo sh deploy/install-standalone.sh` — see [personal-agent.md](docs/personal-agent.md).
+**Starting on a Windows laptop?** `irm https://github.com/sergmudrea/pentaframe-pre-model/releases/download/latest/install-windows.ps1 | iex` in PowerShell as administrator — see [windows.md](docs/windows.md).
 
-Binaries and packages: the latest green run on the [Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions) page — `pentaframe-binaries` (Linux agent, registry, .deb), `pentaframe-plugins` (Windows, macOS, FreeBSD, arm64), `node-image`.
+Binaries and packages: the **[latest release](https://github.com/sergmudrea/pentaframe-pre-model/releases/tag/latest)** (rebuilt by every green CI run on main): Linux x86_64/arm64 programs, plugins for Windows/macOS/FreeBSD, the WSL root filesystem, `install-windows.ps1`, checksums. The node image is an artifact of the latest [Actions](https://github.com/sergmudrea/pentaframe-pre-model/actions) run.
 
 ## Documentation
 
@@ -191,6 +199,7 @@ Binaries and packages: the latest green run on the [Actions](https://github.com/
 | [docs/other-os.md](docs/other-os.md) | Windows, macOS, FreeBSD: plugin, roles, VMs |
 | [docs/remote-access.md](docs/remote-access.md) | VPN, "farm is online" email, desktop, RustDesk, USB over IP, RDP |
 | [docs/brain.md](docs/brain.md) | the farm brain: settings, risk rules, nodes, MCP/HexStrike, costs, examples |
+| [docs/windows.md](docs/windows.md) | Windows: from scratch through WSL2 (agent or first control node), or the plugin for an existing farm |
 | [docs/any-hardware.md](docs/any-hardware.md) | laptops, desktops, servers, Raspberry Pi: how each joins, what the farm does for it, the hardware check, the first real launch |
 | [docs/personal-agent.md](docs/personal-agent.md) | personal AI agent on one PC; chat windows (Open WebUI, LibreChat, Chatbox, Telegram); several AI providers; handing work to a farm |
 | [docs/architecture.md](docs/architecture.md) | architecture overview |
@@ -226,7 +235,8 @@ Every push is checked in [GitHub Actions](https://github.com/sergmudrea/pentafra
 - **remote access:** VPN devices, QR, email settings, service passwords, USB sharing;
 - **farm brain:** a scripted fake AI and a fake MCP server — steps, approval, denial, verifier rejection and fix;
 - **spider mode:** provider fallback, panel chat, the OpenAI-compatible API (keys, conversations, streaming, approval by "yes"), Telegram with a fake Bot API (also voice), memory, schedules, the browser in real Chromium, a standalone agent delegating to a farm;
-- **any hardware:** machine kind, GPUs and battery from a simulated `/sys`, node labels, power alerts, the hardware check script;
+- **any hardware:** machine kind, GPUs and battery from a simulated `/sys`, node labels, power alerts, the hardware check script; the USB installer stick booted in QEMU (installs, then boots the disk);
+- **Windows from scratch:** the installers parse in real PowerShell; the WSL root filesystem is built and published;
 - plugin builds on real Windows, macOS, FreeBSD and arm64 Linux; static binaries and .deb packages.
 
 **Not yet run on real hardware** — including Hyper-V/Lima/bhyve, a real router with WireGuard, a real mailbox, USB devices, the real DeepSeek and Telegram, and real chat apps. The first step is a Lenovo M600 following [first-unit.md](docs/first-unit.md).

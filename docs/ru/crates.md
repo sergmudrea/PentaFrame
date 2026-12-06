@@ -33,6 +33,7 @@ pf-agent                                   pf-registry
 | `POST /api/v1/nodes/{id}/role` `{"role":"none|worker|control"}` | роль компьютера с Windows/macOS/FreeBSD (его ВМ) |
 | `POST /api/v1/nodes/{id}/usb` `{"busid","share"}` | раздать USB-устройство узла по сети |
 | `GET /api/v1/brain` · `PUT .../settings` · `POST .../tasks` · `GET .../tasks/{id}` · `POST .../tasks/{id}/approve` `{"allow"}` · `.../cancel` · `POST .../tasks/{id}/message` `{"text"}` | мозг фермы: ИИ-задачи и разговоры (задачи — и по ключу для чата) |
+| `PUT/GET /api/v1/brain/files/{путь}` (админ или ключ для чата) | файлы для задач мозга: загрузить исходники, список папки, скачать результат |
 | `GET/POST /api/v1/chat/keys` · `DELETE .../{name}` · `GET/PUT /api/v1/telegram` · `DELETE /api/v1/telegram/chats/{id}` | окна чата: ключи для чат-приложений, бот Telegram |
 | `GET /v1/models` · `POST /v1/chat/completions` (Bearer `pfk_…`) | OpenAI-совместимый API для Open WebUI, LibreChat, Chatbox и других |
 | `GET /api/v1/remote` · `PUT .../endpoint` · `POST/DELETE .../peers` · `PUT .../notify` · `POST .../notify/test` | удалённый доступ: VPN-устройства, письмо |

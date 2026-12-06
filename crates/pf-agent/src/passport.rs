@@ -130,7 +130,36 @@ pub fn collect() -> Passport {
         arch: std::env::consts::ARCH.into(),
         gpus: gpus(Path::new("/sys/bus/pci/devices")),
         battery: battery_dir().is_some(),
+        gpus_ready: gpus_ready(Path::new("/")),
     }
+}
+
+/// GPU makers whose card containers can use now: NVIDIA needs the driver
+/// (/dev/nvidia0) and nvidia-container-runtime; AMD and Intel a render node.
+pub fn gpus_ready(root: &Path) -> Vec<String> {
+    let mut v = vec![];
+    let runtime = ["usr/bin/nvidia-container-runtime", "usr/local/nvidia/toolkit/nvidia-container-runtime"].iter().any(|p| root.join(p).exists());
+    if root.join("dev/nvidia0").exists() && runtime {
+        v.push("nvidia".to_string());
+    }
+    if let Ok(rd) = fs::read_dir(root.join("sys/class/drm")) {
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if !name.starts_with("renderD") || !root.join("dev/dri").join(&name).exists() {
+                continue;
+            }
+            let maker = match read(e.path().join("device/vendor")).as_deref() {
+                Some("0x1002") => "amd",
+                Some("0x8086") => "intel",
+                _ => continue,
+            };
+            if !v.iter().any(|x| x == maker) {
+                v.push(maker.to_string());
+            }
+        }
+    }
+    v.sort();
+    v
 }
 
 /// Kind of machine from the SMBIOS chassis type (DMI), or "sbc" for boards with a device tree.
@@ -283,6 +312,24 @@ mod tests {
             fs::write(d.join("pci").join(dev).join("vendor"), vendor).unwrap();
         }
         assert_eq!(gpus(&d.join("pci")), vec!["intel".to_string(), "nvidia".to_string()]);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn gpu_readiness() {
+        let d = std::env::temp_dir().join(format!("pf-gpu-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("dev/dri")).unwrap();
+        fs::create_dir_all(d.join("sys/class/drm/renderD128/device")).unwrap();
+        fs::write(d.join("sys/class/drm/renderD128/device/vendor"), "0x8086").unwrap();
+        assert!(gpus_ready(&d).is_empty(), "no device file yet");
+        fs::write(d.join("dev/dri/renderD128"), "").unwrap();
+        assert_eq!(gpus_ready(&d), vec!["intel".to_string()]);
+        fs::write(d.join("dev/nvidia0"), "").unwrap();
+        assert_eq!(gpus_ready(&d), vec!["intel".to_string()], "driver without the container runtime");
+        fs::create_dir_all(d.join("usr/bin")).unwrap();
+        fs::write(d.join("usr/bin/nvidia-container-runtime"), "").unwrap();
+        assert_eq!(gpus_ready(&d), vec!["intel".to_string(), "nvidia".to_string()]);
         let _ = fs::remove_dir_all(&d);
     }
 
