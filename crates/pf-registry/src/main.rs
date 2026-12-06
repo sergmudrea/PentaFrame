@@ -868,6 +868,21 @@ struct SettingsView {
     host_join_unix: Option<String>,
 }
 
+/// Where other computers fetch install-node.sh: [pxe] in registry.toml, or the file server
+/// setup-pxe.sh started on this machine (the ready VM), at the address the panel was opened on.
+fn files_url(st: &AppState, headers: &HeaderMap) -> Option<String> {
+    if let Some(p) = &st.cfg.pxe {
+        return Some(p.image_url.trim_end_matches('/').to_string());
+    }
+    if !std::path::Path::new("/srv/pf-pxe/http/install-node.sh").exists() {
+        return None;
+    }
+    let host = headers.get(axum::http::header::HOST)?.to_str().ok()?;
+    let host = host.rsplit_once(':').map(|(h, _)| h).unwrap_or(host).trim_matches(['[', ']']);
+    let ok = !host.is_empty() && host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c));
+    ok.then(|| format!("http://{host}:8080"))
+}
+
 async fn get_settings(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<SettingsView> {
     require_admin(&st, &headers)?;
     let s = st.settings.read().unwrap().clone();
@@ -883,9 +898,9 @@ async fn get_settings(State(st): State<Shared>, headers: HeaderMap) -> ApiResult
         storage,
         custom_apps: s.custom_apps,
         ca_fingerprint: std::fs::read(&st.cfg.tls.ca_cert).ok().map(|b| hex::encode(Sha256::digest(&b))[..16].to_string()),
-        join_command: st.cfg.pxe.as_ref().map(|p| format!("curl -sfL {}/install-node.sh | sudo sh", p.image_url.trim_end_matches('/'))),
-        host_join_windows: st.cfg.pxe.as_ref().map(|p| format!("irm {}/install-host.ps1 | iex", p.image_url.trim_end_matches('/'))),
-        host_join_unix: st.cfg.pxe.as_ref().map(|p| format!("curl -sfL {}/install-host.sh | sudo sh", p.image_url.trim_end_matches('/'))),
+        join_command: files_url(&st, &headers).map(|u| format!("curl -sfL {u}/install-node.sh | sudo sh")),
+        host_join_windows: files_url(&st, &headers).map(|u| format!("irm {u}/install-host.ps1 | iex")),
+        host_join_unix: files_url(&st, &headers).map(|u| format!("curl -sfL {u}/install-host.sh | sudo sh")),
     }))
 }
 

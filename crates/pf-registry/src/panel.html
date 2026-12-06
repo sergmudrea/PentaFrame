@@ -172,6 +172,16 @@
   .pcs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; } .pcs:empty { display: none; }
   .pcs button { font-size: 12px; padding: 2px 10px; border-radius: 12px; }
   .diskwarn:empty { display: none; }
+  .units { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .unit { text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 12px 14px; cursor: pointer;
+          display: flex; flex-direction: column; gap: 6px; font: inherit; color: inherit; min-height: 150px; }
+  .unit:hover { border-color: var(--act); } .unit.on { border-color: var(--act); box-shadow: 0 0 0 3px var(--act-soft); }
+  .unit .top { display: flex; align-items: center; gap: 8px; } .unit .ic { font-size: 22px; } .unit .nmx { font-weight: 600; font-size: 15px; word-break: break-all; }
+  .unit .sm { font-size: 12px; color: var(--muted); } .unit .lst { font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .unit .lst span { border: 1px solid var(--line); border-radius: 10px; padding: 0 7px; background: var(--field); }
+  .unit .lst span.win { cursor: pointer; border-color: var(--act); }
+  .unit.off { opacity: .6; } .unit .sm { white-space: normal; overflow-wrap: anywhere; }
+  #unitOut { min-height: 90px; max-height: 360px; height: auto; }
   .nm .ren { padding: 0 6px; font-size: 12px; }
   .logbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; } .logbar input { flex: 1; min-width: 200px; } .logbar select, .logbar button { width: auto; flex: 0 0 auto; }
   .loglist { display: flex; flex-direction: column; gap: 6px; }
@@ -293,13 +303,13 @@
     <div class="farmstate"><span class="lamp"></span><span id="mode"></span><br><span id="leader"></span></div>
     <nav class="menu" id="menu" aria-label="Разделы">
       <a href="#assistant" data-go="assistant"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg><span class="lbl" id="navAssistant">Консоль</span><span class="count" id="cntAssistant" hidden></span></a>
-      <a href="#farm" data-go="farm" data-farm><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg><span class="lbl">Ферма</span><span class="count" id="cntFarm" hidden></span></a>
       <a href="#apps" data-go="apps" data-farm><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span class="lbl">Приложения</span></a>
       <a href="#jobs" data-go="jobs" data-farm><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/><path d="M17 15l3 3-3 3"/></svg><span class="lbl">Вычисления</span></a>
       <a href="#devices" data-go="devices" data-farm><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="10" rx="1"/><path d="M9 20h6M12 14v6"/></svg><span class="lbl">Устройства</span></a>
       <a href="#log" data-go="log"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 10h7M9 14h7M9 18h4"/></svg><span class="lbl">Журнал</span></a>
       <a href="#access" data-go="access"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span class="lbl">Доступ</span></a>
       <a href="#settings" data-go="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span class="lbl">Настройки</span></a>
+      <a href="#farm" data-go="farm" data-farm><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg><span class="lbl">Ферма</span><span class="count" id="cntFarm" hidden></span></a>
     </nav>
     <div class="foot">
       <span class="sub" id="updated"></span>
@@ -393,7 +403,14 @@
 
     <!-- ================= Farm ================= -->
     <section class="view" data-view="farm" data-farm hidden>
-      <div class="view-head"><div><h1>Ферма</h1><p>Все компьютеры фермы и их состояние.</p></div></div>
+      <div class="view-head"><div><h1>Ферма</h1><p>Из чего состоит ферма: каждый компьютер, что на нём работает и какие окна открыты. Нажмите на компьютер — под ним появится строка для команд.</p></div></div>
+      <div class="units" id="units"></div>
+      <div class="block" id="unitBox" hidden>
+        <div class="block-head"><h2 id="unitTitle"></h2><p id="unitSub"></p></div>
+        <div id="unitRemote"></div>
+        <pre class="term" id="unitOut"></pre>
+        <form id="unitForm" class="term-in"><span class="mono" id="unitPrompt">›</span><input name="cmd" autocomplete="off" spellcheck="false" placeholder="команда для этого компьютера, Enter — выполнить"><button class="primary" type="submit">Выполнить</button></form>
+      </div>
       <div class="tiles" id="tiles"></div>
       <div class="hint" id="quorum" hidden></div>
       <div class="block">
@@ -761,7 +778,7 @@ const EN = {
   "Хранилище данных приложений": "App data storage", "Общее (NFS{d}): данные переезжают вместе с приложением.": "Shared (NFS{d}): data moves with the app.",
   "Локальный диск узла, на котором работает приложение.": "The local disk of the node running the app.", "Вернуть по умолчанию": "Back to default",
   "Подключить обычный компьютер": "Connect an ordinary computer", "Любой ПК или ноутбук с Linux (Debian/Ubuntu) — выполнить на нём:": "Any PC or laptop with Linux (Debian/Ubuntu) — run on it:",
-  "Сначала настройте сетевую загрузку (pxe/setup-pxe.sh).": "Set up network boot first (pxe/setup-pxe.sh).", "отпечаток центра сертификатов: {f}": "CA fingerprint: {f}",
+  "Файл-сервер фермы ещё не запущен. В консоли:": "The farm's file server is not running yet. In the console:", "отпечаток центра сертификатов: {f}": "CA fingerprint: {f}",
   "Плагин фермы: компьютер появится в списке, а роль («Рабочий» или «Главный») выбирается здесь, в панели. Ферма поднимет на нём небольшую виртуальную машину.": "The farm plugin: the computer appears in the list, and its role (Worker or Control) is chosen here, in the panel. The farm runs a small VM on it.",
   "Windows (PowerShell от администратора; нужна Pro и Hyper-V):": "Windows (PowerShell as administrator; needs Pro and Hyper-V):", "macOS или FreeBSD (Терминал):": "macOS or FreeBSD (Terminal):",
   "Свои приложения в каталоге": "Own apps in the catalog", "Задач нет": "No jobs", "своё приложение": "own app",
@@ -867,6 +884,12 @@ const EN = {
   "Запускаю… (первый раз до пары минут)": "Starting… (the first time up to a couple of minutes)", "Не запустилось: {e}": "Did not start: {e}",
   "Короткое имя для консоли и Telegram: @имя": "A short name for the console and Telegram: @name", "имя": "name", "например laptop": "e.g. laptop", "пусто — убрать": "empty removes it",
   "Теперь в консоли: @{n}": "In the console now: @{n}", "Короткое имя убрано": "Short name removed", "Компьютер оркестратора — всегда @this": "The orchestrator's computer: always @this",
+  "Из чего состоит ферма: каждый компьютер, что на нём работает и какие окна открыты. Нажмите на компьютер — под ним появится строка для команд.": "What the farm is made of: each computer, what runs on it and which windows are open. Click a computer for a command line under it.",
+  "в работе": "running", "подключается": "joining", "диск": "disk", "нагрузка": "load", "потоков": "threads", "открыть окно программы": "open the program's window", "программ и окон нет": "no programs or windows", "Компьютеров пока нет.": "No computers yet.",
+  "откройте RustDesk и введите этот номер": "open RustDesk and enter this number", "Удалённый рабочий стол: mstsc → {a} (через VPN, если вы не дома)": "Remote Desktop: mstsc → {a} (through the VPN when away)",
+  "Это личный компьютер владельца: команды фермы на нём выключены. Чтобы работать в нём отсюда, переустановите на нём плагин фермы с PF_ALLOW_COMMANDS=1. Или подключитесь к его экрану:": "The owner's own computer: farm commands are off there. To work in it from here, reinstall the farm plugin on it with PF_ALLOW_COMMANDS=1. Or connect to its screen:",
+  "Компьютер сейчас не на связи: команды дойдут, когда он вернётся. Разбудить — кнопкой ниже в таблице.": "The computer is offline now: commands reach it when it is back. Wake it with the button in the table below.",
+  "Например: df -h · apt install -y htop · /help — что работает на этом компьютере": "E.g. df -h · apt install -y htop · /help for what works on this computer", "команда для этого компьютера, Enter — выполнить": "a command for this computer, Enter runs it",
   "Обновление": "Updates", "Обновить сейчас": "Update now", "Обновляется…": "Updating…", "Ещё не проверялось": "Not checked yet",
   "Последняя проверка: {w}": "Last check: {w}", "Последняя проверка не удалась: {w}": "Last check failed: {w}", "версия {v}": "version {v}",
   "Журнал последнего обновления": "Log of the last update", "Обновление запущено: программы перезапустятся сами": "Update started: the programs restart by themselves",
@@ -1429,6 +1452,65 @@ document.addEventListener("click", (ev) => {
 });
 let lastNodes = null;
 
+// ---------- the farm as tiles: each computer, what runs on it, its windows; a command line under it ----------
+let unitSel = null, lastApps = [], lastSess = [];
+function renderUnits(nodes, apps, sess) {
+  const el = $("units"); if (!el) return;
+  const list = nodes.filter(n => n.status !== "retired");
+  const icon = n => n.passport.os === "windows" ? "🪟" : n.passport.os === "macos" ? "🍎" : (FORM[n.passport.form] || ["🐧"])[0];
+  el.innerHTML = list.map(n => {
+    const st = n.asleep ? ["s-off", t("спит")] : n.status === "active" ? ["s-active", t("в работе")] : n.status === "pending" || n.status === "approved" ? ["s-pending", t("подключается")] : ["s-off", t(STATUS[n.status] || n.status)];
+    const myApps = apps.filter(a => a.installed && a.node === n.name);
+    const myWins = sess.filter(x => (x.node || "") === n.name || (!x.node && n.control === "control"));
+    const d = n.disk ? ` · ${t("диск")} ${Math.round((n.disk.total_mb - n.disk.free_mb) * 100 / Math.max(1, n.disk.total_mb))}%` : "";
+    return `<button type="button" class="unit ${unitSel === n.node_id ? "on" : ""} ${n.status === "active" ? "" : "off"}" data-unit="${esc(n.node_id)}">
+      <div class="top"><span class="ic">${icon(n)}</span><span class="nmx">@${esc(n.label || n.name)}${n.control === "control" ? " ★" : ""}</span></div>
+      <span class="badge ${st[0]}">${esc(st[1])}</span>
+      <div class="sm">${n.passport.cpu_threads} ${t("потоков")} · ${(n.passport.ram_mb / 1024).toFixed(0)} ${t("ГБ")}${d}${n.load1 != null && n.status === "active" ? ` · ${t("нагрузка")} ${Math.min(100, Math.round(100 * n.load1 / n.passport.cpu_threads))}%` : ""}</div>
+      ${myApps.length ? `<div class="lst">${myApps.map(a => `<span title="${esc(t(a.ready ? "работает" : "запускается"))}">${a.ready ? "✅" : "⏳"} ${esc(lang === "ru" && a.title_ru ? a.title_ru : a.title)}</span>`).join("")}</div>` : ""}
+      ${myWins.length ? `<div class="lst">${myWins.map(x => `<span class="win" data-openwin="${esc(x.id)}" data-node="${esc(x.node || "-")}" title="${esc(t("открыть окно программы"))}">🪟 ${esc(x.title)}${x.finished ? " ✓" : ""}</span>`).join("")}</div>` : ""}
+      ${n.passport.rustdesk_id ? `<div class="sm">RustDesk ${esc(n.passport.rustdesk_id)}</div>` : ""}
+      ${!myApps.length && !myWins.length ? `<div class="sm">${t("программ и окон нет")}</div>` : ""}
+    </button>`;
+  }).join("") || `<p class="sub">${t("Компьютеров пока нет.")}</p>`;
+  if (unitSel) showUnit(unitSel, false);
+}
+function showUnit(id, fresh) {
+  const n = (lastNodes || []).find(x => x.node_id === id); if (!n) { $("unitBox").hidden = true; return; }
+  const name = n.label || n.name, box = $("unitBox");
+  box.hidden = false;
+  $("unitTitle").textContent = "@" + name + (n.label ? " · " + n.name : "");
+  $("unitSub").textContent = `${n.passport.vendor || ""} ${n.passport.model || ""} · ${n.passport.cpu_model || ""} · ${n.ip || n.address || ""}`;
+  $("unitPrompt").textContent = "@" + name + " ›";
+  const takes = !n.host || n.accepts_commands;
+  const remote = [];
+  if (n.passport.rustdesk_id) remote.push(`RustDesk ID <b class="mono" style="user-select:all">${esc(n.passport.rustdesk_id)}</b> — ${t("откройте RustDesk и введите этот номер")}`);
+  if (n.passport.os === "windows") remote.push(t("Удалённый рабочий стол: mstsc → {a} (через VPN, если вы не дома)", { a: esc(n.ip || n.address || n.name) }));
+  if (!takes) remote.unshift(t("Это личный компьютер владельца: команды фермы на нём выключены. Чтобы работать в нём отсюда, переустановите на нём плагин фермы с PF_ALLOW_COMMANDS=1. Или подключитесь к его экрану:"));
+  else if (n.status !== "active") remote.unshift(t("Компьютер сейчас не на связи: команды дойдут, когда он вернётся. Разбудить — кнопкой ниже в таблице."));
+  $("unitRemote").innerHTML = remote.length ? `<div class="hint">${remote.map(r => `<div>${r}</div>`).join("")}</div>` : "";
+  $("unitForm").hidden = !takes; $("unitOut").hidden = !takes;
+  if (fresh) { $("unitOut").textContent = t("Например: df -h · apt install -y htop · /help — что работает на этом компьютере"); $("unitForm").elements.cmd.focus(); }
+}
+document.addEventListener("click", (ev) => {
+  const w = ev.target.closest("[data-openwin]");
+  if (w) { ev.stopPropagation(); go("assistant"); renderPrograms().then(() => { openWin(w.dataset.openwin, w.dataset.node); $("progWin").scrollIntoView({ block: "center" }); }); return; }
+  const u = ev.target.closest("[data-unit]"); if (!u) return;
+  unitSel = u.dataset.unit; document.querySelectorAll(".unit").forEach(x => x.classList.toggle("on", x === u));
+  showUnit(unitSel, true); $("unitBox").scrollIntoView({ block: "nearest", behavior: "smooth" });
+});
+$("unitForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const n = (lastNodes || []).find(x => x.node_id === unitSel); if (!n) return;
+  const cmd = ev.target.elements.cmd.value.trim(); if (!cmd) return;
+  const line = `@${n.label || n.name} ${cmd}`, out = $("unitOut");
+  out.textContent += (out.textContent ? "\n\n" : "") + "› " + cmd + "\n…";
+  ev.target.elements.cmd.value = "";
+  try { const r = await api("/console", { method: "POST", body: JSON.stringify({ text: line, lang }) }); out.textContent = out.textContent.replace(/…$/, "") + (r && r.text || ""); }
+  catch (e) { out.textContent = out.textContent.replace(/…$/, "") + "⚠️ " + e.message; }
+  out.scrollTop = out.scrollHeight;
+});
+
 // ---------- short names for computers: "@laptop" instead of "@pf-virtualbox-15704f" ----------
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-rename]");
@@ -1555,12 +1637,12 @@ function renderSettings(st) {
       ${st.storage_device ? `<div class="row"><span></span><button data-act="usestorage" data-dev="">Вернуть по умолчанию</button></div>` : ""}</div>
     <div class="card"><h3>Подключить обычный компьютер</h3>
       <p>Любой ПК или ноутбук с Linux (Debian/Ubuntu) — выполнить на нём:</p>
-      ${st.join_command ? `<code class="cmd">${esc(st.join_command)}</code>` : `<p class="sub">Сначала настройте сетевую загрузку (pxe/setup-pxe.sh).</p>`}
+      ${st.join_command ? `<code class="cmd">${esc(st.join_command)}</code>` : `<p class="sub">Файл-сервер фермы ещё не запущен. В консоли: <span class="mono">@this sh /opt/pentaframe/pxe/setup-pxe.sh SERVER=${esc(location.hostname)} MODE=http</span></p>`}
       <p class="sub mono">${t("отпечаток центра сертификатов: {f}", { f: esc(st.ca_fingerprint || "—") })}</p></div>
     <div class="card"><h3>Windows, macOS, FreeBSD</h3>
       <p>Плагин фермы: компьютер появится в списке, а роль («Рабочий» или «Главный») выбирается здесь, в панели. Ферма поднимет на нём небольшую виртуальную машину.</p>
       ${st.host_join_windows ? `<p class="sub">Windows (PowerShell от администратора; нужна Pro и Hyper-V):</p><code class="cmd">${esc(st.host_join_windows)}</code>
-      <p class="sub">macOS или FreeBSD (Терминал):</p><code class="cmd">${esc(st.host_join_unix)}</code>` : `<p class="sub">Сначала настройте сетевую загрузку (pxe/setup-pxe.sh).</p>`}</div>
+      <p class="sub">macOS или FreeBSD (Терминал):</p><code class="cmd">${esc(st.host_join_unix)}</code>` : `<p class="sub">Файл-сервер фермы ещё не запущен. В консоли: <span class="mono">@this sh /opt/pentaframe/pxe/setup-pxe.sh SERVER=${esc(location.hostname)} MODE=http</span></p>`}</div>
     ${own ? `<div class="card"><h3>Свои приложения в каталоге</h3><p>${own}</p></div>` : ""}`;
 }
 
@@ -1589,7 +1671,8 @@ async function refresh() {
     }
     const [c, n, a, j, l, st] = await Promise.all([api("/cluster"), api("/nodes"), api("/apps"), api("/jobs"), api("/leader"), api("/settings")]);
     renderTiles(c); renderNodes(n); renderUsb(n); renderApps(a); renderJobs(j); renderSettings(st);
-    lastNodes = n; renderPcs(n); renderDiskWarn(n);
+    lastNodes = n; lastApps = a; renderPcs(n); renderDiskWarn(n);
+    if (!document.querySelector('.view[data-view="farm"]').hidden) { try { lastSess = (await api("/sessions")).sessions || []; } catch (e) {} renderUnits(n, a, lastSess); }
     if (!document.querySelector('.view[data-view="log"]').hidden && !$("logQ").value) renderLog();
     const controls = renderControl(n);
     $("leader").textContent = l.ha ? t("главных: {n}, решает {l}", { n: controls, l: l.leader_id || "—" }) : t("один управляющий узел");
@@ -2131,6 +2214,7 @@ function go(v) {
   try { localStorage.setItem("pf_view", v); } catch (e) {}
   if (v === "assistant" && token) renderPrograms(); else if (v !== "assistant") clearInterval(progTimer);
   if (v === "log" && token) renderLog();
+  if (v === "farm" && token && lastNodes) api("/sessions").then(r => { lastSess = (r && r.sessions) || []; renderUnits(lastNodes, lastApps, lastSess); }).catch(() => renderUnits(lastNodes, lastApps, []));
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
 }
 function firstView() { let v = location.hash.slice(1); if (!v) { try { v = localStorage.getItem("pf_view") || ""; } catch (e) {} } return v; }

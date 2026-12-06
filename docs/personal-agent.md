@@ -53,6 +53,10 @@ The panel's main page is the **farm console**, and the Telegram bot reads lines 
 
 Text with Cyrillic letters always goes to the AI ("ip адрес фермы?" is a question, not the `ip` program). Computer commands and farm commands work with no AI connected. In Telegram every computer command asks for a fresh 2FA code; the panel is already signed in. Windows and Mac computers take commands only when their owner allowed it ([remote-access.md](remote-access.md#6-windows-computers-of-the-farm)).
 
+### The farm at a glance
+
+Panel → **Farm** (at the bottom of the menu): a tile per computer with its state, load and disk, the apps running on it and its program windows (click one to open it). Click a tile and a command line for that computer opens under the tiles; for a Windows or Mac computer that does not take commands, it shows how to reach its screen instead (RustDesk ID, Remote Desktop).
+
 ### The log
 
 Everything sent from the panel console and from Telegram is kept with its answer: when, from where (panel or which chat), where it went (farm, which computer, the AI), the reply and whether it worked (✅/❌; an AI task shows how it ended and opens with its steps). Panel buttons that change something (install an app, save settings, node buttons) are there too. Keys, tokens and 2FA codes are masked before anything is written.
