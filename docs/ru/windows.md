@@ -50,6 +50,8 @@ $env:PF_MODE='farm'; irm https://github.com/sergmudrea/PentaFrame/releases/downl
 - Ферма в WSL не раздаёт загрузку по сети другим машинам. Они вступают через `install-node.sh`, установочную флешку ([any-hardware.md](any-hardware.md#установочная-флешка)) или плагин.
 - k3s внутри WSL встречается реже, чем на чистом Debian. Если ферма ведёт себя странно, надёжный путь — отдельная Linux-машина главным узлом, а компьютер с Windows вступает рабочим.
 
+**Лог:** каждый шаг, каждая команда и всё, что напечатано, включая установку внутри Linux, пишутся в `%ProgramData%\Pentaframe\logs\install-windows-<дата>.log`. Если что-то не так, присылай его.
+
 Удаление: `wsl --unregister Pentaframe` и `Unregister-ScheduledTask -TaskName 'PENTAFRAME (WSL)'`.
 
 ## 2. В готовую ферму: плагин (`install-host.ps1`, Hyper-V)

@@ -7,102 +7,188 @@
 #   irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.ps1 | iex
 # Options: $env:PF_HYPERVISOR = 'virtualbox' | 'vmware'; $env:PF_VM_RAM_MB, $env:PF_VM_CPUS.
 # Remove (VirtualBox): VBoxManage unregistervm PENTAFRAME --delete
+# Every step and everything printed goes to %USERPROFILE%\PENTAFRAME-VM\logs\install-vm-<date>.log
 
 $ErrorActionPreference = 'Stop'
 $Rel = 'https://github.com/sergmudrea/PentaFrame/releases/download/latest'
 $Dir = Join-Path $env:USERPROFILE 'PENTAFRAME-VM'
 $Name = 'PENTAFRAME'
+$LogDir = Join-Path $Dir 'logs'
+$LogName = 'install-vm'
+
+# --- Log: everything this script does and prints goes to a log file as well. ---
+$ProgressPreference = 'SilentlyContinue'   # the progress bar makes downloads in Windows PowerShell 10x slower
+New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+$Log = Join-Path $LogDir ("$LogName-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
+try { Start-Transcript -Path $Log -Force | Out-Null } catch { Write-Warning "no transcript: $_" }
+$script:t0 = Get-Date
+function Step([string]$msg) { Write-Host ('[{0:HH:mm:ss} +{1,4:N0}s] {2}' -f (Get-Date), ((Get-Date) - $script:t0).TotalSeconds, $msg) }
+# Run a program, show and log every line it prints (stdout and stderr), fail on a non-zero exit code.
+function Run([string]$exe, [string[]]$argv, [switch]$NoThrow) {
+  Step ("> " + (Split-Path $exe -Leaf) + ' ' + ($argv -join ' '))
+  $global:LASTEXITCODE = 0
+  $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { & $exe @argv 2>&1 | ForEach-Object { Write-Host "    $(("$_") -replace "`0", '')" } } finally { $ErrorActionPreference = $eap }
+  $code = $global:LASTEXITCODE
+  if ($code) { Step "  exit code $code"; if (-not $NoThrow) { throw "$(Split-Path $exe -Leaf) failed (exit $code)" } }
+}
+function Download([string]$url, [string]$file) {
+  Step "download $url"
+  Invoke-WebRequest -UseBasicParsing $url -OutFile $file
+  Step ('  {0:N0} MB -> {1}' -f ((Get-Item $file).Length / 1MB), $file)
+}
+Step "log: $Log"
+Step ("Windows {0}, PowerShell {1}, user {2}\{3}, computer {4}" -f [Environment]::OSVersion.Version, $PSVersionTable.PSVersion, $env:USERDOMAIN, $env:USERNAME, $env:COMPUTERNAME)
+
+try {
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { throw 'Run PowerShell as administrator' }
-New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 
+Step '1/6 hypervisor'
 function Find-First([string[]]$paths) { foreach ($p in $paths) { if ($p -and (Test-Path $p)) { return $p } }; return $null }
 $vbox = Find-First @("$env:ProgramFiles\Oracle\VirtualBox\VBoxManage.exe", "$env:VBOX_MSI_INSTALL_PATH\VBoxManage.exe")
 $vmrun = Find-First @("${env:ProgramFiles(x86)}\VMware\VMware Workstation\vmrun.exe", "$env:ProgramFiles\VMware\VMware Workstation\vmrun.exe",
                       "${env:ProgramFiles(x86)}\VMware\VMware Player\vmrun.exe", "$env:ProgramFiles\VMware\VMware Player\vmrun.exe")
+Step "  VirtualBox: $(if ($vbox) { $vbox } else { 'not found' }); VMware: $(if ($vmrun) { $vmrun } else { 'not found' })"
 $hv = $env:PF_HYPERVISOR
 if (-not $hv) { $hv = if ($vbox) { 'virtualbox' } elseif ($vmrun) { 'vmware' } else { 'virtualbox' } }
 if ($hv -eq 'virtualbox' -and -not $vbox) {
   if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw 'Install VirtualBox (virtualbox.org) or VMware Workstation, then run this again.' }
-  Write-Host 'installing VirtualBox...'
-  winget install -e --id Oracle.VirtualBox --accept-package-agreements --accept-source-agreements --silent
+  Step 'installing VirtualBox...'
+  Run 'winget' @('install', '-e', '--id', 'Oracle.VirtualBox', '--accept-package-agreements', '--accept-source-agreements', '--silent')
   $vbox = Find-First @("$env:ProgramFiles\Oracle\VirtualBox\VBoxManage.exe")
   if (-not $vbox) { throw 'VirtualBox did not install; install it from virtualbox.org and run this again.' }
 }
 if ($hv -eq 'vmware' -and -not $vmrun) { throw 'VMware Workstation/Player not found.' }
-Write-Host "PENTAFRAME ready farm VM with $hv"
+if ($hv -eq 'virtualbox') { Run $vbox @('--version') } else { Step "  vmrun: $vmrun" }
+Step "PENTAFRAME ready farm VM with $hv"
 
 # Half of this computer for the farm (4..16 GB, 2+ threads); adjustable later.
 $ramMb = [int]((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1MB)
 $mem = if ($env:PF_VM_RAM_MB) { [int]$env:PF_VM_RAM_MB } else { [Math]::Min(16384, [Math]::Max(4096, [int]($ramMb / 2))) }
 $cpus = if ($env:PF_VM_CPUS) { [int]$env:PF_VM_CPUS } else { [Math]::Max(2, [int]([Environment]::ProcessorCount / 2)) }
+Step "  this computer: $ramMb MB RAM, $([Environment]::ProcessorCount) threads; VM gets $mem MB, $cpus threads"
 
+Step '2/6 admin token'
 $tokenFile = Join-Path $Dir 'admin-token.txt'
-if (Test-Path $tokenFile) { $token = (Get-Content $tokenFile -Raw).Trim() } else {
+if (Test-Path $tokenFile) { $token = (Get-Content $tokenFile -Raw).Trim(); Step "  kept the existing $tokenFile" } else {
   $b = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
   $token = -join ($b | ForEach-Object { $_.ToString('x2') })
   Set-Content -Path $tokenFile -Value $token -Encoding ascii
+  Step "  new token written to $tokenFile"
 }
 
+Step '3/6 VM disk'
 $vmdk = Join-Path $Dir 'pentaframe.vmdk'
 if (-not (Test-Path $vmdk)) {
   $zip = Join-Path $Dir 'pentaframe-vm.zip'
-  Write-Host 'downloading the farm VM (about 500 MB)...'
-  Invoke-WebRequest -UseBasicParsing "$Rel/pentaframe-vm.zip" -OutFile $zip
+  Step 'downloading the farm VM (about 500 MB)...'
+  Download "$Rel/pentaframe-vm.zip" $zip
+  Step "unpacking $zip"
   Expand-Archive -Path $zip -DestinationPath $Dir -Force
   Remove-Item $zip
 }
+Step ('  disk: {0} ({1:N0} MB)' -f $vmdk, ((Get-Item $vmdk).Length / 1MB))
 
+Step '4/6 network'
 # The network card the computer uses for the internet: the VM is bridged to it.
 $idx = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex
 $nic = Get-NetAdapter -InterfaceIndex $idx
-Write-Host "network: $($nic.Name) ($($nic.InterfaceDescription)); VM: $mem MB, $cpus threads"
+$ip = (Get-NetIPAddress -InterfaceIndex $idx -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1).IPAddress
+Step "  card: $($nic.Name) ($($nic.InterfaceDescription)), $($nic.LinkSpeed), this computer $ip"
+if ($nic.InterfaceDescription -match 'Wireless|Wi-?Fi|WLAN|802\.11') { Step '  note: Wi-Fi. Bridging over Wi-Fi works on most routers; if the VM gets no address, use a cable or tell us in an issue.' }
 
+Step '5/6 create and start the VM'
 if ($hv -eq 'virtualbox') {
-  $exists = (& $vbox list vms) -match "`"$Name`""
+  $vms = & $vbox list vms 2>&1
+  $vms | ForEach-Object { Write-Host "    $_" }
+  $exists = $vms -match "`"$Name`""
   if (-not $exists) {
-    & $vbox createvm --name $Name --ostype Debian_64 --register --basefolder $Dir | Out-Null
-    & $vbox modifyvm $Name --memory $mem --cpus $cpus --firmware bios --ioapic on --graphicscontroller vmsvga --vram 16 `
-      --nic1 bridged --bridgeadapter1 $nic.InterfaceDescription --nictype1 82540EM
-    & $vbox storagectl $Name --name SATA --add sata --controller IntelAhci --portcount 1
-    & $vbox storageattach $Name --storagectl SATA --port 0 --device 0 --type hdd --medium $vmdk
+    Run $vbox @('createvm', '--name', $Name, '--ostype', 'Debian_64', '--register', '--basefolder', $Dir)
+    Run $vbox @('modifyvm', $Name, '--memory', "$mem", '--cpus', "$cpus", '--firmware', 'bios', '--ioapic', 'on', '--graphicscontroller', 'vmsvga', '--vram', '16',
+      '--nic1', 'bridged', '--bridgeadapter1', $nic.InterfaceDescription, '--nictype1', '82540EM',
+      '--uart1', '0x3F8', '4', '--uartmode1', 'file', (Join-Path $LogDir 'vm-console.log'))
+    Run $vbox @('storagectl', $Name, '--name', 'SATA', '--add', 'sata', '--controller', 'IntelAhci', '--portcount', '1')
+    Run $vbox @('storageattach', $Name, '--storagectl', 'SATA', '--port', '0', '--device', '0', '--type', 'hdd', '--medium', $vmdk)
     # The admin token reaches the VM as its BIOS serial number (read once on first boot).
+    Step '> VBoxManage setextradata PENTAFRAME DmiSystemSerial pftoken-<token>'
     & $vbox setextradata $Name 'VBoxInternal/Devices/pcbios/0/Config/DmiSystemSerial' "pftoken-$token"
+    if ($LASTEXITCODE) { throw "VBoxManage setextradata failed (exit $LASTEXITCODE)" }
+  } else { Step "  VM $Name already exists" }
+  $info = & $vbox showvminfo $Name --machinereadable
+  $state = $info -match '^VMState='
+  Step "  $state"
+  if ("$state" -notmatch 'running' -and -not ($info -match '^uartmode1="file')) {
+    # VMs made by an older installer: send their console to the log too.
+    Run $vbox @('modifyvm', $Name, '--uart1', '0x3F8', '4', '--uartmode1', 'file', (Join-Path $LogDir 'vm-console.log')) -NoThrow
   }
-  & $vbox startvm $Name --type headless
+  if ("$state" -notmatch 'running') { Run $vbox @('startvm', $Name, '--type', 'headless') }
   $start = "startvm $Name --type headless"
   $exe = $vbox
+  $mac = ((& $vbox showvminfo $Name --machinereadable) -match '^macaddress1=') -replace '^macaddress1="?|"$', ''
 } else {
   $vmx = Join-Path $Dir 'pentaframe.vmx'
-  $c = Get-Content $vmx | Where-Object { $_ -notmatch '^(memsize|numvcpus|guestinfo\.pf_token) =' }
+  $c = Get-Content $vmx | Where-Object { $_ -notmatch '^(memsize|numvcpus|guestinfo\.pf_token|serial0\.\w+) =' }
   $c += "memsize = `"$mem`""; $c += "numvcpus = `"$cpus`""; $c += "guestinfo.pf_token = `"$token`""
+  $c += 'serial0.present = "TRUE"'; $c += 'serial0.fileType = "file"'; $c += "serial0.fileName = `"$(Join-Path $LogDir 'vm-console.log')`""
   Set-Content -Path $vmx -Value $c -Encoding ascii
+  Step "  wrote $vmx (token hidden)"
   $type = if ($vmrun -match 'Player') { 'player' } else { 'ws' }
-  & $vmrun -T $type start $vmx nogui
+  Run $vmrun @('-T', $type, 'start', $vmx, 'nogui')
   $start = "-T $type start `"$vmx`" nogui"
   $exe = $vmrun
+  $mac = ''
 }
+Step "  VM console output (its boot and first setup) is logged to $(Join-Path $LogDir 'vm-console.log')"
 
+Step '6/6 start with Windows, wait for the farm'
 # Start the VM with Windows (at your login).
 $action = New-ScheduledTaskAction -Execute $exe -Argument $start
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
 Register-ScheduledTask -TaskName 'PENTAFRAME VM' -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+Step "  scheduled task 'PENTAFRAME VM' starts it at logon"
 # A farm must not sleep on mains power.
-powercfg /change standby-timeout-ac 0
+Run 'powercfg' @('/change', 'standby-timeout-ac', '0')
 
-Write-Host 'the VM is setting itself up (first start: 5-15 minutes, it downloads cluster images)...'
+Step 'the VM is setting itself up (first start: 5-15 minutes, it downloads cluster images)...'
 $url = 'https://pentaframe.local:7700/'
-$ok = $false
+function Find-VmIp {
+  if (-not $mac) { return $null }
+  $m = ($mac -replace '(..)(?!$)', '$1-').ToUpper()
+  (Get-NetNeighbor -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.LinkLayerAddress -eq $m } | Select-Object -First 1).IPAddress
+}
+$ok = $false; $vmIp = $null; $last = ''
 for ($i = 0; $i -lt 180; $i++) {
-  & curl.exe -sk -o NUL -m 5 "${url}healthz"
+  & curl.exe -sk -o NUL -m 5 "${url}healthz" 2>$null
   if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+  if (-not $vmIp) { $vmIp = Find-VmIp; if ($vmIp) { Step "  the VM has address $vmIp (MAC $mac)" } }
+  if ($vmIp) {
+    & curl.exe -sk -o NUL -m 5 "https://${vmIp}:7700/healthz" 2>$null
+    if ($LASTEXITCODE -eq 0) { $ok = $true; $url = "https://${vmIp}:7700/"; Step '  the panel answers by IP; the name pentaframe.local does not resolve on this computer'; break }
+  }
+  $cons = Join-Path $LogDir 'vm-console.log'
+  if ($i % 12 -eq 0) {
+    $tail = if (Test-Path $cons) { (Get-Content $cons -Tail 1 -ErrorAction SilentlyContinue) -replace '\x1b\[[0-9;]*[A-Za-z]', '' } else { '' }
+    $msg = "  waiting... $([int]($i * 5 / 60)) min" + $(if ($tail -and $tail -ne $last) { " | VM: $tail" } else { '' })
+    $last = $tail; Step $msg
+  }
   Start-Sleep -Seconds 5
 }
 Write-Host ''
-if ($ok) { Write-Host "PENTAFRAME farm is ready: $url" } else {
-  Write-Host 'Still starting. In a few minutes open https://pentaframe.local:7700/'
-  Write-Host '(if that name does not open: the VM runs without a window; open VirtualBox or VMware, select PENTAFRAME and choose Show: its screen prints the address. Or look for "pentaframe" in your router).'
+if ($ok) { Step "PENTAFRAME farm is ready: $url" } else {
+  Step 'Still starting. In a few minutes open https://pentaframe.local:7700/'
+  if ($vmIp) { Step "  or by address: https://${vmIp}:7700/" }
+  Step '(if that does not open: the VM runs without a window; open VirtualBox or VMware, select PENTAFRAME and choose Show: its screen prints the address. Or look for "pentaframe" in your router).'
 }
-Write-Host "  Admin token: $token   (also in $tokenFile)"
-Write-Host '  Other computers join with the command in the panel (Farm settings); this one already lends the farm its VM.'
+Step "  Admin token: $token   (also in $tokenFile)"
+Step '  Other computers join with the command in the panel (Farm settings); this one already lends the farm its VM.'
+} catch {
+  Step "FAILED: $($_.Exception.Message)"
+  Step "  at: $($_.InvocationInfo.PositionMessage -replace "`r?`n", ' ')"
+  Step "Send this log when asking for help: $Log"
+  throw
+} finally {
+  Step "log saved: $Log"
+  try { Stop-Transcript | Out-Null } catch { }
+}

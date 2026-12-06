@@ -50,6 +50,8 @@ In farm mode the installer also stops the computer from sleeping on mains power 
 - A WSL farm does not do network boot for other machines. They join with `install-node.sh`, the USB stick ([any-hardware.md](any-hardware.md#usb-installer-stick)) or the plugin.
 - k3s inside WSL is less common than on plain Debian. If the farm misbehaves, a spare Linux machine as the control node is the reliable path; the Windows computer then joins as a worker.
 
+**Log:** every step, every command and everything printed, including the setup inside Linux, go to `%ProgramData%\Pentaframe\logs\install-windows-<date>.log`. Send it when asking for help.
+
 Remove: `wsl --unregister Pentaframe` and `Unregister-ScheduledTask -TaskName 'PENTAFRAME (WSL)'`.
 
 ## 2. Joining an existing farm: the plugin (`install-host.ps1`, Hyper-V)

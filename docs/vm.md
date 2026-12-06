@@ -50,6 +50,7 @@ The browser warns about the certificate (the farm's own CA). Open it anyway, or 
 
 ## Good to know
 
+- **Logs.** Every step of the installer, every command it runs and everything they print go to `%USERPROFILE%\PENTAFRAME-VM\logs\install-vm-<date>.log` (`~/PENTAFRAME-VM/logs/` on Linux/macOS). The VM's own screen (boot and first setup) is written to `logs\vm-console.log`, and the installer shows its latest line while it waits. Send both files when asking for help.
 - **The VM runs while the computer runs.** For a farm that is always on, make two other machines control nodes later (three in total, in the panel): then the farm keeps working with the VM switched off.
 - **Wi-Fi bridging works** for the VM itself. Other machines still need a cable for network boot.
 - **Apple Silicon Macs** cannot run this x86 VM. Use the agent ([personal-agent.md](personal-agent.md)) and a Linux/Windows machine as the control node.
