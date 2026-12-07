@@ -52,6 +52,7 @@ CFG
 mkdir -p "$W/dry"
 $B/pf-registry -c "$W/reg.toml" > "$W/reg.log" 2>&1 &
 for i in $(seq 1 30); do curl -sf $R/healthz >/dev/null && break; sleep 0.3; done
+curl -sf $R/healthz >/dev/null || fail "the registry did not start"
 
 conf() { # private key, address, allowed
   printf '[Interface]\nPrivateKey = %s\nAddress = %s\nDNS = 10.99.0.1\nPostUp = touch %s/pwned\n\n[Peer]\nPublicKey = %s\nEndpoint = 10.200.0.2:51999\nAllowedIPs = %s\nPersistentKeepalive = 5\n' "$1" "$2" "$W" "$PUB" "$3"
@@ -60,7 +61,7 @@ body() { python3 -c 'import json,sys; print(json.dumps({"config": sys.stdin.read
 
 echo "== pentest point: Kali/Parrot go out only through it"
 conf "$CK" 10.99.0.2/32 0.0.0.0/0 | body test-provider > "$W/pt.json"
-curl -sf -X PUT -H "$A" -H "$J" --data @"$W/pt.json" $R/api/v1/vpn/pentest | tee "$W/out" | grep -q 'up: pentest point' || fail "pentest point up: $(cat $W/out)"
+curl -s -X PUT -H "$A" -H "$J" --data @"$W/pt.json" $R/api/v1/vpn/pentest > "$W/out"; grep -q 'up: pentest point' "$W/out" || fail "pentest point up: $(cat $W/out)"
 [ -e "$W/pwned" ] && fail "PostUp from an uploaded config must never run"
 ip netns exec pfpt ping -c1 -W3 10.99.0.1 >/dev/null || fail "through the tunnel to the provider"
 [ "$(ip -n pfpt -o link show | awk -F': ' '{print $2}' | cut -d@ -f1 | sort | tr '\n' ' ')" = "lo pfpt " ] || fail "the namespace has only the tunnel: $(ip -n pfpt -o link show)"
@@ -79,7 +80,7 @@ pass "pentest point off"
 
 echo "== farm point (routed here only to the provider's network)"
 conf "$CK2" 10.99.0.3/32 10.99.0.0/24 | body test-farm > "$W/farm.json"
-curl -sf -X PUT -H "$A" -H "$J" --data @"$W/farm.json" $R/api/v1/vpn/farm | tee "$W/out" | grep -q 'up: wireguard' || fail "farm point up: $(cat $W/out)"
+curl -s -X PUT -H "$A" -H "$J" --data @"$W/farm.json" $R/api/v1/vpn/farm > "$W/out"; grep -q 'up: wireguard' "$W/out" || fail "farm point up: $(cat $W/out)"
 ping -c1 -W3 10.99.0.1 >/dev/null || fail "the main computer reaches the provider's network through the farm point"
 curl -sf -H "$A" $R/api/v1/vpn | grep -q '"name":"test-farm"' || fail "the farm point is recorded"
 curl -sf -X DELETE -H "$A" $R/api/v1/vpn/farm >/dev/null
