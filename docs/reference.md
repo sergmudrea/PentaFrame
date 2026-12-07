@@ -163,17 +163,16 @@ What the farm does by itself and what is on, in one place (section 18): switches
 
 The same rules for the panel console, the Farm tiles and the Telegram bot.
 
+Four kinds of line; the computer always goes first:
+
 | You type | Goes to | Example |
 |---|---|---|
-| `/command` | the farm | `/help`, `/status`, `/apps`, `/install files` |
-| `/command @name` | the farm, on that computer | `/install files @pc1`, `/run @pc1 htop`, `/shell kali @pc1` |
-| a Linux/Windows command | the main computer (by its first word: `ls`, `df`, `apt`, `ping`, `nmap`, `ipconfig`, `Get-Process`… ~150 words) | `df -h`, `man ls` |
-| `/program …` (not a farm command) | the main computer | `/apt install htop` |
-| `$ anything` / `! anything` | the main computer, no guessing | `$ ./backup.sh` |
-| `@name command` / `@name /command` | that computer | `@pc1 apt install -y nmap`, `@laptop dir C:\` |
-| `@name` / `@name /help` | about that computer: system, memory, disk, examples | `@pc1 /help` |
-| `@this …` (also `@main`, `@orchestrator`) | the orchestrator's own computer | `@this df -h` |
-| plain text | the connected AI | `install Nextcloud on /srv/cloud` |
+| `@name command` | a Linux/Windows command on that computer (`@this` — the main one, also `@main`) | `@pc1 df -h`, `@pc1 apt install htop`, `@laptop dir C:\`, `@this df -h` |
+| `@name /command` | a farm command for that computer; `@name` or `@name /help` — what it is and what works there | `@pc1 /help`, `@pc1 /install files`, `@pc1 /run htop`, `@pc1 /shell kali` |
+| `/command` | the farm; a command that needs a computer goes to the main one, or to the freest working computer (memory and load) when the main one is busy | `/status`, `/apps`, `/install files`, `/sh df -h`, `/run htop` |
+| plain words | the connected AI: it works out what you want and sends it to a fitting computer, minding resources and how busy they are | `install Nextcloud on /srv/cloud` |
+
+`/install files @pc1` (the computer after the command) is not accepted: the farm answers with the right form, `@pc1 /install files`, so an `@` inside a Linux command is never taken for a computer. Also understood, for convenience: a bare Linux/Windows command (`df -h`, known by its first word) or `$ anything` goes to the main computer, like `@this`.
 
 - Text with Cyrillic letters always goes to the AI.
 - `@name` is the farm name (`pf-virtualbox-15704f`) or a **short name** (✎ in Farm, or `/name long short`).
@@ -199,13 +198,13 @@ Connect: Console → Where else to talk → Connect a bot (token from @BotFather
 | `/tasks` | Recent AI tasks. |
 | `/log [N] [word]` | The log (`/log 50 nmap`). |
 | `/apps` | Apps: ✅ running, ⏳ starting, ▫️ not installed; install buttons. |
-| `/install name [lite] [@computer]` | Install an app (`lite`: light mode). |
+| `/install name [lite]`, `@computer /install name` | Install an app (`lite`: light mode). |
 | `/remove name` | Remove an app 🔐. |
 | `/logs name` | Logs of an app or a program window. |
 | `/programs [id]` | Program windows / a window's screen. |
-| `/run [@computer] [kali:\|screen:] command` | A program in a window 🔐. |
-| `/shell kali [@computer]` | A Kali/Ubuntu/Debian/Fedora/Arch/Alpine console in a window 🔐. |
-| `/sh [@computer] command` | Run a command once 🔐. |
+| `/run [kali:\|screen:] command`, `@computer /run …` | A program in a window 🔐. |
+| `/shell kali`, `@computer /shell kali` | A Kali/Ubuntu/Debian/Fedora/Arch/Alpine console in a window 🔐. |
+| `/sh command`, `@computer /sh command` | Run a command once 🔐. |
 | `/kill id` | Close a window. |
 | `/recorder …` | Camera recorder: `add name rtsp://…`, `del`, `limit GB`, `mode overwrite\|ask`, `ok`. |
 | `/ai` | Connect an AI step by step (20 cloud + 6 home). `/ai name key [model]` at once. |
@@ -443,7 +442,7 @@ Everything the panel does: `Authorization: Bearer <admin_token>` (or a session t
 | Autosleep for worker computers | off | A worker with no apps, no jobs and no program windows for N minutes (default 30, 5–1440) is drained and powered off; when work cannot find a place (a pod waits for room), the biggest sleeper is woken by Wake-on-LAN (once every 3 minutes at most). A command to a sleeping computer wakes it too ("asleep, sent Wake-on-LAN, send again"). Never sleep: control computers, Windows/macOS hosts and their VMs, laptops, computers without a wired network card. Wake-on-LAN must be on in the BIOS/UEFI. |
 | Split computations over every computer | on | A job with no number of parts given is cut into 2 parts per awake computer (at most the number of list items / numbers, 1000 at most). |
 | The AI takes tasks (`ai_tasks`) | on | Plain text in the console, Telegram, chat apps and scheduled tasks go to the AI. Off: only farm commands work. |
-| The farm picks the computer for an app (`auto_place`) | on | Off: every install names its computer (`/install files @pc1`, Where in Apps). |
+| The farm picks the computer for an app (`auto_place`) | on | Off: every install names its computer (`@pc1 /install files`, Where in Apps). |
 | Apps move off a failed computer (`auto_move`) | on | Off: the farm picks a computer once (the most free memory) and pins the app to it; it waits for that computer instead of moving. |
 | New computers install the system by themselves (`auto_install`) | on | A computer that boots from the network installs the farm system on its disk. Off: it boots from its own disk until Reinstall is pressed for it. |
 | Add -y to package installs (`auto_yes`) | on | `apt install x` from the console runs as `apt install -y x`. Off: the command goes as written. |

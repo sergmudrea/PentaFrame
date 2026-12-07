@@ -66,10 +66,10 @@ $env:PF_FULL='1'; $env:PF_NO_VM='1'; irm http://<farm>:8080/install-host.ps1 | i
 
 - The installer says plainly what this allows and asks you to type `FULL` (for unattended installs: `$env:PF_ACCEPT_FULL='1'`). Any edition works, Home too; drop `PF_NO_VM` to keep the VM as well.
 - **Commands:** `@laptop Get-Process`, `@laptop winget install VideoLAN.VLC`, `@laptop cd C:\Users` in the console, Telegram (2FA code each time) or the Farm view. They run in PowerShell as SYSTEM, up to 2 minutes each, output in UTF-8.
-- **Programs in windows:** pick the computer in Console → Programs in windows, or `/run @laptop …`:
-  - background with output kept: `/run @laptop ping -t 8.8.8.8`;
-  - an interactive PowerShell console (type lines into the window): `/run @laptop`;
-  - on the screen of whoever is logged on (programs with a window): `/run @laptop screen: notepad`.
+- **Programs in windows:** pick the computer in Console → Programs in windows, or `@laptop /run …`:
+  - background with output kept: `@laptop /run ping -t 8.8.8.8`;
+  - an interactive PowerShell console (type lines into the window): `@laptop /run`;
+  - on the screen of whoever is logged on (programs with a window): `@laptop /run screen: notepad`.
 - The Farm view marks the computer **full mode**; everything done there is in the log.
 - Switch it off: run the installer again without `PF_FULL`. Leave: see below.
 

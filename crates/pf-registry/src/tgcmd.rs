@@ -67,19 +67,17 @@ pub fn help(ru: bool) -> String {
     let names: Vec<&str> = presets::AI.iter().filter(|p| !p.local).map(|p| p.id).collect();
     if ru {
         format!(
-            "Куда идёт строка:\n\
-             • /команда — ферме: /help, /status, /apps, /install files\n\
-             • @имя команда — этому компьютеру: @pc1 apt install -y htop, @pc1 df -h, @win dir C:\\\n\
-             • @имя /help — что это за компьютер и что на нём работает\n\
-             • @this команда — компьютеру оркестратора (главному): @this df -h\n\
-             • df -h, ping, apt, nmap… (или $ команда) — главному компьютеру фермы\n\
-             • /install files @pc1 — приложение на нужный компьютер\n\
-             • обычный текст — задача ИИ: «поставь Nextcloud на /srv/cloud»\n\n\
+            "Куда идёт строка — четыре вида:\n\
+             • @имя команда — команда Linux/Windows этому компьютеру: @pc1 df -h, @pc1 apt install htop, @win dir C:\\ (@this — главный)\n\
+             • @имя /команда — команда фермы для этого компьютера: @pc1 /help, @pc1 /install files, @pc1 /run htop\n\
+             • /команда — ферме; если нужен компьютер — главному, а если он занят, самому свободному по памяти и нагрузке: /status, /install files, /sh df -h\n\
+             • обычные слова — ИИ: сам поймёт, что нужно, и отправит на подходящий компьютер: «поставь Nextcloud на /srv/cloud»\n\
+             Компьютер всегда впереди: @pc1 /install files, а не /install files @pc1.\n\n\
              Разговор с ИИ: /new — новый, /stop — остановить.\n\
              Ферма: /status, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.\n\
              Журнал: /log — что отправлено ферме, компьютерам и ИИ и что ответили; /log 50 nmap — 50 строк со словом nmap.\n\
              Язык: /lang — выбрать; /translate es — ИИ переведёт всю ферму на новый язык.\n\
-             Программы: /run [@узел] команда — в окне; /run kali: команда или /shell kali — внутри Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh [@узел] команда — выполнить разово.\n\
+             Программы: /run команда — в окне; /run kali: команда или /shell kali — внутри Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh команда — выполнить разово. На другом компьютере: @pc1 /run htop.\n\
              Камеры: /recorder — видеорегистратор (место, режим, камеры).\n\
              🔐 Опасное (команды компьютерам, разрешить шаг, /remove) — в Telegram только с двухфакторным входом: каждый раз спрошу код из приложения.\n\n\
              🤖 ИИ — проще всего по шагам: /ai без параметров (я спрошу сервис, ключ и модель; сообщение с ключом сотру).\n\
@@ -101,18 +99,16 @@ pub fn help(ru: bool) -> String {
         )
     } else {
         format!(
-            "Where a line goes:\n\
-             • /command — the farm: /help, /status, /apps, /install files\n\
-             • @name command — that computer: @pc1 apt install -y htop, @pc1 df -h, @win dir C:\\\n\
-             • @name /help — what that computer is and what works there\n\
-             • @this command — the orchestrator's (main) computer: @this df -h\n\
-             • df -h, ping, apt, nmap… (or $ command) — the farm's main computer\n\
-             • /install files @pc1 — an app on the computer you pick\n\
-             • plain text — a task for the AI: \"install Nextcloud on /srv/cloud\"\n\n\
+            "Where a line goes — four kinds:\n\
+             • @name command — a Linux/Windows command for that computer: @pc1 df -h, @pc1 apt install htop, @win dir C:\\ (@this — the main one)\n\
+             • @name /command — a farm command for that computer: @pc1 /help, @pc1 /install files, @pc1 /run htop\n\
+             • /command — the farm; when it needs a computer, the main one, or the freest by memory and load when it is busy: /status, /install files, /sh df -h\n\
+             • plain words — the AI: it works out what you want and sends it to a fitting computer: \"install Nextcloud on /srv/cloud\"\n\
+             The computer always goes first: @pc1 /install files, not /install files @pc1.\n\n\
              AI conversation: /new, /stop.\nFarm: /status, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.\n\
              Log: /log — what was sent to the farm, computers and the AI, and the answers; /log 50 nmap — 50 lines with nmap.\n\
              Language: /lang — pick one; /translate es — the AI translates the whole farm into a new language.\n\
-             Programs: /run [@node] command in a window; /run kali: command or /shell kali — inside Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh [@node] command — run once.\n\
+             Programs: /run command in a window; /run kali: command or /shell kali — inside Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh command — run once. On another computer: @pc1 /run htop.\n\
              Cameras: /recorder — the camera recorder (space, mode, cameras).\n\
              🔐 Dangerous things (commands for computers, allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.\n\n\
              🤖 AI — easiest step by step: /ai alone (I ask for the service, key and model; I delete the key message).\n\
@@ -447,15 +443,24 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
             Some(Reply { text: out.join("\n"), secret: false, keyboard: kb, danger: None, open: None })
         }
         "install" => {
-            let Some(n) = args.first() else { return plain(say("Пример: /install cctv", "Example: /install cctv")) };
+            if args.is_empty() {
+                return plain(say("Пример: /install cctv", "Example: /install cctv"));
+            }
             let lite = args.iter().any(|a| *a == "lite" || *a == "demo");
-            let node = args.iter().find_map(|a| a.strip_prefix('@')).unwrap_or("");
-            plain(match install_app_named(st, n, lite, node).await {
+            if let Some(right) = misplaced_node("install", &args) {
+                return plain(if ru { format!("Компьютер пишется впереди: {right}") } else { format!("The computer goes first: {right}") });
+            }
+            let (node, rest) = at_node(&args);
+            let Some(n) = rest.split_whitespace().next() else { return plain(say("Пример: /install cctv", "Example: /install cctv")) };
+            plain(match install_app_named(st, n, lite, &node).await {
                 Ok(()) => say("📦 Ставлю — ферма сама выберет узел. Проверить: /apps", "📦 Installing; the farm picks the node. Check: /apps"),
                 Err(AppError(_, e)) => format!("⚠️ {e}"),
             })
         }
         "run" | "shell" => {
+            if let Some(right) = misplaced_node(&cmd, &args) {
+                return plain(if ru { format!("Компьютер пишется впереди: {right}") } else { format!("The computer goes first: {right}") });
+            }
             let (node, rest) = at_node(&args);
             let mut words: Vec<&str> = rest.split_whitespace().collect();
             // "/run kali: nmap ..." or "/shell kali": inside that system.
@@ -473,25 +478,28 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
             if cmd == "shell" && !sessions::DISTROS.iter().any(|d| d.0 == distro) {
                 let list = sessions::DISTROS.iter().map(|d| d.0).collect::<Vec<_>>().join(", ");
                 return plain(if ru {
-                    format!("Пример: /shell kali или /shell ubuntu @узел. Системы: {list}")
+                    format!("Пример: /shell kali или @pc1 /shell ubuntu. Системы: {list}")
                 } else {
-                    format!("Example: /shell kali or /shell ubuntu @node. Systems: {list}")
+                    format!("Example: /shell kali or @pc1 /shell ubuntu. Systems: {list}")
                 });
             }
             if command.is_empty() && distro.is_empty() && !sessions::win_host(st, &node) {
                 return plain(say(
-                    "Пример: /run nmap -sV 192.168.1.1, /run @узел htop, /run kali: nmap -sV 192.168.1.1",
-                    "Example: /run nmap -sV 192.168.1.1, /run @node htop, /run kali: nmap -sV 192.168.1.1",
+                    "Пример: /run nmap -sV 192.168.1.1, @pc1 /run htop, /run kali: nmap -sV 192.168.1.1",
+                    "Example: /run nmap -sV 192.168.1.1, @pc1 /run htop, /run kali: nmap -sV 192.168.1.1",
                 ));
             }
             Some(Reply { text: String::new(), secret: false, keyboard: None, danger: Some(Danger::Run { node, distro, command }), open: None })
         }
         "sh" => {
+            if let Some(right) = misplaced_node("sh", &args) {
+                return plain(if ru { format!("Компьютер пишется впереди: {right}") } else { format!("The computer goes first: {right}") });
+            }
             let (node, cmd) = at_node(&args);
             if cmd.is_empty() {
                 return plain(say(
-                    "Пример: /sh df -h или /sh @узел ip a. Долгие программы — через /run.",
-                    "Example: /sh df -h or /sh @node ip a. Long programs: /run.",
+                    "Пример: /sh df -h или @pc1 /sh ip a. Долгие программы — через /run.",
+                    "Example: /sh df -h or @pc1 /sh ip a. Long programs: /run.",
                 ));
             }
             Some(Reply { text: String::new(), secret: false, keyboard: None, danger: Some(Danger::Shell { node, command: cmd }), open: None })
@@ -1443,16 +1451,20 @@ fn m_needs(line: &str) -> bool {
     line.split_whitespace().nth(1).is_some_and(|w| w == "npx" || w == "uvx")
 }
 
-/// "@node rest of the command" or just the command.
+/// The computer a farm command is for: only from "@pc1 /command …" (the router marks it "@@pc1").
 fn at_node(args: &[&str]) -> (String, String) {
-    match args.first() {
-        Some(a) if a.starts_with('@') && a.len() > 1 => (a[1..].to_string(), args[1..].join(" ")),
-        // "/shell kali @node": the node may come last too.
-        _ => match args.last() {
-            Some(a) if a.starts_with('@') && a.len() > 1 && args.len() > 1 => (a[1..].to_string(), args[..args.len() - 1].join(" ")),
-            _ => (String::new(), args.join(" ")),
-        },
+    match args.first().and_then(|a| a.strip_prefix("@@")) {
+        Some(n) if !n.is_empty() => (n.to_string(), args[1..].join(" ")),
+        _ => (String::new(), args.join(" ")),
     }
+}
+
+/// "/install files @pc1", "/run @pc1 htop": the computer goes first — "@pc1 /install files".
+fn misplaced_node(cmd: &str, args: &[&str]) -> Option<String> {
+    let bad = |a: &&&str| a.starts_with('@') && !a.starts_with("@@") && a.len() > 1;
+    let n = args.first().filter(bad).or_else(|| args.last().filter(bad))?;
+    let rest: Vec<&str> = args.iter().filter(|a| *a != n).copied().collect();
+    Some(format!("{n} /{cmd} {}", rest.join(" ")).trim_end().to_string())
 }
 
 /// Does a dangerous action (after the 2FA code in Telegram; right away in the panel).
@@ -1834,7 +1846,7 @@ pub const THIS: &[&str] = &["this", "main", "orchestrator", "оркестрат�
 /// Where a line typed into the console (or the Telegram chat) goes.
 #[derive(Debug, PartialEq)]
 pub enum Route {
-    /// A farm command ("/install files @node"), handled by `handle`.
+    /// A farm command ("/install files", or "/install @@node files" from "@node /install files"), handled by `handle`.
     Farm(String),
     /// A program to run on a computer ("" = the main one).
     Shell { node: String, command: String },
@@ -1884,7 +1896,14 @@ pub fn route(text: &str) -> Route {
             return Route::NodeHelp(node);
         }
         if FARM_CMDS.contains(&word.as_str()) {
-            return Route::Farm(if node.is_empty() { rest.to_string() } else { format!("{rest} @{node}") });
+            // "@pc1 /install files" -> "/install @@pc1 files": the computer travels as a marked
+            // first word, so "@" inside a command (user@host) is never taken for a computer.
+            return Route::Farm(if node.is_empty() {
+                rest.to_string()
+            } else {
+                let (w, a) = body.split_once(char::is_whitespace).unwrap_or((body, ""));
+                format!("/{w} @@{node} {}", a.trim()).trim_end().to_string()
+            });
         }
         if SHELL_WORDS.contains(&word.as_str()) || !node.is_empty() {
             return Route::Shell { node, command: body.trim().to_string() };
@@ -2008,7 +2027,14 @@ mod route_tests {
         assert_eq!(route("@pc1 /help"), Route::NodeHelp("pc1".into()));
         assert_eq!(route("@pc1"), Route::NodeHelp("pc1".into()));
         assert_eq!(route("/install files"), Route::Farm("/install files".into()));
-        assert_eq!(route("@pc1 /install files"), Route::Farm("/install files @pc1".into()));
+        assert_eq!(route("@pc1 /install files"), Route::Farm("/install @@pc1 files".into()));
+        assert_eq!(route("@pc1 /run htop"), Route::Farm("/run @@pc1 htop".into()));
+        assert_eq!(route("/install files @pc1"), Route::Farm("/install files @pc1".into()));
+        assert_eq!(super::misplaced_node("install", &["files", "@pc1"]).unwrap(), "@pc1 /install files");
+        assert_eq!(super::misplaced_node("run", &["@pc1", "htop"]).unwrap(), "@pc1 /run htop");
+        assert!(super::misplaced_node("sh", &["@@pc1", "ssh", "me@host"]).is_none());
+        assert_eq!(super::at_node(&["@@pc1", "ip", "a"]), ("pc1".to_string(), "ip a".to_string()));
+        assert_eq!(super::at_node(&["@pc1", "ip", "a"]).0, "");
         assert_eq!(route("@pc1 /apt install htop"), Route::Shell { node: "pc1".into(), command: "apt install htop".into() });
         assert_eq!(route("/apt install htop"), Route::Shell { node: "".into(), command: "apt install htop".into() });
         assert_eq!(route("@win dir C:\\"), Route::Shell { node: "win".into(), command: "dir C:\\".into() });

@@ -1372,7 +1372,7 @@ async fn install_app_named(st: &Shared, name: &str, lite: bool, node: &str) -> R
     if node.is_empty() && !opt.auto_place {
         return Err(err(
             StatusCode::CONFLICT,
-            "the farm does not pick computers by itself (Options → The farm picks the computer is off): name the computer, e.g. /install files @pc1",
+            "the farm does not pick computers by itself (Options → The farm picks the computer is off): name the computer, e.g. @pc1 /install files",
         ));
     }
     app.pin_node = node.to_string();

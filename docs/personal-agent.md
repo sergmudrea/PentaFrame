@@ -38,16 +38,16 @@ In standalone mode the panel shows only the agent, chat windows and remote acces
 
 The panel's main page is the **farm console**, and the Telegram bot reads lines the same way. The colour badge under the input shows where a line will go before you press Enter.
 
+Four kinds of line; the computer always goes first:
+
 | You type | Goes to | Example |
 |---|---|---|
-| `/command` | the farm | `/help`, `/status`, `/apps`, `/install files`, `/recorder` |
-| `/command @name` | the farm, on that computer | `/install files @pc1`, `/run @pc1 htop`, `/shell kali @pc1` |
-| a Linux/Windows command | the farm's main computer (known by its first word) | `df -h`, `ping 8.8.8.8`, `apt install -y htop`, `man ls` |
-| `$ anything` | the main computer, whatever the first word | `$ ./backup.sh` |
-| `@name command` or `@name /command` | that computer | `@pc1 apt install -y nmap`, `@pc1 /apt install -y nmap`, `@laptop Get-Process` |
-| `@name` or `@name /help` | what that computer is and what works there | `@pc1 /help` |
-| `@this command` | the orchestrator's own computer (also `@main`) | `@this df -h`, `@this /help` |
-| plain text | the connected AI | `install Nextcloud with data in /srv/cloud` |
+| `@name command` | a Linux/Windows command on that computer (`@this` — the main one, also `@main`) | `@pc1 df -h`, `@pc1 apt install htop`, `@laptop dir C:\`, `@this df -h` |
+| `@name /command` | a farm command for that computer; `@name` or `@name /help` — what it is and what works there | `@pc1 /help`, `@pc1 /install files`, `@pc1 /run htop`, `@pc1 /shell kali` |
+| `/command` | the farm; a command that needs a computer goes to the main one, or to the freest working computer (memory and load) when the main one is busy | `/status`, `/apps`, `/install files`, `/sh df -h`, `/run htop` |
+| plain words | the connected AI: it works out what you want and sends it to a fitting computer, minding resources and how busy they are | `install Nextcloud on /srv/cloud` |
+
+`/install files @pc1` (the computer after the command) is not accepted: the farm answers with the right form, `@pc1 /install files`, so an `@` inside a Linux command is never taken for a computer. Also understood, for convenience: a bare Linux/Windows command (`df -h`, known by its first word) or `$ anything` goes to the main computer, like `@this`.
 
 **Short names.** A computer's farm name is long (`pf-virtualbox-15704f`); give it a short one in the panel (Farm → ✎ next to the name) or with `/name pf-virtualbox-15704f laptop`, then write `@laptop df -h`. `/name laptop -` removes it.
 

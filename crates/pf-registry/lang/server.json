@@ -465,7 +465,7 @@
   "where": "main.rs"
  },
  {
-  "en": "the farm does not pick computers by itself (Options → The farm picks the computer is off): name the computer, e.g. /install files @pc1",
+  "en": "the farm does not pick computers by itself (Options → The farm picks the computer is off): name the computer, e.g. @pc1 /install files",
   "ru": "",
   "where": "main.rs"
  },
@@ -815,43 +815,33 @@
   "where": "telegram.rs"
  },
  {
-  "en": "Where a line goes:",
-  "ru": "Куда идёт строка:",
+  "en": "Where a line goes — four kinds:",
+  "ru": "Куда идёт строка — четыре вида:",
   "where": "tgcmd.rs"
  },
  {
-  "en": "• /command — the farm: /help, /status, /apps, /install files",
-  "ru": "• /команда — ферме: /help, /status, /apps, /install files",
+  "en": "• @name command — a Linux/Windows command for that computer: @pc1 df -h, @pc1 apt install htop, @win dir C:\\ (@this — the main one)",
+  "ru": "• @имя команда — команда Linux/Windows этому компьютеру: @pc1 df -h, @pc1 apt install htop, @win dir C:\\ (@this — главный)",
   "where": "tgcmd.rs"
  },
  {
-  "en": "• @name command — that computer: @pc1 apt install -y htop, @pc1 df -h, @win dir C:\\",
-  "ru": "• @имя команда — этому компьютеру: @pc1 apt install -y htop, @pc1 df -h, @win dir C:\\",
+  "en": "• @name /command — a farm command for that computer: @pc1 /help, @pc1 /install files, @pc1 /run htop",
+  "ru": "• @имя /команда — команда фермы для этого компьютера: @pc1 /help, @pc1 /install files, @pc1 /run htop",
   "where": "tgcmd.rs"
  },
  {
-  "en": "• @name /help — what that computer is and what works there",
-  "ru": "• @имя /help — что это за компьютер и что на нём работает",
+  "en": "• /command — the farm; when it needs a computer, the main one, or the freest by memory and load when it is busy: /status, /install files, /sh df -h",
+  "ru": "• /команда — ферме; если нужен компьютер — главному, а если он занят, самому свободному по памяти и нагрузке: /status, /install files, /sh df -h",
   "where": "tgcmd.rs"
  },
  {
-  "en": "• @this command — the orchestrator's (main) computer: @this df -h",
-  "ru": "• @this команда — компьютеру оркестратора (главному): @this df -h",
+  "en": "• plain words — the AI: it works out what you want and sends it to a fitting computer: \"install Nextcloud on /srv/cloud\"",
+  "ru": "• обычные слова — ИИ: сам поймёт, что нужно, и отправит на подходящий компьютер: «поставь Nextcloud на /srv/cloud»",
   "where": "tgcmd.rs"
  },
  {
-  "en": "• df -h, ping, apt, nmap… (or $ command) — the farm's main computer",
-  "ru": "• df -h, ping, apt, nmap… (или $ команда) — главному компьютеру фермы",
-  "where": "tgcmd.rs"
- },
- {
-  "en": "• /install files @pc1 — an app on the computer you pick",
-  "ru": "• /install files @pc1 — приложение на нужный компьютер",
-  "where": "tgcmd.rs"
- },
- {
-  "en": "• plain text — a task for the AI: \"install Nextcloud on /srv/cloud\"",
-  "ru": "• обычный текст — задача ИИ: «поставь Nextcloud на /srv/cloud»",
+  "en": "The computer always goes first: @pc1 /install files, not /install files @pc1.",
+  "ru": "Компьютер всегда впереди: @pc1 /install files, а не /install files @pc1.",
   "where": "tgcmd.rs"
  },
  {
@@ -875,8 +865,8 @@
   "where": "tgcmd.rs"
  },
  {
-  "en": "Programs: /run [@node] command in a window; /run kali: command or /shell kali — inside Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh [@node] command — run once.",
-  "ru": "Программы: /run [@узел] команда — в окне; /run kali: команда или /shell kali — внутри Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh [@узел] команда — выполнить разово.",
+  "en": "Programs: /run command in a window; /run kali: command or /shell kali — inside Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh command — run once. On another computer: @pc1 /run htop.",
+  "ru": "Программы: /run команда — в окне; /run kali: команда или /shell kali — внутри Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh команда — выполнить разово. На другом компьютере: @pc1 /run htop.",
   "where": "tgcmd.rs"
  },
  {
@@ -990,8 +980,13 @@
   "where": "tgcmd.rs"
  },
  {
-  "en": "Example: /shell kali or /shell ubuntu @node. Systems: {1}",
-  "ru": "Пример: /shell kali или /shell ubuntu @узел. Системы: {1}",
+  "en": "The computer goes first: {1}",
+  "ru": "Компьютер пишется впереди: {1}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Example: /shell kali or @pc1 /shell ubuntu. Systems: {1}",
+  "ru": "Пример: /shell kali или @pc1 /shell ubuntu. Системы: {1}",
   "where": "tgcmd.rs"
  },
  {
@@ -1580,13 +1575,13 @@
   "where": "tgcmd.rs"
  },
  {
-  "en": "Example: /run nmap -sV 192.168.1.1, /run @node htop, /run kali: nmap -sV 192.168.1.1",
-  "ru": "Пример: /run nmap -sV 192.168.1.1, /run @узел htop, /run kali: nmap -sV 192.168.1.1",
+  "en": "Example: /run nmap -sV 192.168.1.1, @pc1 /run htop, /run kali: nmap -sV 192.168.1.1",
+  "ru": "Пример: /run nmap -sV 192.168.1.1, @pc1 /run htop, /run kali: nmap -sV 192.168.1.1",
   "where": "tgcmd.rs"
  },
  {
-  "en": "Example: /sh df -h or /sh @node ip a. Long programs: /run.",
-  "ru": "Пример: /sh df -h или /sh @узел ip a. Долгие программы — через /run.",
+  "en": "Example: /sh df -h or @pc1 /sh ip a. Long programs: /run.",
+  "ru": "Пример: /sh df -h или @pc1 /sh ip a. Долгие программы — через /run.",
   "where": "tgcmd.rs"
  },
  {

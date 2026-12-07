@@ -186,9 +186,15 @@ pub fn default_node(st: &AppState) -> String {
     if st.cfg.standalone || st.kube.dry_run() {
         return String::new();
     }
-    list.iter()
-        .find(|n| n.status == NodeStatus::Active && n.control_actual && n.host.is_none())
-        .or_else(|| list.iter().find(|n| n.status == NodeStatus::Active && n.host.is_none()))
+    // A farm command with no computer named goes to the main computer while it has room;
+    // when it is busy (little free memory or every core loaded) to the freest working computer.
+    let up: Vec<_> = list.iter().filter(|n| n.status == NodeStatus::Active && n.host.is_none() && !n.asleep).collect();
+    let roomy = |n: &&&crate::db::NodeRow| n.mem_available_mb.unwrap_or(u64::MAX) >= 512 && n.load1.unwrap_or(0.0) < n.passport.cpu_threads.max(1) as f64;
+    up.iter()
+        .find(|n| n.control_actual && roomy(n))
+        .or_else(|| up.iter().filter(roomy).max_by_key(|n| n.mem_available_mb.unwrap_or(0)))
+        .or_else(|| up.iter().find(|n| n.control_actual))
+        .or_else(|| up.first())
         .map(|n| n.name.clone())
         .unwrap_or_default()
 }

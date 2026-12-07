@@ -42,7 +42,7 @@ Office mini PCs, laptops (lid closed, battery as a UPS), gaming desktops with GP
 - The AI drives the tools (shell, program windows, the HexStrike MCP server) and asks before every risky step.
 
 **3. One unit for a team, with distributed access.**
-- One console for everything: `/help` for the farm, `df -h` for the main computer, `@pc2 apt install -y htop` for another one, plain words for the AI. The same rules work in the panel, Telegram and the `pf` terminal command.
+- One console for everything, four kinds of line: `@pc2 df -h` — a command on that computer, `@pc2 /install files` — a farm command for it, `/status` — the farm (the main computer, or the freest one when it is busy), plain words — the AI, which picks the computer itself. The same rules work in the panel, Telegram and the `pf` terminal command.
 - WireGuard VPN with a QR code per device, your own RustDesk server, desktops in the browser, a daily "farm is online" email.
 - Every line anyone sends and every answer goes into the log (TXT/CSV/PDF), with keys masked. Two-factor sign-in; dangerous commands from Telegram need a fresh 2FA code each time.
 
@@ -192,7 +192,7 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 - **Any language**: Russian and English built in; any other language is one JSON file ([lang/](lang/README.md)) — the panel, Telegram, the console and the `pf` terminal command use it. `pf` gives the farm console over SSH.
 - **Farm view**: a tile per computer with its state, apps and program windows; click one for a command line on it. **Short names** (`@laptop`) and `@this` for the orchestrator.
 - **Windows full mode** (`PF_FULL=1`, after a plain warning): Windows itself becomes a farm member — PowerShell commands and programs (background, interactive console, on the user's screen), with or without the farm VM. → [docs/other-os.md](docs/other-os.md#windows-in-full-mode)
-- **One console for everything** (the panel's main page and the Telegram bot): `/help` for the farm, `df -h` for the main computer, `@pc1 apt install -y htop` for that computer, `@pc1 /help` about it, plain text for the AI; the input shows where a line goes before Enter. → [docs/personal-agent.md](docs/personal-agent.md#one-line-for-everything-where-it-goes)
+- **One console for everything** (the panel's main page and the Telegram bot): `@pc1 apt install htop` for that computer, `@pc1 /help` or `@pc1 /install files` — farm commands for it, `/status` for the farm, plain words for the AI; the computer always goes first; the input shows where a line goes before Enter. → [docs/personal-agent.md](docs/personal-agent.md#one-line-for-everything-where-it-goes)
 - **Log:** every line sent from the panel or Telegram, where it went and the answer, with ✅/❌; keys masked (`/log` in Telegram).
 - **Disk running full** on the ready VM: the panel says so and gives the one command that grows the disk (`PF_DISK_GB`). → [docs/vm.md](docs/vm.md#disk-running-full)
 - **Panel:** sections for the console (with file attachments), farm, apps, compute, devices, access and settings; light and dark theme; ready mail settings for 24 services. Nodes, load, temperature, service logs, Prometheus metrics. Design notes: [docs/stage3-orchestrator-panel.md](docs/stage3-orchestrator-panel.md)
