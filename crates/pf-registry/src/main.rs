@@ -26,6 +26,7 @@ mod settings;
 mod telegram;
 mod tgcmd;
 mod tls;
+mod vpn;
 
 use anyhow::Context;
 use axum::{
@@ -3097,6 +3098,308 @@ async fn alert(st: Shared, text: String) {
     }
 }
 
+// ---------- outside VPN (farm point, pentest point) and two-factor SSH ----------
+
+/// The main computer: where the VPN points live.
+fn vpn_node(st: &AppState) -> String {
+    std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_string()).unwrap_or_default().chars().take(64).collect::<String>().or_default_node(st)
+}
+
+trait OrDefaultNode {
+    fn or_default_node(self, st: &AppState) -> String;
+}
+impl OrDefaultNode for String {
+    fn or_default_node(self, st: &AppState) -> String {
+        if self.is_empty() {
+            sessions::default_node(st)
+        } else {
+            self
+        }
+    }
+}
+
+fn safe_env(v: &str) -> bool {
+    v.chars().all(|c| c.is_ascii_alphanumeric() || " .:/,_-".contains(c))
+}
+
+async fn get_vpn(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let s = st.settings.read().unwrap().clone();
+    Ok(Json(serde_json::json!({
+        "vpn": s.vpn,
+        "ssh_2fa": s.ssh_2fa,
+        "ssh_2fa_nodes": s.ssh_2fa_nodes,
+        "twofa": st.totp_secret().is_some(),
+        "clients": vpn::CLIENTS.iter().map(|c| c.0).collect::<Vec<_>>(),
+    })))
+}
+
+async fn detect_vpn(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let (_, out) = brain_exec(&st, None, vpn::DETECT, None).await;
+    let mut found = vec![];
+    for l in out.lines() {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        match f.as_slice() {
+            ["config", kind, path] => found.push(serde_json::json!({"type": "config", "kind": kind, "path": path})),
+            ["client", name] => found.push(serde_json::json!({"type": "client", "kind": "client", "name": name})),
+            ["running", kind, iface] => found.push(serde_json::json!({"type": "running", "kind": kind, "name": iface})),
+            _ => {}
+        }
+    }
+    Ok(Json(serde_json::json!({ "found": found })))
+}
+
+#[derive(Deserialize, Default)]
+struct VpnReq {
+    /// The config text (WireGuard, AmneziaWG, OpenVPN).
+    #[serde(default)]
+    config: String,
+    /// Or a config file found on the main computer.
+    #[serde(default)]
+    path: String,
+    /// Or an installed VPN client (nordvpn, mullvad…), farm point only.
+    #[serde(default)]
+    client: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    kill_switch: bool,
+    /// OpenVPN login (NordVPN service credentials and the like).
+    #[serde(default)]
+    user: String,
+    #[serde(default)]
+    password: String,
+}
+
+/// Turns a VPN point on; returns what the computer said.
+async fn vpn_up(st: &AppState, scope: &str, r: VpnReq) -> Result<String, AppError> {
+    if scope != "farm" && scope != "pentest" {
+        return Err(err(StatusCode::NOT_FOUND, "the VPN points are farm and pentest"));
+    }
+    let node = vpn_node(st);
+    let (kind, stdin, name, mut env) = if !r.client.is_empty() {
+        if scope != "farm" {
+            return Err(err(
+                StatusCode::BAD_REQUEST,
+                "a VPN client (NordVPN app and the like) can carry the whole farm only; the pentest point takes a WireGuard or AmneziaWG config",
+            ));
+        }
+        let c = vpn::CLIENTS.iter().find(|c| c.0 == r.client).ok_or_else(|| err(StatusCode::BAD_REQUEST, "unknown VPN client"))?;
+        ("client", format!("{}\n", c.1), c.0.to_string(), String::new())
+    } else {
+        let text = if !r.path.is_empty() {
+            let ok = ["/etc/wireguard/", "/etc/amnezia/amneziawg/", "/etc/openvpn/", "/root/"].iter().any(|p| r.path.starts_with(p))
+                && !r.path.contains("..")
+                && safe_env(&r.path);
+            if !ok {
+                return Err(err(StatusCode::BAD_REQUEST, "pick a config from the list the farm found"));
+            }
+            let (code, out) = brain_exec(st, None, &format!("cat -- '{}'", r.path), None).await;
+            if code != 0 {
+                return Err(err(StatusCode::BAD_REQUEST, &format!("could not read {}: {out}", r.path)));
+            }
+            out
+        } else {
+            r.config.clone()
+        };
+        let kind = vpn::validate(&text, scope).map_err(|e| err(StatusCode::BAD_REQUEST, &e))?;
+        let mut conf = vpn::clean(&text, kind);
+        let mut env = String::new();
+        if kind != "openvpn" {
+            let addrs = vpn::iface_values(&conf, "Address").join(" ");
+            let dns = vpn::iface_values(&conf, "DNS").into_iter().find(|d| d.parse::<std::net::IpAddr>().is_ok()).unwrap_or_default();
+            let mtu = vpn::iface_values(&conf, "MTU").into_iter().find(|m| m.parse::<u16>().is_ok()).unwrap_or_default();
+            env = format!("ADDRS='{addrs}' DNS='{dns}' MTU='{mtu}' ");
+            // wg-quick needs resolvconf for DNS=: the farm keeps its own DNS.
+            if scope == "farm" {
+                conf = conf.lines().filter(|l| !l.trim().to_lowercase().starts_with("dns")).collect::<Vec<_>>().join("\n") + "\n";
+            }
+        } else if !r.user.is_empty() {
+            if r.user.contains('\n') || r.password.contains('\n') {
+                return Err(err(StatusCode::BAD_REQUEST, "login and password: one line each"));
+            }
+            let auth = format!("{}\n{}\n", r.user, r.password);
+            let (code, out) = brain_exec(st, None, "mkdir -p /etc/pf/vpn && umask 077 && cat > /etc/pf/vpn/pfvpn.auth", Some(&auth)).await;
+            if code != 0 {
+                return Err(err(StatusCode::BAD_GATEWAY, &out));
+            }
+        }
+        let name = if !r.name.is_empty() && safe_env(&r.name) {
+            r.name.clone()
+        } else if !r.path.is_empty() {
+            r.path.rsplit('/').next().unwrap_or("vpn").to_string()
+        } else {
+            kind.to_string()
+        };
+        (kind, conf, name, env)
+    };
+    env.push_str(&format!("KIND={kind} KILL={} ", if r.kill_switch { 1 } else { 0 }));
+    let script = if scope == "farm" { vpn::FARM_UP } else { vpn::PENTEST_UP };
+    let (code, out) = brain_exec(st, None, &format!("export {env}\n{script}"), Some(&stdin)).await;
+    if code != 0 {
+        return Err(AppError(StatusCode::BAD_GATEWAY, format!("the VPN did not come up (exit {code}): {}", brain::tail(&out, 800))));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    let used = vpn::VpnUse { kind: kind.into(), name, node, kill_switch: r.kill_switch && scope == "farm", since: now() };
+    if scope == "farm" {
+        s.vpn.farm = Some(used);
+    } else {
+        s.vpn.pentest = Some(used);
+    }
+    st.save_settings(s)?;
+    tracing::warn!(scope, kind, "outside VPN on");
+    Ok(out)
+}
+
+async fn vpn_down(st: &AppState, scope: &str) -> Result<String, AppError> {
+    let mut s = st.settings.read().unwrap().clone();
+    let (script, client) = match scope {
+        "farm" => {
+            let client =
+                s.vpn.farm.as_ref().filter(|v| v.kind == "client").and_then(|v| vpn::CLIENTS.iter().find(|c| c.0 == v.name)).map(|c| c.2).unwrap_or("");
+            s.vpn.farm = None;
+            (vpn::FARM_DOWN, client)
+        }
+        "pentest" => {
+            s.vpn.pentest = None;
+            (vpn::PENTEST_DOWN, "")
+        }
+        _ => return Err(err(StatusCode::NOT_FOUND, "the VPN points are farm and pentest")),
+    };
+    let (_, out) = brain_exec(st, None, &format!("export CLIENT_DOWN='{client}'\n{script}"), None).await;
+    st.save_settings(s)?;
+    tracing::warn!(scope, "outside VPN off");
+    Ok(out)
+}
+
+async fn set_vpn(State(st): State<Shared>, Path(scope): Path<String>, headers: HeaderMap, Json(r): Json<VpnReq>) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let out = vpn_up(&st, &scope, r).await?;
+    Ok(Json(serde_json::json!({ "output": out })))
+}
+
+async fn stop_vpn(State(st): State<Shared>, Path(scope): Path<String>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let out = vpn_down(&st, &scope).await?;
+    Ok(Json(serde_json::json!({ "output": out })))
+}
+
+#[derive(Deserialize)]
+struct Ssh2faReq {
+    on: bool,
+}
+
+async fn set_ssh_2fa(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<Ssh2faReq>) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let out = ssh_2fa_switch(&st, r.on).await?;
+    Ok(Json(serde_json::json!({ "results": out })))
+}
+
+/// Turns two-factor SSH on or off on every working Linux computer of the farm.
+async fn ssh_2fa_switch(st: &AppState, on: bool) -> Result<Vec<String>, AppError> {
+    let secret = st.totp_secret();
+    if on && secret.is_none() {
+        return Err(err(StatusCode::CONFLICT, "turn on two-factor sign-in for the panel first (Settings → Panel sign-in): SSH uses the same code"));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    s.ssh_2fa = on;
+    if !on {
+        s.ssh_2fa_nodes.clear();
+        s.ssh_2fa_key.clear();
+    }
+    st.save_settings(s)?;
+    let results = ssh_2fa_apply(st, !on).await;
+    tracing::warn!(on, "two-factor SSH switched");
+    Ok(results)
+}
+
+/// Brings every working Linux computer in line with the switch; returns "computer: result".
+async fn ssh_2fa_apply(st: &AppState, off: bool) -> Vec<String> {
+    let secret = st.totp_secret().map(|b| data_encoding::BASE32_NOPAD.encode(&b));
+    let key = secret.as_deref().map(|s| hex::encode(&sha2::Sha256::digest(s.as_bytes())[..8])).unwrap_or_default();
+    let (done, saved_key) = {
+        let s = st.settings.read().unwrap();
+        (s.ssh_2fa_nodes.clone(), s.ssh_2fa_key.clone())
+    };
+    let done = if saved_key == key { done } else { vec![] };
+    let rows = st.db.lock().unwrap().list().unwrap_or_default();
+    let mut results = vec![];
+    let mut now_done = vec![];
+    for n in rows.iter().filter(|n| n.status == NodeStatus::Active && n.host.is_none() && !n.asleep) {
+        if !off && done.contains(&n.name) {
+            now_done.push(n.name.clone());
+            continue;
+        }
+        let (code, out) = if off {
+            brain_exec(st, Some(&n.name), vpn::SSH_2FA_OFF, None).await
+        } else {
+            brain_exec(st, Some(&n.name), vpn::SSH_2FA_ON, secret.as_deref().map(|s| format!("{s}\n")).as_deref()).await
+        };
+        if code == 0 && !off {
+            now_done.push(n.name.clone());
+        }
+        results.push(format!("{}: {}", n.name, brain::tail(out.trim(), 200)));
+    }
+    if !off {
+        let mut s = st.settings.read().unwrap().clone();
+        if s.ssh_2fa {
+            s.ssh_2fa_nodes = now_done;
+            s.ssh_2fa_key = key;
+            let _ = st.save_settings(s);
+        }
+    }
+    results
+}
+
+/// Keeps the VPN points up (after a reboot, a dropped connection) and two-factor SSH on new computers.
+async fn vpn_loop(st: Shared) {
+    tokio::time::sleep(std::time::Duration::from_secs(45)).await;
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
+    let mut round = 0u64;
+    loop {
+        tick.tick().await;
+        round += 1;
+        if !st.election.is_leader() || st.cfg.standalone || st.kube.dry_run() {
+            continue;
+        }
+        let s = st.settings.read().unwrap().clone();
+        if let Some(f) = &s.vpn.farm {
+            let client_if = if f.kind == "client" { "nordlynx|wg-mullvad|proton|tun" } else { "" };
+            let (_, alive) = brain_exec(&st, None, &format!("export CLIENT_IF='{client_if}'\n{}", vpn::FARM_ALIVE), None).await;
+            if alive.trim() != "up" {
+                let saved = if f.kind == "openvpn" { "/etc/pf/vpn/pfvpn.ovpn" } else { "/etc/pf/vpn/pfvpn.conf" };
+                let r = if f.kind == "client" {
+                    VpnReq { client: f.name.clone(), ..Default::default() }
+                } else {
+                    VpnReq {
+                        config: std::fs::read_to_string(saved).unwrap_or_default(),
+                        name: f.name.clone(),
+                        kill_switch: f.kill_switch,
+                        ..Default::default()
+                    }
+                };
+                match vpn_up(&st, "farm", r).await {
+                    Ok(_) => tracing::info!("farm VPN was down: brought back up"),
+                    Err(AppError(_, e)) => tracing::warn!("farm VPN is down and did not come back: {e}"),
+                }
+            }
+        }
+        if let Some(p) = &s.vpn.pentest {
+            let (_, alive) = brain_exec(&st, None, vpn::PENTEST_ALIVE, None).await;
+            if alive.trim() != "up" {
+                let conf = std::fs::read_to_string("/etc/pf/vpn/pfpt.conf").unwrap_or_default();
+                if let Err(AppError(_, e)) = vpn_up(&st, "pentest", VpnReq { config: conf, name: p.name.clone(), ..Default::default() }).await {
+                    tracing::warn!("pentest VPN is down and did not come back (Kali/Parrot stay cut off): {e}");
+                }
+            }
+        }
+        if s.ssh_2fa && round % 10 == 1 {
+            let _ = ssh_2fa_apply(&st, false).await;
+        }
+    }
+}
+
 /// After an update new texts appear: languages the AI translated are brought back
 /// to 100% by the AI itself (only the new texts), shortly after start and then daily.
 async fn lang_topup_loop(st: Shared) {
@@ -3397,6 +3700,9 @@ async fn get_options(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<
         "ai": brain_settings(&st).api_key.len() > 3 || brain_settings(&st).local_only,
         "step_approval": brain_settings(&st).policy,
         "languages": lang::list().len(),
+        "ssh_2fa": s.ssh_2fa,
+        "vpn_farm": s.vpn.farm,
+        "vpn_pentest": s.vpn.pentest,
     })))
 }
 
@@ -3749,6 +4055,10 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/history", get(audit::api))
         .route("/api/v1/options", get(get_options).put(set_options))
         .route("/api/v1/found", get(list_found))
+        .route("/api/v1/vpn", get(get_vpn))
+        .route("/api/v1/vpn/detect", post(detect_vpn))
+        .route("/api/v1/vpn/{scope}", axum::routing::put(set_vpn).delete(stop_vpn))
+        .route("/api/v1/ssh2fa", axum::routing::put(set_ssh_2fa))
         .route("/api/v1/found/{key}/adopt", post(adopt_found_api))
         .route("/api/v1/found/{key}/hide", post(hide_found_api))
         .route("/api/v1/lang", get(lang::api_list))
@@ -3888,6 +4198,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(autosleep_loop(state.clone()));
     tokio::spawn(discovery_loop(state.clone()));
     tokio::spawn(lang_topup_loop(state.clone()));
+    tokio::spawn(vpn_loop(state.clone()));
 
     if state.election.ha {
         tokio::spawn(ha_loop(state.clone()));

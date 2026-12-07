@@ -576,6 +576,24 @@
     <section class="view" data-view="access" hidden>
       <div class="view-head"><div><h1>Доступ</h1><p>Вход в ферму из интернета и письма о том, что она в сети.</p></div></div>
       <div class="block flat"><div class="apps" id="remote"></div></div>
+      <div class="block" id="extVpn">
+        <div class="block-head"><h2>Внешний VPN</h2>
+          <p>Чтобы ферма выходила в интернет через ваш VPN (NordVPN, Proton, Mullvad, Surfshark, свой сервер). Две точки: вся ферма — или только Kali и Parrot, которые без VPN тогда вообще не выходят в сеть. Для сетей с DPI (где WireGuard и OpenVPN режут) — файл AmneziaWG.</p></div>
+        <div id="vpnState"></div>
+        <div class="row" style="justify-content:flex-start;gap:8px;margin:10px 0"><button type="button" id="vpnDetect">Найти VPN на главном компьютере</button></div>
+        <div id="vpnFound"></div>
+        <details class="add"><summary>Подключить свой файл VPN</summary>
+          <form class="job" id="vpnForm">
+            <label class="wide">Для чего<select name="scope"><option value="farm">вся ферма</option><option value="pentest">только Kali и Parrot (отдельная точка)</option></select></label>
+            <label class="wide">Файл (.conf WireGuard/AmneziaWG или .ovpn)<input type="file" id="vpnFile" accept=".conf,.ovpn,.txt"></label>
+            <label class="full">Или вставьте текст файла<textarea name="config" rows="5" class="code" placeholder="[Interface]&#10;PrivateKey = …&#10;Address = 10.5.0.2/32&#10;[Peer]&#10;Endpoint = …"></textarea></label>
+            <label>Логин OpenVPN (если нужен)<input name="user" autocomplete="off"></label>
+            <label>Пароль OpenVPN<input name="password" type="password" autocomplete="new-password"></label>
+            <label class="wide"><input type="checkbox" name="kill_switch"> Без VPN у компьютеров фермы нет интернета (kill switch)</label>
+            <div class="actions"><button class="primary" type="submit">Включить VPN</button></div>
+          </form>
+        </details>
+      </div>
       <div class="block">
         <div class="block-head"><h2>Устройства в VPN</h2><p>Телефон или ноутбук получит свой ключ и QR-код для приложения WireGuard.</p></div>
         <form class="job" id="peerForm">
@@ -968,6 +986,7 @@ const EN = {
   "Всё, что ферма делает сама, включается и выключается здесь. Выключенное делается только вручную.": "Everything the farm does by itself is switched on and off here. What is off is done only by hand.", "Всё вручную": "Everything by hand", "Выключить всю автоматику, новые компьютеры — только с одобрением, без поиска устройств и автообновления?": "Switch off all automation, new computers only with approval, no device finding and no automatic updates?", "Да, всё вручную": "Yes, everything by hand", "Вся автоматика выключена": "All automation is off", "ИИ берёт задачи": "The AI takes tasks", "Обычный текст в консоли, Telegram, чат-приложениях и задачи по расписанию уходят ИИ. Выключено — работают только команды фермы.": "Plain text in the console, Telegram, chat apps and scheduled tasks go to the AI. Off: only farm commands work.", "Ферма сама выбирает компьютер для приложения": "The farm picks the computer for an app", "Выключено — при установке нужно указать компьютер: /install files @pc1 или «Где» в Приложениях.": "Off: every install names its computer: /install files @pc1 or Where in Apps.", "Приложения переезжают с упавшего компьютера": "Apps move off a failed computer", "Выключено — приложение закреплено за своим компьютером и ждёт его, а не переезжает.": "Off: an app is pinned to its computer and waits for it instead of moving.", "Новые компьютеры ставят систему сами": "New computers install the system by themselves", "Компьютер, загрузившийся по сети, сам ставит систему фермы на диск. Выключено — грузится со своего диска, пока для него не нажмут «Переустановить».": "A computer that boots from the network installs the farm system on its disk by itself. Off: it boots from its own disk until Reinstall is pressed for it.", "Добавлять -y к установке пакетов": "Add -y to package installs", "apt install x из консоли выполняется как apt install -y x, чтобы не зависнуть на вопросе. Выключено — команда уходит как написана.": "apt install x from the console runs as apt install -y x so it does not hang on a question. Off: the command goes as written.", "ИИ доводит свои переводы после обновлений": "The AI tops up its translations after updates", "Языки, переведённые ИИ, после обновления ИИ дополняет сам. Выключено — только командой /translate.": "Languages the AI translated are topped up by the AI after an update. Off: only with /translate.",
   "Внешний IP в письме": "Public IP in the email", "нет — только ID фермы и RustDesk ID": "no — only the farm ID and RustDesk ID", "да, указывать адрес": "yes, include the address",
   "/команда; если нужен компьютер — главный, а занят — самый свободный": "/command; when it needs a computer: the main one, or the freest when it is busy", "/команда": "/command", "; если нужен компьютер — главный, а занят — самый свободный": "; when it needs a computer: the main one, or the freest when it is busy", "компьютер всегда впереди:": "the computer always goes first:", "@имя команда": "@name command", "— Linux/Windows,": "— Linux/Windows,", "@имя /команда": "@name /command", "— команда фермы для него": "— a farm command for it", "@this df -h": "@this df -h", "@имя apt install htop": "@name apt install htop", "@имя /install files": "@name /install files", "/команда · @имя команда · @имя /команда · или задача для ИИ обычными словами": "/command · @name command · @name /command · or a task for the AI in plain words", "обычные слова — ИИ сам поймёт и выберет компьютер": "plain words — the AI works it out and picks the computer",
+  "Внешний VPN": "Outside VPN", "Чтобы ферма выходила в интернет через ваш VPN (NordVPN, Proton, Mullvad, Surfshark, свой сервер). Две точки: вся ферма — или только Kali и Parrot, которые без VPN тогда вообще не выходят в сеть. Для сетей с DPI (где WireGuard и OpenVPN режут) — файл AmneziaWG.": "So the farm goes out to the internet through your VPN (NordVPN, Proton, Mullvad, Surfshark, your own server). Two points: the whole farm, or only Kali and Parrot, which then do not go out at all without the VPN. For networks with DPI (where WireGuard and OpenVPN are cut): an AmneziaWG file.", "Найти VPN на главном компьютере": "Find VPNs on the main computer", "Подключить свой файл VPN": "Connect your own VPN file", "Для чего": "For", "вся ферма": "the whole farm", "только Kali и Parrot (отдельная точка)": "only Kali and Parrot (a separate point)", "Файл (.conf WireGuard/AmneziaWG или .ovpn)": "File (.conf WireGuard/AmneziaWG or .ovpn)", "Или вставьте текст файла": "Or paste the file's text", "Логин OpenVPN (если нужен)": "OpenVPN login (if needed)", "Пароль OpenVPN": "OpenVPN password", "Без VPN у компьютеров фермы нет интернета (kill switch)": "Without the VPN the farm's computers have no internet (kill switch)", "{n} ({k}) на {c}": "{n} ({k}) on {c}", "напрямую, без VPN": "direct, no VPN", "Выключить": "Turn off", "Вся ферма через VPN": "The whole farm through the VPN", "Kali и Parrot через свою точку VPN": "Kali and Parrot through their own VPN point", "Ищу…": "Looking…", "уже работает на главном компьютере": "already running on the main computer", "Вся ферма": "Whole farm", "Kali/Parrot": "Kali/Parrot", "На главном компьютере VPN не нашлось: подключите свой файл ниже. Файлы WireGuard/OpenVPN дают сайты NordVPN, Proton, Mullvad, Surfshark в личном кабинете.": "No VPN found on the main computer: connect your own file below. NordVPN, Proton, Mullvad and Surfshark give WireGuard/OpenVPN files in your account on their sites.", "VPN выключен": "The VPN is off", "Подключаю VPN…": "Connecting the VPN…", "VPN включён": "The VPN is on", "Выберите файл или вставьте его текст": "Pick a file or paste its text", "SSH с кодом 2FA": "SSH with a 2FA code", "На всех Linux-компьютерах фермы SSH после пароля или ключа спрашивает код из того же приложения, что и панель. Нужен двухфакторный вход в панель.": "On every Linux computer of the farm, SSH asks after the password or key for the code from the same app as the panel. Needs two-factor sign-in to the panel.", "Вся ферма через внешний VPN": "The whole farm through an outside VPN", "NordVPN, Proton, Mullvad или свой сервер: ферма выходит в интернет через него.": "NordVPN, Proton, Mullvad or your own server: the farm goes out to the internet through it.", "Пентест-системы выходят только через этот VPN; упал — они без сети, а не напрямую.": "Pentest systems go out only through this VPN; if it falls they are offline, not direct.", "SSH с кодом 2FA включён": "SSH with a 2FA code is on", "SSH с кодом 2FA выключен": "SSH with a 2FA code is off",
   "Обновление": "Updates", "Обновить сейчас": "Update now", "Обновляется…": "Updating…", "Ещё не проверялось": "Not checked yet",
   "Последняя проверка: {w}": "Last check: {w}", "Последняя проверка не удалась: {w}": "Last check failed: {w}", "версия {v}": "version {v}",
   "Журнал последнего обновления": "Log of the last update", "Обновление запущено: программы перезапустятся сами": "Update started: the programs restart by themselves",
@@ -2018,6 +2037,52 @@ document.addEventListener("click", async (ev) => {
   renderOptions();
 });
 
+// ---------- Outside VPN ----------
+async function renderVpn() {
+  let r; try { r = await api("/vpn"); } catch (e) { return; }
+  const row = (scope, title, v) => `<div class="opt"><span class="badge ${v ? "s-active" : "s-off"}">${esc(t(v ? "включено" : "выключено"))}</span>
+    <div><b>${esc(t(title))}</b><p class="sub">${v ? esc(t("{n} ({k}) на {c}", { n: v.name, k: v.kind, c: v.node })) + (v.kill_switch ? " · kill switch" : "") : esc(t("напрямую, без VPN"))}</p></div>
+    ${v ? `<button type="button" class="danger" data-vpn-off="${scope}">${esc(t("Выключить"))}</button>` : "<span></span>"}</div>`;
+  $("vpnState").innerHTML = row("farm", "Вся ферма через VPN", r.vpn.farm) + row("pentest", "Kali и Parrot через свою точку VPN", r.vpn.pentest);
+}
+document.addEventListener("click", async (ev) => {
+  const off = ev.target.closest("[data-vpn-off]"), use = ev.target.closest("[data-vpn-use]");
+  if (ev.target.id === "vpnDetect") {
+    $("vpnFound").innerHTML = `<p class="sub">${esc(t("Ищу…"))}</p>`;
+    try {
+      const r = await api("/vpn/detect", { method: "POST" });
+      $("vpnFound").innerHTML = r.found.length ? r.found.map(f => `<div class="opt"><span class="badge">${esc(f.kind)}</span><div><b class="mono">${esc(f.path || f.name)}</b>${f.type === "running" ? `<p class="sub">${esc(t("уже работает на главном компьютере"))}</p>` : ""}</div>
+        <span>${f.type === "running" ? "" : `<button type="button" data-vpn-use="${esc(f.path || f.name)}" data-vpn-type="${f.type}" data-scope="farm">${esc(t("Вся ферма"))}</button>${f.type === "config" && f.kind !== "openvpn" ? ` <button type="button" class="ghost" data-vpn-use="${esc(f.path)}" data-vpn-type="config" data-scope="pentest">${esc(t("Kali/Parrot"))}</button>` : ""}`}</span></div>`).join("")
+        : `<p class="sub">${esc(t("На главном компьютере VPN не нашлось: подключите свой файл ниже. Файлы WireGuard/OpenVPN дают сайты NordVPN, Proton, Mullvad, Surfshark в личном кабинете."))}</p>`;
+    } catch (e) { $("vpnFound").innerHTML = ""; toast(e.message, true); }
+    return;
+  }
+  if (off) {
+    try { await api(`/vpn/${off.dataset.vpnOff}`, { method: "DELETE" }); toast(t("VPN выключен")); } catch (e) { toast(e.message, true); }
+    renderVpn(); return;
+  }
+  if (use) {
+    const body = use.dataset.vpnType === "client" ? { client: use.dataset.vpnUse } : { path: use.dataset.vpnUse };
+    toast(t("Подключаю VPN…"));
+    try { await api(`/vpn/${use.dataset.scope}`, { method: "PUT", body: JSON.stringify(body) }); toast(t("VPN включён")); } catch (e) { toast(e.message, true); }
+    renderVpn();
+  }
+});
+document.addEventListener("change", async (ev) => {
+  if (ev.target.id !== "vpnFile") return;
+  const f = ev.target.files[0]; if (!f) return;
+  $("vpnForm").elements.config.value = await f.text(); ev.target.value = "";
+});
+$("vpnForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const body = { config: f.get("config"), user: f.get("user"), password: f.get("password"), kill_switch: !!f.get("kill_switch") };
+  if (!body.config.trim()) { toast(t("Выберите файл или вставьте его текст"), true); return; }
+  toast(t("Подключаю VPN…"));
+  try { await api(`/vpn/${f.get("scope")}`, { method: "PUT", body: JSON.stringify(body) }); toast(t("VPN включён")); ev.target.reset(); } catch (e) { toast(e.message, true); }
+  renderVpn();
+});
+
 // ---------- Options: what the farm does by itself ----------
 async function renderOptions() {
   let o; try { o = await api("/options"); } catch (e) { return; }
@@ -2052,7 +2117,11 @@ async function renderOptions() {
         <div><b>${esc(t("Новые компьютеры"))}</b><p class="sub">${esc(t("Без проверки — вступают сами (ферма на своём коммутаторе). С проверкой — ждут одобрения с кодом с их экрана."))}</p></div>
         <span class="seg"><button type="button" data-optmode="trusted" class="${o.approval === "trusted" ? "on" : ""}">${esc(t("Без проверки"))}</button><button type="button" data-optmode="strict" class="${o.approval === "strict" ? "on" : ""}">${esc(t("С проверкой"))}</button></span></div>
       ${st(o.twofa, "Двухфакторный вход", "Код из приложения при входе в панель; в Telegram опасные действия — только с кодом.", "settings")}
+      <div class="opt"><label class="switch"><input type="checkbox" data-ssh2fa ${o.ssh_2fa ? "checked" : ""}><span></span></label>
+        <div><b>${esc(t("SSH с кодом 2FA"))}</b><p class="sub">${esc(t("На всех Linux-компьютерах фермы SSH после пароля или ключа спрашивает код из того же приложения, что и панель. Нужен двухфакторный вход в панель."))}</p></div></div>
       ${st(o.vpn, "VPN (WireGuard)", "Доступ к ферме из интернета с телефона и ноутбука.", "access")}
+      ${st(!!o.vpn_farm, "Вся ферма через внешний VPN", "NordVPN, Proton, Mullvad или свой сервер: ферма выходит в интернет через него.", "access")}
+      ${st(!!o.vpn_pentest, "Kali и Parrot через свою точку VPN", "Пентест-системы выходят только через этот VPN; упал — они без сети, а не напрямую.", "access")}
       ${st(o.notify, "Письмо «ферма в сети»", "При включении и раз в сутки — адрес, компьютеры, как войти.", "access")}
       ${st(o.telegram, "Бот Telegram", "Все команды фермы и ассистент в мессенджере.", "assistant")}
     </div>
@@ -2064,6 +2133,12 @@ async function renderOptions() {
     </div>`;
 }
 document.addEventListener("change", async (ev) => {
+  const sf = ev.target.closest("[data-ssh2fa]");
+  if (sf) {
+    try { const r = await api("/ssh2fa", { method: "PUT", body: JSON.stringify({ on: sf.checked }) }); toast((sf.checked ? t("SSH с кодом 2FA включён") : t("SSH с кодом 2FA выключен")) + (r.results.length ? ": " + r.results.join("; ") : "")); }
+    catch (e) { toast(e.message, true); }
+    renderOptions(); return;
+  }
   if (ev.target.id === "discoverMine") { $("discoverOn").disabled = !ev.target.checked; return; }
   const dsc = ev.target.closest("[data-discover]");
   if (dsc) {
@@ -2558,6 +2633,7 @@ function go(v) {
   if (v === "assistant" && token) renderPrograms(); else if (v !== "assistant") clearInterval(progTimer);
   if (v === "log" && token) renderLog();
   if (v === "options" && token) renderOptions();
+  if (v === "access" && token) renderVpn();
   if (v === "devices" && token) renderFound();
   if (v === "farm" && token && lastNodes) api("/sessions").then(r => { lastSess = (r && r.sessions) || []; renderUnits(lastNodes, lastApps, lastSess); }).catch(() => renderUnits(lastNodes, lastApps, []));
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);

@@ -138,6 +138,16 @@ pub struct Settings {
     /// Two-factor login turned on in the panel (base32); admin.totp_secret in registry.toml wins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub totp_secret: Option<String>,
+    /// Outside VPNs the farm goes out through (the farm point, the pentest point).
+    #[serde(default)]
+    pub vpn: crate::vpn::VpnSettings,
+    /// SSH on farm computers asks for the 2FA code; which computers have it and for which secret.
+    #[serde(default)]
+    pub ssh_2fa: bool,
+    #[serde(default)]
+    pub ssh_2fa_nodes: Vec<String>,
+    #[serde(default)]
+    pub ssh_2fa_key: String,
     /// Overrides `approval` from registry.toml when set.
     pub approval: Option<ApprovalMode>,
     #[serde(default)]

@@ -5357,6 +5357,237 @@
       "where": "panel"
     },
     {
+      "en": "Outside VPN",
+      "key": "Внешний VPN",
+      "ru": "Внешний VPN",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "So the farm goes out to the internet through your VPN (NordVPN, Proton, Mullvad, Surfshark, your own server). Two points: the whole farm, or only Kali and Parrot, which then do not go out at all without the VPN. For networks with DPI (where WireGuard and OpenVPN are cut): an AmneziaWG file.",
+      "key": "Чтобы ферма выходила в интернет через ваш VPN (NordVPN, Proton, Mullvad, Surfshark, свой сервер). Две точки: вся ферма — или только Kali и Parrot, которые без VPN тогда вообще не выходят в сеть. Для сетей с DPI (где WireGuard и OpenVPN режут) — файл AmneziaWG.",
+      "ru": "Чтобы ферма выходила в интернет через ваш VPN (NordVPN, Proton, Mullvad, Surfshark, свой сервер). Две точки: вся ферма — или только Kali и Parrot, которые без VPN тогда вообще не выходят в сеть. Для сетей с DPI (где WireGuard и OpenVPN режут) — файл AmneziaWG.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Find VPNs on the main computer",
+      "key": "Найти VPN на главном компьютере",
+      "ru": "Найти VPN на главном компьютере",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Connect your own VPN file",
+      "key": "Подключить свой файл VPN",
+      "ru": "Подключить свой файл VPN",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "For",
+      "key": "Для чего",
+      "ru": "Для чего",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "the whole farm",
+      "key": "вся ферма",
+      "ru": "вся ферма",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "only Kali and Parrot (a separate point)",
+      "key": "только Kali и Parrot (отдельная точка)",
+      "ru": "только Kali и Parrot (отдельная точка)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "File (.conf WireGuard/AmneziaWG or .ovpn)",
+      "key": "Файл (.conf WireGuard/AmneziaWG или .ovpn)",
+      "ru": "Файл (.conf WireGuard/AmneziaWG или .ovpn)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Or paste the file's text",
+      "key": "Или вставьте текст файла",
+      "ru": "Или вставьте текст файла",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "OpenVPN login (if needed)",
+      "key": "Логин OpenVPN (если нужен)",
+      "ru": "Логин OpenVPN (если нужен)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "OpenVPN password",
+      "key": "Пароль OpenVPN",
+      "ru": "Пароль OpenVPN",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Without the VPN the farm's computers have no internet (kill switch)",
+      "key": "Без VPN у компьютеров фермы нет интернета (kill switch)",
+      "ru": "Без VPN у компьютеров фермы нет интернета (kill switch)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "{n} ({k}) on {c}",
+      "key": "{n} ({k}) на {c}",
+      "ru": "{n} ({k}) на {c}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "direct, no VPN",
+      "key": "напрямую, без VPN",
+      "ru": "напрямую, без VPN",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Turn off",
+      "key": "Выключить",
+      "ru": "Выключить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The whole farm through the VPN",
+      "key": "Вся ферма через VPN",
+      "ru": "Вся ферма через VPN",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Kali and Parrot through their own VPN point",
+      "key": "Kali и Parrot через свою точку VPN",
+      "ru": "Kali и Parrot через свою точку VPN",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Looking…",
+      "key": "Ищу…",
+      "ru": "Ищу…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "already running on the main computer",
+      "key": "уже работает на главном компьютере",
+      "ru": "уже работает на главном компьютере",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Whole farm",
+      "key": "Вся ферма",
+      "ru": "Вся ферма",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Kali/Parrot",
+      "key": "Kali/Parrot",
+      "ru": "Kali/Parrot",
+      "text": "",
+      "where": "panel-message"
+    },
+    {
+      "en": "No VPN found on the main computer: connect your own file below. NordVPN, Proton, Mullvad and Surfshark give WireGuard/OpenVPN files in your account on their sites.",
+      "key": "На главном компьютере VPN не нашлось: подключите свой файл ниже. Файлы WireGuard/OpenVPN дают сайты NordVPN, Proton, Mullvad, Surfshark в личном кабинете.",
+      "ru": "На главном компьютере VPN не нашлось: подключите свой файл ниже. Файлы WireGuard/OpenVPN дают сайты NordVPN, Proton, Mullvad, Surfshark в личном кабинете.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The VPN is off",
+      "key": "VPN выключен",
+      "ru": "VPN выключен",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Connecting the VPN…",
+      "key": "Подключаю VPN…",
+      "ru": "Подключаю VPN…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The VPN is on",
+      "key": "VPN включён",
+      "ru": "VPN включён",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Pick a file or paste its text",
+      "key": "Выберите файл или вставьте его текст",
+      "ru": "Выберите файл или вставьте его текст",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "SSH with a 2FA code",
+      "key": "SSH с кодом 2FA",
+      "ru": "SSH с кодом 2FA",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "On every Linux computer of the farm, SSH asks after the password or key for the code from the same app as the panel. Needs two-factor sign-in to the panel.",
+      "key": "На всех Linux-компьютерах фермы SSH после пароля или ключа спрашивает код из того же приложения, что и панель. Нужен двухфакторный вход в панель.",
+      "ru": "На всех Linux-компьютерах фермы SSH после пароля или ключа спрашивает код из того же приложения, что и панель. Нужен двухфакторный вход в панель.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The whole farm through an outside VPN",
+      "key": "Вся ферма через внешний VPN",
+      "ru": "Вся ферма через внешний VPN",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "NordVPN, Proton, Mullvad or your own server: the farm goes out to the internet through it.",
+      "key": "NordVPN, Proton, Mullvad или свой сервер: ферма выходит в интернет через него.",
+      "ru": "NordVPN, Proton, Mullvad или свой сервер: ферма выходит в интернет через него.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Pentest systems go out only through this VPN; if it falls they are offline, not direct.",
+      "key": "Пентест-системы выходят только через этот VPN; упал — они без сети, а не напрямую.",
+      "ru": "Пентест-системы выходят только через этот VPN; упал — они без сети, а не напрямую.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "SSH with a 2FA code is on",
+      "key": "SSH с кодом 2FA включён",
+      "ru": "SSH с кодом 2FA включён",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "SSH with a 2FA code is off",
+      "key": "SSH с кодом 2FA выключен",
+      "ru": "SSH с кодом 2FA выключен",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Updates",
       "key": "Обновление",
       "ru": "Обновление",
@@ -6841,6 +7072,55 @@
       "where": "main.rs"
     },
     {
+      "en": "the VPN points are farm and pentest",
+      "key": "the VPN points are farm and pentest",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "a VPN client (NordVPN app and the like) can carry the whole farm only; the pentest point takes a WireGuard or AmneziaWG config",
+      "key": "a VPN client (NordVPN app and the like) can carry the whole farm only; the pentest point takes a WireGuard or AmneziaWG config",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "unknown VPN client",
+      "key": "unknown VPN client",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "pick a config from the list the farm found",
+      "key": "pick a config from the list the farm found",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "login and password: one line each",
+      "key": "login and password: one line each",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "the VPN did not come up (exit {1}): {2}",
+      "key": "the VPN did not come up (exit {1}): {2}",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "turn on two-factor sign-in for the panel first (Settings → Panel sign-in): SSH uses the same code",
+      "key": "turn on two-factor sign-in for the panel first (Settings → Panel sign-in): SSH uses the same code",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
       "en": "finding devices looks at every device on this network: confirm it is your network or that you have permission (my_network: true)",
       "key": "finding devices looks at every device on this network: confirm it is your network or that you have permission (my_network: true)",
       "ru": "",
@@ -6899,6 +7179,13 @@
     {
       "en": "give a command (up to 4000 characters)",
       "key": "give a command (up to 4000 characters)",
+      "ru": "",
+      "text": "",
+      "where": "sessions.rs"
+    },
+    {
+      "en": "the pentest VPN is on: {1} runs on {2} (it holds the VPN point), not on {3}",
+      "key": "the pentest VPN is on: {1} runs on {2} (it holds the VPN point), not on {3}",
       "ru": "",
       "text": "",
       "where": "sessions.rs"
@@ -7079,9 +7366,9 @@
       "where": "tgcmd.rs"
     },
     {
-      "en": "Programs: /run command in a window; /run kali: command or /shell kali — inside Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh command — run once. On another computer: @pc1 /run htop.",
-      "key": "Programs: /run command in a window; /run kali: command or /shell kali — inside Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh command — run once. On another computer: @pc1 /run htop.",
-      "ru": "Программы: /run команда — в окне; /run kali: команда или /shell kali — внутри Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh команда — выполнить разово. На другом компьютере: @pc1 /run htop.",
+      "en": "Programs: /run command in a window; /run kali: command or /shell kali — inside Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh command — run once. On another computer: @pc1 /run htop.",
+      "key": "Programs: /run command in a window; /run kali: command or /shell kali — inside Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh command — run once. On another computer: @pc1 /run htop.",
+      "ru": "Программы: /run команда — в окне; /run kali: команда или /shell kali — внутри Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh команда — выполнить разово. На другом компьютере: @pc1 /run htop.",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -7250,6 +7537,13 @@
       "en": "Example: /shell kali or @pc1 /shell ubuntu. Systems: {1}",
       "key": "Example: /shell kali or @pc1 /shell ubuntu. Systems: {1}",
       "ru": "Пример: /shell kali или @pc1 /shell ubuntu. Системы: {1}",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🔐 Two-factor SSH is on: after the password or key, SSH asks for the code from the same app as the panel.",
+      "key": "🔐 Two-factor SSH is on: after the password or key, SSH asks for the code from the same app as the panel.",
+      "ru": "🔐 Двухфакторный SSH включён: после пароля или ключа SSH спросит код из того же приложения, что и панель.",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -7667,6 +7961,13 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "🔓 Two-factor SSH is off:",
+      "key": "🔓 Two-factor SSH is off:",
+      "ru": "🔓 Двухфакторный SSH выключен:",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "🧩 \"{1}\": {2} parts, {3} at a time over the farm's computers. Progress: /jobs · result: /result {4}",
       "key": "🧩 \"{1}\": {2} parts, {3} at a time over the farm's computers. Progress: /jobs · result: /result {4}",
       "ru": "🧩 «{1}»: {2} частей, по {3} одновременно на компьютерах фермы. Ход: /jobs · результат: /result {4}",
@@ -7901,6 +8202,97 @@
       "en": "New computers join without approval — in the panel, Options",
       "key": "New computers join without approval — in the panel, Options",
       "ru": "Новые компьютеры вступают без одобрения — в панели, Опции",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "No VPN found on the main computer. Upload a WireGuard/AmneziaWG/OpenVPN file from your VPN in the panel: Access → Outside VPN.",
+      "key": "No VPN found on the main computer. Upload a WireGuard/AmneziaWG/OpenVPN file from your VPN in the panel: Access → Outside VPN.",
+      "ru": "На главном компьютере VPN не нашлось. Загрузите файл WireGuard/AmneziaWG/OpenVPN от своего VPN в панели: Доступ → Внешний VPN.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Found on the main computer:",
+      "key": "Found on the main computer:",
+      "ru": "Найдено на главном компьютере:",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "(already running)",
+      "key": "(already running)",
+      "ru": "(уже работает)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Example: /vpn use /etc/wireguard/nord.conf farm (what there is: /vpn detect)",
+      "key": "Example: /vpn use /etc/wireguard/nord.conf farm (what there is: /vpn detect)",
+      "ru": "Пример: /vpn use /etc/wireguard/nord.conf farm (что есть — /vpn detect)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "VPN is on,",
+      "key": "VPN is on,",
+      "ru": "VPN включён,",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "VPN {1} is off.",
+      "key": "VPN {1} is off.",
+      "ru": "VPN {1} выключен.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🛡 Outside VPN",
+      "key": "🛡 Outside VPN",
+      "ru": "🛡 Внешний VPN",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Whole farm: {1}",
+      "key": "Whole farm: {1}",
+      "ru": "Вся ферма: {1}",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Kali/Parrot point: {2}",
+      "key": "Kali/Parrot point: {2}",
+      "ru": "Точка для Kali/Parrot: {2}",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/vpn detect — find VPNs on the main computer",
+      "key": "/vpn detect — find VPNs on the main computer",
+      "ru": "/vpn detect — найти VPN на главном компьютере",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/vpn use <file or nordvpn> farm|pentest [kill] — turn on (kill: no internet for the farm without the VPN)",
+      "key": "/vpn use <file or nordvpn> farm|pentest [kill] — turn on (kill: no internet for the farm without the VPN)",
+      "ru": "/vpn use <файл или nordvpn> farm|pentest [kill] — включить (kill — без VPN фермы нет интернета)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/vpn off farm|pentest — turn off",
+      "key": "/vpn off farm|pentest — turn off",
+      "ru": "/vpn off farm|pentest — выключить",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Your own WireGuard/AmneziaWG/OpenVPN file: in the panel, Access → Outside VPN.",
+      "key": "Your own WireGuard/AmneziaWG/OpenVPN file: in the panel, Access → Outside VPN.",
+      "ru": "Свой файл WireGuard/AmneziaWG/OpenVPN — в панели: Доступ → Внешний VPN.",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -8556,6 +8948,13 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "Outside VPN: the whole farm or only Kali/Parrot",
+      "key": "Outside VPN: the whole farm or only Kali/Parrot",
+      "ru": "Внешний VPN: вся ферма или только Kali/Parrot",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "A short name for a computer: /name long short",
       "key": "A short name for a computer: /name long short",
       "ru": "Короткое имя компьютеру: /name длинное короткое",
@@ -8974,6 +9373,41 @@
       "ru": "",
       "text": "",
       "where": "tgcmd.rs"
+    },
+    {
+      "en": "the config is too big",
+      "key": "the config is too big",
+      "ru": "",
+      "text": "",
+      "where": "vpn.rs"
+    },
+    {
+      "en": "a WireGuard config needs PrivateKey and Endpoint",
+      "key": "a WireGuard config needs PrivateKey and Endpoint",
+      "ru": "",
+      "text": "",
+      "where": "vpn.rs"
+    },
+    {
+      "en": "a WireGuard config needs Address in [Interface]",
+      "key": "a WireGuard config needs Address in [Interface]",
+      "ru": "",
+      "text": "",
+      "where": "vpn.rs"
+    },
+    {
+      "en": "Address: IP addresses only",
+      "key": "Address: IP addresses only",
+      "ru": "",
+      "text": "",
+      "where": "vpn.rs"
+    },
+    {
+      "en": "the pentest point takes WireGuard or AmneziaWG (it lives in its own network namespace)",
+      "key": "the pentest point takes WireGuard or AmneziaWG (it lives in its own network namespace)",
+      "ru": "",
+      "text": "",
+      "where": "vpn.rs"
     }
   ]
 }

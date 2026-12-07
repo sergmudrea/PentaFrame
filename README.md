@@ -36,14 +36,15 @@ The panel opens in the browser. Then plug in real computers: each one boots from
 Office mini PCs, laptops (lid closed, battery as a UPS), gaming desktops with GPUs, servers, Raspberry Pi; Windows, macOS and FreeBSD join with a plugin. The farm decides where each service runs, moves work off a dead machine and survives the loss of a control computer. Ready services in one click (files, media, local AI, monitoring, ad blocking, desktops, cameras), plus any Docker image of your own.
 
 **2. A pentest machine.**
-- Kali, Ubuntu, Debian, Fedora, Arch and Alpine consoles on any farm computer in one click, in the panel, in Telegram or over SSH.
+- Kali, Parrot, Ubuntu, Debian, Fedora, Arch and Alpine consoles on any farm computer in one click, in the panel, in Telegram or over SSH.
 - **Divide and rule:** one big job is split over every computer at once and comes back as one result. A subnet scan with nmap on four machines is one line: `/split items=… image=instrumentisto/nmap nmap -sV $(cat $PF_ITEMS)`.
 - USB over the network: Wi-Fi adapters, SDRs, dongles and PLC adapters plugged into one computer work on another.
 - The AI drives the tools (shell, program windows, the HexStrike MCP server) and asks before every risky step.
 
 **3. One unit for a team, with distributed access.**
 - One console for everything, four kinds of line: `@pc2 df -h` — a command on that computer, `@pc2 /install files` — a farm command for it, `/status` — the farm (the main computer, or the freest one when it is busy), plain words — the AI, which picks the computer itself. The same rules work in the panel, Telegram and the `pf` terminal command.
-- WireGuard VPN with a QR code per device, your own RustDesk server, desktops in the browser, a daily "farm is online" email.
+- WireGuard VPN with a QR code per device, your own RustDesk server, desktops in the browser, a daily "farm is online" email. SSH on every farm computer asks for the 2FA code too.
+- An outside VPN (NordVPN, Proton, Mullvad, your own server; AmneziaWG for networks with DPI) for the whole farm, or a separate point that Kali and Parrot can only go out through.
 - Every line anyone sends and every answer goes into the log (TXT/CSV/PDF), with keys masked. Two-factor sign-in; dangerous commands from Telegram need a fresh 2FA code each time.
 
 **And an AI admin over all of it:** DeepSeek, OpenAI, Anthropic, Gemini and 16 other cloud services, or a fully local AI (Ollama) on your own hardware. One AI works, a second one checks the result.

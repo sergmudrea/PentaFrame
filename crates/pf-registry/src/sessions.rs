@@ -25,6 +25,7 @@ pub struct Session {
 /// Systems a program can run in (a container on that computer, with its network).
 pub const DISTROS: &[(&str, &str)] = &[
     ("kali", "docker.io/kalilinux/kali-rolling:latest"),
+    ("parrot", "docker.io/parrotsec/security:latest"),
     ("ubuntu", "docker.io/library/ubuntu:24.04"),
     ("debian", "docker.io/library/debian:trixie"),
     ("fedora", "docker.io/library/fedora:latest"),
@@ -35,7 +36,10 @@ pub const DISTROS: &[(&str, &str)] = &[
 /// The command wrapped to run inside a distro container: k3s's containerd, else Docker or Podman.
 /// Its home (/root) is kept on the computer in /var/lib/pf-distro/<name>, so installed
 /// tools and files are there next time.
-fn in_distro(distro: &str, id: &str, command: &str) -> Result<String, String> {
+/// Pentest systems: they go out through the pentest VPN point when it is on.
+pub const PENTEST_DISTROS: &[&str] = &["kali", "parrot"];
+
+fn in_distro(distro: &str, id: &str, command: &str, via_vpn: bool) -> Result<String, String> {
     let Some((name, image)) = DISTROS.iter().find(|d| d.0 == distro) else {
         return Err(format!("unknown system {distro}: {}", DISTROS.iter().map(|d| d.0).collect::<Vec<_>>().join(", ")));
     };
@@ -43,6 +47,20 @@ fn in_distro(distro: &str, id: &str, command: &str) -> Result<String, String> {
     let cmd = if command.trim().is_empty() { format!("{shell} -l") } else { command.to_string() };
     let q = brain::sh_quote(&cmd);
     let home = format!("/var/lib/pf-distro/{name}");
+    if via_vpn {
+        // Inside the pentest VPN's own network namespace: no other way out, so if the
+        // tunnel falls the system is cut off instead of leaking the real address.
+        let ns = format!("/var/run/netns/{}", crate::vpn::NETNS);
+        return Ok(format!(
+            "mkdir -p {home}; [ -e {ns} ] || {{ echo 'the pentest VPN is down: {name} does not start without it (Options / Access → outside VPN)'; exit 1; }}; \
+if command -v k3s >/dev/null; then echo 'getting {name}… (through the pentest VPN)'; k3s ctr image pull {image} >/dev/null && \
+k3s ctr run --rm -t --with-ns network:{ns} --privileged --mount type=bind,src={home},dst=/root,options=rbind:rw \
+--mount type=bind,src=/etc/netns/{n}/resolv.conf,dst=/etc/resolv.conf,options=rbind:ro {image} {id}-c {shell} -lc {q}; \
+elif command -v podman >/dev/null; then podman run --rm -it --network ns:{ns} --privileged -v {home}:/root -v /etc/netns/{n}/resolv.conf:/etc/resolv.conf:ro {image} {shell} -lc {q}; \
+else echo 'the pentest VPN needs k3s or podman here (Docker cannot join a network namespace)'; fi",
+            n = crate::vpn::NETNS
+        ));
+    }
     Ok(format!(
         "mkdir -p {home}; if command -v k3s >/dev/null; then echo 'getting {name}…'; k3s ctr image pull {image} >/dev/null && \
 k3s ctr run --rm -t --net-host --privileged --mount type=bind,src={home},dst=/root,options=rbind:rw {image} {id}-c {shell} -lc {q}; \
@@ -205,7 +223,16 @@ pub async fn start_in(st: &AppState, node: &str, distro: &str, command: &str, ti
     if (command.is_empty() && distro.is_empty() && !win_host(st, node)) || command.len() > 4000 {
         return Err("give a command (up to 4000 characters)".into());
     }
-    let node = if node.is_empty() { default_node(st) } else { node.to_string() };
+    // Kali/Parrot with the pentest VPN on: only on the computer that holds the VPN point.
+    let pentest_vpn = st.settings.read().unwrap().vpn.pentest.clone().filter(|_| PENTEST_DISTROS.contains(&distro));
+    let node = match (&pentest_vpn, node.is_empty()) {
+        (Some(p), true) => p.node.clone(),
+        (Some(p), false) if crate::resolve_node(st, node) != p.node => {
+            return Err(format!("the pentest VPN is on: {distro} runs on {} (it holds the VPN point), not on {node}", p.node));
+        }
+        (_, true) => default_node(st),
+        _ => node.to_string(),
+    };
     let id = format!("pf-{}", random_hex(3));
     let title = if !title.trim().is_empty() {
         title.trim().chars().take(60).collect()
@@ -231,7 +258,7 @@ pub async fn start_in(st: &AppState, node: &str, distro: &str, command: &str, ti
         });
     }
     let shown = if distro.is_empty() { command.to_string() } else { format!("[{distro}] {}", if command.is_empty() { "shell" } else { command }) };
-    let run = if distro.is_empty() { command.to_string() } else { in_distro(distro, &id, command)? };
+    let run = if distro.is_empty() { command.to_string() } else { in_distro(distro, &id, command, pentest_vpn.is_some())? };
     let now = now();
     // The window keeps a shell after the program ends, so its output stays and you can go on.
     let inner = format!("{run}; e=$?; tmux set-option -t {id} @pf_done 1 2>/dev/null; echo; echo \"[program finished, exit $e]\"; exec bash -l");

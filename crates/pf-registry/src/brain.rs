@@ -430,7 +430,7 @@ pub fn tools(mcp: &[crate::mcp::McpServer], farms: &[Farm], browser: bool) -> Va
             "description": "Start a long-running or interactive program (nmap scan, tshark capture, a REPL, msfconsole, a build, a server) in its own window on a farm node. It keeps running after this call; the owner sees it in the panel (Programs) and can switch to it. Use program_output to read it and program_input to type into it. Several programs on several nodes can run at once.",
             "parameters": {"type": "object", "properties": {
                 "command": {"type": "string"}, "title": {"type": "string", "description": "short name for the window"},
-                "system": {"type": "string", "description": "run inside this Linux system on that node (a container with the host network): kali, ubuntu, debian, fedora, arch, alpine; omit to run on the node itself. Kali has pentest tools (apt install kali-linux-headless for the full set)"},
+                "system": {"type": "string", "description": "run inside this Linux system on that node (a container with the host network): kali, parrot, ubuntu, debian, fedora, arch, alpine; omit to run on the node itself. Kali and Parrot have pentest tools (with the pentest VPN on, they go out only through it) (apt install kali-linux-headless for the full set)"},
                 "purpose": {"type": "string"}, "node": node
             }, "required": ["command", "purpose"]}}},
         {"type": "function", "function": {

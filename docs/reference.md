@@ -22,6 +22,7 @@ Contents:
 17. [Languages and the pf command](#17-languages-and-the-pf-command)
 18. [Options and divide and rule](#18-options-and-divide-and-rule)
 19. [Devices found on the farm network](#19-devices-found-on-the-farm-network)
+20. [Outside VPN and two-factor SSH](#20-outside-vpn-and-two-factor-ssh)
 
 ---
 
@@ -217,6 +218,8 @@ Connect: Console → Where else to talk → Connect a bot (token from @BotFather
 | `/found`, `/adopt address [name] [kind]`, `/hide address` | Devices found on the farm network (section 19): list, connect, hide. |
 | `/discover on mine`, `/discover off` | Finding devices: on only for your own network (off by default). |
 | `/options`, `/option key on\|off` | Every automatic action and its switch. |
+| `/vpn`, `/vpn detect`, `/vpn use <file or client> farm\|pentest [kill]`, `/vpn off farm\|pentest` | Outside VPN (section 20). |
+| `/ssh2fa on\|off` | SSH with the 2FA code on every Linux computer (off needs a fresh code in Telegram). |
 | `/update` | Update the farm. |
 | `/lang ru` / `/lang en` (any two-letter code) | Bot language. |
 | `/new`, `/stop` | New AI conversation / stop the task. |
@@ -371,6 +374,8 @@ Everything the panel does: `Authorization: Bearer <admin_token>` (or a session t
 | `GET /api/v1/telegram` · `PUT` | The Telegram bot. |
 | `GET /api/v1/settings` · `PUT …/approval\|storage` | Farm settings. |
 | `GET/PUT /api/v1/options` | Options (section 18): `{autosleep, sleep_after_min, auto_lite, split_by_default, discover_devices, auto_update}`. |
+| `GET /api/v1/vpn` · `POST /api/v1/vpn/detect` · `PUT\|DELETE /api/v1/vpn/{farm\|pentest}` | Outside VPN (section 20): `{config \| path \| client, name, kill_switch, user, password}`. |
+| `PUT /api/v1/ssh2fa` | Two-factor SSH `{on}`. |
 | `GET /api/v1/found` · `POST /api/v1/found/{ip or MAC}/adopt\|hide` | Devices found on the farm network (section 19); adopt takes `{name, kind, lang}` → `{device, next}`. |
 | `POST /api/v1/jobs` · `GET /api/v1/jobs/{name}/result?tail=` | A computation `{shell, image, items[], range_from, range_to, completions, parallelism, auto}` → `{name, parts, parallel}`; every part's output. |
 | `/api/v1/devices`, `/api/v1/custom-apps`, `/api/v1/jobs`, `/api/v1/chat/keys` | Devices, own apps, compute jobs, chat keys. |
@@ -497,4 +502,23 @@ Farm computers, devices already connected and hidden ones are left out. Devices 
 A device that shows no open ports yet (still starting) is looked at again every minute.
 
 **Connecting** (`/adopt 10.77.0.23 [name] [kind]`, the Connect button, or the assistant's `adopt_device`): it becomes an external device — farm apps reach it as `<name>.pf-ext.svc.cluster.local` on its open ports. The name comes from its DHCP or ONVIF name (or kind + last number of the address). The answer says what to do next: for a camera `/install cameras`, `/install cctv` or `/recorder add <name> rtsp://user:password@<address>:554/…` (the stream's login is the camera's own); for a NAS, app storage in Settings → Farm. `/hide` stops announcing a device.
+
+---
+
+## 20. Outside VPN and two-factor SSH
+
+**Outside VPN** (Access → Outside VPN, `/vpn`). The farm goes out to the internet through your VPN: NordVPN, Proton, Mullvad, Surfshark or your own server. Both points live on the main computer.
+
+| Point | What goes through it | Takes |
+|---|---|---|
+| **Whole farm** (`farm`) | the main computer and the farm network it routes; the farm's LAN, k3s and the remote-access VPN stay direct. **Kill switch**: farm computers have no internet without the VPN. | WireGuard, AmneziaWG, OpenVPN (with login and password if needed), or a VPN client installed on the main computer (`nordvpn`, `mullvad`, `protonvpn`, `expressvpn`, `windscribe`) |
+| **Kali and Parrot** (`pentest`) | only the pentest systems (program windows, `/shell kali`, `/run kali: …`): the tunnel sits in its own network namespace `pfpt`, their only way out. If it falls they are cut off, not leaking the real address. They start only on the computer that holds the point. | WireGuard, AmneziaWG |
+
+- **Find**: the button (or `/vpn detect`) looks on the main computer for WireGuard/AmneziaWG/OpenVPN files (`/etc/wireguard`, `/etc/amnezia/amneziawg`, `/etc/openvpn`, `/root`), installed clients and running tunnels; one click uses what it found.
+- **Your own file**: WireGuard `.conf`, AmneziaWG `.conf` or OpenVPN `.ovpn` from your VPN account (NordVPN, Proton, Mullvad and Surfshark give them on their sites). Lines that run commands (`PostUp`, `PreUp`, `up`, `script-security`…) are dropped: a config never runs commands as root. Addresses are checked.
+- **DPI**: where WireGuard and OpenVPN are recognised and cut (DPI, SORM), use an **AmneziaWG** file (WireGuard with junk packets and changed headers; Amnezia servers, or your own server with AmneziaVPN). The main computer needs AmneziaWG installed (`awg`); the farm says so when it is missing.
+- The farm keeps the points up: after a reboot or a dropped connection they come back within a minute.
+- A Windows/macOS computer's own VPN app does not cover the farm VM (bridged to the network): use a config file for the farm point.
+
+**Two-factor SSH** (Options → SSH with a 2FA code, `/ssh2fa on`). On every working Linux computer of the farm SSH asks, after the password or key, for the code from the same authenticator app as the panel (`libpam-google-authenticator`, the panel's secret). A password alone or a key alone no longer opens SSH. Needs two-factor sign-in to the panel first. New computers get it within ten minutes. If the SSH settings do not pass `sshd -t`, nothing is changed. Turning it off from Telegram asks for a fresh 2FA code.
 

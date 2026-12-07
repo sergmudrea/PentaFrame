@@ -695,6 +695,41 @@
   "where": "main.rs"
  },
  {
+  "en": "the VPN points are farm and pentest",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "a VPN client (NordVPN app and the like) can carry the whole farm only; the pentest point takes a WireGuard or AmneziaWG config",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "unknown VPN client",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "pick a config from the list the farm found",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "login and password: one line each",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "the VPN did not come up (exit {1}): {2}",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "turn on two-factor sign-in for the panel first (Settings → Panel sign-in): SSH uses the same code",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
   "en": "finding devices looks at every device on this network: confirm it is your network or that you have permission (my_network: true)",
   "ru": "",
   "where": "main.rs"
@@ -736,6 +771,11 @@
  },
  {
   "en": "give a command (up to 4000 characters)",
+  "ru": "",
+  "where": "sessions.rs"
+ },
+ {
+  "en": "the pentest VPN is on: {1} runs on {2} (it holds the VPN point), not on {3}",
   "ru": "",
   "where": "sessions.rs"
  },
@@ -865,8 +905,8 @@
   "where": "tgcmd.rs"
  },
  {
-  "en": "Programs: /run command in a window; /run kali: command or /shell kali — inside Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh command — run once. On another computer: @pc1 /run htop.",
-  "ru": "Программы: /run команда — в окне; /run kali: команда или /shell kali — внутри Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh команда — выполнить разово. На другом компьютере: @pc1 /run htop.",
+  "en": "Programs: /run command in a window; /run kali: command or /shell kali — inside Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh command — run once. On another computer: @pc1 /run htop.",
+  "ru": "Программы: /run команда — в окне; /run kali: команда или /shell kali — внутри Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh команда — выполнить разово. На другом компьютере: @pc1 /run htop.",
   "where": "tgcmd.rs"
  },
  {
@@ -987,6 +1027,11 @@
  {
   "en": "Example: /shell kali or @pc1 /shell ubuntu. Systems: {1}",
   "ru": "Пример: /shell kali или @pc1 /shell ubuntu. Системы: {1}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🔐 Two-factor SSH is on: after the password or key, SSH asks for the code from the same app as the panel.",
+  "ru": "🔐 Двухфакторный SSH включён: после пароля или ключа SSH спросит код из того же приложения, что и панель.",
   "where": "tgcmd.rs"
  },
  {
@@ -1285,6 +1330,11 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "🔓 Two-factor SSH is off:",
+  "ru": "🔓 Двухфакторный SSH выключен:",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "🧩 \"{1}\": {2} parts, {3} at a time over the farm's computers. Progress: /jobs · result: /result {4}",
   "ru": "🧩 «{1}»: {2} частей, по {3} одновременно на компьютерах фермы. Ход: /jobs · результат: /result {4}",
   "where": "tgcmd.rs"
@@ -1452,6 +1502,71 @@
  {
   "en": "New computers join without approval — in the panel, Options",
   "ru": "Новые компьютеры вступают без одобрения — в панели, Опции",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "No VPN found on the main computer. Upload a WireGuard/AmneziaWG/OpenVPN file from your VPN in the panel: Access → Outside VPN.",
+  "ru": "На главном компьютере VPN не нашлось. Загрузите файл WireGuard/AmneziaWG/OpenVPN от своего VPN в панели: Доступ → Внешний VPN.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Found on the main computer:",
+  "ru": "Найдено на главном компьютере:",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "(already running)",
+  "ru": "(уже работает)",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Example: /vpn use /etc/wireguard/nord.conf farm (what there is: /vpn detect)",
+  "ru": "Пример: /vpn use /etc/wireguard/nord.conf farm (что есть — /vpn detect)",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "VPN is on,",
+  "ru": "VPN включён,",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "VPN {1} is off.",
+  "ru": "VPN {1} выключен.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🛡 Outside VPN",
+  "ru": "🛡 Внешний VPN",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Whole farm: {1}",
+  "ru": "Вся ферма: {1}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Kali/Parrot point: {2}",
+  "ru": "Точка для Kali/Parrot: {2}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/vpn detect — find VPNs on the main computer",
+  "ru": "/vpn detect — найти VPN на главном компьютере",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/vpn use <file or nordvpn> farm|pentest [kill] — turn on (kill: no internet for the farm without the VPN)",
+  "ru": "/vpn use <файл или nordvpn> farm|pentest [kill] — включить (kill — без VPN фермы нет интернета)",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/vpn off farm|pentest — turn off",
+  "ru": "/vpn off farm|pentest — выключить",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Your own WireGuard/AmneziaWG/OpenVPN file: in the panel, Access → Outside VPN.",
+  "ru": "Свой файл WireGuard/AmneziaWG/OpenVPN — в панели: Доступ → Внешний VPN.",
   "where": "tgcmd.rs"
  },
  {
@@ -1920,6 +2035,11 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "Outside VPN: the whole farm or only Kali/Parrot",
+  "ru": "Внешний VPN: вся ферма или только Kali/Parrot",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "A short name for a computer: /name long short",
   "ru": "Короткое имя компьютеру: /name длинное короткое",
   "where": "tgcmd.rs"
@@ -2218,5 +2338,30 @@
   "en": "give the command each part runs",
   "ru": "",
   "where": "tgcmd.rs"
+ },
+ {
+  "en": "the config is too big",
+  "ru": "",
+  "where": "vpn.rs"
+ },
+ {
+  "en": "a WireGuard config needs PrivateKey and Endpoint",
+  "ru": "",
+  "where": "vpn.rs"
+ },
+ {
+  "en": "a WireGuard config needs Address in [Interface]",
+  "ru": "",
+  "where": "vpn.rs"
+ },
+ {
+  "en": "Address: IP addresses only",
+  "ru": "",
+  "where": "vpn.rs"
+ },
+ {
+  "en": "the pentest point takes WireGuard or AmneziaWG (it lives in its own network namespace)",
+  "ru": "",
+  "where": "vpn.rs"
  }
 ]

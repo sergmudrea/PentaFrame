@@ -38,6 +38,8 @@ jobs:
         run: B=target/release bash lab/e2e/spider-e2e.sh
       - name: Devices found on the farm network (cameras, printers, NAS)
         run: B=target/release bash lab/e2e/discovery-e2e.sh
+      - name: Outside VPN for real (a fake provider, the pentest namespace, the farm point)
+        run: B=target/release bash lab/e2e/vpn-e2e.sh
 
   e2e-k3s:
     # Real single-node k3s: orchestrator, scheduling rules and leader election on a real Lease.

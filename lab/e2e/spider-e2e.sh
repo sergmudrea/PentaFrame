@@ -336,6 +336,16 @@ code $R/api/v1/options >/dev/null
 code -X PUT -d '{"ai_tasks":true,"auto_place":true,"auto_move":true,"auto_lite":true,"split_by_default":true,"auto_install":true,"auto_yes":true,"lang_topup":true,"auto_update":true}' $R/api/v1/options >/dev/null
 code -X PUT -d '{"approval":"trusted"}' $R/api/v1/settings/approval >/dev/null
 pass "every automatic action has a switch: auto_place, ai_tasks, /options, /option, everything by hand"
+[ "$(code -X PUT -d '{"on":true}' $R/api/v1/ssh2fa)" = 409 ] && grep -q 'two-factor sign-in for the panel first' "$W/out" || fail "two-factor SSH needs the panel's 2FA first: $(cat $W/out)"
+code -X POST $R/api/v1/vpn/detect >/dev/null; jget "d['found']" >/dev/null || fail "VPN detection answers: $(cat $W/out)"
+[ "$(code -X PUT -d '{"config":"client\ndev tun\nremote nl.example.com 1194\n"}' $R/api/v1/vpn/pentest)" = 400 ] && grep -q 'WireGuard or AmneziaWG' "$W/out" || fail "the pentest point refuses OpenVPN: $(cat $W/out)"
+[ "$(code -X PUT -d '{"config":"[Interface]\nPrivateKey = a\nAddress = 10.5.0.2/32; reboot\n[Peer]\nEndpoint = 1.2.3.4:1\n"}' $R/api/v1/vpn/farm)" = 400 ] || fail "a bad Address is refused"
+[ "$(code -X PUT -d '{"path":"/etc/shadow"}' $R/api/v1/vpn/farm)" = 400 ] || fail "only found config files can be used"
+[ "$(code -X PUT -d '{"client":"evilvpn"}' $R/api/v1/vpn/farm)" = 400 ] || fail "only known VPN clients"
+[ "$(code -X PUT -d '{"client":"nordvpn"}' $R/api/v1/vpn/pentest)" = 400 ] || fail "a VPN client cannot be the pentest point"
+code -X POST -d '{"text":"/vpn"}' $R/api/v1/console >/dev/null; grep -q '/vpn detect' "$W/out" || fail "/vpn explains itself"
+code $R/api/v1/vpn >/dev/null; [ "$(jget "(d['vpn']['farm'], d['vpn']['pentest'], d['ssh_2fa'])")" = "(None, None, False)" ] || fail "nothing switched on by the refused calls: $(cat $W/out)"
+pass "outside VPN: checks before anything runs (pentest point WireGuard only, safe addresses, known files and clients); two-factor SSH needs the panel's 2FA"
 
 echo "== 12. dangerous actions from Telegram: a fresh 2FA code every time"
 totp() { python3 -c "import hmac,hashlib,struct,time,base64,sys;k=base64.b32decode(sys.argv[1]+'='*(-len(sys.argv[1])%8));c=int(time.time()//30)+int(sys.argv[2]);h=hmac.new(k,struct.pack('>Q',c),hashlib.sha1).digest();o=h[19]&15;print('%06d'%((struct.unpack('>I',h[o:o+4])[0]&0x7fffffff)%1000000))" "$1" "$2"; }

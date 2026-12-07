@@ -16,6 +16,8 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("found", "Новые устройства в сети фермы: камеры, NAS, принтеры", "New devices on the farm network: cameras, NAS, printers"),
     ("discover", "Поиск устройств в сети: вкл. только для своей сети", "Finding devices: on only for your own network"),
     ("options", "Вся автоматика фермы: что включено, что выключено", "All the farm's automation: what is on and off"),
+    ("vpn", "Внешний VPN: вся ферма или только Kali/Parrot", "Outside VPN: the whole farm or only Kali/Parrot"),
+    ("ssh2fa", "SSH с кодом 2FA на компьютерах фермы", "SSH with a 2FA code on farm computers"),
     ("name", "Короткое имя компьютеру: /name длинное короткое", "A short name for a computer: /name long short"),
     ("programs", "Программы в окнах на компьютерах фермы", "Programs in windows on the farm's computers"),
     ("run", "Запустить программу в окне: /run команда", "Start a program in a window: /run command"),
@@ -77,7 +79,7 @@ pub fn help(ru: bool) -> String {
              Ферма: /status, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.\n\
              Журнал: /log — что отправлено ферме, компьютерам и ИИ и что ответили; /log 50 nmap — 50 строк со словом nmap.\n\
              Язык: /lang — выбрать; /translate es — ИИ переведёт всю ферму на новый язык.\n\
-             Программы: /run команда — в окне; /run kali: команда или /shell kali — внутри Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh команда — выполнить разово. На другом компьютере: @pc1 /run htop.\n\
+             Программы: /run команда — в окне; /run kali: команда или /shell kali — внутри Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh команда — выполнить разово. На другом компьютере: @pc1 /run htop.\n\
              Камеры: /recorder — видеорегистратор (место, режим, камеры).\n\
              🔐 Опасное (команды компьютерам, разрешить шаг, /remove) — в Telegram только с двухфакторным входом: каждый раз спрошу код из приложения.\n\n\
              🤖 ИИ — проще всего по шагам: /ai без параметров (я спрошу сервис, ключ и модель; сообщение с ключом сотру).\n\
@@ -108,7 +110,7 @@ pub fn help(ru: bool) -> String {
              AI conversation: /new, /stop.\nFarm: /status, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.\n\
              Log: /log — what was sent to the farm, computers and the AI, and the answers; /log 50 nmap — 50 lines with nmap.\n\
              Language: /lang — pick one; /translate es — the AI translates the whole farm into a new language.\n\
-             Programs: /run command in a window; /run kali: command or /shell kali — inside Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh command — run once. On another computer: @pc1 /run htop.\n\
+             Programs: /run command in a window; /run kali: command or /shell kali — inside Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh command — run once. On another computer: @pc1 /run htop.\n\
              Cameras: /recorder — the camera recorder (space, mode, cameras).\n\
              🔐 Dangerous things (commands for computers, allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.\n\n\
              🤖 AI — easiest step by step: /ai alone (I ask for the service, key and model; I delete the key message).\n\
@@ -193,6 +195,8 @@ pub enum Danger {
     Run { node: String, distro: String, command: String },
     /// A computation split over the farm's computers (/split).
     Split(Box<orchestrator::JobRequest>),
+    /// Turning two-factor SSH off lowers protection: a fresh code in Telegram.
+    Ssh2faOff,
 }
 
 impl Danger {
@@ -208,6 +212,8 @@ impl Danger {
             (Danger::Run { command, .. }, false) => format!("start \"{command}\" in a window"),
             (Danger::Split(j), true) => format!("разделить по ферме «{}»", j.shell),
             (Danger::Split(j), false) => format!("split over the farm \"{}\"", j.shell),
+            (Danger::Ssh2faOff, true) => "выключить двухфакторный SSH".to_string(),
+            (Danger::Ssh2faOff, false) => "turn two-factor SSH off".to_string(),
         }
     }
 }
@@ -583,6 +589,22 @@ Progress: /jobs · everything together: /result name",
         "jobs" => plain(jobs_text(st, ru).await),
         "found" => plain(found_text(st, ru)),
         "options" => plain(options_text(st, ru)),
+        "ssh2fa" => match args.first().map(|x| x.to_lowercase()).as_deref() {
+            Some("on") => plain(match ssh_2fa_switch(st, true).await {
+                Ok(r) => format!("{}\n{}", if ru { "🔐 Двухфакторный SSH включён: после пароля или ключа SSH спросит код из того же приложения, что и панель." } else { "🔐 Two-factor SSH is on: after the password or key, SSH asks for the code from the same app as the panel." }, r.join("\n")),
+                Err(AppError(_, e)) => format!("⚠️ {e}"),
+            }),
+            Some("off") => Some(Reply { text: String::new(), secret: false, keyboard: None, danger: Some(Danger::Ssh2faOff), open: None }),
+            _ => {
+                let s = st.settings.read().unwrap().clone();
+                plain(if ru {
+                    format!("Двухфакторный SSH: {}. Компьютеры: {}.\n/ssh2fa on — включить на всех Linux-компьютерах фермы (нужен 2FA панели), /ssh2fa off — выключить.", if s.ssh_2fa { "вкл" } else { "выкл" }, if s.ssh_2fa_nodes.is_empty() { "—".into() } else { s.ssh_2fa_nodes.join(", ") })
+                } else {
+                    format!("Two-factor SSH: {}. Computers: {}.\n/ssh2fa on — turn on for every Linux computer of the farm (needs the panel's 2FA), /ssh2fa off — turn off.", if s.ssh_2fa { "on" } else { "off" }, if s.ssh_2fa_nodes.is_empty() { "—".into() } else { s.ssh_2fa_nodes.join(", ") })
+                })
+            }
+        },
+        "vpn" => plain(vpn_cmd(st, &args, ru).await),
         "option" => {
             let key = args.first().map(|x| x.to_lowercase()).unwrap_or_default();
             let on = match args.get(1).map(|x| x.to_lowercase()).as_deref() {
@@ -1485,6 +1507,10 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
                 (Err(e), _) => format!("⚠️ {e}"),
             }
         }
+        Danger::Ssh2faOff => match ssh_2fa_switch(st, false).await {
+            Ok(r) => format!("{}\n{}", if ru { "🔓 Двухфакторный SSH выключен:" } else { "🔓 Two-factor SSH is off:" }, r.join("\n")),
+            Err(AppError(_, e)) => format!("⚠️ {e}"),
+        },
         Danger::Split(j) => match start_split(st, *j).await {
             Ok(j) => {
                 if ru {
@@ -1649,6 +1675,8 @@ pub const FARM_CMDS: &[&str] = &[
     "discover",
     "options",
     "option",
+    "ssh2fa",
+    "vpn",
     "adopt",
     "hide",
     "translate",
@@ -2292,4 +2320,73 @@ fn options_text(st: &AppState, ru: bool) -> String {
         }
     ));
     out.join("\n")
+}
+
+async fn vpn_cmd(st: &Shared, args: &[&str], ru: bool) -> String {
+    let a: Vec<String> = args.iter().map(|x| x.to_string()).collect();
+    match a.first().map(|x| x.to_lowercase()).as_deref() {
+        Some("detect") | Some("find") => {
+            let (_, out) = brain_exec(st, None, vpn::DETECT, None).await;
+            if out.trim().is_empty() {
+                return if ru {
+                    "На главном компьютере VPN не нашлось. Загрузите файл WireGuard/AmneziaWG/OpenVPN от своего VPN в панели: Доступ → Внешний VPN.".into()
+                } else {
+                    "No VPN found on the main computer. Upload a WireGuard/AmneziaWG/OpenVPN file from your VPN in the panel: Access → Outside VPN.".into()
+                };
+            }
+            let mut lines =
+                vec![if ru { "Найдено на главном компьютере:".to_string() } else { "Found on the main computer:".to_string() }];
+            for l in out.lines() {
+                let f: Vec<&str> = l.split_whitespace().collect();
+                match f.as_slice() {
+                    ["config", kind, path] => lines.push(format!("• {kind} {path} — /vpn use {path} farm  (или pentest)")),
+                    ["client", name] => lines.push(format!("• {name} — /vpn use {name} farm")),
+                    ["running", kind, iface] => lines.push(format!("• {kind} {iface} {}", if ru { "(уже работает)" } else { "(already running)" })),
+                    _ => {}
+                }
+            }
+            lines.join("\n")
+        }
+        Some("use") => {
+            let (Some(what), scope) = (a.get(1), a.get(2).map(String::as_str).unwrap_or("farm")) else {
+                return if ru {
+                    "Пример: /vpn use /etc/wireguard/nord.conf farm (что есть — /vpn detect)".into()
+                } else {
+                    "Example: /vpn use /etc/wireguard/nord.conf farm (what there is: /vpn detect)".into()
+                };
+            };
+            let kill = a.iter().any(|x| x == "kill");
+            let r = if what.starts_with('/') {
+                crate::VpnReq { path: what.clone(), kill_switch: kill, ..Default::default() }
+            } else {
+                crate::VpnReq { client: what.clone(), kill_switch: kill, ..Default::default() }
+            };
+            match crate::vpn_up(st, scope, r).await {
+                Ok(out) => format!("🛡 {} {scope}: {}", if ru { "VPN включён," } else { "VPN is on," }, brain::tail(out.trim(), 400)),
+                Err(AppError(_, e)) => format!("⚠️ {e}"),
+            }
+        }
+        Some("off") => {
+            let scope = a.get(1).map(String::as_str).unwrap_or("farm");
+            match crate::vpn_down(st, scope).await {
+                Ok(_) => {
+                    if ru {
+                        format!("VPN {scope} выключен.")
+                    } else {
+                        format!("VPN {scope} is off.")
+                    }
+                }
+                Err(AppError(_, e)) => format!("⚠️ {e}"),
+            }
+        }
+        _ => {
+            let v = st.settings.read().unwrap().vpn.clone();
+            let show = |x: &Option<vpn::VpnUse>| x.as_ref().map(|u| format!("✅ {} ({})", u.name, u.kind)).unwrap_or_else(|| "⛔".into());
+            if ru {
+                format!("🛡 Внешний VPN\nВся ферма: {}\nТочка для Kali/Parrot: {}\n\n/vpn detect — найти VPN на главном компьютере\n/vpn use <файл или nordvpn> farm|pentest [kill] — включить (kill — без VPN фермы нет интернета)\n/vpn off farm|pentest — выключить\nСвой файл WireGuard/AmneziaWG/OpenVPN — в панели: Доступ → Внешний VPN.", show(&v.farm), show(&v.pentest))
+            } else {
+                format!("🛡 Outside VPN\nWhole farm: {}\nKali/Parrot point: {}\n\n/vpn detect — find VPNs on the main computer\n/vpn use <file or nordvpn> farm|pentest [kill] — turn on (kill: no internet for the farm without the VPN)\n/vpn off farm|pentest — turn off\nYour own WireGuard/AmneziaWG/OpenVPN file: in the panel, Access → Outside VPN.", show(&v.farm), show(&v.pentest))
+            }
+        }
+    }
 }
