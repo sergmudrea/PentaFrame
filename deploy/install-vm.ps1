@@ -52,6 +52,15 @@ $builtin = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value -like '
 $alwaysAdmin = ($lua -eq 0) -or $builtin
 Step "  administrator: $admin; UAC: $(if ($lua -eq 0) { 'off' } else { 'on' }); built-in Administrator: $builtin"
 if ($admin -and -not $alwaysAdmin -and $env:PF_ALLOW_ADMIN -ne '1') {
+  # Started as administrator: run the same installer again in a normal (non-elevated) window
+  # of this same user, so the VM shows up in the VirtualBox window.
+  $again = "irm $Rel/install-vm.ps1 | iex"
+  foreach ($k in 'PF_HYPERVISOR', 'PF_VM_RAM_MB', 'PF_VM_CPUS', 'PF_DISK_GB', 'PF_NO_CA') {
+    $v = [Environment]::GetEnvironmentVariable($k); if ($v) { $again = "`$env:$k='$v'; " + $again }
+  }
+  Step '  started as administrator: opening a normal PowerShell window that continues the install'
+  & runas.exe /trustlevel:0x20000 "powershell.exe -NoExit -ExecutionPolicy Bypass -Command $again"
+  if ($LASTEXITCODE -eq 0) { Step '  continue in the new window; this one can be closed'; return }
   throw 'Run this in a normal PowerShell, not as administrator: VirtualBox hides the VMs of an elevated session from its window, so you could not see or stop the VM. (Installing VirtualBox asks for permission by itself.)'
 }
 
