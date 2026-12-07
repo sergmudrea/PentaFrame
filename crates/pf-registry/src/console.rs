@@ -42,7 +42,15 @@ pub async fn run(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<Req
     if !shown.is_empty() {
         audit::log(&st, "panel", "in", &to, &shown, None, None);
     }
-    let res = run_inner(st.clone(), r).await;
+    let code = r.lang.clone();
+    let mut res = run_inner(st.clone(), r).await;
+    // Another language (a pack): the farm answered in English; translate the answer.
+    if let Ok(Json(o)) = &mut res {
+        o.text = lang::tr(&code, &o.text);
+        if let Some(k) = o.keyboard.as_mut() {
+            lang::tr_keyboard(&code, k);
+        }
+    }
     match &res {
         Ok(Json(o)) if !o.text.is_empty() || o.task.is_some() => audit::log(&st, "panel", "out", &to, &o.text, audit::ok_of(&o.text), o.task.as_deref()),
         Err(AppError(code, e)) => audit::log(&st, "panel", "out", &to, &format!("⚠️ {code}: {e}"), Some(false), None),
@@ -52,7 +60,8 @@ pub async fn run(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<Req
 }
 
 async fn run_inner(st: Shared, r: Req) -> ApiResult<Out> {
-    let ru = r.lang != "en";
+    // Russian unless asked otherwise; any other language is English translated afterwards.
+    let ru = r.lang.is_empty() || r.lang == "ru";
     // Buttons: menu sections, installs, setup steps, approvals.
     if let Some((kind, v)) = r.button.split_once(':') {
         return Ok(Json(match kind {
@@ -149,4 +158,17 @@ async fn run_inner(st: Shared, r: Req) -> ApiResult<Out> {
 pub async fn words(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
     require_admin(&st, &headers)?;
     Ok(Json(serde_json::json!({ "farm": tgcmd::FARM_CMDS, "shell": tgcmd::SHELL_WORDS })))
+}
+
+/// The same as `run`, answered as plain text: for the `pf` command in a terminal (SSH).
+pub async fn run_text(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<Req>) -> Result<String, AppError> {
+    let Json(o) = run(State(st.clone()), headers.clone(), Json(r)).await?;
+    let mut text = o.text;
+    if let Some(id) = o.task {
+        text.push_str(&format!("\n[AI task {id}: pf /tasks]"));
+    }
+    if let Some((node, id)) = o.open {
+        text.push_str(&format!("\n[window {id} on {node}: pf /programs {id}]"));
+    }
+    Ok(text + "\n")
 }

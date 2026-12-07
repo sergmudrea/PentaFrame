@@ -172,6 +172,8 @@
   .pcs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; } .pcs:empty { display: none; }
   .pcs button { font-size: 12px; padding: 2px 10px; border-radius: 12px; }
   .diskwarn:empty { display: none; }
+  .langsel { width: auto; padding: 4px 8px; font-size: 13px; background: transparent; }
+  a.btn { display: inline-block; border: 1px solid var(--line); border-radius: 6px; padding: 7px 14px; text-decoration: none; color: inherit; }
   .units { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-bottom: 16px; }
   .unit { text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 12px 14px; cursor: pointer;
           display: flex; flex-direction: column; gap: 6px; font: inherit; color: inherit; min-height: 150px; }
@@ -294,7 +296,7 @@
   <input id="tok" type="password" placeholder="admin_token" autocomplete="current-password">
   <input id="otp" inputmode="numeric" maxlength="6" placeholder="код 2FA из приложения" autocomplete="one-time-code" hidden>
   <button class="primary" id="loginBtn">Войти</button>
-  <button class="ghost" data-lang-toggle>English</button>
+  <select class="langsel" data-lang-select aria-label="Язык"><option value="ru">Русский</option><option value="en">English</option></select>
 </div>
 
 <div id="app" hidden>
@@ -313,7 +315,7 @@
     </nav>
     <div class="foot">
       <span class="sub" id="updated"></span>
-      <button class="ghost" data-lang-toggle title="Язык">EN / RU</button>
+      <select class="langsel" data-lang-select title="Язык" aria-label="Язык"><option value="ru">Русский</option><option value="en">English</option></select>
       <button class="ghost" id="themeBtn" title="Светлая или тёмная тема" aria-label="Светлая или тёмная тема"><svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:-3px"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
       <button class="ghost" id="logout">Выйти</button>
     </div>
@@ -637,6 +639,15 @@ github https://api.githubcopilot.com/mcp/ bearer=ghp_…"></textarea></label>
         </form>
       </div>
       <div class="block">
+        <div class="block-head"><h2>Языки</h2><p>Русский и английский встроены. Любой другой язык — файл перевода: скачайте шаблон, впишите перевод в поля «text» (сами или попросите ИИ), загрузите. Язык появится в панели, в Telegram (/lang код) и в команде pf.</p></div>
+        <div id="langList"></div>
+        <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap;margin-top:10px">
+          <a class="btn" id="langTpl" href="/api/v1/lang/template" download>⬇ Скачать шаблон для перевода</a>
+          <button type="button" class="primary" id="langUpload">⬆ Загрузить перевод (.json)</button>
+          <input type="file" id="langFile" accept=".json,application/json" hidden>
+        </div>
+      </div>
+      <div class="block">
         <div class="block-head"><h2>Обновление</h2><p>Ферма берёт новые версии своих программ из последнего релиза: при каждом запуске, раз в сутки ночью и по кнопке. Данные, настройки и кластер остаются.</p></div>
         <div id="updateBox"></div>
       </div>
@@ -898,6 +909,13 @@ const EN = {
   "Get-Process · ipconfig /all · notepad — пусто: консоль PowerShell": "Get-Process · ipconfig /all · notepad — empty: a PowerShell console",
   "Полный режим вместе с виртуальной машиной: то же без $env:PF_NO_VM='1'.": "Full mode together with a VM: the same without $env:PF_NO_VM='1'.",
   "Ферма полностью управляет этой Windows: команды и программы от SYSTEM": "The farm fully drives this Windows: commands and programs as SYSTEM", "полный режим": "full mode",
+  "Языки": "Languages", "Язык": "Language", "Код": "Code", "Переведено": "Translated", "Автор": "Author", "встроен": "built in", "доперевести": "finish",
+  "Шаблон с уже сделанным переводом — дописать недостающее": "The template with the translation so far: fill in what is missing",
+  "Язык удалён": "Language removed", "Это не JSON: проверьте файл": "Not JSON: check the file", "В файле не заполнено поле code (например es)": "The file has no code (e.g. es)",
+  "Язык «{n}» загружен: переведено {d}%": "Language \"{n}\" loaded: {d}% translated",
+  "Русский и английский встроены. Любой другой язык — файл перевода: скачайте шаблон, впишите перевод в поля «text» (сами или попросите ИИ), загрузите. Язык появится в панели, в Telegram (/lang код) и в команде pf.": "Russian and English are built in. Any other language is a translation file: download the template, fill in the \"text\" fields (yourself or with an AI), upload it. The language appears in the panel, in Telegram (/lang code) and in the pf command.",
+  "⬇ Скачать шаблон для перевода": "⬇ Download the translation template", "⬆ Загрузить перевод (.json)": "⬆ Upload a translation (.json)",
+  "открыть": "open", "@имя": "@name", "@имя /help": "@name /help", "@имя apt install -y htop": "@name apt install -y htop", "PENTAFRAME · ферма": "PENTAFRAME · farm", "поставь Nextcloud…": "install Nextcloud…", "почему не запускается cctv?": "why does cctv not start?", "поставь Nextcloud на данные в /srv/cloud": "install Nextcloud with data in /srv/cloud", "/help · df -h · @имя apt install -y htop · или задача для ИИ обычным текстом": "/help · df -h · @name apt install -y htop · or a task for the AI in plain words", "Плагин фермы: компьютер появится в списке. Два способа, можно оба сразу:": "The farm plugin: the computer is listed. Two ways, both at once if you like:", "а)": "a)", "б)": "b)", "ферма поднимет на нём виртуальную машину — роль («Рабочий» или «Главный») выбирается здесь, в панели;": "the farm runs a virtual machine on it; its role (Worker or Control) is picked here, in the panel;", "полный режим": "full mode", "для Windows — сама Windows становится участником фермы: команды PowerShell, программы в фоне и на экране, всё от SYSTEM.": "for Windows: Windows itself becomes a farm member — PowerShell commands, programs in the background and on the screen, all as SYSTEM.", "а) Windows с виртуальной машиной (PowerShell от администратора; нужна Pro и Hyper-V):": "a) Windows with a virtual machine (PowerShell as administrator; needs Pro and Hyper-V):", "б) Windows в полном режиме (любая редакция, и Home тоже). ⚠️ Администратор фермы сможет делать на этом компьютере всё — только для тестовых машин и своих компьютеров. Установщик попросит ввести FULL:": "b) Windows in full mode (any edition, Home too). ⚠️ The farm admin can do anything on this computer: test machines and your own computers only. The installer asks you to type FULL:",
   "Обновление": "Updates", "Обновить сейчас": "Update now", "Обновляется…": "Updating…", "Ещё не проверялось": "Not checked yet",
   "Последняя проверка: {w}": "Last check: {w}", "Последняя проверка не удалась: {w}": "Last check failed: {w}", "версия {v}": "version {v}",
   "Журнал последнего обновления": "Log of the last update", "Обновление запущено: программы перезапустятся сами": "Update started: the programs restart by themselves",
@@ -947,15 +965,27 @@ const RU_SERVER_PREFIX = [["waits for approval: ", "ждёт одобрения:
 let lang = "ru";
 // The language changes only with the EN / RU button (no guessing from the browser, no auto-translation).
 try { lang = localStorage.getItem("pf_lang") || "ru"; } catch (e) {}
+// Other languages: a pack from the farm (Settings → Languages), loaded when picked.
+let PACK = null;
+/** The text of Russian source `ru` in the panel language (no placeholders filled). */
+function L(ru) {
+  if (lang === "ru") return ru;
+  if (lang === "en" || !PACK) return EN[ru] ?? ru;
+  const p = PACK.panel[ru];
+  return p ?? (PACK.fallback === "ru" ? ru : EN[ru] ?? ru);
+}
+const LOC = () => lang === "ru" ? "ru-RU" : lang === "en" ? "en-GB" : lang;
 /** Russian source text → the panel language; {x} placeholders filled from vars. */
 function t(ru, vars) {
-  let s = lang === "en" ? (EN[ru] ?? ru) : ru;
+  let s = L(ru);
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.split("{" + k + "}").join(v);
   return s;
 }
 /** A farm message (English) → Russian when the panel is Russian. */
 function sv(en) {
-  if (lang !== "ru" || !en) return en;
+  if (!en) return en;
+  if (PACK && lang !== "ru" && lang !== "en") return PACK.server[en] ?? en;
+  if (lang !== "ru") return en;
   if (RU_SERVER[en]) return RU_SERVER[en];
   for (const [p, r] of RU_SERVER_PREFIX) if (en.startsWith(p)) return r + en.slice(p.length);
   return en;
@@ -966,26 +996,63 @@ function translateStatic(root) {
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     if (n.__ru === undefined) n.__ru = n.nodeValue;
     const key = n.__ru.trim();
-    if (!key || !(key in EN)) continue;
-    n.nodeValue = lang === "en" ? n.__ru.replace(key, EN[key]) : n.__ru;
+    if (!key || !(key in EN || (PACK && key in PACK.panel))) continue;
+    n.nodeValue = lang === "ru" ? n.__ru : n.__ru.replace(key, L(key));
   }
   for (const el of root.querySelectorAll("[placeholder],[title]")) {
     for (const a of ["placeholder", "title"]) {
       if (!el.hasAttribute(a)) continue;
       const k = "__ru_" + a;
       if (el[k] === undefined) el[k] = el.getAttribute(a);
-      if (el[k] in EN) el.setAttribute(a, lang === "en" ? EN[el[k]] : el[k]);
+      if (el[k] in EN || (PACK && el[k] in PACK.panel)) el.setAttribute(a, L(el[k]));
     }
   }
   document.documentElement.lang = lang;
 }
-function setLang(l) {
+async function setLang(l) {
+  if (l !== "ru" && l !== "en") {
+    try { const r = await fetch("/api/v1/lang/" + encodeURIComponent(l)); if (!r.ok) throw 0; PACK = await r.json(); }
+    catch (e) { PACK = null; l = "en"; }
+  } else PACK = null;
   lang = l; try { localStorage.setItem("pf_lang", l); } catch (e) {}
+  document.querySelectorAll("[data-lang-select]").forEach(s => s.value = l);
   translateStatic(document.body);
   fillMailPresets(); mailHint();
   if (token) refresh();
 }
-document.addEventListener("click", (ev) => { if (ev.target.closest("[data-lang-toggle]")) setLang(lang === "ru" ? "en" : "ru"); });
+document.addEventListener("change", (ev) => { const s = ev.target.closest("[data-lang-select]"); if (s) setLang(s.value); });
+/** The languages there are: the two built in and the farm's packs. */
+async function loadLangs() {
+  let list = [{ code: "ru", name: "Русский", builtin: true, done: 100 }, { code: "en", name: "English", builtin: true, done: 100 }];
+  try { const r = await fetch("/api/v1/lang"); if (r.ok) list = await r.json(); } catch (e) {}
+  document.querySelectorAll("[data-lang-select]").forEach(s => {
+    s.innerHTML = list.map(l => `<option value="${esc(l.code)}">${esc(l.name)}${l.builtin ? "" : " (" + l.done + "%)"}</option>`).join("");
+    s.value = list.some(l => l.code === lang) ? lang : "ru";
+  });
+  const box = document.getElementById("langList");
+  if (box) box.innerHTML = `<table><thead><tr><th>${esc(t("Язык"))}</th><th>${esc(t("Код"))}</th><th>${esc(t("Переведено"))}</th><th>${esc(t("Автор"))}</th><th></th></tr></thead><tbody>${list.map(l => `<tr>
+      <td>${esc(l.name)}</td><td class="mono">${esc(l.code)}</td><td>${l.builtin ? esc(t("встроен")) : l.done + "%"}</td><td>${esc(l.author || "")}</td>
+      <td>${l.builtin ? "" : `<a class="btn" href="/api/v1/lang/template?from=${encodeURIComponent(l.code)}" download title="${esc(t("Шаблон с уже сделанным переводом — дописать недостающее"))}">⬇ ${esc(t("доперевести"))}</a> <button type="button" class="ghost" data-lang-del="${esc(l.code)}">${esc(t("Удалить"))}</button>`}</td></tr>`).join("")}</tbody></table>`;
+  if (!list.some(l => l.code === lang) && lang !== "ru") setLang("ru");
+}
+document.addEventListener("click", async (ev) => {
+  if (ev.target.closest("#langUpload")) { $("langFile").click(); return; }
+  const d = ev.target.closest("[data-lang-del]");
+  if (d) { try { await api("/lang/" + encodeURIComponent(d.dataset.langDel), { method: "DELETE" }); toast(t("Язык удалён")); } catch (e) { toast(e.message, true); } loadLangs(); }
+});
+document.addEventListener("change", async (ev) => {
+  if (ev.target.id !== "langFile") return;
+  const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+  try {
+    const text = await f.text(); let code = "";
+    try { code = JSON.parse(text).code; } catch (e) { throw new Error(t("Это не JSON: проверьте файл")); }
+    if (!code) throw new Error(t("В файле не заполнено поле code (например es)"));
+    const r = await api("/lang/" + encodeURIComponent(code), { method: "PUT", body: text });
+    toast(t("Язык «{n}» загружен: переведено {d}%", { n: r.name, d: r.done })); loadLangs();
+  } catch (e) { toast(e.message, true); }
+});
+loadLangs();
+if (lang !== "ru" && lang !== "en") setLang(lang);
 
 let token = null;
 try { token = sessionStorage.getItem("pf_token"); } catch (e) {}
@@ -994,7 +1061,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 function toast(msg, isErr) {
-  const el = $("toast"); el.textContent = t(msg); const tt = el; tt.className = isErr ? "err" : ""; tt.style.display = "block";
+  const el = $("toast"); el.textContent = t(sv(msg)); const tt = el; tt.className = isErr ? "err" : ""; tt.style.display = "block";
   clearTimeout(toast.h); toast.h = setTimeout(() => tt.style.display = "none", 3500);
 }
 
@@ -1404,7 +1471,7 @@ $("brainTask").elements.goal.addEventListener("input", showDest);
 function insertLine(text, prefixOnly) {
   const ta = $("brainTask").elements.goal;
   if (prefixOnly) ta.value = text + " " + ta.value.replace(/^@\S+\s*/, "");
-  else ta.value = text.replace("@имя", "@" + (pcNames.find(n => n) || "имя"));
+  else ta.value = t(text).replace(/@(имя|name)\b/, "@" + (pcNames.find(n => n) || t("имя")));
   ta.focus(); showDest();
 }
 document.addEventListener("click", (ev) => {
@@ -1538,7 +1605,7 @@ document.addEventListener("click", async (ev) => {
 document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.classList.contains("ren-in")) { ev.preventDefault(); ev.target.closest(".nm").querySelector("[data-rsave]").click(); } });
 
 // ---------- the log: what was sent and what came back, from the panel and Telegram ----------
-const TS = (ts) => new Date(ts * 1000).toLocaleString(lang === "ru" ? "ru-RU" : "en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const TS = (ts) => new Date(ts * 1000).toLocaleString(LOC(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 function toLabel(to) {
   if (to === "ai") return t("→ ИИ"); if (to === "farm") return t("→ ферме"); if (to === "button") return t("→ кнопка");
   if (to && to.startsWith("pc:")) return to.length > 3 ? "→ " + t("компьютеру {n}", { n: to.slice(3) }) : "→ " + t("главному компьютеру");
@@ -1713,7 +1780,7 @@ async function refresh() {
     if (!document.querySelector('.view[data-view="assistant"]').hidden) renderPrograms(); if (openTask) showTask(openTask, true); renderRemote(rm); renderChat(ck, tg);
     if (standalone) {
       $("mode").textContent = t("ИИ-агент"); $("leader").textContent = "";
-      $("updated").textContent = t("обновлено {t}", { t: new Date().toLocaleTimeString(lang === "ru" ? "ru-RU" : "en-GB") });
+      $("updated").textContent = t("обновлено {t}", { t: new Date().toLocaleTimeString(LOC()) });
       translateStatic($("app")); return;
     }
     const [c, n, a, j, l, st] = await Promise.all([api("/cluster"), api("/nodes"), api("/apps"), api("/jobs"), api("/leader"), api("/settings")]);
@@ -1723,7 +1790,7 @@ async function refresh() {
     if (!document.querySelector('.view[data-view="log"]').hidden && !$("logQ").value) renderLog();
     const controls = renderControl(n);
     $("leader").textContent = l.ha ? t("главных: {n}, решает {l}", { n: controls, l: l.leader_id || "—" }) : t("один управляющий узел");
-    $("updated").textContent = t("обновлено {t}", { t: new Date().toLocaleTimeString(lang === "ru" ? "ru-RU" : "en-GB") });
+    $("updated").textContent = t("обновлено {t}", { t: new Date().toLocaleTimeString(LOC()) });
     translateStatic($("app"));
   } catch (e) { if (token) toast(e.message, true); }
 }
@@ -2140,7 +2207,7 @@ $("mcpAdd").onclick = () => {
 
 // ---------- updates in place ----------
 function renderUpdate(u) {
-  const when = u.last ? new Date(u.last).toLocaleString(lang === "ru" ? "ru-RU" : "en-GB") : "";
+  const when = u.last ? new Date(u.last).toLocaleString(LOC()) : "";
   $("updateBox").innerHTML = !u.available
     ? `<p class="sub">На этой машине нет программы обновления (она из старого образа). Переустановите её один раз — дальше обновления пойдут сами.</p>`
     : `<p>${u.requested ? `<span class="badge s-pending">${t("Обновляется…")}</span>` : u.last ? `<span class="badge ${u.ok ? "s-active" : "s-offline"}">${t(u.ok ? "Последняя проверка: {w}" : "Последняя проверка не удалась: {w}", { w: esc(when) })}</span>` : `<span class="sub">${t("Ещё не проверялось")}</span>`}

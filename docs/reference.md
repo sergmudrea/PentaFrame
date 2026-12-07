@@ -19,6 +19,7 @@ Contents:
 14. [HTTP API](#14-http-api)
 15. [Files and folders](#15-files-and-folders)
 16. [Repository layout](#16-repository-layout)
+17. [Languages and the pf command](#17-languages-and-the-pf-command)
 
 ---
 
@@ -394,3 +395,23 @@ Everything the panel does: `Authorization: Bearer <admin_token>` (or a session t
 | `hardware/` | Rack, 48 V bus and step-down converters. |
 | `lab/e2e/` | End-to-end checks (`spider-e2e.sh`, `vm-appliance.sh`). |
 | `docs/` | Documentation (`docs/ru/` in Russian). |
+
+---
+
+## 17. Languages and the pf command
+
+**Languages.** Russian and English are built in; any other language is a JSON file ([lang/README.md](../lang/README.md)).
+- Template: [lang/TEMPLATE.json](../lang/TEMPLATE.json), Settings → Languages → Download the template, `GET /api/v1/lang/template` or `pf-registry --lang-template`. Every text of the program: `key` (what it is found by), `ru`, `en`, `where` (panel / farm message / bot and console) and an empty `text` for the translation.
+- Upload: Settings → Languages → Upload a translation, `PUT /api/v1/lang/<code>` or `<code>.json` in `/var/lib/pf-registry/lang/`. There too: the share translated, "finish" (the template with your translations so far) and Remove.
+- Pick: the language list in the panel (also on the sign-in screen), `/lang <code>` in Telegram, `PF_LANG=<code>` for `pf`. The assistant (AI) answers in the chosen language.
+- Untranslated texts show in the `fallback` language (English or Russian). `{1}`, `{2}`… hold names and numbers.
+
+**pf — the farm console in a terminal (SSH).** On the main computer, as root:
+| Command | What it does |
+|---|---|
+| `pf /help` | Farm commands (the same as the panel and Telegram). |
+| `pf df -h`, `pf @pc1 apt install -y htop` | A command on a computer (section 4). |
+| `pf "install Nextcloud"` | A task for the AI. |
+| `pf` | Line by line (`pf>`), Ctrl-D to leave. |
+| `PF_LANG=en pf …` | Answer language (ru, en or a pack's code). |
+| `PF_URL=https://<farm>:7700 PF_TOKEN=<token> pf …` | From another computer. |

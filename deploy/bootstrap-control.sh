@@ -114,6 +114,11 @@ CFG
 systemctl daemon-reload
 systemctl enable --now pf-agent.service
 
+# pf: the farm console in a terminal (pf /help, pf df -h, pf @pc1 …).
+PFCLI="$(dirname "$0")/../pxe/overlay/usr/local/bin/pf"
+[ -f "$PFCLI" ] && install -m 755 "$PFCLI" /usr/local/bin/pf
+
 echo "done: open https://$ENTRY:7700/"
+echo "in a terminal: pf /help  (the same console as the panel and the bot)"
 echo "network boot for the other machines: sudo sh pxe/setup-pxe.sh SERVER=$IP NETWORK=<your network, e.g. 192.168.1.0> REGISTRY=https://$ENTRY:7700"
 echo "(the browser warns about the farm CA: install /etc/pf/ca.crt on your devices to remove the warning)"

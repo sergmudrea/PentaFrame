@@ -164,6 +164,7 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 - **Distributed jobs:** N pieces, M at a time, across nodes.
 - **External devices:** NAS, printers, cameras, servers reachable by name from farm services; service data on an external NAS (NFS).
 - **Sleep and wake:** **Sleep** moves the work away and powers a node off; **Wake** uses Wake-on-LAN.
+- **Any language**: Russian and English built in; any other language is one JSON file ([lang/](lang/README.md)) — the panel, Telegram, the console and the `pf` terminal command use it. `pf` gives the farm console over SSH.
 - **Farm view**: a tile per computer with its state, apps and program windows; click one for a command line on it. **Short names** (`@laptop`) and `@this` for the orchestrator.
 - **Windows full mode** (`PF_FULL=1`, after a plain warning): Windows itself becomes a farm member — PowerShell commands and programs (background, interactive console, on the user's screen), with or without the farm VM. → [docs/other-os.md](docs/other-os.md#windows-in-full-mode)
 - **One console for everything** (the panel's main page and the Telegram bot): `/help` for the farm, `df -h` for the main computer, `@pc1 apt install -y htop` for that computer, `@pc1 /help` about it, plain text for the AI; the input shows where a line goes before Enter. → [docs/personal-agent.md](docs/personal-agent.md#one-line-for-everything-where-it-goes)

@@ -72,3 +72,30 @@
 - Updating services to new versions from the panel; Prometheus + Grafana as a catalog service.
 - **Dock:** test the M600 on a tail with the ID pin; first printed tray; slot board in KiCad; controller firmware; list of compatible models.
 - **Community:** a video "a farm from retired PCs for $200", kits and docks for sale.
+
+## Next big step (plan, not started): a hub for everything with a "brain"
+
+Goal: the farm connects not only PCs but anything that computes, from a server down to a router with a 200 MHz CPU and 64 MB of memory. Each device does what it can, and the farm knows what is where.
+
+**Device classes and how they join**
+| Class | Examples | How it takes part |
+|---|---|---|
+| Full PCs and single-board computers | x86, Raspberry Pi, Orange Pi | as now: a k3s Linux node |
+| Android phones and tablets | old smartphones | an agent app (Termux or own APK): sensors, camera, GSM/SMS, light tasks, Linux in proot |
+| iPhone/iPad | | remote and sensors only (iOS limits) |
+| OpenWrt routers | GL.iNet, TP-Link and the like (MIPS/ARM, 32–256 MB) | a shell/C micro-agent without k3s: network, Wi-Fi scans, VPN point, relaying, monitoring |
+| Microcontrollers | ESP32, RP2040, STM32 | agent firmware (MQTT/HTTP): sensors, relays, buttons, IR, smart home |
+| FPGAs | Tang Nano, iCE40, Zynq, Arty | accelerators: bitstreams loaded over the network, "compute this core" jobs (crypto, DSP, signal processing, SDR) |
+| PDAs and old devices | Windows CE, Palm, old netbooks | over serial/USB/network with a minimal protocol: a remote screen, sensors |
+| GPUs, NPUs, TPUs | NVIDIA, Coral, Hailo | a node resource: the farm gives them AI and compute |
+| PLCs and industrial (OT) | Siemens, Modbus/OPC UA | read-only monitoring by default; writing only with explicit permission |
+
+**To think through before starting**
+- **The micro-agent protocol:** passport (what it can: CPU, memory, sensors, actuators), heartbeat, commands — over MQTT or HTTP, small enough for 200 MHz / 64 MB and for ESP32 firmware.
+- **Capabilities instead of roles:** a device lists what it can (`gpio`, `camera`, `sms`, `fpga:ice40`, `wifi-scan`, `relay`); the farm and the AI hand out work by capability.
+- **Security:** each device its own identity; weak devices on a separate network with limited rights; OT only with explicit consent.
+- **Over-the-air firmware updates** and rollback.
+- **Panel:** Farm tiles for every device class with their own actions (load a bitstream, send an SMS, switch a relay).
+- **Language packs** already cover every interface: new devices will speak the farm's languages.
+
+Order, when starting: micro-agent protocol → OpenWrt agent → ESP32 → Android → FPGA.

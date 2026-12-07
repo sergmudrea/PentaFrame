@@ -1,0 +1,1732 @@
+[
+ {
+  "en": "key name: letters, digits, - and _, up to 40",
+  "ru": "",
+  "where": "chat.rs"
+ },
+ {
+  "en": "a key with this name already exists",
+  "ru": "",
+  "where": "chat.rs"
+ },
+ {
+  "en": "no such key",
+  "ru": "",
+  "where": "chat.rs"
+ },
+ {
+  "en": "unknown chat key",
+  "ru": "",
+  "where": "chat.rs"
+ },
+ {
+  "en": "no user message",
+  "ru": "",
+  "where": "chat.rs"
+ },
+ {
+  "en": "task vanished",
+  "ru": "",
+  "where": "chat.rs"
+ },
+ {
+  "en": "Cancelled.",
+  "ru": "Отменено.",
+  "where": "console.rs"
+ },
+ {
+  "en": "Example: df -h · $ ls · @node apt install -y htop",
+  "ru": "Пример: df -h · $ ls · @узел apt install -y htop",
+  "where": "console.rs"
+ },
+ {
+  "en": "No such command: {1}. All commands: /help",
+  "ru": "Нет такой команды: {1}. Все команды: /help",
+  "where": "console.rs"
+ },
+ {
+  "en": "🤖 On it…",
+  "ru": "🤖 Принял, работаю…",
+  "where": "console.rs"
+ },
+ {
+  "en": "bad file path: letters, digits, . - _ and /",
+  "ru": "",
+  "where": "files.rs"
+ },
+ {
+  "en": "no such file",
+  "ru": "",
+  "where": "files.rs"
+ },
+ {
+  "en": "format {1} is not {2}",
+  "ru": "",
+  "where": "lang.rs"
+ },
+ {
+  "en": "code: 2-8 lowercase letters (es, fr, zh, pt-br)",
+  "ru": "",
+  "where": "lang.rs"
+ },
+ {
+  "en": "name: the language's own name (Español)",
+  "ru": "",
+  "where": "lang.rs"
+ },
+ {
+  "en": "no such language pack",
+  "ru": "",
+  "where": "lang.rs"
+ },
+ {
+  "en": "ru and en are built in; give the pack another code",
+  "ru": "",
+  "where": "lang.rs"
+ },
+ {
+  "en": "no language folder",
+  "ru": "",
+  "where": "lang.rs"
+ },
+ {
+  "en": "bad code",
+  "ru": "",
+  "where": "lang.rs"
+ },
+ {
+  "en": "⚠️ It did not work out:",
+  "ru": "⚠️ Не получилось:",
+  "where": "main.rs"
+ },
+ {
+  "en": "⏹ Stopped.",
+  "ru": "⏹ Остановлено.",
+  "where": "main.rs"
+ },
+ {
+  "en": "✋ I need your approval ({1}):",
+  "ru": "✋ Нужно твоё разрешение ({1}):",
+  "where": "main.rs"
+ },
+ {
+  "en": "Answer yes or no.",
+  "ru": "Ответь «да» или «нет».",
+  "where": "main.rs"
+ },
+ {
+  "en": "⏳ Still working (task {1}). Ask again a bit later.",
+  "ru": "⏳ Ещё работаю (задача {1}). Спроси ещё раз чуть позже.",
+  "where": "main.rs"
+ },
+ {
+  "en": "internal error",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "login with admin token and 2FA code required",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "admin token required",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "wrong admin token",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "too many failed attempts, wait {1} s",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "wrong admin token or 2FA code",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "start again: no QR code is waiting",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "start again",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "wrong code: check the phone's clock and try the next code",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "2FA is set in registry.toml (admin.totp_secret): remove it there",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "wrong code",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "no such AI connected",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "the service does not answer: {1}",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "the service answered {1}: {2}",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "not a model list: {1}",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "model name: letters, digits and . _ : / -",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "this machine has no pf-update (installed by an older image): reinstall it once",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "invalid passport",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "address pool exhausted",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "unknown node",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "node has no identity key: update pf-agent",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "bad signature or clock skew",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "node may not join",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "redeem must be signed by the node's identity key",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "invalid, used or expired ticket",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "node key required",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "bad node key",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "node retired",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "this NAS holds app data: switch storage away from it first",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "bad name",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "pick a connected NAS that has an NFS path",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "a catalog app already has this name",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "this port is used by another app",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "no such own app",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "bad MAC",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "demote this control node before reinstalling it",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "a Windows/macOS/FreeBSD computer is not reinstalled by the farm; reinstall its VM node instead",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "only an active node can be put to sleep",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "demote this control node before putting it to sleep",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "its VM is a control node: set the role to worker first",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "no usable MAC address for this node",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "wrong pairing code: read it on the node's screen",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "node has no identity key yet",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "demote this control node before retiring it",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "no such app",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "bad job name",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "only an active node can become a control node",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "a control node needs at least 2 GB RAM",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "choose the role of a Windows/macOS/FreeBSD computer with /role",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "this is the last control node: promote another one first",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "role: none, worker or control",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "a Linux node is always in the farm: retire or sleep it",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "this computer is retired",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "too little memory for a farm VM: the computer needs at least 4 GB",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "bad USB bus id",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "USB sharing works on Linux nodes",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "no such USB device on this node",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "check the API addresses and model names",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "verifier: external|local|off; policy: safe_auto|ask_all|auto_all",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "check the extra AI providers: name (letters, digits, - _; not main/local) and API address",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "check the farms: name (letters, digits, - _) and panel address",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "check the schedule: \"HH:MM\" or \"every N h\", days like mon,fri, and a task",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "check the MCP servers: a name, and a command or an https:// address",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "memory: up to 100 lines of up to 300 characters",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "check the speech-to-text address",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "set the DeepSeek API key first (or switch to local only)",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "describe the task (up to 8000 characters)",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "write a message (up to 8000 characters)",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "no such task",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "the AI waits for your decision: answer yes or no",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "the AI is still working on this; wait for its answer",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "nothing waits for approval",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "no such computer",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "short name: letters, digits, - and _, up to 24",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "this name is taken by @this (the orchestrator's computer)",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "another computer already has this name",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "address like home.example.org:51820 or 203.0.113.7:51820",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "setup-remote.sh is not on this computer",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "VPN setup failed (exit {1}): {2}",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "VPN is off: switch it on in Access first",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "no WireGuard key on this control node: run deploy/setup-remote.sh",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "device name: lowercase letters, digits and '-'",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "set the farm's internet address first",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "a device with this name exists",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "no free VPN addresses",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "remote access is off",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "no such device",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "check the email, SMTP server and login",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "set the email first",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "leader is changing, retry in a few seconds",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "no leader elected yet, retry in a few seconds",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "request too large",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "leader unreachable, retry in a few seconds",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "not understood: {1}",
+  "ru": "",
+  "where": "mcp.rs"
+ },
+ {
+  "en": "unknown system {1}: {2}",
+  "ru": "",
+  "where": "sessions.rs"
+ },
+ {
+  "en": "give a command (up to 4000 characters)",
+  "ru": "",
+  "where": "sessions.rs"
+ },
+ {
+  "en": "{1} is a Windows computer: Linux systems ({2}) run on the farm's Linux computers",
+  "ru": "",
+  "where": "sessions.rs"
+ },
+ {
+  "en": "could not start on {1}: {2}",
+  "ru": "",
+  "where": "sessions.rs"
+ },
+ {
+  "en": "bad window id",
+  "ru": "",
+  "where": "sessions.rs"
+ },
+ {
+  "en": "no such window: {1}",
+  "ru": "",
+  "where": "sessions.rs"
+ },
+ {
+  "en": "Windows windows take typed lines only (a PowerShell console); stop a program with ✕",
+  "ru": "",
+  "where": "sessions.rs"
+ },
+ {
+  "en": "unknown key {1}",
+  "ru": "",
+  "where": "sessions.rs"
+ },
+ {
+  "en": "🔐 Dangerous actions from Telegram need two-factor sign-in. Turn it on in the panel: Settings → Signing in. Until then, do it in the panel.",
+  "ru": "🔐 Опасные действия из Telegram — только с двухфакторным входом. Включи его в панели: Настройки → Вход в панель. До тех пор это можно сделать в панели.",
+  "where": "telegram.rs"
+ },
+ {
+  "en": "🔐 To {1}, send the 6-digit code from your authenticator app.",
+  "ru": "🔐 Чтобы {1}, пришли 6-значный код из приложения-аутентификатора.",
+  "where": "telegram.rs"
+ },
+ {
+  "en": "Too many wrong codes, wait {1} s.",
+  "ru": "Слишком много ошибок, подожди {1} с.",
+  "where": "telegram.rs"
+ },
+ {
+  "en": "❌ Wrong code. Try the next one.",
+  "ru": "❌ Неверный код. Попробуй следующий.",
+  "where": "telegram.rs"
+ },
+ {
+  "en": "Example: df -h · @node apt install -y htop",
+  "ru": "Пример: df -h · @узел apt install -y htop",
+  "where": "telegram.rs"
+ },
+ {
+  "en": "🆕 New conversation.",
+  "ru": "🆕 Новый разговор.",
+  "where": "telegram.rs"
+ },
+ {
+  "en": "Connect an AI so I can work (I delete the key from the chat at once).",
+  "ru": "Чтобы я начал работать, подключи ИИ (ключ я сразу сотру из чата).",
+  "where": "telegram.rs"
+ },
+ {
+  "en": "this does not look like a bot token from @BotFather",
+  "ru": "",
+  "where": "telegram.rs"
+ },
+ {
+  "en": "Where a line goes:",
+  "ru": "Куда идёт строка:",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "• /command — the farm: /help, /status, /apps, /install files",
+  "ru": "• /команда — ферме: /help, /status, /apps, /install files",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "• @name command — that computer: @pc1 apt install -y htop, @pc1 df -h, @win dir C:\\",
+  "ru": "• @имя команда — этому компьютеру: @pc1 apt install -y htop, @pc1 df -h, @win dir C:\\",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "• @name /help — what that computer is and what works there",
+  "ru": "• @имя /help — что это за компьютер и что на нём работает",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "• @this command — the orchestrator's (main) computer: @this df -h",
+  "ru": "• @this команда — компьютеру оркестратора (главному): @this df -h",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "• df -h, ping, apt, nmap… (or $ command) — the farm's main computer",
+  "ru": "• df -h, ping, apt, nmap… (или $ команда) — главному компьютеру фермы",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "• /install files @pc1 — an app on the computer you pick",
+  "ru": "• /install files @pc1 — приложение на нужный компьютер",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "• plain text — a task for the AI: \"install Nextcloud on /srv/cloud\"",
+  "ru": "• обычный текст — задача ИИ: «поставь Nextcloud на /srv/cloud»",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "AI conversation: /new, /stop.",
+  "ru": "Разговор с ИИ: /new — новый, /stop — остановить.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Farm: /status, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.",
+  "ru": "Ферма: /status, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Log: /log — what was sent to the farm, computers and the AI, and the answers; /log 50 nmap — 50 lines with nmap.",
+  "ru": "Журнал: /log — что отправлено ферме, компьютерам и ИИ и что ответили; /log 50 nmap — 50 строк со словом nmap.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Programs: /run [@node] command in a window; /run kali: command or /shell kali — inside Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh [@node] command — run once.",
+  "ru": "Программы: /run [@узел] команда — в окне; /run kali: команда или /shell kali — внутри Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh [@узел] команда — выполнить разово.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Cameras: /recorder — the camera recorder (space, mode, cameras).",
+  "ru": "Камеры: /recorder — видеорегистратор (место, режим, камеры).",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🔐 Dangerous things (commands for computers, allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.",
+  "ru": "🔐 Опасное (команды компьютерам, разрешить шаг, /remove) — в Telegram только с двухфакторным входом: каждый раз спрошу код из приложения.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🤖 AI — easiest step by step: /ai alone (I ask for the service, key and model; I delete the key message).",
+  "ru": "🤖 ИИ — проще всего по шагам: /ai без параметров (я спрошу сервис, ключ и модель; сообщение с ключом сотру).",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Or in one line:",
+  "ru": "Или одной строкой:",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/key sk-… — the main DeepSeek key",
+  "ru": "/key sk-… — основной ключ DeepSeek",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/ai name key [model] — ready: {1}",
+  "ru": "/ai имя ключ [модель] — готовые: {1}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/ai name https://address/v1 key model — any OpenAI-compatible API",
+  "ru": "/ai имя https://адрес/v1 ключ модель — любой OpenAI-совместимый",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "example: /ai openrouter sk-or-… qwen/qwen3-coder",
+  "ru": "пример: /ai openrouter sk-or-… qwen/qwen3-coder",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/ais — list, /delai name — remove",
+  "ru": "/ais — список, /delai имя — убрать",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🧰 MCP tools — easiest step by step: /mcp alone (name → address → token → ask or not).",
+  "ru": "🧰 Инструменты MCP — проще всего по шагам: /mcp без параметров (имя → адрес → токен → спрашивать ли).",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Or in one line, without square brackets:",
+  "ru": "Или одной строкой, без квадратных скобок:",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/mcp name https://address [bearer=token] [Header=value] [noask]",
+  "ru": "/mcp имя https://адрес [bearer=токен] [Заголовок=значение] [noask]",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/mcp name command args [KEY=value] [noask]",
+  "ru": "/mcp имя команда аргументы [КЛЮЧ=значение] [noask]",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "examples:",
+  "ru": "примеры:",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/mcp github https://api.githubcopilot.com/mcp/ bearer=ghp_…",
+  "ru": "/mcp github https://api.githubcopilot.com/mcp/ bearer=ghp_…",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/mcp elevenlabs uvx elevenlabs-mcp ELEVENLABS_API_KEY=sk_…",
+  "ru": "/mcp elevenlabs uvx elevenlabs-mcp ELEVENLABS_API_KEY=sk_…",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "noask — the tool's steps run without asking (by default I ask).",
+  "ru": "noask — шаги инструмента без подтверждения (по умолчанию спрашиваю).",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/mcps — list, /delmcp name — remove",
+  "ru": "/mcps — список, /delmcp имя — убрать",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "No \"{1}\" language on the farm. There are: {2}. Add one: Settings → Languages in the panel — download the template, translate, upload.",
+  "ru": "Языка «{1}» на ферме нет. Есть: {2}. Добавить: «Настройки → Языки» в панели — скачать шаблон, перевести, загрузить.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "✅ Language: {1}. The assistant answers in it too.",
+  "ru": "✅ Язык: русский. Ассистент тоже отвечает по-русски.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "✅ Tool \"{1}\" connected. The assistant sees it from the next task.",
+  "ru": "✅ Инструмент «{1}» подключён. Ассистент увидит его в следующей задаче.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "⚠️ not enough memory on the nodes (needs {1} GB). Demo mode: /install {2} lite",
+  "ru": "⚠️ не хватает памяти узлов (нужно от {1} ГБ). Демо-режим: /install {2} lite",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Example: /shell kali or /shell ubuntu @node. Systems: {1}",
+  "ru": "Пример: /shell kali или /shell ubuntu @узел. Системы: {1}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "✅ {1} is now @{2} — e.g. @{3} df -h",
+  "ru": "✅ {1} теперь @{2} — например: @{3} df -h",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "✅ AI \"{1}\" connected.{2}",
+  "ru": "✅ ИИ «{1}» подключён.{2}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🤖 AI connected",
+  "ru": "🤖 ИИ подключён",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🤖 No AI yet: /key or /ai",
+  "ru": "🤖 ИИ не подключён: /key или /ai",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🖥 Nodes up: {1} of {2}",
+  "ru": "🖥 Узлов в работе: {1} из {2}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "⏳ Waiting for approval: {3}",
+  "ru": "⏳ Ждут одобрения: {3}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🔴 Offline: {4}",
+  "ru": "🔴 Без связи: {4}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "⚙️ Threads: {5}, memory: {6} GB",
+  "ru": "⚙️ Потоков: {5}, памяти: {6} ГБ",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "This computer has no farm.",
+  "ru": "Это компьютер без фермы.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "asleep",
+  "ru": "спит",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "up",
+  "ru": "работает",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "waiting for approval",
+  "ru": "ждёт одобрения",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "joining",
+  "ru": "подключается",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "offline",
+  "ru": "без связи",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "· control",
+  "ru": "· главный",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "threads",
+  "ru": "потоков",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "GB",
+  "ru": "ГБ",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "GB disk",
+  "ru": "ГБ диска",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "No nodes yet.",
+  "ru": "Узлов пока нет.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "A short name: /name long-name laptop — then @laptop df -h. The orchestrator is always @this.",
+  "ru": "Короткое имя: /name длинное-имя laptop — потом @laptop df -h. Оркестратор — всегда @this.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🔌 External devices:",
+  "ru": "🔌 Внешние устройства:",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "none (add them in the panel: Devices)",
+  "ru": "нет (добавляются в панели: Устройства)",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "· holds app data",
+  "ru": "· хранит данные приложений",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🔗 USB on nodes:",
+  "ru": "🔗 USB на узлах:",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "none",
+  "ru": "нет",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "on",
+  "ru": "включён",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "devices",
+  "ru": "устройств",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🛡 VPN: off",
+  "ru": "🛡 VPN: выключен",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "address",
+  "ru": "адрес",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Email",
+  "ru": "Почта",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "✉️ Email: off",
+  "ru": "✉️ Почта: выключена",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Chat-app keys",
+  "ru": "Ключей чат-приложений",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "chats",
+  "ru": "чатов",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "off (turn it on in the panel: Settings)",
+  "ru": "выключена (включается в панели: Настройки)",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "local AI",
+  "ru": "внутренний ИИ",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Worker",
+  "ru": "Исполнитель",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Verifier",
+  "ru": "Проверяющий",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Local AI",
+  "ru": "Внутренний ИИ",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "only it",
+  "ru": "только он",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "backup",
+  "ru": "запасной",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Step approval",
+  "ru": "Одобрение шагов",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Step limit",
+  "ru": "Лимит шагов",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Scheduled tasks",
+  "ru": "Задач по расписанию",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Memory lines",
+  "ru": "Строк памяти",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Voice",
+  "ru": "Голосовые",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "off",
+  "ru": "выключены",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Joining nodes",
+  "ru": "Подключение узлов",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Change them in the panel (Settings) or ask the assistant.",
+  "ru": "Менять: в панели (Настройки) или словами ассистенту.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Send the address of {1} (the whole link). {2}",
+  "ru": "Пришли адрес {1} (ссылку целиком). {2}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Where to get it: {1}",
+  "ru": "Где взять: {1}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Send the key for {1}.{2}{3}",
+  "ru": "Пришли ключ для {1}.{2}{3}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "I delete the message at once.",
+  "ru": "Сообщение с ключом я сразу сотру.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Which computer runs {1}? Send its IP address or name (e.g. 192.168.1.50) or the full API address.",
+  "ru": "На каком компьютере работает {1}? Пришли его IP-адрес или имя (например 192.168.1.50) или полный адрес API.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Step 2 of 3. Send the API key for {1}.{2}",
+  "ru": "Шаг 2 из 3. Пришли ключ API для {1}.{2}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Step 3 of 3. Model: \"-\" for {1}, or send another name.",
+  "ru": "Шаг 3 из 3. Модель: «-» — взять {1}, или пришли имя другой.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "(exit {1}: the command did not start — a farm-side start error, not the command's; update the farm)",
+  "ru": "(exit {1}: команда не запустилась — ошибка запуска на стороне фермы, не самой команды; обнови ферму)",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "(exit {1}: apt could not find or install it; search: apt search word)",
+  "ru": "(exit {1}: apt не нашёл пакет или не смог поставить; поиск: apt search слово)",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "(exit 127: no such program on this computer)",
+  "ru": "(exit 127: такой программы нет на этом компьютере)",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "✅ Recordings are kept under {1} GB.",
+  "ru": "✅ Записи держатся в пределах {1} ГБ.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "⚠️ The recorder does not answer (installed? /install recorder): {1}",
+  "ru": "⚠️ Регистратор не отвечает (он установлен? /install recorder): {1}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🖥 @this — the orchestrator's computer ({1}). Commands for it: @this df -h, @this apt install -y htop, or just df -h without @.",
+  "ru": "🖥 @this — компьютер оркестратора ({1}). Команды ему: @this df -h, @this apt install -y htop или просто df -h без @.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "disk",
+  "ru": "диск",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "threads,",
+  "ru": "потоков,",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "· not active",
+  "ru": "· не в работе",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "The owner's own computer ({2}): farm commands are off there. Switch on: install the agent on it again with PF_ALLOW_COMMANDS=1.",
+  "ru": "Это личный компьютер владельца ({2}): команды фермы на нём выключены. Включить: на нём заново поставить агент с PF_ALLOW_COMMANDS=1 (Windows: $env:PF_ALLOW_COMMANDS='1' перед установкой).",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/run {1} — a PowerShell console in a window",
+  "ru": "/run {1} — консоль PowerShell в окне",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/run {2} ping -t 8.8.8.8 — a background program, output in a window",
+  "ru": "/run {2} ping -t 8.8.8.8 — программа в фоне, вывод в окне",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/run {3} screen: notepad — a program on the user's screen",
+  "ru": "/run {3} screen: notepad — программа на экране пользователя",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/install files {1} — put an app on this computer",
+  "ru": "/install files {1} — поставить приложение на этот компьютер",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/run {2} htop — a program in a window",
+  "ru": "/run {2} htop — программа в окне",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/shell kali {3} — a Kali console on it",
+  "ru": "/shell kali {3} — консоль Kali на нём",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "A command for this computer — start the line with {2}:",
+  "ru": "Команда этому компьютеру — начните строку с {2}:",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "{5} /{6} — the same with a slash",
+  "ru": "{5} /{6} — то же со слешем",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "{7} $ any command{8}",
+  "ru": "{7} $ любая команда{8}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Without {9} a command goes to the main computer, and plain text to the AI.",
+  "ru": "Без {9} команда идёт на главный компьютер, а обычный текст — ИИ.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "The log is empty.",
+  "ru": "Журнал пуст.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "📜 Log, times in UTC (newest last; all of it in the panel, the Log button):",
+  "ru": "📜 Журнал, время UTC (новое внизу; весь — в панели, кнопка «Журнал»):",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "main",
+  "ru": "главный",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "What to show?",
+  "ru": "Что показать?",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Example: /key sk-…",
+  "ru": "Пример: /key sk-…",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "✅ DeepSeek key saved. You can write a task.",
+  "ru": "✅ Ключ DeepSeek сохранён. Можно писать задачу.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Language of the bot and the assistant. More languages: the admin adds them in Settings → Languages (the translation template is there).",
+  "ru": "Язык бота и ассистента. Другие языки добавляет администратор: «Настройки → Языки» (шаблон для перевода там же).",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "local AI only",
+  "ru": "только внутренний ИИ фермы",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "workers",
+  "ru": "исполнители",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "verifiers",
+  "ru": "проверяющие",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Example: /delai openrouter",
+  "ru": "Пример: /delai openrouter",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "No such AI. List: /ais",
+  "ru": "Нет такого ИИ. Список: /ais",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🗑 Removed.",
+  "ru": "🗑 Убрано.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Too many tools (30).",
+  "ru": "Слишком много инструментов (30).",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Check the name (letters, digits, - _) and the https://… address or the command.",
+  "ru": "Проверь имя (латиница, цифры, - _) и адрес https://… или команду.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Format: /mcp name https://address [bearer=token] [noask] or /mcp name command [KEY=value]",
+  "ru": "Формат: /mcp имя https://адрес [bearer=токен] [noask] или /mcp имя команда [КЛЮЧ=значение]",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "No tools. Connect one: /mcp (examples in /help)",
+  "ru": "Инструментов нет. Подключить: /mcp (примеры в /help)",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Example: /delmcp github",
+  "ru": "Пример: /delmcp github",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "No such tool (those from registry.toml are removed in the file).",
+  "ru": "Нет такого (из registry.toml убираются только в файле).",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "No tasks yet.",
+  "ru": "Задач пока нет.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "This computer has no farm: no apps.",
+  "ru": "Это компьютер без фермы: приложений нет.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "⬇️ downloading the image",
+  "ru": "⬇️ скачивается образ",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "❌ crashes on start; see the logs in the panel",
+  "ru": "❌ падает при запуске — смотри логи в панели",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "✅ running · ⏳ starting · ▫️ not installed",
+  "ru": "✅ работает · ⏳ запускается · ▫️ не установлено",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Install: a button or /install name",
+  "ru": "Установить: кнопкой или /install имя",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Example: /install cctv",
+  "ru": "Пример: /install cctv",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "📦 Installing; the farm picks the node. Check: /apps",
+  "ru": "📦 Ставлю — ферма сама выберет узел. Проверить: /apps",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Example: /run nmap -sV 192.168.1.1, /run @node htop, /run kali: nmap -sV 192.168.1.1",
+  "ru": "Пример: /run nmap -sV 192.168.1.1, /run @узел htop, /run kali: nmap -sV 192.168.1.1",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Example: /sh df -h or /sh @node ip a. Long programs: /run.",
+  "ru": "Пример: /sh df -h или /sh @узел ip a. Долгие программы — через /run.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Example: /logs cctv (an app) or /logs pf-1a2b3c (a program window)",
+  "ru": "Пример: /logs cctv (приложение) или /logs pf-1a2b3c (окно программы)",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "No such app or window. /apps, /programs",
+  "ru": "Нет такого приложения или окна. /apps, /programs",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "No logs yet.",
+  "ru": "Логов пока нет.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Example: /kill pf-1a2b3c",
+  "ru": "Пример: /kill pf-1a2b3c",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "No such window. /programs",
+  "ru": "Нет такого окна. /programs",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🗑 Window closed.",
+  "ru": "🗑 Окно закрыто.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "No such window. List: /programs",
+  "ru": "Нет такого окна. Список: /programs",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "No windows. Start a program in the panel (Programs) or ask the assistant.",
+  "ru": "Окон нет. Запусти программу в панели (Программы) или попроси ассистента.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Show a window's screen: /programs id",
+  "ru": "Показать экран окна: /programs id",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "A short name for a computer: /name pf-virtualbox-15704f laptop — then @laptop df -h. Remove: /name laptop -",
+  "ru": "Короткое имя компьютеру: /name pf-virtualbox-15704f laptop — дальше @laptop df -h. Убрать: /name laptop -",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🔄 Updating from the latest release: the farm's programs restart by themselves; data and settings stay. Result: /update log in a couple of minutes.",
+  "ru": "🔄 Обновляюсь из последнего релиза: программы фермы перезапустятся сами, данные и настройки остаются. Итог: /update log через пару минут.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Example: /remove cctv",
+  "ru": "Пример: /remove cctv",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "No such app. List: /apps",
+  "ru": "Нет такого приложения. Список: /apps",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Example: /ai openrouter sk-or-… qwen/qwen3-coder",
+  "ru": "Пример: /ai openrouter sk-or-… qwen/qwen3-coder",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "or: /ai name https://address/v1 key model",
+  "ru": "или: /ai имя https://адрес/v1 ключ модель",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Name: letters, digits, - _ (not main or local).",
+  "ru": "Имя: латиница, цифры, - _ (не main и не local).",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Not a ready one: give its API address, e.g. /ai name https://address/v1 key model",
+  "ru": "Такого готового нет: добавь адрес API, например /ai имя https://адрес/v1 ключ модель",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "✅ DeepSeek key saved.",
+  "ru": "✅ Ключ DeepSeek сохранён.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "It is now the main worker.",
+  "ru": "Он теперь основной исполнитель.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "It takes over when DeepSeek does not answer.",
+  "ru": "Он подхватит работу, если DeepSeek не ответит.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Give a model so it starts working: /ai name key model.",
+  "ru": "Укажи модель, чтобы он начал работать: /ai имя ключ модель.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "✅ Camera added; recording starts within a minute.",
+  "ru": "✅ Камера добавлена, запись начнётся в течение минуты.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🗑 Camera removed.",
+  "ru": "🗑 Камера убрана.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "✅ When the space is full, recording pauses and I ask. Go on overwriting: /recorder ok",
+  "ru": "✅ Когда место кончится, запись остановится и я спрошу. Продолжить с перезаписью: /recorder ok",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "✅ When the space is full, the oldest recordings are overwritten quietly.",
+  "ru": "✅ Когда место кончится, самые старые записи будут перезаписываться молча.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "✅ Going on, overwriting the oldest.",
+  "ru": "✅ Продолжаю запись поверх самых старых.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Camera recorder (first /install recorder):",
+  "ru": "Видеорегистратор (сначала /install recorder):",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/recorder — status",
+  "ru": "/recorder — состояние",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/recorder add name rtsp://user:password@address:554/stream — a camera",
+  "ru": "/recorder add имя rtsp://логин:пароль@адрес:554/поток — камера",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/recorder del name",
+  "ru": "/recorder del имя",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/recorder limit 50 — GB to keep",
+  "ru": "/recorder limit 50 — сколько ГБ держать",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/recorder mode overwrite — overwrite the oldest quietly",
+  "ru": "/recorder mode overwrite — писать поверх старого молча",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/recorder mode ask — pause and ask",
+  "ru": "/recorder mode ask — остановиться и спросить",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/recorder ok — go on overwriting",
+  "ru": "/recorder ok — продолжить с перезаписью",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Menu with buttons",
+  "ru": "Меню с кнопками",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Farm status",
+  "ru": "Состояние фермы",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "The farm's computers",
+  "ru": "Компьютеры фермы",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Recent tasks",
+  "ru": "Последние задачи",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Log: what was sent and the answers",
+  "ru": "Журнал: что отправлено и что ответили",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "A short name for a computer: /name long short",
+  "ru": "Короткое имя компьютеру: /name длинное короткое",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Programs in windows on the farm's computers",
+  "ru": "Программы в окнах на компьютерах фермы",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Start a program in a window: /run command",
+  "ru": "Запустить программу в окне: /run команда",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Logs of an app or window: /logs name",
+  "ru": "Логи приложения или окна: /logs имя",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "A Kali, Ubuntu, Fedora… console: /shell kali",
+  "ru": "Консоль Kali, Ubuntu, Fedora…: /shell kali",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Camera recorder: cameras, space, mode",
+  "ru": "Видеорегистратор: камеры, место, режим",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Apps: installed and available",
+  "ru": "Приложения: что стоит, что можно поставить",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Connected AIs",
+  "ru": "Подключённые ИИ",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "MCP tools",
+  "ru": "Инструменты MCP",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "External devices and USB",
+  "ru": "Внешние устройства и USB",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Access: VPN, email, chats",
+  "ru": "Доступ: VPN, почта, чаты",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Assistant and farm settings",
+  "ru": "Настройки ассистента и фермы",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Connect an AI: /ai name key [model]",
+  "ru": "Подключить ИИ: /ai имя ключ [модель]",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Connect an MCP tool",
+  "ru": "Подключить инструмент MCP",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Update the farm from the latest release",
+  "ru": "Обновить ферму из последнего релиза",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "New conversation",
+  "ru": "Новый разговор",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Stop the current task",
+  "ru": "Остановить текущую задачу",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Language: /lang ru or /lang en",
+  "ru": "Язык: /lang ru или /lang en",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Cancel the step-by-step setup",
+  "ru": "Отменить пошаговую настройку",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "All commands with examples",
+  "ru": "Все команды и примеры",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "📊 Status",
+  "ru": "📊 Состояние",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🖥 Nodes",
+  "ru": "🖥 Узлы",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "📝 Tasks",
+  "ru": "📝 Задачи",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "📦 Apps",
+  "ru": "📦 Приложения",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🖥 Programs",
+  "ru": "🖥 Программы",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🤖 AI",
+  "ru": "🤖 ИИ",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🔌 Devices",
+  "ru": "🔌 Устройства",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🌐 Access",
+  "ru": "🌐 Доступ",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "⚙️ Settings",
+  "ru": "⚙️ Настройки",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "➕ Connect an AI",
+  "ru": "➕ Подключить ИИ",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "➕ Connect MCP",
+  "ru": "➕ Подключить MCP",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "📜 Log",
+  "ru": "📜 Журнал",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🌐 Language",
+  "ru": "🌐 Язык",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "❔ Help",
+  "ru": "❔ Помощь",
+  "where": "tgcmd.rs"
+ }
+]

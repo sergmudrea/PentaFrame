@@ -1,0 +1,35 @@
+#!/bin/sh
+# pf — the farm console in a terminal (SSH): the same lines as the panel's console and the bot.
+#   pf /help                 farm commands
+#   pf df -h                 a command on the main computer
+#   pf @pc1 apt install -y htop
+#   pf "install Nextcloud with data in /srv/cloud"   (a task for the AI)
+#   pf                       interactive: one line after another (Ctrl-D to leave)
+# Language: PF_LANG=en (or a pack's code, e.g. es; default ru).
+# Elsewhere than on the farm: PF_URL=https://<farm>:7700 PF_TOKEN=<admin token>.
+CONF=/etc/pf/registry.toml
+URL=${PF_URL:-https://127.0.0.1:7700}
+TOKEN=${PF_TOKEN:-$(sed -n 's/^admin_token *= *"\(.*\)"/\1/p' "$CONF" 2>/dev/null)}
+CODE=${PF_LANG:-ru}
+if [ -z "$TOKEN" ]; then
+  echo "pf: run it as root on the farm (it reads admin_token from $CONF) or set PF_TOKEN" >&2
+  exit 1
+fi
+
+# JSON string: backslashes, quotes, tabs and newlines escaped.
+js() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\t/\\t/g' | awk 'BEGIN{ORS=""} NR>1{print "\\n"} {print}'; }
+
+send() {
+  curl -sk --max-time 960 -X POST "$URL/api/v1/console/text" \
+    -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+    --data-binary "{\"text\":\"$(js "$1")\",\"lang\":\"$(js "$CODE")\"}" || echo "pf: the farm does not answer at $URL" >&2
+}
+
+if [ $# -gt 0 ]; then
+  send "$*"
+  exit 0
+fi
+while printf 'pf> ' && IFS= read -r line; do
+  [ -n "$line" ] && send "$line"
+done
+echo

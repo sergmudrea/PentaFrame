@@ -56,6 +56,8 @@ run() {
     for u in pf-update.service pf-update.timer pf-update.path; do [ -f "$O/etc/systemd/system/$u" ] && cp "$O/etc/systemd/system/$u" /etc/systemd/system/; done
     systemctl daemon-reload 2>/dev/null || true
   fi
+  # The pf command (the farm console in a terminal).
+  [ -f "$O/usr/local/bin/pf" ] && install -m 755 "$O/usr/local/bin/pf" /usr/local/bin/pf
   for prog in $changed; do
     # --no-block: this service runs before them (ordering), a blocking restart would wait for itself.
     if systemctl is-active -q "$prog"; then systemctl restart --no-block "$prog" && echo "$prog: restarts in a moment"; fi

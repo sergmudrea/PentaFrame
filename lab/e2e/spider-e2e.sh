@@ -288,6 +288,23 @@ grep -q 'e2esecret' "$W/out" && fail "a key reached the log"
 code "$R/api/v1/history?q=nosuchpc" >/dev/null; grep -q '"ok":false' "$W/out" || fail "a failed line is marked"
 pass "the log: every line, where it went, the answer and whether it worked; keys masked"
 
+echo "== 11c. language packs: any language from a JSON file"
+curl -sk "$R/api/v1/lang/template" > "$W/tpl.json"; grep -q '"Sign in"' "$W/tpl.json" || fail "the template has the panel's texts"
+cat > "$W/es.json" <<'JSON'
+{"format":"pentaframe-lang/1","code":"es","name":"Español","fallback":"en","strings":[
+ {"key":"Cancelled.","ru":"Отменено.","en":"Cancelled.","where":"console.rs","text":"Cancelado."},
+ {"key":"No such command: {1}. All commands: /help","ru":"","en":"","where":"tgcmd.rs","text":"No existe {1}. Todos: /help"},
+ {"key":"Войти","ru":"Войти","en":"Sign in","where":"panel","text":"Entrar"}]}
+JSON
+code -X PUT --data-binary @"$W/es.json" $R/api/v1/lang/es >/dev/null; grep -q '"done"' "$W/out" || fail "a pack uploads: $(cat $W/out)"
+curl -sk "$R/api/v1/lang" | grep -q '"es"' || fail "the pack is listed"
+curl -sk "$R/api/v1/lang/es" | grep -q 'Entrar' || fail "the panel gets the pack"
+code -X POST -d '{"text":"/cancel","lang":"es"}' $R/api/v1/console >/dev/null; grep -q 'Cancelado' "$W/out" || fail "the console answers in the pack's language: $(cat $W/out)"
+code -X POST -d '{"text":"/nosuchthing","lang":"es"}' $R/api/v1/console >/dev/null; grep -q 'No existe /nosuchthing' "$W/out" || fail "placeholders carry over: $(cat $W/out)"
+code -X POST -d '{"text":"echo terminal","lang":"es"}' $R/api/v1/console/text >/dev/null; grep -q '^terminal' "$W/out" || fail "plain-text console for the pf command: $(cat $W/out)"
+code -X DELETE $R/api/v1/lang/es >/dev/null
+pass "language packs: template, upload, panel, console, pf; placeholders kept"
+
 echo "== 12. dangerous actions from Telegram: a fresh 2FA code every time"
 totp() { python3 -c "import hmac,hashlib,struct,time,base64,sys;k=base64.b32decode(sys.argv[1]+'='*(-len(sys.argv[1])%8));c=int(time.time()//30)+int(sys.argv[2]);h=hmac.new(k,struct.pack('>Q',c),hashlib.sha1).digest();o=h[19]&15;print('%06d'%((struct.unpack('>I',h[o:o+4])[0]&0x7fffffff)%1000000))" "$1" "$2"; }
 code $R/api/v1/telegram >/dev/null; CODE=$(jget "d['pair_code']")

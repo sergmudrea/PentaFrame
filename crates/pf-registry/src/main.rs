@@ -12,6 +12,7 @@ mod config;
 mod console;
 mod db;
 mod files;
+mod lang;
 mod leader;
 mod mcp;
 mod orchestrator;
@@ -62,6 +63,9 @@ struct Cli {
     /// Print a new TOTP secret for two-factor admin login and exit.
     #[arg(long)]
     init_totp: bool,
+    /// Print the language-pack template (every text to translate) and exit.
+    #[arg(long)]
+    lang_template: bool,
     /// Check the brain's hands on a node: run `id -u; hostname` there as root and exit.
     #[arg(long, value_name = "NODE")]
     brain_exec_test: Option<String>,
@@ -3134,6 +3138,10 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/login", post(login))
         .route("/api/v1/update", get(get_update).post(post_update))
         .route("/api/v1/history", get(audit::api))
+        .route("/api/v1/lang", get(lang::api_list))
+        .route("/api/v1/lang/template", get(lang::api_template))
+        .route("/api/v1/lang/{code}", get(lang::api_get).put(lang::api_put).delete(lang::api_delete))
+        .route("/api/v1/console/text", post(console::run_text))
         .route("/api/v1/console", post(console::run).get(console::words))
         .route("/api/v1/sessions", get(sessions::api_list).post(sessions::api_start))
         .route("/api/v1/sessions/{node}/{id}", get(sessions::api_read).delete(sessions::api_stop))
@@ -3157,6 +3165,10 @@ async fn main() -> anyhow::Result<()> {
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let cli = Cli::parse();
+    if cli.lang_template {
+        println!("{}", serde_json::to_string_pretty(&lang::template_json(None))?);
+        return Ok(());
+    }
     let (cfg, cfg_text) = Config::load(&cli.config)?;
     if cli.init_totp {
         let sec = auth::new_secret();
@@ -3171,6 +3183,7 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     let db = Db::open(&cfg.db_path).context("opening database")?;
+    lang::init(std::path::Path::new(&cfg.db_path).parent().unwrap_or(std::path::Path::new(".")).join("lang"));
     let listen = cfg.listen.clone();
     let hb = cfg.heartbeat_secs;
     let kube = orchestrator::Kube::new(cfg.orchestrator.clone()).context("loading the service catalog")?;

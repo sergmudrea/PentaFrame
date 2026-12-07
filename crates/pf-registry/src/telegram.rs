@@ -28,7 +28,18 @@ pub async fn call(st: &AppState, t: &settings::Telegram, method: &str, body: ser
 }
 
 /// A message with any inline buttons.
+/// The language picked for this chat with /lang (a pack's code, or ru/en; "" if none).
+fn chat_lang(t: &settings::Telegram, chat: i64) -> String {
+    t.lang.get(&chat.to_string()).cloned().unwrap_or_default()
+}
+
 pub async fn send_kb(st: &AppState, t: &settings::Telegram, chat: i64, text: &str, keyboard: Option<serde_json::Value>) {
+    let code = chat_lang(t, chat);
+    let text = &lang::tr(&code, text);
+    let mut keyboard = keyboard;
+    if let Some(k) = keyboard.as_mut() {
+        lang::tr_keyboard(&code, k);
+    }
     audit::log(st, &format!("telegram:{chat}"), "out", "", text, audit::ok_of(text), None);
     let mut body = serde_json::json!({"chat_id": chat, "text": cut(text)});
     if let Some(k) = keyboard {
@@ -40,6 +51,7 @@ pub async fn send_kb(st: &AppState, t: &settings::Telegram, chat: i64, text: &st
 }
 
 async fn send(st: &AppState, t: &settings::Telegram, chat: i64, text: &str, approve_id: Option<&str>) {
+    let text = &lang::tr(&chat_lang(t, chat), text);
     audit::log(st, &format!("telegram:{chat}"), "out", "", text, audit::ok_of(text), approve_id);
     let mut body = serde_json::json!({"chat_id": chat, "text": cut(text)});
     if let Some(id) = approve_id {

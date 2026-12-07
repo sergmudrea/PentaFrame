@@ -233,19 +233,29 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
         "mcp" if args.is_empty() => Some(wiz_start(chat, Wiz::McpPick, ru)),
         "lang" => {
             let Some(code) = args.first().map(|c| c.to_lowercase()) else {
+                // Every language there is: the two built in and the farm's packs.
+                let rows: Vec<serde_json::Value> = lang::list()
+                    .iter()
+                    .map(|l| serde_json::json!({"text": format!("{} ({})", l.name, l.code), "callback_data": format!("m:lang {}", l.code)}))
+                    .collect();
                 return Some(Reply {
-                    text: say("Язык бота и ассистента:", "Language of the bot and the assistant:"),
+                    text: say(
+                        "Язык бота и ассистента. Другие языки добавляет администратор: «Настройки → Языки» (шаблон для перевода там же).",
+                        "Language of the bot and the assistant. More languages: the admin adds them in Settings → Languages (the translation template is there).",
+                    ),
                     secret: false,
-                    keyboard: Some(serde_json::json!({"inline_keyboard": [[
-                        {"text": "🇷🇺 Русский (ru)", "callback_data": "m:lang ru"},
-                        {"text": "🇬🇧 English (en)", "callback_data": "m:lang en"}
-                    ]]})),
+                    keyboard: Some(serde_json::json!({"inline_keyboard": rows.chunks(2).map(|c| c.to_vec()).collect::<Vec<_>>()})),
                     danger: None,
                     open: None,
                 });
             };
-            if code != "ru" && code != "en" {
-                return plain(say("Пока есть два языка: /lang ru или /lang en.", "Two languages so far: /lang ru or /lang en."));
+            if !lang::known(&code) {
+                let have = lang::list().iter().map(|l| l.code.clone()).collect::<Vec<_>>().join(", ");
+                return plain(if ru {
+                    format!("Языка «{code}» на ферме нет. Есть: {have}. Добавить: «Настройки → Языки» в панели — скачать шаблон, перевести, загрузить.")
+                } else {
+                    format!("No \"{code}\" language on the farm. There are: {have}. Add one: Settings → Languages in the panel — download the template, translate, upload.")
+                });
             }
             let mut s = st.settings.read().unwrap().clone();
             if let Some(t) = s.telegram.as_mut() {
@@ -256,8 +266,10 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
             Some(Reply {
                 text: if ru {
                     "✅ Язык: русский. Ассистент тоже отвечает по-русски.".into()
-                } else {
+                } else if code == "en" {
                     "✅ Language: English. The assistant answers in English too.".into()
+                } else {
+                    format!("✅ Language: {}. The assistant answers in it too.", lang::ai_name(&code))
                 },
                 secret: false,
                 keyboard: Some(menu_keyboard(ru)),

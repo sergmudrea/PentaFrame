@@ -824,12 +824,8 @@ pub fn system_message(lang: &str, personal: bool) -> Value {
     json!({"role": "system", "content": format!("{base}{TOOLBOX} The owner's language: {}.", lang_name(lang))})
 }
 
-pub fn lang_name(lang: &str) -> &'static str {
-    if lang == "ru" {
-        "Russian"
-    } else {
-        "English"
-    }
+pub fn lang_name(lang: &str) -> String {
+    crate::lang::ai_name(lang)
 }
 
 /// What the verifier sees: the goal, every step, the planner's summary.
