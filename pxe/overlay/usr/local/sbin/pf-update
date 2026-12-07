@@ -30,6 +30,11 @@ if [ -f "$B" ] && grep -q '^Environment=PF_REGISTRY=https://' "$B" && ! grep -q 
   systemctl try-restart pf-agent 2>/dev/null || true
   echo "[$(date -u +%FT%TZ)] the agent now reaches this computer's registry at 127.0.0.1 too (works on any network)"
 fi
+# Quiet screen: kernel notices of container network ports flooded the VM's console.
+if [ ! -f /etc/sysctl.d/90-pf-quiet-console.conf ]; then
+  printf '# Only real errors on the screen; all of it stays in journalctl -k.\nkernel.printk = 3 4 1 3\n' > /etc/sysctl.d/90-pf-quiet-console.conf
+  sysctl -q -w kernel.printk="3 4 1 3" 2>/dev/null || true
+fi
 FORCE=no; [ -e /var/lib/pf-registry/update-request ] && FORCE=yes
 rm -f /var/lib/pf-registry/update-request
 if [ "$FORCE" = no ] && [ "${1:-}" != now ] && { [ -e /var/lib/pf-registry/no-auto-update ] || [ -e /etc/pf/no-auto-update ]; }; then

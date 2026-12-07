@@ -117,6 +117,10 @@ pub struct App {
     /// it once, or it may not create anything there ("403 Forbidden").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data_uid: Option<u32>,
+    /// Sees the computer's devices (USB cameras /dev/video*, serial adapters): /dev of the
+    /// node is handed in, the container is privileged.
+    #[serde(default)]
+    pub host_dev: bool,
     /// Not a web page (a RustDesk server speaks its own protocol): the panel shows how to
     /// connect (`connect`, {host} = the farm's address) instead of a link.
     #[serde(default)]
@@ -325,11 +329,16 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
         m["mountPath"] = json!("/pf-data");
         init.push(json!({ "name": "pf-init-files", "image": "busybox:1.36", "command": ["sh", "-c", script], "volumeMounts": [m] }));
     }
+    if app.host_dev {
+        mounts.push(json!({ "name": "host-dev", "mountPath": "/dev" }));
+        volumes.push(json!({ "name": "host-dev", "hostPath": { "path": "/dev" } }));
+        container["securityContext"] = json!({ "privileged": true });
+    }
     // Data folders owned by the image's user (once: a marker file remembers it).
     if let (Some(uid), false) = (app.data_uid, mounts.is_empty()) {
         let mut ms = vec![];
         let mut script = String::new();
-        for (i, m) in mounts.iter().enumerate() {
+        for (i, m) in mounts.iter().enumerate().filter(|(_, m)| m["name"] != "host-dev" && m["name"] != "shm") {
             let mut m = m.clone();
             let at = format!("/pf-own/{i}");
             m["mountPath"] = json!(at);
@@ -820,7 +829,15 @@ impl Kube {
     }
 
     pub async fn install_app(&self, app: &App, storage: &Storage) -> Result<()> {
-        self.apply("app", &app.name, app_manifests(app, &self.cfg.data_root, storage)).await
+        match self.apply("app", &app.name, app_manifests(app, &self.cfg.data_root, storage)).await {
+            // A second click while the first install still creates the service: the port is
+            // "already allocated" to it. Once it exists, applying again just updates it.
+            Err(e) if format!("{e:#}").contains("already allocated") => {
+                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                self.apply("app", &app.name, app_manifests(app, &self.cfg.data_root, storage)).await
+            }
+            r => r,
+        }
     }
 
     /// Registers a LAN device in the cluster DNS (Service + EndpointSlice).
@@ -1103,6 +1120,10 @@ mod tests {
         assert!(sh.contains("chown -R 1000:1000 /pf-own/0") && sh.contains("/pf-own/1"), "{sh}");
         let dns = app_manifests(cat.iter().find(|a| a.name == "dns").unwrap(), "/var/lib/pf-data", &Storage::Local);
         assert!(dns[1]["spec"]["template"]["spec"]["containers"][0]["command"].to_string().contains("3000"));
+        let cam = app_manifests(cat.iter().find(|a| a.name == "cameras").unwrap(), "/var/lib/pf-data", &Storage::Local);
+        let c = &cam[1]["spec"]["template"]["spec"]["containers"][0];
+        assert_eq!(c["securityContext"]["privileged"], true);
+        assert!(c["volumeMounts"].to_string().contains("\"/dev\""));
     }
 
     #[test]

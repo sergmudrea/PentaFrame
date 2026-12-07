@@ -1890,7 +1890,9 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
                     format!("{go}cd {} && pwd", if to.is_empty() { "~" } else { to })
                 }
             } else {
-                format!("{go}{command}")
+                // Farm commands already run as root, and the VM has no sudo: "sudo x" is just x.
+                let plain = command.strip_prefix("sudo ").map(str::trim_start).unwrap_or(&command);
+                format!("{go}{plain}")
             };
             let (code, out) = brain_exec(st, (!node.is_empty()).then_some(node.as_str()), &script, None).await;
             if is_cd && code == 0 {
@@ -2076,6 +2078,12 @@ pub const SHELL_WORDS: &[&str] = &[
     "df",
     "du",
     "free",
+    "usbip",
+    "usbipd",
+    "modprobe",
+    "lsmod",
+    "v4l2-ctl",
+    "ffmpeg",
     "top",
     "htop",
     "btop",

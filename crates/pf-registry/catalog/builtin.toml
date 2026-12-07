@@ -161,6 +161,7 @@ cpu_millis = 2000
 mem_mb = 1024
 min_node_ram_gb = 2
 shm_mb = 512
+host_dev = true
 prefer_gpu = true
 prefer_role = "storage"
 [app.init_files]
@@ -192,6 +193,8 @@ title_ru = "Просмотр камер"
 description = "go2rtc: live view of IP cameras (RTSP, ONVIF, RTMP) in any browser and phone, light enough for a Raspberry Pi. Add streams in its config tab"
 description_ru = "go2rtc: живое видео с IP-камер (RTSP, ONVIF, RTMP) в любом браузере и телефоне, лёгкий — потянет и Raspberry Pi. Потоки добавляются на вкладке config"
 image = "alexxit/go2rtc:latest"
+# USB cameras of its computer show up in Add -> FFmpeg Devices (USB).
+host_dev = true
 container_port = 1984
 node_port = 31984
 data_path = "/config"
@@ -203,6 +206,8 @@ min_node_ram_gb = 0
 # PENTAFRAME: add your cameras here, one line each, then restart the app.
 streams:
   # door: rtsp://user:password@192.168.1.64:554/stream1
+  # A USB camera of this computer (Add -> FFmpeg Devices shows its number):
+  # usb: ffmpeg:device?video=0&video_size=1280x720#video=h264
 """
 
 [[app]]
@@ -226,7 +231,7 @@ title_ru = "Видеорегистратор (кольцевая запись)"
 description = "Records IP cameras around the clock in a fixed space: when full it overwrites the oldest, or pauses and asks you first (/recorder mode ask). Recordings in the browser; cameras: /recorder add name rtsp://..."
 description_ru = "Круглосуточная запись IP-камер в заданный объём: когда место кончается, пишет поверх самого старого или останавливается и спрашивает (/recorder mode ask). Записи — в браузере; камеры: /recorder add имя rtsp://…"
 image = "docker.io/library/alpine:3.22"
-command = ["sh", "-c", "apk add -q --no-cache ffmpeg python3 && (python3 -m http.server 8080 -d /data/rec >/dev/null 2>&1 &) && exec sh /data/recorder.sh"]
+command = ["sh", "-c", "mkdir -p /data/rec && apk add -q --no-cache ffmpeg python3 && (python3 -m http.server 8080 -d /data/rec >/dev/null 2>&1 &) && exec sh /data/recorder.sh"]
 container_port = 8080
 node_port = 30880
 data_path = "/data"
