@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md)
 
-**Plug in any old computer and it becomes part of your home lab. A pentest machine, team access and an AI admin come with it.**
+**Plug in any old computer and it becomes part of your home lab: your own hardware, your own AI, no cloud and no expensive kit. A pentest machine, team access and an AI admin come with it.**
 
 No weekends lost to Kubernetes, VPNs and certificates, no zoo of tools, subscriptions and logins. Plug it in and it rolls.
 
@@ -48,15 +48,22 @@ Office mini PCs, laptops (lid closed, battery as a UPS), gaming desktops with GP
 
 **And an AI admin over all of it:** DeepSeek, OpenAI, Anthropic, Gemini and 16 other cloud services, or a fully local AI (Ollama) on your own hardware. One AI works, a second one checks the result.
 
-## How it started
+## How it started: a project born of pain
 
-PENTAFRAME began as a **pen**etration testing **frame**work: a structure for running security tests at home or in the cloud, quickly and without fuss. It was written by a working OT/ICS penetration tester who got tired of hunting down separate products, each with its own price, and juggling them to get one lab working. Nothing on the market was whole.
+This is not a toy. PENTAFRAME was started to close one person's pain, and it keeps going the same way.
 
-So the first rule was simple: **it has to be easy and fast**. The second came soon after: **it has to be modular**. One core, with everything else plugged in.
+It began as a **pen**etration testing **frame**work, written by a working OT/ICS penetration tester. The work had to be done now, and every road was blocked:
+- **Proper lab hardware is expensive.** Most people who need a lab cannot buy one, and the author could not either.
+- **The cloud is far, rented and fragile.** It costs money every month, it is somewhere else, it goes down, it can be cut off, and someone else sees your data.
+- **Cloud AI services hold back on security work** and see everything you send them. An AI on your own hardware works for you, and your data stays home.
+- **Every tool is a separate product** with its own price and login, and none of them is whole. Gluing them together eats the time meant for the work.
+- **Testing someone else's network means collecting permissions.** At home the rule is simple: your hardware, your permission. For anyone else's, ask first.
 
-Along the way it grew. A lab needs computers, so the farm learned to take any hardware and install itself. Several computers need an orchestrator, so the farm learned to place services and survive failures. A team needs access, so VPN, remote desktops, 2FA and the log came along. Typing everything by hand gets old, so an AI admin and a Telegram bot came too. Big jobs are slow on one machine, so came divide and rule.
+So the first rule was **easy and fast**, and the second was **modular**: one core, everything else plugged in.
 
-What came out is a home lab that builds itself from whatever you have. Pentesting is one of the things it does very well.
+Along the way it grew, and every piece answered a real need. A lab needs computers, so the farm learned to take any hardware and install itself. Several computers need an orchestrator, so it learned to place services and survive failures. A team needs access, so VPN, remote desktops, 2FA and the log came along. Typing everything by hand gets old, so an AI admin and a Telegram bot came too. Big jobs are slow on one machine, so came divide and rule.
+
+What came out is a home lab that builds itself from whatever you have. **The goal:** plug anything into the switch — a computer, a NAS, a camera recorder — and the farm sees it, sets it up and puts it to work. Computers already work this way. Other devices (NAS, printers, cameras and recorders) are added today by name and address in the panel, or by asking the AI. Finding them on their own is next.
 
 ## Where it is going
 
