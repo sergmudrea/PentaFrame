@@ -1402,9 +1402,107 @@
       "where": "panel"
     },
     {
-      "en": "Those farms' certificate (PEM from /etc/pf/ca.crt) if they use their own CA",
-      "key": "Сертификат этих ферм (PEM из /etc/pf/ca.crt), если они на своём центре сертификатов",
-      "ru": "Сертификат этих ферм (PEM из /etc/pf/ca.crt), если они на своём центре сертификатов",
+      "en": "Those farms' certificate (PEM) if they have their own CA",
+      "key": "Сертификат тех ферм (PEM), если у них свой центр сертификатов",
+      "ru": "Сертификат тех ферм (PEM), если у них свой центр сертификатов",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Every farm creates its own certificate authority on first start. This farm's certificate:",
+      "key": "Каждая ферма сама создаёт свой центр сертификатов при первом запуске. Сертификат этой фермы:",
+      "ru": "Каждая ферма сама создаёт свой центр сертификатов при первом запуске. Сертификат этой фермы:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "download",
+      "key": "скачать",
+      "ru": "скачать",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "copy",
+      "key": "скопировать",
+      "ru": "скопировать",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "— paste it into this field on the other farm. Take the other farm's the same way: its panel → Access, or https://its-address/ca.crt.",
+      "key": "— вставьте его в это поле на другой ферме. С другой фермы возьмите так же: её панель → Доступ или https://её-адрес/ca.crt.",
+      "ru": "— вставьте его в это поле на другой ферме. С другой фермы возьмите так же: её панель → Доступ или https://её-адрес/ca.crt.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "copied ✓",
+      "key": "скопировано ✓",
+      "ru": "скопировано ✓",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "new since the last download",
+      "key": "новое с прошлой выгрузки",
+      "ru": "новое с прошлой выгрузки",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "today",
+      "key": "сегодня",
+      "ru": "сегодня",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "24 hours",
+      "key": "24 часа",
+      "ru": "24 часа",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "7 days",
+      "key": "7 дней",
+      "ru": "7 дней",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "a day…",
+      "key": "за день…",
+      "ru": "за день…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "all time",
+      "key": "всё время",
+      "ru": "всё время",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Which period to show and download",
+      "key": "За какое время показывать и выгружать",
+      "ru": "За какое время показывать и выгружать",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Nothing new since the last download: pick all time or a day",
+      "key": "Нового с прошлой выгрузки нет — выберите «всё время» или день",
+      "ru": "Нового с прошлой выгрузки нет — выберите «всё время» или день",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "did not work: use download",
+      "key": "не получилось — нажмите «скачать»",
+      "ru": "не получилось — нажмите «скачать»",
       "text": "",
       "where": "panel"
     },
