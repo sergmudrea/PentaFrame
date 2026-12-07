@@ -16,7 +16,7 @@ cleanup() {
   kill $(jobs -p) 2>/dev/null || true
   ip netns del prov 2>/dev/null || true; ip netns del pfpt 2>/dev/null || true
   ip link del vprov 2>/dev/null || true
-  [ -f /etc/pf/vpn/pfvpn.conf ] && wg-quick down /etc/pf/vpn/pfvpn.conf 2>/dev/null || true
+  ip link show pfvpn >/dev/null 2>&1 && wg-quick down pfvpn 2>/dev/null || true
 }
 trap cleanup EXIT
 command -v wg >/dev/null || apt-get install -y -qq wireguard-tools >/dev/null

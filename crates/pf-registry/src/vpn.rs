@@ -143,7 +143,7 @@ pub const CLIENTS: &[(&str, &str, &str)] = &[
 pub const DETECT: &str = r#"
 for f in /etc/wireguard/*.conf /etc/amnezia/amneziawg/*.conf /etc/openvpn/client/*.conf /etc/openvpn/*.conf /etc/openvpn/*.ovpn /root/*.ovpn /root/*.conf; do
   [ -f "$f" ] || continue
-  case "$f" in */pf-remote*) continue;; esac
+  case "$f" in */pf-remote*|*/pfvpn.conf) continue;; esac
   if grep -q '^\[Interface\]' "$f" 2>/dev/null; then
     if grep -Eq '^(Jc|Jmin|S1|H1)[[:space:]]*=' "$f"; then echo "config amneziawg $f"; else echo "config wireguard $f"; fi
   elif grep -Eq '^remote[[:space:]]' "$f" 2>/dev/null; then echo "config openvpn $f"; fi
@@ -162,8 +162,10 @@ pub const FARM_UP: &str = r#"
 set -e
 D=/etc/pf/vpn; mkdir -p $D; chmod 700 $D
 NETS=$( (cat /etc/pf/remote.routes 2>/dev/null; ip -4 route | awk '/^10\.77\.0\.0\/24/{print $1}') | tr ' ' '\n' | grep -v '^$' | sort -u | tr '\n' ',' | sed 's/,$//')
+# wg-quick reads its configs from /etc/wireguard (AppArmor on Ubuntu allows only there).
+WG=/etc/wireguard/pfvpn.conf; AWG=/etc/amnezia/amneziawg/pfvpn.conf
 down() {
-  [ -f $D/pfvpn.conf ] && { wg-quick down $D/pfvpn.conf 2>/dev/null || awg-quick down $D/pfvpn.conf 2>/dev/null || true; }
+  ip link show pfvpn >/dev/null 2>&1 && { wg-quick down pfvpn 2>/dev/null || awg-quick down pfvpn 2>/dev/null || ip link del pfvpn 2>/dev/null || true; }
   [ -f /run/pfvpn.pid ] && { kill "$(cat /run/pfvpn.pid)" 2>/dev/null || true; rm -f /run/pfvpn.pid; }
   nft delete table inet pf_vpn 2>/dev/null || true
 }
@@ -171,10 +173,10 @@ down
 case "$KIND" in
   wireguard)
     command -v wg-quick >/dev/null || apt-get install -y -qq wireguard-tools >/dev/null
-    (umask 077; cat > $D/pfvpn.conf); wg-quick up $D/pfvpn.conf ;;
+    mkdir -p /etc/wireguard; (umask 077; cat > $WG); wg-quick up pfvpn ;;
   amneziawg)
     command -v awg-quick >/dev/null || { echo "AmneziaWG is not installed on this computer: https://github.com/amnezia-vpn/amneziawg-linux-kernel-module (or amneziawg-go)"; exit 3; }
-    (umask 077; cat > $D/pfvpn.conf); awg-quick up $D/pfvpn.conf ;;
+    mkdir -p /etc/amnezia/amneziawg; (umask 077; cat > $AWG); awg-quick up pfvpn ;;
   openvpn)
     command -v openvpn >/dev/null || apt-get install -y -qq openvpn >/dev/null
     (umask 077; cat > $D/pfvpn.ovpn)
@@ -199,11 +201,11 @@ echo "up: $KIND"; ip -4 addr show dev "${IF:-pfvpn}" 2>/dev/null | awk '/inet /{
 
 pub const FARM_DOWN: &str = r#"
 D=/etc/pf/vpn
-[ -f $D/pfvpn.conf ] && { wg-quick down $D/pfvpn.conf 2>/dev/null || awg-quick down $D/pfvpn.conf 2>/dev/null || true; }
+ip link show pfvpn >/dev/null 2>&1 && { wg-quick down pfvpn 2>/dev/null || awg-quick down pfvpn 2>/dev/null || ip link del pfvpn 2>/dev/null || true; }
 [ -f /run/pfvpn.pid ] && { kill "$(cat /run/pfvpn.pid)" 2>/dev/null || true; rm -f /run/pfvpn.pid; }
 [ -n "$CLIENT_DOWN" ] && $CLIENT_DOWN 2>/dev/null || true
 nft delete table inet pf_vpn 2>/dev/null || true
-rm -f $D/pfvpn.conf $D/pfvpn.ovpn $D/pfvpn.auth
+rm -f /etc/wireguard/pfvpn.conf /etc/amnezia/amneziawg/pfvpn.conf $D/pfvpn.ovpn $D/pfvpn.auth
 echo down
 "#;
 
@@ -212,11 +214,12 @@ echo down
 pub const PENTEST_UP: &str = r#"
 set -e
 D=/etc/pf/vpn; mkdir -p $D; chmod 700 $D
-T=wg; Q=wg-quick; LT=wireguard
-if [ "$KIND" = amneziawg ]; then T=awg; Q=awg-quick; LT=amneziawg; command -v awg >/dev/null || { echo "AmneziaWG is not installed on this computer"; exit 3; }; fi
+T=wg; LT=wireguard
+if [ "$KIND" = amneziawg ]; then T=awg; LT=amneziawg; command -v awg >/dev/null || { echo "AmneziaWG is not installed on this computer"; exit 3; }; fi
 command -v wg >/dev/null || [ "$T" = awg ] || apt-get install -y -qq wireguard-tools >/dev/null
 (umask 077; cat > $D/pfpt.conf)
-$Q strip $D/pfpt.conf > $D/pfpt.wg
+# What wg setconf takes: the config without the wg-quick keys (wg-quick itself may not read here).
+(umask 077; awk '/^[ \t]*\[/{sec=tolower($0)} { l=tolower($0); if (sec ~ /interface/ && l ~ /^[ \t]*(address|dns|mtu|table|preup|postup|predown|postdown|saveconfig)[ \t]*=/) next; print }' $D/pfpt.conf > $D/pfpt.wg)
 ip netns add pfpt 2>/dev/null || true
 ip -n pfpt link del pfpt 2>/dev/null || true; ip link del pfpt 2>/dev/null || true
 ip link add pfpt type $LT

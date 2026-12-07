@@ -3368,7 +3368,11 @@ async fn vpn_loop(st: Shared) {
             let client_if = if f.kind == "client" { "nordlynx|wg-mullvad|proton|tun" } else { "" };
             let (_, alive) = brain_exec(&st, None, &format!("export CLIENT_IF='{client_if}'\n{}", vpn::FARM_ALIVE), None).await;
             if alive.trim() != "up" {
-                let saved = if f.kind == "openvpn" { "/etc/pf/vpn/pfvpn.ovpn" } else { "/etc/pf/vpn/pfvpn.conf" };
+                let saved = match f.kind.as_str() {
+                    "openvpn" => "/etc/pf/vpn/pfvpn.ovpn",
+                    "amneziawg" => "/etc/amnezia/amneziawg/pfvpn.conf",
+                    _ => "/etc/wireguard/pfvpn.conf",
+                };
                 let r = if f.kind == "client" {
                     VpnReq { client: f.name.clone(), ..Default::default() }
                 } else {
