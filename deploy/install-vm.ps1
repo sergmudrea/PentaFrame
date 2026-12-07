@@ -205,6 +205,8 @@ if ($hv -eq 'virtualbox') {
     # USB ports in the VM: USB 3 (xHCI), else USB 1.1 (no Extension Pack needed). No catch-all
     # filter: it would take this computer's own keyboard and mouse. A device goes to the VM from
     # the VirtualBox window (Devices -> USB) or by a filter: VBoxManage usbfilter add 0 --target PENTAFRAME --name x --vendorid XXXX
+    # The VM's clock in UTC (Linux expects it; two-factor codes need the right time).
+    Run $vbox @('modifyvm', $Name, '--rtcuseutc', 'on') -NoThrow
     Run $vbox @('modifyvm', $Name, '--usbxhci', 'on') -NoThrow
     if ($LASTEXITCODE) { Run $vbox @('modifyvm', $Name, '--usbohci', 'on') -NoThrow; Step '  USB 1.1 ports on (USB 3 needs the VirtualBox Extension Pack)' } else { Step '  USB 3 ports on' }
     if ($wantGb -gt 0) {

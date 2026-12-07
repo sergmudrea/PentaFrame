@@ -65,6 +65,10 @@ struct Cli {
     /// Print a new TOTP secret for two-factor admin login and exit.
     #[arg(long)]
     init_totp: bool,
+    /// Locked out (phone lost, wrong clock): switch the panel's two-factor login off. Takes
+    /// effect at the registry's next start: `pf-registry --reset-2fa && systemctl restart pf-registry`.
+    #[arg(long)]
+    reset_2fa: bool,
     /// Print the language-pack template (every text to translate) and exit.
     #[arg(long)]
     lang_template: bool,
@@ -259,6 +263,16 @@ async fn login(State(st): State<Shared>, Json(req): Json<LoginRequest>) -> ApiRe
         Err(auth::LoginError::Locked(s)) => Err(AppError(StatusCode::TOO_MANY_REQUESTS, format!("too many failed attempts, wait {s} s"))),
         Err(auth::LoginError::Bad) => {
             tracing::warn!("failed admin login");
+            if token_ok {
+                // The token is right, the code is not: almost always a clock that is off
+                // (a VM after a restart, a hotel network blocking time servers).
+                let n = now() % 86400;
+                let t = format!("{:02}:{:02}:{:02} UTC", n / 3600, n / 60 % 60, n % 60);
+                return Err(err(
+                    StatusCode::UNAUTHORIZED,
+                    &format!("the token is right, the 2FA code is not. The farm's clock says {t}: if that is wrong, the codes never match (fix the time, or switch 2FA off: pf-registry --reset-2fa on the farm) / токен верный, код 2FA — нет. Часы фермы показывают {t}: если время неверное, коды не совпадут (поправьте время или выключите 2FA: pf-registry --reset-2fa на ферме)"),
+                ));
+            }
             Err(err(StatusCode::UNAUTHORIZED, "wrong admin token or 2FA code"))
         }
     }
@@ -3281,6 +3295,27 @@ fn current_advertise(url: &str, mine: &[String]) -> String {
     }
 }
 
+fn reset_2fa_flag(db_path: &str) -> std::path::PathBuf {
+    std::path::Path::new(db_path).parent().unwrap_or(std::path::Path::new(".")).join("reset-2fa")
+}
+
+/// `pf-registry --reset-2fa` left a flag: two-factor login off (after any settings restore).
+fn apply_reset_2fa(st: &AppState) {
+    let f = reset_2fa_flag(&st.cfg.db_path);
+    if !f.exists() {
+        return;
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    s.totp_secret = None;
+    match st.save_settings(s) {
+        Ok(_) => {
+            let _ = std::fs::remove_file(&f);
+            tracing::warn!("two-factor login switched off by pf-registry --reset-2fa: sign in with the admin token, set it up again");
+        }
+        Err(e) => tracing::error!("reset-2fa: {e:#}"),
+    }
+}
+
 /// The VPN entrance used UDP 51820, which the farm's own network (flannel, WireGuard) needs:
 /// with both, k3s's network fails ("flannel-wg: Could not create IPv4 socket") and no app
 /// starts. At start: move the entrance to 51830 (flannel retries by itself).
@@ -4477,6 +4512,12 @@ async fn main() -> anyhow::Result<()> {
         println!("farm CA created: {} (public, goes into node images) and {} (secret)", cfg.tls.ca_cert, cfg.tls.ca_key);
         return Ok(());
     }
+    if cli.reset_2fa {
+        let f = reset_2fa_flag(&cfg.db_path);
+        std::fs::write(&f, b"1").with_context(|| format!("writing {}", f.display()))?;
+        println!("two-factor login goes off at the registry's next start: systemctl restart pf-registry\nthen sign in with the admin token only and set 2FA up again (Access).");
+        return Ok(());
+    }
     let db = Db::open(&cfg.db_path).context("opening database")?;
     lang::init(std::path::Path::new(&cfg.db_path).parent().unwrap_or(std::path::Path::new(".")).join("lang"));
     let listen = cfg.listen.clone();
@@ -4573,6 +4614,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(schedule_loop(state.clone()));
     tokio::spawn(recorder_watch(state.clone()));
     tokio::spawn(autosleep_loop(state.clone()));
+    apply_reset_2fa(&state);
     tokio::spawn(room_loop(state.clone()));
     tokio::spawn(free_flannel_port(state.clone()));
     tokio::spawn(discovery_loop(state.clone()));
@@ -4700,6 +4742,7 @@ async fn ha_loop(st: Shared) {
                     Err(e) => tracing::error!("bad settings snapshot: {e}"),
                 }
             }
+            apply_reset_2fa(&st);
             let mut files = vec![("registry.toml".to_string(), st.cfg_text.clone())];
             if st.cfg.tls.enabled {
                 // New control nodes need the CA to issue their own certificates.

@@ -35,6 +35,18 @@ if [ ! -f /etc/sysctl.d/90-pf-quiet-console.conf ]; then
   printf '# Only real errors on the screen; all of it stays in journalctl -k.\nkernel.printk = 3 4 1 3\n' > /etc/sysctl.d/90-pf-quiet-console.conf
   sysctl -q -w kernel.printk="3 4 1 3" 2>/dev/null || true
 fi
+# The clock: a VM after a restart can be hours off, and hotel networks often block time
+# servers (NTP). Two-factor codes and certificates need the right time: if it is not synced,
+# take it from a web server's Date header (HTTPS works where NTP is blocked).
+if [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" != yes ]; then
+  for u in https://www.google.com https://github.com https://cloudflare.com; do
+    D=$(curl -sfkI --max-time 8 "$u" 2>/dev/null | tr -d '\r' | sed -n 's/^[Dd]ate: //p' | head -1)
+    if [ -n "$D" ] && date -u -s "$D" >/dev/null 2>&1; then
+      hwclock -w -u 2>/dev/null || true
+      echo "[$(date -u +%FT%TZ)] clock set from $u (time servers not reachable)"; break
+    fi
+  done
+fi
 FORCE=no; [ -e /var/lib/pf-registry/update-request ] && FORCE=yes
 rm -f /var/lib/pf-registry/update-request
 if [ "$FORCE" = no ] && [ "${1:-}" != now ] && { [ -e /var/lib/pf-registry/no-auto-update ] || [ -e /etc/pf/no-auto-update ]; }; then

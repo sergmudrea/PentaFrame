@@ -8087,9 +8087,9 @@
       "where": "tgcmd.rs"
     },
     {
-      "en": "/mcps — list, /delmcp name — remove",
-      "key": "/mcps — list, /delmcp name — remove",
-      "ru": "/mcps — список, /delmcp имя — убрать",
+      "en": "/mcps — list, /mcps check — check they answer, /delmcp name — remove",
+      "key": "/mcps — list, /mcps check — check they answer, /delmcp name — remove",
+      "ru": "/mcps — список, /mcps check — проверить связь, /delmcp имя — убрать",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -8258,6 +8258,34 @@
       "en": "⚠️ No computer \"{1}\". List: /nodes",
       "key": "⚠️ No computer \"{1}\". List: /nodes",
       "ru": "⚠️ Нет компьютера «{1}». Список: /nodes",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "panel",
+      "key": "panel",
+      "ru": "панель",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "install files",
+      "key": "install files",
+      "ru": "файлы установки",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "app",
+      "key": "app",
+      "ru": "приложение",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "open ports",
+      "key": "open ports",
+      "ru": "открытые порты",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -8815,6 +8843,13 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "Tap a button to switch it.",
+      "key": "Tap a button to switch it.",
+      "ru": "Нажмите кнопку, чтобы переключить.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "⚙️ The farm's automation (/option key on|off):",
       "key": "⚙️ The farm's automation (/option key on|off):",
       "ru": "⚙️ Автоматика фермы (/option ключ on|off):",
@@ -9039,9 +9074,44 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "No such tool. List: /mcps",
+      "key": "No such tool. List: /mcps",
+      "ru": "Нет такого инструмента. Список: /mcps",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "tools",
+      "key": "tools",
+      "ru": "инструментов",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "no answer in 90 s",
+      "key": "no answer in 90 s",
+      "ru": "не ответил за 90 с",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Try it for real: switch the AI on and ask for a task that needs the tool; the task shows steps \"mcp: name.tool\".",
+      "key": "Try it for real: switch the AI on and ask for a task that needs the tool; the task shows steps \"mcp: name.tool\".",
+      "ru": "Проверить в деле: включи ИИ и попроси задачу, где нужен инструмент — в задаче будут шаги «mcp: имя.инструмент».",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "No tools. Connect one: /mcp (examples in /help)",
       "key": "No tools. Connect one: /mcp (examples in /help)",
       "ru": "Инструментов нет. Подключить: /mcp (примеры в /help)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Check they answer: /mcps check (or /mcps name)",
+      "key": "Check they answer: /mcps check (or /mcps name)",
+      "ru": "Проверить связь: /mcps check (или /mcps имя)",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -9935,6 +10005,20 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "🎛 Options",
+      "key": "🎛 Options",
+      "ru": "🎛 Опции",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "📜 Log",
+      "key": "📜 Log",
+      "ru": "📜 Журнал",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "➕ Connect an AI",
       "key": "➕ Connect an AI",
       "ru": "➕ Подключить ИИ",
@@ -9945,13 +10029,6 @@
       "en": "➕ Connect MCP",
       "key": "➕ Connect MCP",
       "ru": "➕ Подключить MCP",
-      "text": "",
-      "where": "tgcmd.rs"
-    },
-    {
-      "en": "📜 Log",
-      "key": "📜 Log",
-      "ru": "📜 Журнал",
       "text": "",
       "where": "tgcmd.rs"
     },

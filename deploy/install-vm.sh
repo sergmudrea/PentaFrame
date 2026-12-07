@@ -78,6 +78,7 @@ if ! VBoxManage showvminfo "$NAME" --machinereadable | grep -q '^VMState="runnin
   VBoxManage modifyvm "$NAME" --memory "$MEM" --cpus "$CPUS" || true
   # USB ports in the VM (USB 3, else USB 1.1). No catch-all filter: it would take this
   # computer's keyboard and mouse. Devices: VirtualBox window -> Devices -> USB, or usbfilter.
+  VBoxManage modifyvm "$NAME" --rtcuseutc on 2>/dev/null || true
   VBoxManage modifyvm "$NAME" --usbxhci on 2>/dev/null && step "USB 3 ports on" || { VBoxManage modifyvm "$NAME" --usbohci on 2>/dev/null; step "USB 1.1 ports on (USB 3 needs the Extension Pack)"; }
   if [ -n "${PF_DISK_GB:-}" ]; then
     CAP=$(VBoxManage showmediuminfo disk "$DISK" | awk '/^Capacity:/ {print $2}')

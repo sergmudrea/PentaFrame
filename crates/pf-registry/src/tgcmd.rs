@@ -52,9 +52,10 @@ const BUTTONS: &[(&str, &str, &str)] = &[
     ("devices", "🔌 Устройства", "🔌 Devices"),
     ("access", "🌐 Доступ", "🌐 Access"),
     ("settings", "⚙️ Настройки", "⚙️ Settings"),
+    ("options", "🎛 Опции", "🎛 Options"),
+    ("log", "📜 Журнал", "📜 Log"),
     ("ai", "➕ Подключить ИИ", "➕ Connect an AI"),
     ("mcp", "➕ Подключить MCP", "➕ Connect MCP"),
-    ("log", "📜 Журнал", "📜 Log"),
     ("lang", "🌐 Язык", "🌐 Language"),
     ("help", "❔ Помощь", "❔ Help"),
 ];
@@ -96,7 +97,7 @@ pub fn help(ru: bool) -> String {
              примеры:\n/mcp github https://api.githubcopilot.com/mcp/ bearer=ghp_…\n\
              /mcp elevenlabs uvx elevenlabs-mcp ELEVENLABS_API_KEY=sk_…\n\
              noask — шаги инструмента без подтверждения (по умолчанию спрашиваю).\n\
-             /mcps — список, /delmcp имя — убрать",
+             /mcps — список, /mcps check — проверить связь, /delmcp имя — убрать",
             names.join(", ")
         )
     } else {
@@ -127,7 +128,7 @@ pub fn help(ru: bool) -> String {
              examples:\n/mcp github https://api.githubcopilot.com/mcp/ bearer=ghp_…\n\
              /mcp elevenlabs uvx elevenlabs-mcp ELEVENLABS_API_KEY=sk_…\n\
              noask — the tool's steps run without asking (by default I ask).\n\
-             /mcps — list, /delmcp name — remove",
+             /mcps — list, /mcps check — check they answer, /delmcp name — remove",
             names.join(", ")
         )
     }
@@ -364,6 +365,38 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
             };
             Some(Reply { text: r.unwrap_or_else(|e| format!("⚠️ {e}")), secret, keyboard: None, danger: None, open: None })
         }
+        // "/mcps check" or "/mcps name": connect to each tool server and list what it offers.
+        "mcps" if !args.is_empty() => {
+            let want = args[0].to_lowercase();
+            let list: Vec<_> = all_mcp(st).into_iter().filter(|m| want == "check" || m.name.to_lowercase() == want).collect();
+            if list.is_empty() {
+                return plain(say("Нет такого инструмента. Список: /mcps", "No such tool. List: /mcps"));
+            }
+            let mut out = vec![];
+            for m in &list {
+                match tokio::time::timeout(std::time::Duration::from_secs(90), crate::mcp::list(m, "")).await {
+                    Ok(Ok(text)) => {
+                        let names: Vec<&str> = text.lines().filter_map(|l| l.split('(').next()).filter(|n| !n.is_empty() && !n.starts_with('…')).collect();
+                        let shown: Vec<&str> = names.iter().take(12).copied().collect();
+                        out.push(format!(
+                            "✅ {}: {} {} — {}{}",
+                            m.name,
+                            names.len(),
+                            say("инструментов", "tools"),
+                            shown.join(", "),
+                            if names.len() > shown.len() { ", …" } else { "" }
+                        ));
+                    }
+                    Ok(Err(e)) => out.push(format!("❌ {}: {}", m.name, brain::tail(&format!("{e:#}"), 300))),
+                    Err(_) => out.push(format!("❌ {}: {}", m.name, say("не ответил за 90 с", "no answer in 90 s"))),
+                }
+            }
+            out.push(say(
+                "\nПроверить в деле: включи ИИ и попроси задачу, где нужен инструмент — в задаче будут шаги «mcp: имя.инструмент».",
+                "\nTry it for real: switch the AI on and ask for a task that needs the tool; the task shows steps \"mcp: name.tool\".",
+            ));
+            plain(out.join("\n"))
+        }
         "mcps" => {
             let mut out: Vec<String> = all_mcp(st)
                 .iter()
@@ -374,6 +407,8 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
                 .collect();
             if out.is_empty() {
                 out.push(say("Инструментов нет. Подключить: /mcp (примеры в /help)", "No tools. Connect one: /mcp (examples in /help)"));
+            } else {
+                out.push(say("\nПроверить связь: /mcps check (или /mcps имя)", "\nCheck they answer: /mcps check (or /mcps name)"));
             }
             plain(out.join("\n"))
         }
@@ -597,7 +632,7 @@ Progress: /jobs · everything together: /result name",
         }
         "jobs" => plain(jobs_text(st, ru).await),
         "found" => plain(found_text(st, ru)),
-        "options" => plain(options_text(st, ru)),
+        "options" => Some(options_reply(st, ru)),
         "2fa" => {
             let (node_for, rest) = at_node(&args);
             let args: Vec<&str> = rest.split_whitespace().collect();
@@ -662,13 +697,20 @@ Progress: /jobs · everything together: /result name",
             };
             let mut s = st.settings.read().unwrap().clone();
             match on {
-                Some(v) if s.options.set(&key, v) => plain(match st.save_settings(s) {
+                Some(v) if s.options.set(&key, v) => match st.save_settings(s) {
                     Ok(()) => {
                         tracing::info!(option = %key, on = v, "farm option changed from the chat");
-                        if ru { format!("Готово: {key} — {}.", if v { "вкл" } else { "выкл" }) } else { format!("Done: {key} is {}.", if v { "on" } else { "off" }) }
+                        // The list again, with its buttons: the next switch is one tap away.
+                        let mut r = options_reply(st, ru);
+                        r.text = format!(
+                            "{}\n\n{}",
+                            if ru { format!("Готово: {key} — {}.", if v { "вкл" } else { "выкл" }) } else { format!("Done: {key} is {}.", if v { "on" } else { "off" }) },
+                            r.text
+                        );
+                        Some(r)
                     }
-                    Err(e) => format!("⚠️ {e:#}"),
-                }),
+                    Err(e) => plain(format!("⚠️ {e:#}")),
+                },
                 _ => plain(say("Пример: /option auto_place off (список — /options)", "Example: /option auto_place off (the list: /options)")),
             }
         }
@@ -1000,7 +1042,78 @@ async fn node_status(st: &AppState, name: &str, ru: bool) -> String {
     let statuses = st.kube.app_statuses(&apps).await.unwrap_or_default();
     let windows = crate::sessions::list(st).await;
     let single = rows.iter().filter(|n| n.status != NodeStatus::Retired && n.host.is_none()).count() == 1;
-    node_lines(st, n, &statuses, &windows, ru, true, single)
+    let mut out = node_lines(st, n, &statuses, &windows, ru, true, single);
+    // Open ports, asked on the computer itself (what listens, TCP and UDP).
+    if n.status == NodeStatus::Active && n.host.is_none() {
+        let target = if n.control_actual { None } else { Some(n.name.as_str()) };
+        let (code, ports) = brain_exec(st, target, "ss -Htuln 2>/dev/null | awk '{print $1, $5}'", None).await;
+        if code == 0 {
+            out.push_str(&format!("\n   🚪 {}", open_ports_text(&ports, ru)));
+        }
+    }
+    out
+}
+
+/// "tcp 0.0.0.0:22" lines from ss → "TCP 22 SSH, 7700 panel… · UDP 53 DNS…" (loopback-only left out).
+fn open_ports_text(ss: &str, ru: bool) -> String {
+    let name = |p: u16| match p {
+        22 => "SSH",
+        53 => "DNS",
+        80 => "web",
+        443 => "https",
+        5353 => "mDNS",
+        6443 => "k3s",
+        7700 => {
+            if ru {
+                "панель"
+            } else {
+                "panel"
+            }
+        }
+        8080 => {
+            if ru {
+                "файлы установки"
+            } else {
+                "install files"
+            }
+        }
+        10250 => "kubelet",
+        51820 => "flannel-wg",
+        51830 => "VPN",
+        21115..=21119 => "RustDesk",
+        30000..=32767 => {
+            if ru {
+                "приложение"
+            } else {
+                "app"
+            }
+        }
+        _ => "",
+    };
+    let mut tcp = std::collections::BTreeSet::new();
+    let mut udp = std::collections::BTreeSet::new();
+    for l in ss.lines() {
+        let mut w = l.split_whitespace();
+        let (Some(proto), Some(addr)) = (w.next(), w.next()) else { continue };
+        if addr.starts_with("127.") || addr.starts_with("[::1]") || addr.contains("%lo") {
+            continue;
+        }
+        let Some(port) = addr.rsplit(':').next().and_then(|p| p.parse::<u16>().ok()) else { continue };
+        if proto.starts_with("tcp") {
+            tcp.insert(port);
+        } else {
+            udp.insert(port);
+        }
+    }
+    let show = |set: &std::collections::BTreeSet<u16>| {
+        set.iter().map(|p| if name(*p).is_empty() { p.to_string() } else { format!("{p} {}", name(*p)) }).collect::<Vec<_>>().join(", ")
+    };
+    format!(
+        "{}: TCP {} · UDP {}",
+        if ru { "открытые порты" } else { "open ports" },
+        if tcp.is_empty() { "—".into() } else { show(&tcp) },
+        if udp.is_empty() { "—".into() } else { show(&udp) }
+    )
 }
 
 /// One computer: state, system, resources, what runs on it; `full` adds disks, network, USB, GPU.
@@ -1060,7 +1173,7 @@ fn node_lines(
     let here: Vec<String> = statuses
         .iter()
         .filter(|x| x.installed && (x.node.as_deref().is_some_and(|z| z.eq_ignore_ascii_case(&n.name)) || (single && n.host.is_none())))
-        .map(|x| format!("{}{}", x.app.name, if x.ready { "" } else { " ⏳" }))
+        .map(|x| format!("{} :{}{}", x.app.name, x.app.node_port, if x.ready { "" } else { " ⏳" }))
         .collect();
     out.push(format!("   📦 {}: {}", say("приложения", "apps"), if here.is_empty() { say("нет", "none") } else { here.join(", ") }));
     let is_local = n.control_actual;
@@ -2669,6 +2782,24 @@ fn found_text(st: &AppState, ru: bool) -> String {
     out.join("\n")
 }
 
+/// The options with a button per switch: a tap turns it over.
+fn options_reply(st: &AppState, ru: bool) -> Reply {
+    let s = st.settings.read().unwrap().clone();
+    let rows: Vec<serde_json::Value> = settings::AUTOMATIONS
+        .iter()
+        .map(|(k, r, e)| {
+            let on = s.options.get(k).unwrap_or(false);
+            serde_json::json!([{
+                "text": format!("{} {}", if on { "✅" } else { "⛔" }, if ru { r } else { e }),
+                "callback_data": format!("m:option {k} {}", if on { "off" } else { "on" })
+            }])
+        })
+        .collect();
+    let mut text = options_text(st, ru);
+    text.push_str(if ru { "\n\nНажмите кнопку, чтобы переключить." } else { "\n\nTap a button to switch it." });
+    Reply { text, secret: false, keyboard: Some(serde_json::json!({ "inline_keyboard": rows })), danger: None, open: None }
+}
+
 fn options_text(st: &AppState, ru: bool) -> String {
     let s = st.settings.read().unwrap().clone();
     let mut out = vec![if ru {
@@ -2792,6 +2923,15 @@ pub fn powers_off(cmd: &str) -> bool {
         Some("init") => w.get(1) == Some(&"0"),
         Some("Stop-Computer") => true,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod ports_tests {
+    #[test]
+    fn open_ports() {
+        let t = super::open_ports_text("tcp 0.0.0.0:22\ntcp 127.0.0.1:631\ntcp *:7700\nudp 0.0.0.0:51830\ntcp [::]:31116\n", true);
+        assert_eq!(t, "открытые порты: TCP 22 SSH, 7700 панель, 31116 приложение · UDP 51830 VPN");
     }
 }
 

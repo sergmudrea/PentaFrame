@@ -252,6 +252,9 @@ MID=$(jget "d['id']"); wait_status $R $MID done
 task $R $MID | grep -q "remote tool said: exit 0.nimage ok: a red fox" || { task $R $MID | head -c 1500; fail "remote MCP tool called"; }
 task $R $MID | grep -q "make_image(prompt)" || fail "remote tool list"
 pass "remote MCP over HTTP: token kept and hidden, tools listed and called"
+code -X POST -d '{"text":"/mcps check"}' $R/api/v1/console/text >/dev/null
+grep -q "cloudtools: .*make_image" "$W/out" || fail "/mcps check lists the tools: $(cat $W/out)"
+pass "/mcps check: each tool server answers with its tools"
 
 if [ -n "${BROWSER_CMD:-}" ]; then
 echo "== 10. the brain's browser"
