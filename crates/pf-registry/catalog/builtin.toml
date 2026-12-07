@@ -13,6 +13,9 @@ image = "filebrowser/filebrowser:v2"
 container_port = 80
 node_port = 30080
 data_path = "/srv"
+# Its user list is kept too (a changed password survives a restart).
+extra_data = ["/database"]
+data_uid = 1000
 cpu_millis = 100
 mem_mb = 128
 min_node_ram_gb = 0
@@ -40,7 +43,7 @@ title = "Monitoring"
 title_ru = "Мониторинг"
 description = "Uptime Kuma: watches that sites and services are alive, sends alerts"
 description_ru = "Uptime Kuma: следит, что сайты и сервисы живы, шлёт уведомления"
-image = "louislam/uptime-kuma:1"
+image = "louislam/uptime-kuma:2"
 container_port = 3001
 node_port = 30301
 data_path = "/app/data"
@@ -75,6 +78,10 @@ image = "adguard/adguardhome:latest"
 container_port = 3000
 node_port = 30053
 data_path = "/opt/adguardhome/work"
+# Its settings are kept, and the web page stays on port 3000 after the setup wizard
+# (the wizard moves it to 80 by default: the farm's link went dead).
+extra_data = ["/opt/adguardhome/conf"]
+command = ["/opt/adguardhome/AdGuardHome", "--no-check-update", "-c", "/opt/adguardhome/conf/AdGuardHome.yaml", "-w", "/opt/adguardhome/work", "--host", "0.0.0.0", "--port", "3000"]
 cpu_millis = 100
 mem_mb = 96
 min_node_ram_gb = 0

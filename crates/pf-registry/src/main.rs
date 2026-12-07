@@ -3209,16 +3209,21 @@ fn room_alert(waiting: &[(String, String)]) -> Option<String> {
         (true, true) => "памяти и процессора",
         (true, false) => "оперативной памяти",
         (false, true) => "процессора",
-        _ => "подходящего компьютера",
+        _ => "",
     };
     let short_en = match (mem, cpu) {
         (true, true) => "memory and processor",
         (true, false) => "memory (RAM)",
         (false, true) => "processor",
-        _ => "a computer that fits",
+        _ => "",
+    };
+    let (short_ru, short_en) = if short_ru.is_empty() {
+        ("нет подходящего компьютера".to_string(), "no computer fits".to_string())
+    } else {
+        (format!("не хватает {short_ru}"), format!("not enough {short_en}"))
     };
     Some(format!(
-        "🧱 PENTAFRAME: {} ждёт: не хватает {short_ru}. Нужно больше RAM: добавь память этому компьютеру (виртуалка: выключить → Настройки → Система → Память), подключи ещё компьютер или убери ненужное (/apps, /remove имя).\n{} is waiting: not enough {short_en}. Add RAM (a VM: power off → Settings → System → Memory), plug in another computer or remove something.",
+        "🧱 PENTAFRAME: {} ждёт: {short_ru}. Нужно больше RAM: добавь память этому компьютеру (виртуалка: выключить → Настройки → Система → Память), подключи ещё компьютер или убери ненужное (/apps, /remove имя).\n{} is waiting: {short_en}. Add RAM (a VM: power off → Settings → System → Memory), plug in another computer or remove something.",
         names.join(", "),
         names.join(", ")
     ))

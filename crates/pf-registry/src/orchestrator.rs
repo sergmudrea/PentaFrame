@@ -113,6 +113,10 @@ pub struct App {
     /// (a starter config the user edits later).
     #[serde(default)]
     pub init_files: std::collections::BTreeMap<String, String>,
+    /// The image runs as this user id (File Browser: 1000): its data folders are handed to
+    /// it once, or it may not create anything there ("403 Forbidden").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_uid: Option<u32>,
     /// Not a web page (a RustDesk server speaks its own protocol): the panel shows how to
     /// connect (`connect`, {host} = the farm's address) instead of a link.
     #[serde(default)]
@@ -320,6 +324,19 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
         let mut m = data_mount;
         m["mountPath"] = json!("/pf-data");
         init.push(json!({ "name": "pf-init-files", "image": "busybox:1.36", "command": ["sh", "-c", script], "volumeMounts": [m] }));
+    }
+    // Data folders owned by the image's user (once: a marker file remembers it).
+    if let (Some(uid), false) = (app.data_uid, mounts.is_empty()) {
+        let mut ms = vec![];
+        let mut script = String::new();
+        for (i, m) in mounts.iter().enumerate() {
+            let mut m = m.clone();
+            let at = format!("/pf-own/{i}");
+            m["mountPath"] = json!(at);
+            script.push_str(&format!("[ -e {at}/.pf-owner-{uid} ] || {{ chown -R {uid}:{uid} {at} && touch {at}/.pf-owner-{uid}; }}; "));
+            ms.push(m);
+        }
+        init.push(json!({ "name": "pf-data-owner", "image": "busybox:1.36", "command": ["sh", "-c", script], "volumeMounts": ms }));
     }
     // The graphics card stays in its node: the app is placed on that node and
     // the card's device files are handed into the container.
@@ -1074,6 +1091,18 @@ mod tests {
         assert_eq!(aff["preferredDuringSchedulingIgnoredDuringExecution"][0]["preference"]["matchExpressions"][0]["values"][0], "heavy");
         assert_eq!(m[1]["spec"]["template"]["spec"]["volumes"][0]["hostPath"]["path"], "/var/lib/pf-data/ai");
         assert_eq!(m[2]["spec"]["ports"][0]["nodePort"], 31434);
+    }
+
+    #[test]
+    fn files_hands_its_folders_to_its_user() {
+        let cat = load_catalog(None).unwrap();
+        let m = app_manifests(cat.iter().find(|a| a.name == "files").unwrap(), "/var/lib/pf-data", &Storage::Local);
+        let init = &m[1]["spec"]["template"]["spec"]["initContainers"][0];
+        assert_eq!(init["name"], "pf-data-owner");
+        let sh = init["command"][2].as_str().unwrap();
+        assert!(sh.contains("chown -R 1000:1000 /pf-own/0") && sh.contains("/pf-own/1"), "{sh}");
+        let dns = app_manifests(cat.iter().find(|a| a.name == "dns").unwrap(), "/var/lib/pf-data", &Storage::Local);
+        assert!(dns[1]["spec"]["template"]["spec"]["containers"][0]["command"].to_string().contains("3000"));
     }
 
     #[test]

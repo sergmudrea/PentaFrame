@@ -960,7 +960,7 @@ async fn status_full(st: &AppState, ru: bool) -> String {
         if set.ssh_2fa { "on" } else { "off" },
         say("поиск устройств", "device search"),
         if set.options.discover_allowed { "on" } else { "off" },
-        set.tg_2fa
+        if set.tg_2fa.is_empty() { "risky" } else { set.tg_2fa.as_str() }
     ));
     if !set.devices.is_empty() {
         out.push(format!(
@@ -971,8 +971,10 @@ async fn status_full(st: &AppState, ru: bool) -> String {
     }
     // Every computer, short.
     out.push(String::new());
-    for n in rows.iter().filter(|n| n.status != NodeStatus::Retired) {
-        out.push(node_lines(st, n, &statuses, &windows, ru, false));
+    let live: Vec<_> = rows.iter().filter(|n| n.status != NodeStatus::Retired).collect();
+    let single = live.iter().filter(|n| n.host.is_none()).count() == 1;
+    for n in &live {
+        out.push(node_lines(st, n, &statuses, &windows, ru, false, single));
     }
     out.push(say("\nПодробно по компьютеру: @имя /status", "\nOne computer in full: @name /status"));
     out.join("\n")
@@ -997,7 +999,8 @@ async fn node_status(st: &AppState, name: &str, ru: bool) -> String {
     let apps = st.all_apps();
     let statuses = st.kube.app_statuses(&apps).await.unwrap_or_default();
     let windows = crate::sessions::list(st).await;
-    node_lines(st, n, &statuses, &windows, ru, true)
+    let single = rows.iter().filter(|n| n.status != NodeStatus::Retired && n.host.is_none()).count() == 1;
+    node_lines(st, n, &statuses, &windows, ru, true, single)
 }
 
 /// One computer: state, system, resources, what runs on it; `full` adds disks, network, USB, GPU.
@@ -1008,6 +1011,8 @@ fn node_lines(
     windows: &[crate::sessions::Session],
     ru: bool,
     full: bool,
+    // The only computer of the farm: every app runs on it, whatever name the cluster uses.
+    single: bool,
 ) -> String {
     let say = |r: &str, e: &str| if ru { r.to_string() } else { e.to_string() };
     let label = st.settings.read().unwrap().node_labels.get(&n.node_id).cloned();
@@ -1054,7 +1059,7 @@ fn node_lines(
     }
     let here: Vec<String> = statuses
         .iter()
-        .filter(|x| x.installed && x.node.as_deref().is_some_and(|z| z.eq_ignore_ascii_case(&n.name)))
+        .filter(|x| x.installed && (x.node.as_deref().is_some_and(|z| z.eq_ignore_ascii_case(&n.name)) || (single && n.host.is_none())))
         .map(|x| format!("{}{}", x.app.name, if x.ready { "" } else { " ⏳" }))
         .collect();
     out.push(format!("   📦 {}: {}", say("приложения", "apps"), if here.is_empty() { say("нет", "none") } else { here.join(", ") }));

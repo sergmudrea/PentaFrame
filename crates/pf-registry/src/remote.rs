@@ -221,7 +221,16 @@ pub async fn send_mail(n: &Notify, subject: &str, body: &str) -> Result<()> {
         .credentials(Credentials::new(n.smtp_user.clone(), n.smtp_password.clone()))
         .timeout(Some(std::time::Duration::from_secs(30)))
         .build();
-    mailer.send(msg).await.context("SMTP")?;
+    if let Err(e) = mailer.send(msg).await {
+        let m = format!("{e:#}");
+        // Gmail, Yandex, Mail.ru and others refuse the normal password over SMTP.
+        if m.contains("534") || m.contains("535") || m.contains("Application-specific") {
+            anyhow::bail!(
+                "the mail service refused the password: it needs an app password, not your normal one. Gmail: myaccount.google.com/apppasswords (two-step sign-in on); Yandex: id.yandex.ru → Security → App passwords → Mail; Mail.ru: Security → Passwords for apps. Login: the full address / сервис почты не принял пароль: нужен пароль приложения, а не обычный. Gmail: myaccount.google.com/apppasswords (с включённой двухэтапной проверкой); Яндекс: id.yandex.ru → Безопасность → Пароли приложений → Почта; Mail.ru: Безопасность → Пароли для внешних приложений. Логин — адрес целиком. ({m})"
+            );
+        }
+        return Err(e).context("SMTP");
+    }
     Ok(())
 }
 
