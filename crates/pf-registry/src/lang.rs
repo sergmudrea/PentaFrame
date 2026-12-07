@@ -95,7 +95,9 @@ pub fn reload() {
             }
         }
     }
-    tracing::info!(packs = ?map.keys().collect::<Vec<_>>(), "language packs");
+    if !map.is_empty() {
+        tracing::info!(packs = ?map.keys().collect::<Vec<_>>(), "language packs");
+    }
     *PACKS.write().unwrap() = map;
 }
 
