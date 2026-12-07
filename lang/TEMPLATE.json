@@ -8122,6 +8122,13 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "the Key: line in /logs",
+      "key": "the Key: line in /logs",
+      "ru": "строка Key: в /logs",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "The computer goes first: {1}",
       "key": "The computer goes first: {1}",
       "ru": "Компьютер пишется впереди: {1}",
@@ -9161,6 +9168,13 @@
       "en": "✅ running · ⏳ starting · ▫️ not installed",
       "key": "✅ running · ⏳ starting · ▫️ not installed",
       "ru": "✅ работает · ⏳ запускается · ▫️ не установлено",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Open: the link under the app (from the home network or over the farm's VPN) · logs: /logs name",
+      "key": "Open: the link under the app (from the home network or over the farm's VPN) · logs: /logs name",
+      "ru": "Открыть: ссылка под приложением (из домашней сети или через VPN фермы) · логи: /logs имя",
       "text": "",
       "where": "tgcmd.rs"
     },

@@ -477,11 +477,21 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
                     Some("crash") => say("\n   ❌ падает при запуске — смотри логи в панели", "\n   ❌ crashes on start; see the logs in the panel"),
                     _ => String::new(),
                 };
-                out.push(format!("{mark} {} — {title}{why}", a.name));
+                // A running app: where to open it (or, not a web page, how to connect).
+                let open = match (s, farm_host(st)) {
+                    (Some(x), Some(h)) if x.ready && a.no_web => {
+                        let t = if ru { a.connect_ru.clone().or_else(|| a.connect.clone()) } else { a.connect.clone() };
+                        t.map(|t| format!("\n   {}", t.replace("{host}", &h).replace("{key}", if ru { "строка Key: в /logs " } else { "the Key: line in /logs " }).replace("/logs ", &format!("/logs {}", a.name))))
+                            .unwrap_or_default()
+                    }
+                    (Some(x), Some(h)) if x.ready => format!("\n   🔗 {}://{h}:{}", if a.tls { "https" } else { "http" }, a.node_port),
+                    _ => String::new(),
+                };
+                out.push(format!("{mark} {} — {title}{why}{open}", a.name));
             }
             out.push(say(
-                "\n✅ работает · ⏳ запускается · ▫️ не установлено\nУстановить: кнопкой или /install имя",
-                "\n✅ running · ⏳ starting · ▫️ not installed\nInstall: a button or /install name",
+                "\n✅ работает · ⏳ запускается · ▫️ не установлено\nОткрыть: ссылка под приложением (из домашней сети или через VPN фермы) · логи: /logs имя\nУстановить: кнопкой или /install имя",
+                "\n✅ running · ⏳ starting · ▫️ not installed\nOpen: the link under the app (from the home network or over the farm's VPN) · logs: /logs name\nInstall: a button or /install name",
             ));
             let free: Vec<serde_json::Value> = apps
                 .iter()
@@ -2780,6 +2790,18 @@ fn found_text(st: &AppState, ru: bool) -> String {
         ));
     }
     out.join("\n")
+}
+
+/// The farm's address for links: the advertised one, else the control computer's.
+fn farm_host(st: &AppState) -> Option<String> {
+    if let Some(u) = &st.election.url {
+        let h = u.trim_start_matches("https://").trim_start_matches("http://").split([':', '/']).next().unwrap_or("");
+        if !h.is_empty() && h != "127.0.0.1" && h != "localhost" {
+            return Some(h.to_string());
+        }
+    }
+    let rows = st.db.lock().unwrap().list().unwrap_or_default();
+    rows.iter().find(|n| n.control_actual).and_then(|n| n.last_ip.clone().or_else(|| n.address.clone()))
 }
 
 /// The options with a button per switch: a tap turns it over.
