@@ -7471,8 +7471,8 @@
       "where": "main.rs"
     },
     {
-      "en": "address like home.example.org:51820 or 203.0.113.7:51820",
-      "key": "address like home.example.org:51820 or 203.0.113.7:51820",
+      "en": "address like home.example.org:51830 or 203.0.113.7:51830",
+      "key": "address like home.example.org:51830 or 203.0.113.7:51830",
       "ru": "",
       "text": "",
       "where": "main.rs"
