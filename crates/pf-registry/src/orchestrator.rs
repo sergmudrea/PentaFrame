@@ -862,7 +862,17 @@ impl Kube {
             let pod = p["metadata"]["name"].as_str().unwrap_or("");
             let node = p["spec"]["nodeName"].as_str().unwrap_or("?");
             let phase = p["status"]["phase"].as_str().unwrap_or("?");
-            let logs = self.kubectl(&["logs", "-n", JOBS_NS, pod, &format!("--tail={tail}")], None).await.unwrap_or_else(|e| format!("(no output yet: {e:#})"));
+            let mut logs = self.kubectl(&["logs", "-n", JOBS_NS, pod, &format!("--tail={tail}")], None).await.unwrap_or_default();
+            if logs.trim().is_empty() && phase == "Pending" {
+                // Not started: why (no computer fits, image still downloading…).
+                let why = p["status"]["conditions"]
+                    .as_array()
+                    .and_then(|c| c.iter().find(|x| x["status"] == "False"))
+                    .and_then(|c| c["message"].as_str())
+                    .or_else(|| p["status"]["containerStatuses"][0]["state"]["waiting"]["reason"].as_str())
+                    .unwrap_or("waiting for its turn / ждёт очереди");
+                logs = format!("(not started yet / ещё не запущено: {why})");
+            }
             out.push_str(&format!("===== part {} · {node} · {phase} =====\n{}\n", idx + 1, logs.trim_end()));
         }
         Ok(out)

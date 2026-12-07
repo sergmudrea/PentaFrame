@@ -201,6 +201,9 @@ pub async fn send_mail(n: &Notify, subject: &str, body: &str) -> Result<()> {
     use lettre::message::header::ContentType;
     use lettre::transport::smtp::authentication::Credentials;
     use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+    if n.smtp_password.is_empty() {
+        anyhow::bail!("no mailbox password saved: enter the app password (not your normal password) and save the mail settings");
+    }
     let from = if n.smtp_from.is_empty() { &n.smtp_user } else { &n.smtp_from };
     let msg = Message::builder()
         .from(format!("PENTAFRAME <{from}>").parse().context("sender address")?)
