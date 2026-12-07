@@ -945,8 +945,8 @@
   "where": "tgcmd.rs"
  },
  {
-  "en": "Farm: /status, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.",
-  "ru": "Ферма: /status, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.",
+  "en": "Farm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.",
+  "ru": "Ферма: /status, /version, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.",
   "where": "tgcmd.rs"
  },
  {
@@ -1592,6 +1592,31 @@
  {
   "en": "ports",
   "ru": "порты",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "agent",
+  "ru": "агент",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "On GitHub:",
+  "ru": "На GitHub:",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "— a newer one: /update",
+  "ru": "— есть новее: /update",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "— you have the latest",
+  "ru": "— у вас последняя",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🌐 On GitHub: could not check (no internet?)",
+  "ru": "🌐 На GitHub: не удалось узнать (нет интернета?)",
   "where": "tgcmd.rs"
  },
  {
@@ -2272,6 +2297,11 @@
  {
   "en": "Finding devices: on only for your own network",
   "ru": "Поиск устройств в сети: вкл. только для своей сети",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Versions: the farm, its computers, the latest on GitHub",
+  "ru": "Версия фермы, компьютеров и последняя на GitHub",
   "where": "tgcmd.rs"
  },
  {

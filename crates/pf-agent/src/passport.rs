@@ -119,7 +119,7 @@ pub fn collect() -> Passport {
         ram_mb: meminfo_kb("MemTotal:") / 1024,
         disks: disks(),
         nics,
-        agent_version: env!("CARGO_PKG_VERSION").into(),
+        agent_version: env!("PF_VERSION").into(),
         public_key: None,
         installed: std::path::Path::new("/etc/pf/installed").exists(),
         os: "linux".into(),

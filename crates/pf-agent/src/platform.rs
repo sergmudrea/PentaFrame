@@ -130,7 +130,7 @@ pub fn host_passport(vm_backend: Option<String>) -> Passport {
         ram_mb: sys.total_memory() / 1024 / 1024,
         disks: disks(),
         nics,
-        agent_version: env!("CARGO_PKG_VERSION").into(),
+        agent_version: env!("PF_VERSION").into(),
         public_key: None,
         installed: true,
         os: os().into(),

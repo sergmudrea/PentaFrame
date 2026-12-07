@@ -49,7 +49,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Parser)]
-#[command(version, about = "PENTAFRAME node registry")]
+#[command(version = concat!(env!("PF_VERSION"), " (", env!("PF_COMMIT"), ")"), about = "PENTAFRAME node registry")]
 struct Cli {
     #[arg(short, long, default_value = "/etc/pf/registry.toml")]
     config: std::path::PathBuf,
@@ -426,7 +426,8 @@ fn update_state(st: &AppState) -> serde_json::Value {
     let request = std::path::Path::new(&st.cfg.db_path).parent().unwrap_or(std::path::Path::new("/var/lib/pf-registry")).join("update-request");
     serde_json::json!({
         "available": std::path::Path::new("/usr/local/sbin/pf-update").exists(),
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": env!("PF_VERSION"),
+        "commit": env!("PF_COMMIT"),
         "last": read("last"),
         "ok": read("last-rc") == "0",
         "log": read("last.log"),

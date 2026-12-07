@@ -15,6 +15,7 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("jobs", "Вычисления: ход по частям", "Computations: progress by parts"),
     ("found", "Новые устройства в сети фермы: камеры, NAS, принтеры", "New devices on the farm network: cameras, NAS, printers"),
     ("discover", "Поиск устройств в сети: вкл. только для своей сети", "Finding devices: on only for your own network"),
+    ("version", "Версия фермы, компьютеров и последняя на GitHub", "Versions: the farm, its computers, the latest on GitHub"),
     ("options", "Вся автоматика фермы: что включено, что выключено", "All the farm's automation: what is on and off"),
     ("vpn", "Внешний VPN: вся ферма или только Kali/Parrot", "Outside VPN: the whole farm or only Kali/Parrot"),
     ("ssh2fa", "SSH с кодом 2FA на компьютерах фермы", "SSH with a 2FA code on farm computers"),
@@ -77,7 +78,7 @@ pub fn help(ru: bool) -> String {
              • обычные слова — ИИ: сам поймёт, что нужно, и отправит на подходящий компьютер: «поставь Nextcloud на /srv/cloud»\n\
              Компьютер всегда впереди: @pc1 /install files, а не /install files @pc1.\n\n\
              Разговор с ИИ: /new — новый, /stop — остановить.\n\
-             Ферма: /status, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.\n\
+             Ферма: /status, /version, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.\n\
              Журнал: /log — что отправлено ферме, компьютерам и ИИ и что ответили; /log 50 nmap — 50 строк со словом nmap.\n\
              Язык: /lang — выбрать; /translate es — ИИ переведёт всю ферму на новый язык.\n\
              Программы: /run команда — в окне; /run kali: команда или /shell kali — внутри Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh команда — выполнить разово. На другом компьютере: @pc1 /run htop.\n\
@@ -108,7 +109,7 @@ pub fn help(ru: bool) -> String {
              • /command — the farm; when it needs a computer, the main one, or the freest by memory and load when it is busy: /status, /install files, /sh df -h\n\
              • plain words — the AI: it works out what you want and sends it to a fitting computer: \"install Nextcloud on /srv/cloud\"\n\
              The computer always goes first: @pc1 /install files, not /install files @pc1.\n\n\
-             AI conversation: /new, /stop.\nFarm: /status, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.\n\
+             AI conversation: /new, /stop.\nFarm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.\n\
              Log: /log — what was sent to the farm, computers and the AI, and the answers; /log 50 nmap — 50 lines with nmap.\n\
              Language: /lang — pick one; /translate es — the AI translates the whole farm into a new language.\n\
              Programs: /run command in a window; /run kali: command or /shell kali — inside Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh command — run once. On another computer: @pc1 /run htop.\n\
@@ -643,6 +644,7 @@ Progress: /jobs · everything together: /result name",
         "jobs" => plain(jobs_text(st, ru).await),
         "found" => plain(found_text(st, ru)),
         "options" => Some(options_reply(st, ru)),
+        "version" | "v" => plain(version_text(st, ru).await),
         "2fa" => {
             let (node_for, rest) = at_node(&args);
             let args: Vec<&str> = rest.split_whitespace().collect();
@@ -2136,6 +2138,8 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
+    "version",
+    "v",
     "split",
     "jobs",
     "result",
@@ -2788,6 +2792,52 @@ fn found_text(st: &AppState, ru: bool) -> String {
             f.ip,
             f.ip
         ));
+    }
+    out.join("\n")
+}
+
+/// "/version": this farm's version, each computer's agent and the newest release on GitHub.
+async fn version_text(st: &AppState, ru: bool) -> String {
+    let mine = format!("{} ({})", env!("PF_VERSION"), env!("PF_COMMIT"));
+    let mut out = vec![format!("🏷 PENTAFRAME {mine}")];
+    let labels = st.settings.read().unwrap().node_labels.clone();
+    for n in st.db.lock().unwrap().list().unwrap_or_default().iter().filter(|n| n.status != NodeStatus::Retired) {
+        let shown = labels.get(&n.node_id).map(|l| format!("@{l}")).unwrap_or_else(|| format!("@{}", n.name));
+        let v = &n.passport.agent_version;
+        let mark = if v.as_str() == env!("PF_VERSION") { "✅" } else { "🔄" };
+        out.push(format!("   {mark} {shown}: {} {v}", if ru { "агент" } else { "agent" }));
+    }
+    // The release publishes a VERSION file: "0.5.12 abc1234".
+    let url = "https://github.com/sergmudrea/PentaFrame/releases/download/latest/VERSION";
+    let latest = match st.http.get(url).timeout(std::time::Duration::from_secs(10)).send().await {
+        Ok(r) if r.status().is_success() => r.text().await.ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()),
+        _ => None,
+    };
+    match latest {
+        Some(l) => {
+            let lv = l.split_whitespace().next().unwrap_or("");
+            let newer = lv != env!("PF_VERSION");
+            out.push(format!(
+                "🌐 {} {l}{}",
+                if ru { "На GitHub:" } else { "On GitHub:" },
+                if newer {
+                    if ru {
+                        " — есть новее: /update"
+                    } else {
+                        " — a newer one: /update"
+                    }
+                } else if ru {
+                    " — у вас последняя"
+                } else {
+                    " — you have the latest"
+                }
+            ));
+        }
+        None => out.push(if ru {
+            "🌐 На GitHub: не удалось узнать (нет интернета?)".into()
+        } else {
+            "🌐 On GitHub: could not check (no internet?)".into()
+        }),
     }
     out.join("\n")
 }

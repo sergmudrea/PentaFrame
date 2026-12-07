@@ -7940,9 +7940,9 @@
       "where": "tgcmd.rs"
     },
     {
-      "en": "Farm: /status, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.",
-      "key": "Farm: /status, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.",
-      "ru": "Ферма: /status, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.",
+      "en": "Farm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.",
+      "key": "Farm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.",
+      "ru": "Ферма: /status, /version, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -8846,6 +8846,41 @@
       "en": "ports",
       "key": "ports",
       "ru": "порты",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "agent",
+      "key": "agent",
+      "ru": "агент",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "On GitHub:",
+      "key": "On GitHub:",
+      "ru": "На GitHub:",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "— a newer one: /update",
+      "key": "— a newer one: /update",
+      "ru": "— есть новее: /update",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "— you have the latest",
+      "key": "— you have the latest",
+      "ru": "— у вас последняя",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🌐 On GitHub: could not check (no internet?)",
+      "key": "🌐 On GitHub: could not check (no internet?)",
+      "ru": "🌐 На GitHub: не удалось узнать (нет интернета?)",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -9798,6 +9833,13 @@
       "en": "Finding devices: on only for your own network",
       "key": "Finding devices: on only for your own network",
       "ru": "Поиск устройств в сети: вкл. только для своей сети",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Versions: the farm, its computers, the latest on GitHub",
+      "key": "Versions: the farm, its computers, the latest on GitHub",
+      "ru": "Версия фермы, компьютеров и последняя на GitHub",
       "text": "",
       "where": "tgcmd.rs"
     },

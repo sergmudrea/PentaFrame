@@ -16,6 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # the version counts the commits
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace -- -D warnings
@@ -56,6 +58,8 @@ jobs:
       KUBECONFIG: /etc/rancher/k3s/k3s.yaml
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # the version counts the commits
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --workspace
       - name: Install k3s
@@ -90,6 +94,8 @@ jobs:
     needs: test
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # the version counts the commits
       - uses: Swatinem/rust-cache@v2
         with:
           key: musl
@@ -114,6 +120,8 @@ jobs:
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # the version counts the commits
       - uses: actions/download-artifact@v4
         with:
           name: pentaframe-binaries
@@ -175,6 +183,8 @@ jobs:
       RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # the version counts the commits
       - uses: Swatinem/rust-cache@v2
       - run: cargo test -p pf-agent -p pf-proto
       - run: cargo build --release -p pf-agent
@@ -205,6 +215,8 @@ jobs:
     needs: test
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # the version counts the commits
       - uses: Swatinem/rust-cache@v2
       - run: rustup target add x86_64-apple-darwin
       - run: cargo test -p pf-agent -p pf-proto
@@ -228,6 +240,8 @@ jobs:
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # the version counts the commits
       # The FreeBSD build runs in a VM (~15 minutes). When the agent's code is the same as in
       # the last release, take that release's FreeBSD binary instead.
       - name: Reuse the last FreeBSD build if the agent did not change
@@ -266,6 +280,8 @@ jobs:
     needs: test
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # the version counts the commits
       - uses: Swatinem/rust-cache@v2
         with:
           key: musl-arm64
@@ -303,6 +319,8 @@ jobs:
     needs: test
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # the version counts the commits
       - name: Build the WSL root filesystem (in a Debian 13 container)
         run: |
           docker run --rm --privileged -v "$PWD":/src -w /src debian:trixie sh -c '
@@ -326,6 +344,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # the version counts the commits
       - uses: actions/download-artifact@v4
         with:
           path: dl
@@ -339,6 +359,10 @@ jobs:
           cp dl/wsl-rootfs/pentaframe-wsl-x86_64.tar.gz out/
           cp deploy/install-windows.ps1 deploy/install-vm.ps1 deploy/install-vm.sh out/
           cp dl/vm-appliance/pentaframe-vm.zip out/
+          # The version of this build ("0.5.12 abc1234"): farms compare it with theirs (/version).
+          chmod +x out/pf-registry-linux-x86_64
+          out/pf-registry-linux-x86_64 --version | awk '{print $2, $3}' | tr -d '()' > out/VERSION
+          cat out/VERSION
           (cd out && sha256sum * > SHA256SUMS)
           ls -l out
       - name: Replace the "latest" release
@@ -350,8 +374,8 @@ jobs:
           if gh release view latest >/dev/null 2>&1; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true >/dev/null
             gh release upload latest out/* --clobber
-            gh release edit latest --notes "Built from $GITHUB_SHA by CI (all checks green). Linux x86_64/arm64 binaries, plugins for Windows/macOS/FreeBSD, the WSL root filesystem for Windows, the ready farm VM for VirtualBox/VMware."
+            gh release edit latest --title "PENTAFRAME $(cat out/VERSION)" --notes "Built from $GITHUB_SHA by CI (all checks green). Linux x86_64/arm64 binaries, plugins for Windows/macOS/FreeBSD, the WSL root filesystem for Windows, the ready farm VM for VirtualBox/VMware."
             exit 0
           fi
-          gh release create latest out/* --target "$GITHUB_SHA" --prerelease --title "Latest build" \
+          gh release create latest out/* --target "$GITHUB_SHA" --prerelease --title "PENTAFRAME $(cat out/VERSION)" \
             --notes "Built from $GITHUB_SHA by CI (all checks green). Linux x86_64/arm64 binaries, plugins for Windows/macOS/FreeBSD, the WSL root filesystem for Windows, the ready farm VM for VirtualBox/VMware."

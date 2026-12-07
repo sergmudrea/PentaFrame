@@ -25,7 +25,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 #[derive(Parser)]
-#[command(version, about = "PENTAFRAME node agent")]
+#[command(version = concat!(env!("PF_VERSION"), " (", env!("PF_COMMIT"), ")"), about = "PENTAFRAME node agent")]
 struct Cli {
     /// Registry URL(s), comma separated. Also from the kernel command line: pf.registry=http://…
     #[arg(long, env = "PF_REGISTRY")]
