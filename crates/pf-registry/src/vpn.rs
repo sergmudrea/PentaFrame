@@ -218,12 +218,15 @@ T=wg; LT=wireguard
 if [ "$KIND" = amneziawg ]; then T=awg; LT=amneziawg; command -v awg >/dev/null || { echo "AmneziaWG is not installed on this computer"; exit 3; }; fi
 command -v wg >/dev/null || [ "$T" = awg ] || apt-get install -y -qq wireguard-tools >/dev/null
 (umask 077; cat > $D/pfpt.conf)
-# What wg setconf takes: the config without the wg-quick keys (wg-quick itself may not read here).
-(umask 077; awk '/^[ \t]*\[/{sec=tolower($0)} { l=tolower($0); if (sec ~ /interface/ && l ~ /^[ \t]*(address|dns|mtu|table|preup|postup|predown|postdown|saveconfig)[ \t]*=/) next; print }' $D/pfpt.conf > $D/pfpt.wg)
+# What wg setconf takes: the config without the wg-quick keys, kept where wg may read
+# (AppArmor on Ubuntu lets wg/awg open configs only under their own folder).
+W=/etc/wireguard/pfpt.wg; [ "$T" = awg ] && W=/etc/amnezia/amneziawg/pfpt.wg
+mkdir -p "$(dirname $W)"
+(umask 077; awk '/^[ \t]*\[/{sec=tolower($0)} { l=tolower($0); if (sec ~ /interface/ && l ~ /^[ \t]*(address|dns|mtu|table|preup|postup|predown|postdown|saveconfig)[ \t]*=/) next; print }' $D/pfpt.conf > $W)
 ip netns add pfpt 2>/dev/null || true
 ip -n pfpt link del pfpt 2>/dev/null || true; ip link del pfpt 2>/dev/null || true
 ip link add pfpt type $LT
-$T setconf pfpt $D/pfpt.wg
+$T setconf pfpt $W
 ip link set pfpt netns pfpt
 for a in $ADDRS; do ip -n pfpt addr add "$a" dev pfpt; done
 ip -n pfpt link set lo up
@@ -236,7 +239,7 @@ echo "up: pentest point"; ip -n pfpt -4 addr show dev pfpt | awk '/inet /{print 
 
 pub const PENTEST_DOWN: &str = r#"
 ip netns del pfpt 2>/dev/null || true
-rm -f /etc/pf/vpn/pfpt.conf /etc/pf/vpn/pfpt.wg
+rm -f /etc/pf/vpn/pfpt.conf /etc/wireguard/pfpt.wg /etc/amnezia/amneziawg/pfpt.wg
 echo down
 "#;
 
