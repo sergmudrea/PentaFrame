@@ -3195,6 +3195,68 @@ fn power_alert(node: &str, prev: Option<Battery>, now: Battery) -> Option<String
     }
 }
 
+/// The alert when programs wait because no computer has room: what waits, what is
+/// short (memory or processor) and how to get more. None when nothing is short.
+fn room_alert(waiting: &[(String, String)]) -> Option<String> {
+    if waiting.is_empty() {
+        return None;
+    }
+    let all = waiting.iter().map(|(_, m)| m.as_str()).collect::<Vec<_>>().join(" ");
+    let mem = all.contains("Insufficient memory");
+    let cpu = all.contains("Insufficient cpu");
+    let names: Vec<&str> = waiting.iter().map(|(n, _)| n.as_str()).collect();
+    let short_ru = match (mem, cpu) {
+        (true, true) => "памяти и процессора",
+        (true, false) => "оперативной памяти",
+        (false, true) => "процессора",
+        _ => "подходящего компьютера",
+    };
+    let short_en = match (mem, cpu) {
+        (true, true) => "memory and processor",
+        (true, false) => "memory (RAM)",
+        (false, true) => "processor",
+        _ => "a computer that fits",
+    };
+    Some(format!(
+        "🧱 PENTAFRAME: {} ждёт: не хватает {short_ru}. Нужно больше RAM: добавь память этому компьютеру (виртуалка: выключить → Настройки → Система → Память), подключи ещё компьютер или убери ненужное (/apps, /remove имя).\n{} is waiting: not enough {short_en}. Add RAM (a VM: power off → Settings → System → Memory), plug in another computer or remove something.",
+        names.join(", "),
+        names.join(", ")
+    ))
+}
+
+/// Every 2 minutes: programs that cannot start for lack of room → one alert asking for
+/// more RAM (again only when the waiting list changes, at most hourly for the same list).
+async fn room_loop(st: Shared) {
+    let mut last: (Vec<String>, u64) = (vec![], 0);
+    let mut seen_since: u64 = 0;
+    loop {
+        tokio::time::sleep(std::time::Duration::from_secs(120)).await;
+        if !st.election.is_leader() || st.cfg.standalone || st.kube.dry_run() {
+            continue;
+        }
+        let waiting = st.kube.waiting_for_room().await;
+        if waiting.is_empty() {
+            seen_since = 0;
+            last.0.clear();
+            continue;
+        }
+        // Give the farm a moment (an image downloads, a sleeping computer wakes).
+        if seen_since == 0 {
+            seen_since = now();
+            continue;
+        }
+        let names: Vec<String> = waiting.iter().map(|(n, _)| n.clone()).collect();
+        if names == last.0 && now() < last.1 + 3600 {
+            continue;
+        }
+        if let Some(text) = room_alert(&waiting) {
+            tracing::warn!("{text}");
+            alert(st.clone(), text).await;
+            last = (names, now());
+        }
+    }
+}
+
 /// A short alert to every paired Telegram chat and to the status email.
 async fn alert(st: Shared, text: String) {
     let (tg, mail) = {
@@ -4439,6 +4501,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(schedule_loop(state.clone()));
     tokio::spawn(recorder_watch(state.clone()));
     tokio::spawn(autosleep_loop(state.clone()));
+    tokio::spawn(room_loop(state.clone()));
     tokio::spawn(discovery_loop(state.clone()));
     tokio::spawn(lang_topup_loop(state.clone()));
     tokio::spawn(vpn_loop(state.clone()));
@@ -4620,6 +4683,9 @@ mod power_tests {
         let b = |percent, on_ac| Battery { percent, on_ac };
         assert!(power_alert("pf-1", None, b(50, false)).is_none());
         assert!(power_alert("pf-1", Some(b(80, true)), b(79, false)).unwrap().contains("power lost"));
+        assert!(room_alert(&[]).is_none());
+        let a = room_alert(&[("nextcloud".into(), "0/1 nodes are available: 1 Insufficient memory.".into())]).unwrap();
+        assert!(a.contains("nextcloud") && a.contains("оперативной памяти") && a.contains("RAM"));
         assert!(power_alert("pf-1", Some(b(40, false)), b(41, true)).unwrap().contains("back"));
         assert!(power_alert("pf-1", Some(b(16, false)), b(15, false)).unwrap().contains("low"));
         assert!(power_alert("pf-1", Some(b(15, false)), b(14, false)).is_none());

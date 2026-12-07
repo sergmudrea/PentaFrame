@@ -568,6 +568,8 @@
           <input id="logQ" placeholder="поиск: nmap, pc1, install…" autocomplete="off">
           <select id="logVia"><option value="">все каналы</option><option value="panel">панель</option><option value="telegram">Telegram</option></select>
           <select id="logTo"><option value="">всё</option><option value="farm">ферме</option><option value="pc">компьютерам</option><option value="ai">ИИ</option><option value="err">только ошибки</option></select>
+          <select id="logWhen" title="За какое время показывать и выгружать"><option value="new">новое с прошлой выгрузки</option><option value="today">сегодня</option><option value="1d">24 часа</option><option value="7d">7 дней</option><option value="day">за день…</option><option value="">всё время</option></select>
+          <input id="logDay" type="date" hidden>
           <button type="button" id="logReload">Обновить</button>
           <span class="seg"><button type="button" data-export="txt" title="Скачать как текст">TXT</button><button type="button" data-export="csv" title="Скачать таблицей (Excel, Google Таблицы)">CSV</button><button type="button" data-export="pdf" title="Откроется для печати — выберите «Сохранить как PDF»">PDF</button></span>
         </div>
@@ -705,8 +707,9 @@ github https://api.githubcopilot.com/mcp/ bearer=ghp_…"></textarea></label>
             <legend>Другие фермы</legend>
             <label class="full">Другие фермы для поручений: по строке «имя адрес токен»
               <textarea name="farms" class="code" rows="2" placeholder="home https://192.168.1.10:8443 admin-token"></textarea></label>
-            <label class="full">Сертификат этих ферм (PEM из /etc/pf/ca.crt), если они на своём центре сертификатов
+            <label class="full">Сертификат тех ферм (PEM), если у них свой центр сертификатов
               <textarea name="farm_ca" class="code" rows="2" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
+            <p class="hint full">Каждая ферма сама создаёт свой центр сертификатов при первом запуске. Сертификат этой фермы: <a href="/ca.crt" download>скачать</a> · <button type="button" class="ghost" id="copyCa">скопировать</button> — вставьте его в это поле на другой ферме. С другой фермы возьмите так же: её панель → Доступ или https://её-адрес/ca.crt.</p>
           </fieldset>
           <div class="actions"><button class="primary" type="submit">Сохранить</button></div>
         </form>
@@ -824,7 +827,7 @@ const EN = {
   "Другие ИИ: по строке «имя адрес ключ» (OpenAI, OpenRouter, Groq, ещё один DeepSeek…)": "More AIs: one per line \"name address key\" (OpenAI, OpenRouter, Groq, another DeepSeek…)",
   "Цепочка исполнителей": "Worker chain", "Цепочка проверяющих": "Verifier chain",
   "Другие фермы для поручений: по строке «имя адрес токен»": "Other farms to hand work to: one per line \"name address token\"",
-  "Сертификат этих ферм (PEM из /etc/pf/ca.crt), если они на своём центре сертификатов": "Those farms' certificate (PEM from /etc/pf/ca.crt) if they use their own CA",
+  "Сертификат тех ферм (PEM), если у них свой центр сертификатов": "Those farms' certificate (PEM) if they have their own CA", "Каждая ферма сама создаёт свой центр сертификатов при первом запуске. Сертификат этой фермы:": "Every farm creates its own certificate authority on first start. This farm's certificate:", "скачать": "download", "скопировать": "copy", "— вставьте его в это поле на другой ферме. С другой фермы возьмите так же: её панель → Доступ или https://её-адрес/ca.crt.": "— paste it into this field on the other farm. Take the other farm's the same way: its panel → Access, or https://its-address/ca.crt.", "скопировано ✓": "copied ✓", "новое с прошлой выгрузки": "new since the last download", "сегодня": "today", "24 часа": "24 hours", "7 дней": "7 days", "за день…": "a day…", "всё время": "all time", "За какое время показывать и выгружать": "Which period to show and download", "Нового с прошлой выгрузки нет — выберите «всё время» или день": "Nothing new since the last download: pick all time or a day", "не получилось — нажмите «скачать»": "did not work: use download",
   "Окна чата: Open WebUI, LibreChat, Chatbox, Telegram": "Chat windows: Open WebUI, LibreChat, Chatbox, Telegram",
   "Имя ключа": "Key name", "Создать ключ для чата": "Create a chat key", "Токен бота Telegram (от @BotFather)": "Telegram bot token (from @BotFather)", "Подключить бота": "Connect the bot",
   "Ответить или уточнить…": "Reply or add details…",
@@ -1725,7 +1728,10 @@ function toLabel(to) {
 async function renderLog() {
   const q = $("logQ").value.trim(), via = $("logVia").value, flt = $("logTo").value;
   let list = [];
-  try { list = await api(`/history?limit=600&q=${encodeURIComponent(q)}&via=${encodeURIComponent(via)}`) || []; } catch (e) { toast(e.message, true); return; }
+  // Ask the farm only for the chosen period (a day before it, so an answer keeps its question).
+  const w0 = $("logWhen").value, n0 = Math.floor(Date.now() / 1000);
+  const since0 = w0 === "new" ? logLastExport() : w0 === "1d" || w0 === "today" ? n0 - 2 * 86400 : w0 === "7d" ? n0 - 8 * 86400 : 0;
+  try { list = await api(`/history?limit=2000&q=${encodeURIComponent(q)}&via=${encodeURIComponent(via)}${since0 ? "&since=" + Math.max(0, Math.floor(since0) - 3600) : ""}`) || []; } catch (e) { toast(e.message, true); return; }
   // Keep an answer together with the line it answers.
   const rows = []; let lastIn = null;
   for (const e of list) {
@@ -1740,6 +1746,17 @@ async function renderLog() {
     if (flt === "pc") return (to || "").startsWith("pc:");
     return !flt || to === flt;
   });
+  // Period: since the last download (kept in this browser), today, a chosen day…
+  const when = $("logWhen").value, nowS = Date.now() / 1000;
+  const midnight = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime() / 1000; };
+  let from = 0, to = Infinity;
+  if (when === "new") from = logLastExport();
+  else if (when === "today") from = midnight(Date.now());
+  else if (when === "1d") from = nowS - 86400;
+  else if (when === "7d") from = nowS - 7 * 86400;
+  else if (when === "day" && $("logDay").value) { from = midnight($("logDay").value + "T00:00"); to = from + 86400; }
+  const kept = keep.filter(e => e.ts > from && e.ts < to);
+  keep.length = 0; keep.push(...kept);
   logShown = keep;
   const el = $("logList");
   el.innerHTML = keep.length ? keep.slice(-400).map(e => {
@@ -1749,10 +1766,25 @@ async function renderLog() {
     const meta = e.dir === "in" ? `<b>${esc(TS(e.ts))}</b><br>${esc(via)}<br>${esc(toLabel(e.to))}` : `${esc(TS(e.ts))}<br>${e.ok === false ? "❌ " + t("ошибка") : e.ok ? "✅ " + t("выполнено") : e.task ? "⏳" : "↩"}${task}`;
     const body = e.text + (e.task_summary && e.task_summary !== e.text ? "\n\n" + t("Итог задачи:") + " " + e.task_summary : "");
     return `<div class="lg ${cls}"><div class="meta">${meta}</div><pre>${esc(body)}</pre></div>`;
-  }).join("") : `<p class="sub">${t("Пока пусто: всё, что вы напишете в консоли или боту, появится здесь.")}</p>`;
+  }).join("") : `<p class="sub">${t($("logWhen").value === "new" && logLastExport() ? "Нового с прошлой выгрузки нет — выберите «всё время» или день" : "Пока пусто: всё, что вы напишете в консоли или боту, появится здесь.")}</p>`;
 }
 // ---------- export of what the log shows (after the filters) ----------
 let logShown = [];
+function logLastExport() { try { return +localStorage.getItem("pf-log-exported") || 0; } catch (_) { return 0; } }
+function logMarkExported() {
+  const last = Math.max(0, ...logShown.map(e => e.ts));
+  try { if (last > logLastExport()) localStorage.setItem("pf-log-exported", String(last)); } catch (_) {}
+}
+// Text export grouped by day: a heading per date, then the lines with their time.
+function logByDay(fmt) {
+  let day = "", out = [];
+  for (const e of logShown) {
+    const d = new Date(e.ts * 1000).toLocaleDateString(LOC(), { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
+    if (d !== day) { out.push(`===== ${d} =====`); day = d; }
+    out.push(fmt(e));
+  }
+  return out.join("\n\n");
+}
 function logRows() {
   return logShown.map(e => ({
     time: TS(e.ts), via: e.via === "panel" ? t("панель") : "Telegram " + e.via.slice(9),
@@ -1767,10 +1799,12 @@ function download(name, type, data) {
 }
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-export]"); if (!b) return;
-  const rows = logRows(), stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+  const rows = logRows(); if (rows.length) logMarkExported(); const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
   if (!rows.length) { toast(t("Журнал пуст — нечего выгружать"), true); return; }
   if (b.dataset.export === "txt") {
-    download(`pentaframe-log-${stamp}.txt`, "text/plain;charset=utf-8", rows.map(r => `${r.time}  ${r.via}  ${r.dir}${r.to ? " → " + r.to : ""}${r.result ? "  [" + r.result + "]" : ""}\n${r.text.replace(/^/gm, "    ")}`).join("\n\n") + "\n");
+    const map = new Map(logShown.map((e, i) => [e, rows[i]]));
+    const hm = (e) => new Date(e.ts * 1000).toLocaleTimeString(LOC(), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    download(`pentaframe-log-${stamp}.txt`, "text/plain;charset=utf-8", logByDay(e => { const r = map.get(e); return `${hm(e)}  ${r.via}  ${r.dir}${r.to ? " → " + r.to : ""}${r.result ? "  [" + r.result + "]" : ""}\n${r.text.replace(/^/gm, "    ")}`; }) + "\n");
   } else if (b.dataset.export === "csv") {
     const q = v => '"' + String(v).replace(/"/g, '""') + '"';
     const head = [t("время"), t("канал"), t("направление"), t("куда"), t("результат"), t("текст")];
@@ -1788,6 +1822,7 @@ document.addEventListener("click", (ev) => {
   }
 });
 document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-go-btn]"); if (b) { go(b.dataset.goBtn); window.scrollTo(0, 0); } });
+$("logWhen").onchange = () => { $("logDay").hidden = $("logWhen").value !== "day"; renderLog(); }; $("logDay").onchange = renderLog;
 $("logReload").onclick = renderLog; $("logVia").onchange = renderLog; $("logTo").onchange = renderLog;
 let logT; $("logQ").addEventListener("input", () => { clearTimeout(logT); logT = setTimeout(renderLog, 300); });
 $("brainForm").addEventListener("submit", async (ev) => {
@@ -2780,6 +2815,29 @@ for (const [zone, box] of [["composer", "taskFiles"], ["replyBox", "replyFiles"]
 translateStatic(document.body);
 if (token) showApp(); else $("login").hidden = false;
 setInterval(() => { if (token && !document.hidden) refresh(); }, 5000);
+
+// A pick-list field (model names…) shows ALL choices when opened, not only those matching
+// the current value: the value steps aside into the placeholder and comes back if nothing
+// new is typed or picked.
+document.addEventListener('focusin', e => {
+  const el = e.target;
+  if (!(el instanceof HTMLInputElement) || !el.list || !el.value) return;
+  el.dataset.keep = el.value; el.dataset.ph = el.placeholder;
+  el.placeholder = el.value; el.value = '';
+});
+document.addEventListener('focusout', e => {
+  const el = e.target;
+  if (!(el instanceof HTMLInputElement) || el.dataset.keep === undefined) return;
+  if (!el.value) el.value = el.dataset.keep;
+  el.placeholder = el.dataset.ph || '';
+  delete el.dataset.keep; delete el.dataset.ph;
+});
+
+document.addEventListener('click', async e => {
+  if (e.target.id !== 'copyCa') return;
+  try { const t = await (await fetch('/ca.crt')).text(); await navigator.clipboard.writeText(t); e.target.textContent = t('скопировано ✓'); }
+  catch (x) { e.target.textContent = t('не получилось — нажмите «скачать»'); }
+});
 </script>
 </body>
 </html>

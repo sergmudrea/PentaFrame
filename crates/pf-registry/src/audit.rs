@@ -244,10 +244,19 @@ pub struct Query {
     pub q: Option<String>,
     #[serde(default)]
     pub via: Option<String>,
+    /// Only entries after / before these Unix times (the panel's period: since the last download…).
+    #[serde(default)]
+    pub since: Option<u64>,
+    #[serde(default)]
+    pub until: Option<u64>,
 }
 
 /// The latest entries (newest last), filtered by text and channel; AI tasks show how they ended.
 pub fn read(st: &AppState, limit: usize, q: &str, via: &str) -> Vec<serde_json::Value> {
+    read_period(st, limit, q, via, 0, u64::MAX)
+}
+
+pub fn read_period(st: &AppState, limit: usize, q: &str, via: &str, since: u64, until: u64) -> Vec<serde_json::Value> {
     let all = {
         let _g = LOCK.lock().unwrap();
         std::fs::read_to_string(path(st)).unwrap_or_default()
@@ -257,6 +266,7 @@ pub fn read(st: &AppState, limit: usize, q: &str, via: &str) -> Vec<serde_json::
         .lines()
         .rev()
         .filter_map(|l| serde_json::from_str::<Entry>(l).ok())
+        .filter(|e| e.ts > since && e.ts < until)
         .filter(|e| via.is_empty() || e.via.starts_with(via))
         .filter(|e| q.is_empty() || e.text.to_lowercase().contains(&q) || e.to.to_lowercase().contains(&q))
         .take(limit.clamp(1, 2000))
@@ -277,7 +287,14 @@ pub fn read(st: &AppState, limit: usize, q: &str, via: &str) -> Vec<serde_json::
 
 pub async fn api(State(st): State<Shared>, headers: HeaderMap, axum::extract::Query(q): axum::extract::Query<Query>) -> ApiResult<Vec<serde_json::Value>> {
     require_admin(&st, &headers)?;
-    Ok(Json(read(&st, q.limit.unwrap_or(300), q.q.as_deref().unwrap_or(""), q.via.as_deref().unwrap_or(""))))
+    Ok(Json(read_period(
+        &st,
+        q.limit.unwrap_or(300),
+        q.q.as_deref().unwrap_or(""),
+        q.via.as_deref().unwrap_or(""),
+        q.since.unwrap_or(0),
+        q.until.unwrap_or(u64::MAX),
+    )))
 }
 
 #[cfg(test)]

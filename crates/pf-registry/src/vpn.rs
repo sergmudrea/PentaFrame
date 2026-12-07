@@ -172,13 +172,13 @@ down() {
 down
 case "$KIND" in
   wireguard)
-    command -v wg-quick >/dev/null || apt-get install -y -qq wireguard-tools >/dev/null
+    command -v wg-quick >/dev/null || apt-get -o DPkg::Lock::Timeout=180 install -y -qq wireguard-tools >/dev/null
     mkdir -p /etc/wireguard; (umask 077; cat > $WG); wg-quick up pfvpn ;;
   amneziawg)
     command -v awg-quick >/dev/null || { echo "AmneziaWG is not installed on this computer: https://github.com/amnezia-vpn/amneziawg-linux-kernel-module (or amneziawg-go)"; exit 3; }
     mkdir -p /etc/amnezia/amneziawg; (umask 077; cat > $AWG); awg-quick up pfvpn ;;
   openvpn)
-    command -v openvpn >/dev/null || apt-get install -y -qq openvpn >/dev/null
+    command -v openvpn >/dev/null || apt-get -o DPkg::Lock::Timeout=180 install -y -qq openvpn >/dev/null
     (umask 077; cat > $D/pfvpn.ovpn)
     A=""; [ -s $D/pfvpn.auth ] && A="--auth-user-pass $D/pfvpn.auth"
     openvpn --config $D/pfvpn.ovpn $A --dev pfvpn --dev-type tun --daemon pf-vpn --writepid /run/pfvpn.pid --log /var/log/pf-vpn.log
@@ -216,7 +216,7 @@ set -e
 D=/etc/pf/vpn; mkdir -p $D; chmod 700 $D
 T=wg; LT=wireguard
 if [ "$KIND" = amneziawg ]; then T=awg; LT=amneziawg; command -v awg >/dev/null || { echo "AmneziaWG is not installed on this computer"; exit 3; }; fi
-command -v wg >/dev/null || [ "$T" = awg ] || apt-get install -y -qq wireguard-tools >/dev/null
+command -v wg >/dev/null || [ "$T" = awg ] || apt-get -o DPkg::Lock::Timeout=180 install -y -qq wireguard-tools >/dev/null
 (umask 077; cat > $D/pfpt.conf)
 # What wg setconf takes: the config without the wg-quick keys, kept where wg may read
 # (AppArmor on Ubuntu lets wg/awg open configs only under their own folder).
@@ -254,7 +254,7 @@ pub const SSH_2FA_ON: &str = r#"
 set -e
 read -r S
 [ -x /usr/sbin/sshd ] || { echo "no SSH server on this computer: nothing to protect"; exit 0; }
-[ -e /lib/x86_64-linux-gnu/security/pam_google_authenticator.so ] || [ -e /lib/aarch64-linux-gnu/security/pam_google_authenticator.so ] || [ -e /usr/lib/security/pam_google_authenticator.so ] || apt-get install -y -qq libpam-google-authenticator >/dev/null
+[ -e /lib/x86_64-linux-gnu/security/pam_google_authenticator.so ] || [ -e /lib/aarch64-linux-gnu/security/pam_google_authenticator.so ] || [ -e /usr/lib/security/pam_google_authenticator.so ] || apt-get -o DPkg::Lock::Timeout=180 install -y -qq libpam-google-authenticator >/dev/null
 for u in root $(awk -F: '$3>=1000 && $3<60000 && $7 !~ /(nologin|false)$/ {print $1}' /etc/passwd); do
   h=$(getent passwd "$u" | cut -d: -f6); [ -d "$h" ] || continue
   printf '%s\n" RATE_LIMIT 3 30\n" WINDOW_SIZE 3\n" DISALLOW_REUSE\n" TOTP_AUTH\n' "$S" > "$h/.google_authenticator"

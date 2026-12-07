@@ -10,7 +10,7 @@ use serde::Serialize;
 /// tmux on the computer (installed on first use; Debian or Alpine).
 /// The commands run as a short-lived systemd unit, and systemd ends every process of a
 /// unit when it finishes — the tmux server too. A scope of its own keeps the window alive.
-const KEEP: &str = "S=''; [ -d /run/systemd/system ] && command -v systemd-run >/dev/null && ! tmux ls >/dev/null 2>&1 && S=\"systemd-run --quiet --scope --unit=pf-windows-$$ --\"; $S ";
+const KEEP: &str = "S=''; [ \"$(id -u)\" = 0 ] && [ -d /run/systemd/system ] && command -v systemd-run >/dev/null && ! tmux ls >/dev/null 2>&1 && S=\"systemd-run --quiet --scope --unit=pf-windows-$$ --\"; $S ";
 
 const PREP: &str = "command -v tmux >/dev/null 2>&1 || { (apt-get install -y -qq tmux || (apt-get update -qq && apt-get install -y -qq tmux) || apk add -q tmux) >/dev/null 2>&1; }; command -v tmux >/dev/null 2>&1 || { echo 'tmux could not be installed'; exit 3; }";
 

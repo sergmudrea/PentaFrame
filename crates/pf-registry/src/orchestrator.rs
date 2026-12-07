@@ -265,7 +265,7 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
             "requests": if app.lite {
                 json!({ "cpu": "50m", "memory": "64Mi" })
             } else {
-                json!({ "cpu": format!("{}m", app.cpu_millis), "memory": format!("{}Mi", app.mem_mb) })
+                json!({ "cpu": format!("{}m", cpu_reserve(app.cpu_millis)), "memory": format!("{}Mi", app.mem_mb) })
             },
             // Reservations stay small; the ceiling leaves room for bursts (transcoding, scans).
             "limits":   { "memory": format!("{}Mi", (app.mem_mb * 4).max(1024)) }
@@ -508,12 +508,19 @@ pub fn validate_job(j: &JobRequest) -> Result<()> {
     Ok(())
 }
 
+/// CPU is shared, not used up: a program that asks for half a core still runs on a
+/// one-core computer, just slower. So the farm reserves at most a tenth of a core per
+/// program; otherwise a single-core laptop would refuse to start anything at all.
+pub fn cpu_reserve(millis: u32) -> u32 {
+    millis.clamp(10, 100)
+}
+
 pub fn job_manifests(j: &JobRequest) -> Vec<Value> {
     let mut container = json!({
         "name": "task",
         "image": j.image,
         "resources": {
-            "requests": { "cpu": format!("{}m", j.cpu_millis), "memory": format!("{}Mi", j.mem_mb) },
+            "requests": { "cpu": format!("{}m", cpu_reserve(j.cpu_millis)), "memory": format!("{}Mi", j.mem_mb) },
             "limits":   { "memory": format!("{}Mi", j.mem_mb) }
         }
     });
@@ -978,6 +985,29 @@ impl Kube {
                 .count();
         }
         Ok(n)
+    }
+
+    /// What waits for room, with Kubernetes' reason ("Insufficient memory"…): (pod, reason).
+    pub async fn waiting_for_room(&self) -> Vec<(String, String)> {
+        let mut out = vec![];
+        for ns in [APPS_NS, JOBS_NS] {
+            let v: Value = serde_json::from_str(&self.kubectl(&["get", "pods", "-n", ns, "-o", "json"], None).await.unwrap_or_default()).unwrap_or(json!({}));
+            for p in v["items"].as_array().into_iter().flatten() {
+                if let Some(c) =
+                    p["status"]["conditions"].as_array().into_iter().flatten().find(|c| c["type"] == "PodScheduled" && c["reason"] == "Unschedulable")
+                {
+                    let who = p["metadata"]["labels"]["app.kubernetes.io/name"]
+                        .as_str()
+                        .or_else(|| p["metadata"]["labels"]["job-name"].as_str())
+                        .or_else(|| p["metadata"]["name"].as_str())
+                        .unwrap_or("?");
+                    out.push((who.to_string(), c["message"].as_str().unwrap_or("").to_string()));
+                }
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
     }
 
     pub async fn job_statuses(&self) -> Result<Vec<JobStatus>> {

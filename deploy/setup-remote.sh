@@ -16,6 +16,7 @@ if [ -z "${FARM_NET:-}" ]; then
   ip -4 route | grep -q '^10\.77\.0\.0/24' && FARM_NET="$FARM_NET 10.77.0.0/24"
   FARM_NET=$(echo "${FARM_NET:-10.77.0.0/24}" | xargs)
 fi
+[ -n "$FARM_NET" ] || FARM_NET=10.77.0.0/24
 NETS=$(echo "$FARM_NET" | tr ' ' ',')
 VPN_NET="${VPN_NET:-10.78.0}"
 PORT="${PORT:-51820}"
@@ -23,7 +24,8 @@ IF=pf-remote
 D=/etc/wireguard
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
 
-command -v wg >/dev/null && command -v nft >/dev/null || apt-get install -y -qq wireguard-tools nftables >/dev/null
+# Another install may hold the package lock (updates, an app): wait for it up to 3 minutes.
+command -v wg >/dev/null && command -v nft >/dev/null || apt-get -o DPkg::Lock::Timeout=180 install -y -qq wireguard-tools nftables >/dev/null
 mkdir -p "$D"; chmod 700 "$D"
 [ -s "$D/$IF.key" ] || (umask 077; wg genkey > "$D/$IF.key")
 # Peers are managed by pf-registry in $IF.wg (wg syncconf); start with none.
@@ -60,7 +62,12 @@ NFT
 echo "$FARM_NET" > /etc/pf/remote.routes
 echo 'net.ipv4.ip_forward=1' > /etc/sysctl.d/90-pf-remote.conf
 sysctl -q -p /etc/sysctl.d/90-pf-remote.conf
-systemctl enable --now "wg-quick@$IF"
+nft -c -f /etc/pf/remote.nft || { echo "firewall rules for the VPN are invalid (networks: $FARM_NET)"; exit 1; }
+if ! systemctl enable --now "wg-quick@$IF"; then
+  echo "--- why (journal of wg-quick@$IF):"
+  journalctl -u "wg-quick@$IF" -n 15 --no-pager 2>/dev/null | tail -n 15
+  exit 1
+fi
 
 HOME_IP=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')
 cat <<MSG
