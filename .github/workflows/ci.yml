@@ -319,7 +319,7 @@ jobs:
   publish:
     # Every green build on main becomes the "latest" release: installers
     # (Windows, a personal computer) download ready programs from it.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     needs: [release-build, plugins, wsl-rootfs, e2e-k3s, node-image]
     permissions:
