@@ -8,6 +8,10 @@ use crate::*;
 use serde::Serialize;
 
 /// tmux on the computer (installed on first use; Debian or Alpine).
+/// The commands run as a short-lived systemd unit, and systemd ends every process of a
+/// unit when it finishes — the tmux server too. A scope of its own keeps the window alive.
+const KEEP: &str = "S=''; [ -d /run/systemd/system ] && command -v systemd-run >/dev/null && ! tmux ls >/dev/null 2>&1 && S=\"systemd-run --quiet --scope --unit=pf-windows-$$ --\"; $S ";
+
 const PREP: &str = "command -v tmux >/dev/null 2>&1 || { (apt-get install -y -qq tmux || (apt-get update -qq && apt-get install -y -qq tmux) || apk add -q tmux) >/dev/null 2>&1; }; command -v tmux >/dev/null 2>&1 || { echo 'tmux could not be installed'; exit 3; }";
 
 #[derive(Serialize, Clone, Debug)]
@@ -263,7 +267,7 @@ pub async fn start_in(st: &AppState, node: &str, distro: &str, command: &str, ti
     // The window keeps a shell after the program ends, so its output stays and you can go on.
     let inner = format!("{run}; e=$?; tmux set-option -t {id} @pf_done 1 2>/dev/null; echo; echo \"[program finished, exit $e]\"; exec bash -l");
     let script = format!(
-        "{PREP}; tmux new-session -d -s {id} -x 220 -y 50 -- bash -lc {inner} && tmux set-option -t {id} @pf_cmd {cmd} && tmux set-option -t {id} @pf_title {title} && tmux set-option -t {id} @pf_started {now} && tmux set-option -t {id} history-limit 20000 >/dev/null && echo started",
+        "{PREP}; {KEEP}tmux new-session -d -s {id} -x 220 -y 50 -- bash -lc {inner} && tmux set-option -t {id} @pf_cmd {cmd} && tmux set-option -t {id} @pf_title {title} && tmux set-option -t {id} @pf_started {now} && tmux set-option -t {id} history-limit 20000 >/dev/null && echo started",
         inner = brain::sh_quote(&inner),
         cmd = brain::sh_quote(&shown),
         title = brain::sh_quote(&title),

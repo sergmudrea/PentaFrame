@@ -208,6 +208,12 @@ impl Danger {
             (Danger::RemoveApp(a), false) => format!("remove the app {a}"),
             (Danger::Shell { command, .. }, true) => format!("выполнить «{command}»"),
             (Danger::Shell { command, .. }, false) => format!("run \"{command}\""),
+            (Danger::Run { command, distro, .. }, true) if command.trim().is_empty() => {
+                format!("открыть консоль {}", if distro.is_empty() { "компьютера" } else { distro.as_str() })
+            }
+            (Danger::Run { command, distro, .. }, false) if command.trim().is_empty() => {
+                format!("open a {} console", if distro.is_empty() { "computer" } else { distro.as_str() })
+            }
             (Danger::Run { command, .. }, true) => format!("запустить в окне «{command}»"),
             (Danger::Run { command, .. }, false) => format!("start \"{command}\" in a window"),
             (Danger::Split(j), true) => format!("разделить по ферме «{}»", j.shell),
