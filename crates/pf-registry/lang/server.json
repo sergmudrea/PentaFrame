@@ -1430,6 +1430,11 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "ℹ️ The farm cannot power a switched-off computer back on (a VM neither): use its button, VirtualBox (Start, or Start menu → PENTAFRAME → Start the farm) or /wake name if it has Wake-on-LAN by cable. Restart instead: reboot. Cancel a timed shutdown: shutdown -c",
+  "ru": "ℹ️ Выключенный компьютер ферма сама включить не может (виртуалку — тоже): включи его кнопкой, в VirtualBox («Запустить» или меню Пуск → PENTAFRAME → Start the farm) или /wake имя, если у него Wake-on-LAN по кабелю. Перезагрузить без этого: reboot. Отменить выключение по таймеру: shutdown -c",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "✅ Recordings are kept under {1} GB.",
   "ru": "✅ Записи держатся в пределах {1} ГБ.",
   "where": "tgcmd.rs"

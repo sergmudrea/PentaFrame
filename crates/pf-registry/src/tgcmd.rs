@@ -1745,7 +1745,20 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
                 }
                 _ => format!("\n(exit {code})"),
             };
-            format!("{at}$ {command}\n{}{why}", brain::tail(&out, 3500))
+            let off = if code == 0 && powers_off(command) {
+                if ru {
+                    "\n\nℹ️ Выключенный компьютер ферма сама включить не может (виртуалку — тоже): включи его кнопкой, \
+в VirtualBox («Запустить» или меню Пуск → PENTAFRAME → Start the farm) или /wake имя, если у него Wake-on-LAN по кабелю. \
+Перезагрузить без этого: reboot. Отменить выключение по таймеру: shutdown -c"
+                } else {
+                    "\n\nℹ️ The farm cannot power a switched-off computer back on (a VM neither): use its button, \
+VirtualBox (Start, or Start menu → PENTAFRAME → Start the farm) or /wake name if it has Wake-on-LAN by cable. \
+Restart instead: reboot. Cancel a timed shutdown: shutdown -c"
+                }
+            } else {
+                ""
+            };
+            format!("{at}$ {command}\n{}{why}{off}", brain::tail(&out, 3500))
         }
     }
 }
@@ -2570,5 +2583,28 @@ fn battery_text(st: &AppState, node_id: &str, ru: bool) -> String {
         Some(b) if b.on_ac => format!(" · 🔌 {}%{}", b.percent, if ru { " (от сети)" } else { " (on mains)" }),
         Some(b) => format!(" · 🔋 {}%{}", b.percent, if ru { " (на батарее)" } else { " (on battery)" }),
         None => String::new(),
+    }
+}
+
+/// A command that switches the computer off (not a restart).
+pub fn powers_off(cmd: &str) -> bool {
+    let c = cmd.trim().trim_start_matches("sudo ").trim();
+    let w: Vec<&str> = c.split_whitespace().collect();
+    match w.first().copied() {
+        Some("poweroff") | Some("halt") => true,
+        Some("shutdown") => !w.iter().any(|a| *a == "-r" || *a == "-c" || a.starts_with("--reboot")),
+        Some("systemctl") => w.get(1).is_some_and(|a| *a == "poweroff" || *a == "halt"),
+        Some("init") => w.get(1) == Some(&"0"),
+        Some("Stop-Computer") => true,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod power_tests {
+    #[test]
+    fn powers_off() {
+        assert!(super::powers_off("shutdown -t0") && super::powers_off("sudo poweroff") && super::powers_off("systemctl poweroff"));
+        assert!(!super::powers_off("shutdown -r now") && !super::powers_off("shutdown -c") && !super::powers_off("reboot"));
     }
 }

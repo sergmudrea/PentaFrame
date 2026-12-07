@@ -230,7 +230,9 @@ $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'PENTAFRAME'
 New-Item -ItemType Directory -Force -Path $menu | Out-Null
 Set-Content -Path (Join-Path $menu 'PENTAFRAME panel.url') -Value "[InternetShortcut]`r`nURL=https://pentaframe.local:7700/`r`n" -Encoding ascii
 $l2 = $ws.CreateShortcut((Join-Path $menu 'PENTAFRAME folder and logs.lnk')); $l2.TargetPath = $Dir; $l2.Save()
-Step "  Start menu: PENTAFRAME (panel, folder and logs)"
+# Switched off from inside (shutdown, /sleep): this starts it again without opening VirtualBox.
+$l3 = $ws.CreateShortcut((Join-Path $menu 'Start the farm.lnk')); $l3.TargetPath = $exe; $l3.Arguments = $start; $l3.WindowStyle = 7; $l3.Description = 'Starts the PENTAFRAME farm VM'; $l3.Save()
+Step "  Start menu: PENTAFRAME (panel, Start the farm, folder and logs)"
 # A farm must not sleep on mains power.
 Run 'powercfg' @('/change', 'standby-timeout-ac', '0') -NoThrow
 
