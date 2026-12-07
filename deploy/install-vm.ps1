@@ -145,6 +145,22 @@ if ($nic.InterfaceDescription -match 'Wireless|Wi-?Fi|WLAN|802\.11') { Step '  n
 
 Step '5/6 create and start the VM'
 if ($hv -eq 'virtualbox') {
+  # The same VM listed twice in VirtualBox's own list (after a run as administrator: "same UUID
+  # as an existing virtual machine" in the VirtualBox window). Close VirtualBox, keep one entry.
+  $vbxml = Join-Path $(if ($env:VBOX_USER_HOME) { $env:VBOX_USER_HOME } else { Join-Path $env:USERPROFILE '.VirtualBox' }) 'VirtualBox.xml'
+  if (Test-Path $vbxml) {
+    $ids = @((Get-Content $vbxml) | ForEach-Object { if ($_ -match '<MachineEntry uuid="\{([^}]+)\}"') { $Matches[1] } })
+    if ($ids.Count -ne @($ids | Select-Object -Unique).Count) {
+      Step '  VirtualBox lists the VM twice: closing VirtualBox and keeping one entry (the VM and its data stay)'
+      Get-Process VirtualBox, VirtualBoxVM, VBoxHeadless, VBoxSVC -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+      Start-Sleep -Seconds 3
+      Copy-Item $vbxml "$vbxml.pf-backup" -Force
+      $seen = @{}
+      $keep = (Get-Content $vbxml) | Where-Object { if ($_ -match '<MachineEntry uuid="\{([^}]+)\}"') { if ($seen[$Matches[1]]) { $false } else { $seen[$Matches[1]] = 1; $true } } else { $true } }
+      [IO.File]::WriteAllLines($vbxml, [string[]]$keep)
+      Step "  fixed $vbxml (backup: $vbxml.pf-backup)"
+    }
+  }
   $vms = & $vbox list vms 2>&1
   $vms | ForEach-Object { Write-Host "    $_" }
   # A broken registration ("<inaccessible>", or "same UUID as an existing virtual machine" in the
