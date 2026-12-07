@@ -837,6 +837,7 @@ pub fn sh_quote(s: &str) -> String {
 /// `lang`: "ru" or "en", the language of the panel the task came from.
 /// Where to find the tools for documents, OCR, sound and video (installed on demand).
 const TOOLBOX: &str = " The farm's computers are small: divide big work (many hosts, files, numbers, URLs) with split_job so every computer takes a part, then gather it with job_result. \
+Web pages on computers without a screen: read with w3m -dump URL or lynx -dump URL; sign in, fill forms and click with the browser tool (headless Chromium, keeps the login). \
 Toolbox (install with apt-get -y if missing; deploy/setup-toolbox.sh installs all): \
 OCR: tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng, ocrmypdf (searchable PDFs); \
 PDF: poppler-utils (pdftotext, pdftoppm, pdfimages), qpdf (merge, split, rotate), python3-pypdf; \

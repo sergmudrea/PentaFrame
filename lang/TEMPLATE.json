@@ -1759,9 +1759,9 @@
       "where": "panel"
     },
     {
-      "en": "Writes to {e} on start{d}: public address, nodes, how to get in.",
-      "key": "Пишет на {e} при включении{d}: внешний адрес, узлы, как войти.",
-      "ru": "Пишет на {e} при включении{d}: внешний адрес, узлы, как войти.",
+      "en": "Writes to {e} on start{d}: the farm ID, RustDesk ID, nodes, how to get in.",
+      "key": "Пишет на {e} при включении{d}: ID фермы, RustDesk ID, узлы, как войти.",
+      "ru": "Пишет на {e} при включении{d}: ID фермы, RustDesk ID, узлы, как войти.",
       "text": "",
       "where": "panel"
     },
@@ -5070,6 +5070,202 @@
       "where": "panel"
     },
     {
+      "en": "Find new devices on the network",
+      "key": "Находить новые устройства в сети",
+      "ru": "Находить новые устройства в сети",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Off by default. The farm asks every device on the network it is plugged into: cameras over ONVIF and 25 ports on each. Only on your own network or with its owner's permission — not on a hotel, office or café network.",
+      "key": "Выключено по умолчанию. Ферма опрашивает каждое устройство в сети, к которой подключена: камеры по ONVIF и 25 портов у каждого. Только в своей сети или с разрешения её владельца — не в сети отеля, офиса или кафе.",
+      "ru": "Выключено по умолчанию. Ферма опрашивает каждое устройство в сети, к которой подключена: камеры по ONVIF и 25 портов у каждого. Только в своей сети или с разрешения её владельца — не в сети отеля, офиса или кафе.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Turned on {d} ({v}).",
+      "key": "Включено {d} ({v}).",
+      "ru": "Включено {d} ({v}).",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "This is my network, or I have its owner's permission",
+      "key": "Это моя сеть, или у меня есть разрешение её владельца",
+      "ru": "Это моя сеть, или у меня есть разрешение её владельца",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Turn finding on",
+      "key": "Включить поиск",
+      "ru": "Включить поиск",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Finding devices is off",
+      "key": "Поиск устройств выключен",
+      "ru": "Поиск устройств выключен",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Finding devices is on",
+      "key": "Поиск устройств включён",
+      "ru": "Поиск устройств включён",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Finding is off: the farm does not look at a network without your permission. Turn it on in Options if it is your network.",
+      "key": "Поиск выключен: ферма не смотрит сеть без вашего разрешения. Включите в Опциях, если это ваша сеть.",
+      "ru": "Поиск выключен: ферма не смотрит сеть без вашего разрешения. Включите в Опциях, если это ваша сеть.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Everything the farm does by itself is switched on and off here. What is off is done only by hand.",
+      "key": "Всё, что ферма делает сама, включается и выключается здесь. Выключенное делается только вручную.",
+      "ru": "Всё, что ферма делает сама, включается и выключается здесь. Выключенное делается только вручную.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Everything by hand",
+      "key": "Всё вручную",
+      "ru": "Всё вручную",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Switch off all automation, new computers only with approval, no device finding and no automatic updates?",
+      "key": "Выключить всю автоматику, новые компьютеры — только с одобрением, без поиска устройств и автообновления?",
+      "ru": "Выключить всю автоматику, новые компьютеры — только с одобрением, без поиска устройств и автообновления?",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Yes, everything by hand",
+      "key": "Да, всё вручную",
+      "ru": "Да, всё вручную",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "All automation is off",
+      "key": "Вся автоматика выключена",
+      "ru": "Вся автоматика выключена",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The AI takes tasks",
+      "key": "ИИ берёт задачи",
+      "ru": "ИИ берёт задачи",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Plain text in the console, Telegram, chat apps and scheduled tasks go to the AI. Off: only farm commands work.",
+      "key": "Обычный текст в консоли, Telegram, чат-приложениях и задачи по расписанию уходят ИИ. Выключено — работают только команды фермы.",
+      "ru": "Обычный текст в консоли, Telegram, чат-приложениях и задачи по расписанию уходят ИИ. Выключено — работают только команды фермы.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The farm picks the computer for an app",
+      "key": "Ферма сама выбирает компьютер для приложения",
+      "ru": "Ферма сама выбирает компьютер для приложения",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Off: every install names its computer: /install files @pc1 or Where in Apps.",
+      "key": "Выключено — при установке нужно указать компьютер: /install files @pc1 или «Где» в Приложениях.",
+      "ru": "Выключено — при установке нужно указать компьютер: /install files @pc1 или «Где» в Приложениях.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Apps move off a failed computer",
+      "key": "Приложения переезжают с упавшего компьютера",
+      "ru": "Приложения переезжают с упавшего компьютера",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Off: an app is pinned to its computer and waits for it instead of moving.",
+      "key": "Выключено — приложение закреплено за своим компьютером и ждёт его, а не переезжает.",
+      "ru": "Выключено — приложение закреплено за своим компьютером и ждёт его, а не переезжает.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "New computers install the system by themselves",
+      "key": "Новые компьютеры ставят систему сами",
+      "ru": "Новые компьютеры ставят систему сами",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A computer that boots from the network installs the farm system on its disk by itself. Off: it boots from its own disk until Reinstall is pressed for it.",
+      "key": "Компьютер, загрузившийся по сети, сам ставит систему фермы на диск. Выключено — грузится со своего диска, пока для него не нажмут «Переустановить».",
+      "ru": "Компьютер, загрузившийся по сети, сам ставит систему фермы на диск. Выключено — грузится со своего диска, пока для него не нажмут «Переустановить».",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Add -y to package installs",
+      "key": "Добавлять -y к установке пакетов",
+      "ru": "Добавлять -y к установке пакетов",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "apt install x from the console runs as apt install -y x so it does not hang on a question. Off: the command goes as written.",
+      "key": "apt install x из консоли выполняется как apt install -y x, чтобы не зависнуть на вопросе. Выключено — команда уходит как написана.",
+      "ru": "apt install x из консоли выполняется как apt install -y x, чтобы не зависнуть на вопросе. Выключено — команда уходит как написана.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The AI tops up its translations after updates",
+      "key": "ИИ доводит свои переводы после обновлений",
+      "ru": "ИИ доводит свои переводы после обновлений",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Languages the AI translated are topped up by the AI after an update. Off: only with /translate.",
+      "key": "Языки, переведённые ИИ, после обновления ИИ дополняет сам. Выключено — только командой /translate.",
+      "ru": "Языки, переведённые ИИ, после обновления ИИ дополняет сам. Выключено — только командой /translate.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Public IP in the email",
+      "key": "Внешний IP в письме",
+      "ru": "Внешний IP в письме",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "no — only the farm ID and RustDesk ID",
+      "key": "нет — только ID фермы и RustDesk ID",
+      "ru": "нет — только ID фермы и RustDesk ID",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "yes, include the address",
+      "key": "да, указывать адрес",
+      "ru": "да, указывать адрес",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Updates",
       "key": "Обновление",
       "ru": "Обновление",
@@ -5651,6 +5847,13 @@
       "where": "console.rs"
     },
     {
+      "en": "The AI is switched off (Options → The AI takes tasks): farm commands work, /help. Turn on: /option ai_tasks on",
+      "key": "The AI is switched off (Options → The AI takes tasks): farm commands work, /help. Turn on: /option ai_tasks on",
+      "ru": "ИИ выключен (Опции → «ИИ берёт задачи»): работают команды фермы, /help. Включить: /option ai_tasks on",
+      "text": "",
+      "where": "console.rs"
+    },
+    {
       "en": "industrial controller ({1}): watched only, the farm never writes to it",
       "key": "industrial controller ({1}): watched only, the farm never writes to it",
       "ru": "промышленный контроллер ({1}): ферма только смотрит, ничего в него не пишет",
@@ -6225,6 +6428,13 @@
       "where": "main.rs"
     },
     {
+      "en": "the farm does not pick computers by itself (Options → The farm picks the computer is off): name the computer, e.g. /install files @pc1",
+      "key": "the farm does not pick computers by itself (Options → The farm picks the computer is off): name the computer, e.g. /install files @pc1",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
       "en": "bad job name",
       "key": "bad job name",
       "ru": "",
@@ -6360,6 +6570,13 @@
     {
       "en": "check the speech-to-text address",
       "key": "check the speech-to-text address",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "the AI is switched off (Options → The AI takes tasks): farm commands still work, /help",
+      "key": "the AI is switched off (Options → The AI takes tasks): farm commands still work, /help",
       "ru": "",
       "text": "",
       "where": "main.rs"
@@ -6533,6 +6750,13 @@
       "where": "main.rs"
     },
     {
+      "en": "finding devices looks at every device on this network: confirm it is your network or that you have permission (my_network: true)",
+      "key": "finding devices looks at every device on this network: confirm it is your network or that you have permission (my_network: true)",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
       "en": "no such found device: see /found",
       "key": "no such found device: see /found",
       "ru": "",
@@ -6629,6 +6853,13 @@
       "ru": "",
       "text": "",
       "where": "sessions.rs"
+    },
+    {
+      "en": "Autosleep for worker computers",
+      "key": "Autosleep for worker computers",
+      "ru": "Автосон рабочих компьютеров",
+      "text": "",
+      "where": "settings.rs"
     },
     {
       "en": "🔐 Dangerous actions from Telegram need two-factor sign-in. Turn it on in the panel: Settings → Signing in. Until then, do it in the panel.",
@@ -7534,9 +7765,9 @@
       "where": "tgcmd.rs"
     },
     {
-      "en": "Finding devices is off: Options → \"Find new devices\".",
-      "key": "Finding devices is off: Options → \"Find new devices\".",
-      "ru": "Поиск устройств выключен: Опции → «Находить новые устройства».",
+      "en": "Finding devices is off by default: the farm does not look at a network without your permission. If it is your network: /discover on mine (or Options).",
+      "key": "Finding devices is off by default: the farm does not look at a network without your permission. If it is your network: /discover on mine (or Options).",
+      "ru": "Поиск устройств выключен — так по умолчанию: ферма не смотрит сеть без вашего разрешения. Если это ваша сеть: /discover on mine (или Опции).",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -7558,6 +7789,34 @@
       "en": "ports",
       "key": "ports",
       "ru": "порты",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "⚙️ The farm's automation (/option key on|off):",
+      "key": "⚙️ The farm's automation (/option key on|off):",
+      "ru": "⚙️ Автоматика фермы (/option ключ on|off):",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Automatic updates — in the panel, Options",
+      "key": "Automatic updates — in the panel, Options",
+      "ru": "Автообновление — в панели, Опции",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Finding devices on the network — /discover",
+      "key": "Finding devices on the network — /discover",
+      "ru": "Поиск устройств в сети — /discover",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "New computers join without approval — in the panel, Options",
+      "key": "New computers join without approval — in the panel, Options",
+      "ru": "Новые компьютеры вступают без одобрения — в панели, Опции",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -7852,6 +8111,48 @@
       "en": "Progress: /jobs · everything together: /result name",
       "key": "Progress: /jobs · everything together: /result name",
       "ru": "Ход: /jobs · всё вместе: /result имя",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Example: /option auto_place off (the list: /options)",
+      "key": "Example: /option auto_place off (the list: /options)",
+      "ru": "Пример: /option auto_place off (список — /options)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Finding devices is off: the farm no longer looks at the network.",
+      "key": "Finding devices is off: the farm no longer looks at the network.",
+      "ru": "Поиск устройств выключен: ферма больше не смотрит сеть.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Finding devices is on: once a minute the farm looks at its network (DHCP addresses, ARP, ONVIF) and tells you about new devices. Turn off: /discover off",
+      "key": "Finding devices is on: once a minute the farm looks at its network (DHCP addresses, ARP, ONVIF) and tells you about new devices. Turn off: /discover off",
+      "ru": "Поиск устройств включён: раз в минуту ферма смотрит свою сеть (адреса DHCP, ARP, ONVIF) и сообщает о новых устройствах. Выключить: /discover off",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Finding devices asks every device on the network the farm is plugged into: cameras over ONVIF and 25 ports on each. Do it only on your own network or with its owner's permission — not on a hotel, office or café network.",
+      "key": "Finding devices asks every device on the network the farm is plugged into: cameras over ONVIF and 25 ports on each. Do it only on your own network or with its owner's permission — not on a hotel, office or café network.",
+      "ru": "Поиск устройств опрашивает каждое устройство в сети, к которой подключена ферма: камеры по ONVIF и 25 портов у каждого. Делайте это только в своей сети или с разрешения её владельца — не в сети отеля, офиса или кафе.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Turn on, if it is your network or you have permission: /discover on mine",
+      "key": "Turn on, if it is your network or you have permission: /discover on mine",
+      "ru": "Включить, если это ваша сеть или у вас есть разрешение: /discover on mine",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Turn off: /discover off",
+      "key": "Turn off: /discover off",
+      "ru": "Выключить: /discover off",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -8153,6 +8454,20 @@
       "en": "New devices on the farm network: cameras, NAS, printers",
       "key": "New devices on the farm network: cameras, NAS, printers",
       "ru": "Новые устройства в сети фермы: камеры, NAS, принтеры",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Finding devices: on only for your own network",
+      "key": "Finding devices: on only for your own network",
+      "ru": "Поиск устройств в сети: вкл. только для своей сети",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "All the farm's automation: what is on and off",
+      "key": "All the farm's automation: what is on and off",
+      "ru": "Вся автоматика фермы: что включено, что выключено",
       "text": "",
       "where": "tgcmd.rs"
     },

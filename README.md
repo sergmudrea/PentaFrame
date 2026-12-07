@@ -63,7 +63,7 @@ So the first rule was **easy and fast**, and the second was **modular**: one cor
 
 Along the way it grew, and every piece answered a real need. A lab needs computers, so the farm learned to take any hardware and install itself. Several computers need an orchestrator, so it learned to place services and survive failures. A team needs access, so VPN, remote desktops, 2FA and the log came along. Typing everything by hand gets old, so an AI admin and a Telegram bot came too. Big jobs are slow on one machine, so came divide and rule.
 
-What came out is a home lab that builds itself from whatever you have. **The goal:** plug anything into the switch — a computer, a NAS, a camera recorder — and the farm sees it, sets it up and puts it to work. Computers already work this way. Cameras, recorders, NAS, printers and controllers are found on the farm network within a minute, identified, announced in the panel and Telegram, and connected with one button or `/adopt`. → [docs/reference.md](docs/reference.md#19-devices-found-on-the-farm-network)
+What came out is a home lab that builds itself from whatever you have. **The goal:** plug anything into the switch — a computer, a NAS, a camera recorder — and the farm sees it, sets it up and puts it to work. Computers already work this way. Once you confirm the network is yours, cameras, recorders, NAS, printers and controllers are found on it within a minute, identified, announced in the panel and Telegram, and connected with one button or `/adopt`. → [docs/reference.md](docs/reference.md#19-devices-found-on-the-farm-network)
 
 ## Where it is going
 
@@ -188,7 +188,7 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 - **Divide and rule:** one big computation (a list of hosts, a range of numbers, many files) is cut into parts over every computer and gathered into one result: the Compute form, `/split` in the console and Telegram, or the AI does it itself. → [docs/reference.md](docs/reference.md#18-options-and-divide-and-rule)
 - **External devices:** NAS, printers, cameras, servers reachable by name from farm services; service data on an external NAS (NFS).
 - **Sleep and wake:** **Sleep** moves the work away and powers a node off; **Wake** uses Wake-on-LAN. **Autosleep** (opt-in): idle wired workers sleep and are woken when work comes; control computers never sleep.
-- **Options page:** everything the farm does by itself and what is on, in one place.
+- **Options page:** every automatic action has its own switch, and **Everything by hand** turns all of it off at once. Device finding is off until you confirm the network is yours.
 - **Any language**: Russian and English built in; any other language is one JSON file ([lang/](lang/README.md)) — the panel, Telegram, the console and the `pf` terminal command use it. `pf` gives the farm console over SSH.
 - **Farm view**: a tile per computer with its state, apps and program windows; click one for a command line on it. **Short names** (`@laptop`) and `@this` for the orchestrator.
 - **Windows full mode** (`PF_FULL=1`, after a plain warning): Windows itself becomes a farm member — PowerShell commands and programs (background, interactive console, on the user's screen), with or without the farm VM. → [docs/other-os.md](docs/other-os.md#windows-in-full-mode)

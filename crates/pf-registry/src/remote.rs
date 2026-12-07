@@ -74,6 +74,9 @@ pub struct Notify {
     /// Also once a day, not only at start.
     #[serde(default = "yes")]
     pub daily: bool,
+    /// Put the home's public IP address into the email (off: the farm does not even look it up).
+    #[serde(default)]
+    pub include_ip: bool,
 }
 
 fn default_smtp_port() -> u16 {

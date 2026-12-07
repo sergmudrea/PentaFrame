@@ -14,6 +14,8 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("split", "Разделить большую задачу по всем компьютерам: /split команда", "Split a big job over every computer: /split command"),
     ("jobs", "Вычисления: ход по частям", "Computations: progress by parts"),
     ("found", "Новые устройства в сети фермы: камеры, NAS, принтеры", "New devices on the farm network: cameras, NAS, printers"),
+    ("discover", "Поиск устройств в сети: вкл. только для своей сети", "Finding devices: on only for your own network"),
+    ("options", "Вся автоматика фермы: что включено, что выключено", "All the farm's automation: what is on and off"),
     ("name", "Короткое имя компьютеру: /name длинное короткое", "A short name for a computer: /name long short"),
     ("programs", "Программы в окнах на компьютерах фермы", "Programs in windows on the farm's computers"),
     ("run", "Запустить программу в окне: /run команда", "Start a program in a window: /run command"),
@@ -572,6 +574,57 @@ Progress: /jobs · everything together: /result name",
         }
         "jobs" => plain(jobs_text(st, ru).await),
         "found" => plain(found_text(st, ru)),
+        "options" => plain(options_text(st, ru)),
+        "option" => {
+            let key = args.first().map(|x| x.to_lowercase()).unwrap_or_default();
+            let on = match args.get(1).map(|x| x.to_lowercase()).as_deref() {
+                Some("on") | Some("вкл") => Some(true),
+                Some("off") | Some("выкл") => Some(false),
+                _ => None,
+            };
+            let mut s = st.settings.read().unwrap().clone();
+            match on {
+                Some(v) if s.options.set(&key, v) => plain(match st.save_settings(s) {
+                    Ok(()) => {
+                        tracing::info!(option = %key, on = v, "farm option changed from the chat");
+                        if ru { format!("Готово: {key} — {}.", if v { "вкл" } else { "выкл" }) } else { format!("Done: {key} is {}.", if v { "on" } else { "off" }) }
+                    }
+                    Err(e) => format!("⚠️ {e:#}"),
+                }),
+                _ => plain(say("Пример: /option auto_place off (список — /options)", "Example: /option auto_place off (the list: /options)")),
+            }
+        }
+        "discover" => {
+            let a: Vec<String> = args.iter().map(|x| x.to_lowercase()).collect();
+            let mut s = st.settings.read().unwrap().clone();
+            match a.first().map(String::as_str) {
+                Some("off") => {
+                    let _ = set_discovery(&mut s.options, false, false, "chat");
+                    plain(match st.save_settings(s) {
+                        Ok(()) => say("Поиск устройств выключен: ферма больше не смотрит сеть.", "Finding devices is off: the farm no longer looks at the network."),
+                        Err(e) => format!("⚠️ {e:#}"),
+                    })
+                }
+                Some("on") if a.get(1).is_some_and(|x| x == "mine" || x == "моя") => {
+                    let _ = set_discovery(&mut s.options, true, true, "chat");
+                    plain(match st.save_settings(s) {
+                        Ok(()) => say(
+                            "Поиск устройств включён: раз в минуту ферма смотрит свою сеть (адреса DHCP, ARP, ONVIF) и сообщает о новых устройствах. Выключить: /discover off",
+                            "Finding devices is on: once a minute the farm looks at its network (DHCP addresses, ARP, ONVIF) and tells you about new devices. Turn off: /discover off",
+                        ),
+                        Err(e) => format!("⚠️ {e:#}"),
+                    })
+                }
+                _ => plain(say(
+                    "Поиск устройств опрашивает каждое устройство в сети, к которой подключена ферма: камеры по ONVIF и 25 портов у каждого. Делайте это только в своей сети или с разрешения её владельца — не в сети отеля, офиса или кафе.\n\
+Включить, если это ваша сеть или у вас есть разрешение: /discover on mine\n\
+Выключить: /discover off",
+                    "Finding devices asks every device on the network the farm is plugged into: cameras over ONVIF and 25 ports on each. Do it only on your own network or with its owner's permission — not on a hotel, office or café network.\n\
+Turn on, if it is your network or you have permission: /discover on mine\n\
+Turn off: /discover off",
+                )),
+            }
+        }
         "adopt" => match args.first() {
             Some(key) => plain(match adopt_found(st, key, args.get(1).map(|x| x.to_string()), args.get(2).map(|x| x.to_string()), ru).await {
                 Ok((d, next)) => {
@@ -1449,7 +1502,7 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
         Danger::Shell { node, command } => {
             let node = if node.is_empty() { sessions::default_node(st) } else { node };
             // Nobody can answer "Do you want to continue? [Y/n]" here: say yes up front.
-            let command = auto_yes(&command);
+            let command = if st.settings.read().unwrap().options.auto_yes { auto_yes(&command) } else { command };
             // Each line runs in a fresh shell; the console remembers the folder per computer,
             // so "cd .." works like in a terminal.
             let key = resolve_node(st, &node);
@@ -1581,6 +1634,9 @@ pub const FARM_CMDS: &[&str] = &[
     "jobs",
     "result",
     "found",
+    "discover",
+    "options",
+    "option",
     "adopt",
     "hide",
     "translate",
@@ -2146,11 +2202,12 @@ mod split_tests {
 
 fn found_text(st: &AppState, ru: bool) -> String {
     let list = st.found.lock().unwrap().clone();
-    if !st.settings.read().unwrap().options.discover_devices {
+    if !st.settings.read().unwrap().options.discover_allowed {
         return if ru {
-            "Поиск устройств выключен: Опции → «Находить новые устройства».".into()
+            "Поиск устройств выключен — так по умолчанию: ферма не смотрит сеть без вашего разрешения. Если это ваша сеть: /discover on mine (или Опции)."
+                .into()
         } else {
-            "Finding devices is off: Options → \"Find new devices\".".into()
+            "Finding devices is off by default: the farm does not look at a network without your permission. If it is your network: /discover on mine (or Options).".into()
         };
     }
     if list.is_empty() {
@@ -2174,5 +2231,39 @@ fn found_text(st: &AppState, ru: bool) -> String {
             f.ip
         ));
     }
+    out.join("\n")
+}
+
+fn options_text(st: &AppState, ru: bool) -> String {
+    let s = st.settings.read().unwrap().clone();
+    let mut out = vec![if ru {
+        "⚙️ Автоматика фермы (/option ключ on|off):".to_string()
+    } else {
+        "⚙️ The farm's automation (/option key on|off):".to_string()
+    }];
+    for (k, r, e) in settings::AUTOMATIONS {
+        let on = s.options.get(k).unwrap_or(false);
+        out.push(format!("{} {} — {}", if on { "✅" } else { "⛔" }, if ru { r } else { e }, k));
+    }
+    let auto_update = !std::path::Path::new(crate::NO_AUTO_UPDATE).exists();
+    out.push(format!(
+        "{} {}",
+        if auto_update { "✅" } else { "⛔" },
+        if ru { "Автообновление — в панели, Опции" } else { "Automatic updates — in the panel, Options" }
+    ));
+    out.push(format!(
+        "{} {}",
+        if s.options.discover_allowed { "✅" } else { "⛔" },
+        if ru { "Поиск устройств в сети — /discover" } else { "Finding devices on the network — /discover" }
+    ));
+    out.push(format!(
+        "{} {}",
+        if st.approval() == ApprovalMode::Trusted { "✅" } else { "⛔" },
+        if ru {
+            "Новые компьютеры вступают без одобрения — в панели, Опции"
+        } else {
+            "New computers join without approval — in the panel, Options"
+        }
+    ));
     out.join("\n")
 }

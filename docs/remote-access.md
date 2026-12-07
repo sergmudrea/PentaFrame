@@ -44,8 +44,10 @@ For Gmail: `smtp.gmail.com`, port 587, and an **app password** from your Google 
 
 The farm writes **on every start** (and when the control node changes) and **once a day**. The email has:
 
+- the farm's ID (`PF-…`, made once at random: the email names the farm, not its address);
 - the time;
-- the home's public address;
+- the RustDesk IDs of the control computers (connect by ID through any NAT);
+- the home's public address **only if you turn it on** (Access → email → "Public IP in the email"; off by default, and then the farm does not even look it up);
 - the VPN address;
 - how many nodes are up;
 - which nodes are control nodes;

@@ -150,6 +150,14 @@ async fn run_inner(st: Shared, r: Req) -> ApiResult<Out> {
         Err(AppError(StatusCode::CONFLICT, _)) => {
             Ok(Json(Out { text: tgcmd::welcome(&st, ru), keyboard: Some(tgcmd::menu_keyboard(ru)), ..Default::default() }))
         }
+        Err(AppError(StatusCode::LOCKED, _)) => Ok(Json(Out {
+            text: if ru {
+                "ИИ выключен (Опции → «ИИ берёт задачи»): работают команды фермы, /help. Включить: /option ai_tasks on".into()
+            } else {
+                "The AI is switched off (Options → The AI takes tasks): farm commands work, /help. Turn on: /option ai_tasks on".into()
+            },
+            ..Default::default()
+        })),
         Err(e) => Err(e),
     }
 }

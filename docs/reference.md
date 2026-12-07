@@ -216,6 +216,8 @@ Connect: Console → Where else to talk → Connect a bot (token from @BotFather
 | `/split [N] [items=a,b] [range=1-1000] [image=…] command` | One big job in parts over every computer 🔐 (section 18). `/split` alone explains. |
 | `/jobs`, `/result name` | Computations: parts done / running / failed; every part's output together. |
 | `/found`, `/adopt address [name] [kind]`, `/hide address` | Devices found on the farm network (section 19): list, connect, hide. |
+| `/discover on mine`, `/discover off` | Finding devices: on only for your own network (off by default). |
+| `/options`, `/option key on\|off` | Every automatic action and its switch. |
 | `/update` | Update the farm. |
 | `/lang ru` / `/lang en` (any two-letter code) | Bot language. |
 | `/new`, `/stop` | New AI conversation / stop the task. |
@@ -287,7 +289,7 @@ An app's address: `http(s)://<any farm computer>:<port>`. When no computer has e
 ## 10. Access from outside, email, security
 
 - **VPN:** Access → Switch VPN on (or `setup-remote.sh`), forward UDP 51820 on the router, add a device → QR code. VPN devices reach only the farm's home network.
-- **"Farm is online" email:** at start and daily — the outside address, the computers, how to get in.
+- **"Farm is online" email:** at start and daily — the farm ID, RustDesk IDs, the computers, how to get in; the public IP only if turned on (off by default).
 - **Panel sign-in:** token + a TOTP code; a code cannot be reused; failures lock out for a while.
 - **Own CA:** everything over HTTPS; the fingerprint is in Settings → Farm.
 - **Joining:** trusted (own switch) or checked (code from the new computer's screen).
@@ -434,13 +436,19 @@ Everything the panel does: `Authorization: Bearer <admin_token>` (or a session t
 
 ## 18. Options and divide and rule
 
-**Options** (menu → Options, `GET/PUT /api/v1/options`). Kept in the farm's settings and copied to every control computer.
+**Options** (menu → Options, `GET/PUT /api/v1/options`, `/options` and `/option key on|off` in the console and Telegram). **Every automatic action has a switch**; what is off is done only by hand. **Everything by hand** (one button, or `{"all_manual": true}`) switches all of it off at once, makes new computers wait for approval and turns off device finding and automatic updates. Kept in the farm's settings and copied to every control computer.
 
 | Option | Default | What it does |
 |---|---|---|
 | Autosleep for worker computers | off | A worker with no apps, no jobs and no program windows for N minutes (default 30, 5–1440) is drained and powered off; when work cannot find a place (a pod waits for room), the biggest sleeper is woken by Wake-on-LAN (once every 3 minutes at most). A command to a sleeping computer wakes it too ("asleep, sent Wake-on-LAN, send again"). Never sleep: control computers, Windows/macOS hosts and their VMs, laptops, computers without a wired network card. Wake-on-LAN must be on in the BIOS/UEFI. |
 | Split computations over every computer | on | A job with no number of parts given is cut into 2 parts per awake computer (at most the number of list items / numbers, 1000 at most). |
-| Find new devices on the farm network | on | Cameras, recorders, NAS, printers, controllers plugged into the farm switch are found, identified and announced (section 19). |
+| The AI takes tasks (`ai_tasks`) | on | Plain text in the console, Telegram, chat apps and scheduled tasks go to the AI. Off: only farm commands work. |
+| The farm picks the computer for an app (`auto_place`) | on | Off: every install names its computer (`/install files @pc1`, Where in Apps). |
+| Apps move off a failed computer (`auto_move`) | on | Off: the farm picks a computer once (the most free memory) and pins the app to it; it waits for that computer instead of moving. |
+| New computers install the system by themselves (`auto_install`) | on | A computer that boots from the network installs the farm system on its disk. Off: it boots from its own disk until Reinstall is pressed for it. |
+| Add -y to package installs (`auto_yes`) | on | `apt install x` from the console runs as `apt install -y x`. Off: the command goes as written. |
+| The AI tops up its translations after updates (`lang_topup`) | on | Off: only with `/translate`. |
+| Find new devices on the network | **off** | Turned on only with "this is my network, or I have its owner's permission" (a checkbox in Options, `/discover on mine`, or `{"discover_devices": true, "my_network": true}`); when and how it was turned on is kept. Section 19. |
 | Light install when memory is short | on | An app no computer has memory for installs as a demo with small reservations. Off: the install refuses and says why. |
 | Automatic updates | on | Check for a release at every start and nightly. Off: `/etc/pf/no-auto-update` exists; update with Update now or `/update`. |
 
@@ -467,7 +475,7 @@ Examples:
 
 ## 19. Devices found on the farm network
 
-Plug a camera, video recorder, NAS, printer, PLC or router into the farm switch: within a minute the farm notices it, works out what it is, tells the panel (Devices → Found on the farm network) and Telegram, and connects it with one button or `/adopt`. Only your own devices, or ones you have permission for.
+**Off by default:** finding asks every device on the network the farm is plugged into, so the farm does it only after you confirm the network is yours or you have permission — never on a hotel, office or café network. Then plug a camera, video recorder, NAS, printer, PLC or router into the farm switch: within a minute the farm notices it, works out what it is, tells the panel (Devices → Found on the farm network) and Telegram, and connects it with one button or `/adopt`. Only your own devices, or ones you have permission for.
 
 **How it finds them** (on the leader control computer, once a minute; Options → Find new devices):
 - the DHCP leases the farm network hands out (`/var/lib/misc/dnsmasq.leases`): address, MAC, the device's own name;

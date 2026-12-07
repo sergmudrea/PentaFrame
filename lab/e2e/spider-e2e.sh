@@ -322,6 +322,20 @@ code -X POST -d '{"text":"/split"}' $R/api/v1/console >/dev/null; grep -q 'PF_IT
 code -X POST -d '{"text":"/split range=9-x echo"}' $R/api/v1/console >/dev/null; grep -q 'range' "$W/out" || fail "/split checks its range: $(cat $W/out)"
 code -X POST -d '{"text":"/jobs"}' $R/api/v1/console >/dev/null; [ "$(cat $W/out | head -c 1)" = "{" ] || fail "/jobs answers"
 pass "Options: autosleep off by default, saved and clamped; /split help and checks, /jobs"
+code -X PUT -d '{"auto_place":false}' $R/api/v1/options >/dev/null
+[ "$(code -X POST $R/api/v1/apps/files/install)" = 409 ] && grep -q '@pc1' "$W/out" || fail "with auto_place off an install must name its computer: $(cat $W/out)"
+code -X PUT -d '{"ai_tasks":false}' $R/api/v1/options >/dev/null
+code -X POST -d '{"text":"what is the weather"}' $R/api/v1/console >/dev/null; grep -qi 'switched off\|выключен' "$W/out" || fail "with ai_tasks off plain text is not sent to the AI: $(cat $W/out)"
+code -X POST -d '{"text":"/options"}' $R/api/v1/console >/dev/null; grep -q 'auto_place' "$W/out" && grep -q '⛔' "$W/out" || fail "/options lists the switches: $(cat $W/out)"
+code -X POST -d '{"text":"/option ai_tasks on"}' $R/api/v1/console >/dev/null
+code -X PUT -d '{"bogus":true}' $R/api/v1/options >/dev/null; [ "$(cat $W/out | head -c 2)" != "" ] || true
+[ "$(code -X PUT -d '{"bogus":true}' $R/api/v1/options)" = 400 ] || fail "an unknown option is refused"
+code -X PUT -d '{"all_manual":true}' $R/api/v1/options >/dev/null
+code $R/api/v1/options >/dev/null
+[ "$(jget "(d['options']['auto_place'], d['options']['ai_tasks'], d['options']['split_by_default'], d['approval'], d['options']['discover_allowed'])")" = "(False, False, False, 'strict', False)" ] || fail "everything by hand: $(cat $W/out)"
+code -X PUT -d '{"ai_tasks":true,"auto_place":true,"auto_move":true,"auto_lite":true,"split_by_default":true,"auto_install":true,"auto_yes":true,"lang_topup":true,"auto_update":true}' $R/api/v1/options >/dev/null
+code -X PUT -d '{"approval":"trusted"}' $R/api/v1/settings/approval >/dev/null
+pass "every automatic action has a switch: auto_place, ai_tasks, /options, /option, everything by hand"
 
 echo "== 12. dangerous actions from Telegram: a fresh 2FA code every time"
 totp() { python3 -c "import hmac,hashlib,struct,time,base64,sys;k=base64.b32decode(sys.argv[1]+'='*(-len(sys.argv[1])%8));c=int(time.time()//30)+int(sys.argv[2]);h=hmac.new(k,struct.pack('>Q',c),hashlib.sha1).digest();o=h[19]&15;print('%06d'%((struct.unpack('>I',h[o:o+4])[0]&0x7fffffff)%1000000))" "$1" "$2"; }

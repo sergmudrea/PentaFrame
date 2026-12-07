@@ -60,6 +60,17 @@ $B/pf-registry -c "$W/reg.toml" > "$W/reg.log" 2>&1 &
 for i in $(seq 1 30); do curl -sf $R/healthz >/dev/null && break; sleep 0.3; done
 
 found() { curl -sf -H "$A" $R/api/v1/found; }
+# Off until the owner says the network is theirs.
+sleep 3; [ "$(found | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d["enabled"],len(d["found"]))')" = "False 0" ] || fail "finding is off by default and finds nothing"
+code=$(curl -s -o "$W/out" -w '%{http_code}' -X PUT -H "$A" -H "$J" -d '{"discover_devices":true}' $R/api/v1/options)
+[ "$code" = 400 ] && grep -q 'my_network' "$W/out" || fail "turning it on without 'my network' is refused ($code $(cat $W/out))"
+curl -sf -X POST -H "$A" -H "$J" -d '{"text":"/discover on"}' $R/api/v1/console | grep -q 'discover on mine' || fail "/discover on alone explains and asks"
+curl -sf -X POST -H "$A" -H "$J" -d '{"text":"/discover on mine"}' $R/api/v1/console | grep -qi 'is on\|включ' || fail "/discover on mine turns it on"
+curl -sf -X POST -H "$A" -H "$J" -d '{"text":"/discover off"}' $R/api/v1/console >/dev/null
+curl -sf -X PUT -H "$A" -H "$J" -d '{"discover_devices":true,"my_network":true}' $R/api/v1/options -o /dev/null || fail "the panel turns it on with 'my network'"
+curl -sf -H "$A" $R/api/v1/options | grep -q '"discover_allowed_via":"panel"' || fail "who turned it on is recorded"
+pass "finding devices: off by default, on only with 'this is my network'"
+
 for i in $(seq 1 20); do found | grep -q '127.0.0.24' && break; sleep 1; done
 f=$(found); echo "$f" | python3 -c '
 import json,sys

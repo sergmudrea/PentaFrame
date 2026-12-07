@@ -1020,6 +1020,10 @@ async fn pxe_boot(State(st): State<Shared>, Path(mac): Path<String>) -> (StatusC
         let node = db.list()?.into_iter().find(|n| n.status != NodeStatus::Retired && n.passport.nics.iter().any(|x| x.mac.eq_ignore_ascii_case(&mac)));
         let installed = db.is_mac_installed(&mac)? || node.as_ref().is_some_and(|n| n.passport.installed);
         let reinstall = node.as_ref().is_some_and(|n| n.reinstall_requested);
+        if !installed && !reinstall && !st.settings.read().unwrap().options.auto_install {
+            tracing::warn!(%mac, "a new computer asks to install, but automatic installs are off (Options): booting it from its own disk");
+            return Ok(false);
+        }
         Ok(!installed || reinstall)
     })();
     match decision {
@@ -1364,7 +1368,26 @@ async fn install_app_named(st: &Shared, name: &str, lite: bool, node: &str) -> R
     if !node.is_empty() && active.is_empty() {
         return Err(err(StatusCode::BAD_REQUEST, &format!("no working Linux node named {node}")));
     }
+    let opt = st.settings.read().unwrap().options.clone();
+    if node.is_empty() && !opt.auto_place {
+        return Err(err(
+            StatusCode::CONFLICT,
+            "the farm does not pick computers by itself (Options → The farm picks the computer is off): name the computer, e.g. /install files @pc1",
+        ));
+    }
     app.pin_node = node.to_string();
+    // Apps must not move: the farm picks the computer now (the most free memory) and pins it there.
+    if node.is_empty() && !opt.auto_move {
+        if let Some(n) = active
+            .iter()
+            .filter(|n| n.passport.ram_gb() >= app.min_node_ram_gb as u64)
+            .max_by_key(|n| n.mem_available_mb.unwrap_or(0))
+            .or_else(|| active.iter().max_by_key(|n| n.mem_available_mb.unwrap_or(0)))
+        {
+            app.pin_node = n.name.clone();
+            tracing::info!(app = %app.name, node = %n.name, "apps do not move (Options): pinned to one computer");
+        }
+    }
     let biggest = active.iter().map(|n| n.passport.ram_gb()).max().unwrap_or(0);
     let auto_lite = st.settings.read().unwrap().options.auto_lite;
     if !lite && !auto_lite && biggest > 0 && biggest < app.min_node_ram_gb as u64 {
@@ -1794,6 +1817,9 @@ async fn new_brain_task(State(st): State<Shared>, headers: HeaderMap, Json(r): J
 
 /// Starts a conversation with the brain; every chat window comes through here.
 fn brain_start(st: &Shared, goal: &str, lang: &str, origin: &str, conv: &str, local: bool) -> Result<String, AppError> {
+    if !st.settings.read().unwrap().options.ai_tasks {
+        return Err(err(StatusCode::LOCKED, "the AI is switched off (Options → The AI takes tasks): farm commands still work, /help"));
+    }
     let s = brain_settings(st);
     let local = local || s.local_only;
     if s.api_key.is_empty() && s.planner_chain.is_empty() && !local {
@@ -2880,6 +2906,8 @@ struct NotifyReq {
     smtp_from: String,
     #[serde(default = "yes_default")]
     daily: bool,
+    #[serde(default)]
+    include_ip: bool,
 }
 fn default_smtp_port() -> u16 {
     587
@@ -2909,6 +2937,7 @@ async fn set_notify(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<
         smtp_password: password,
         smtp_from: r.smtp_from.trim().into(),
         daily: r.daily,
+        include_ip: r.include_ip,
     });
     st.save_settings(s)?;
     Ok(StatusCode::NO_CONTENT)
@@ -2924,7 +2953,30 @@ async fn test_notify(State(st): State<Shared>, headers: HeaderMap) -> Result<Sta
 
 /// "The farm is online": address, nodes, how to get in — in English and Russian.
 async fn status_mail(st: &AppState, reason: (&str, &str)) -> (String, String) {
-    let ip = remote::public_ip().await;
+    let include_ip = st.settings.read().unwrap().notify.as_ref().is_some_and(|n| n.include_ip);
+    let ip = if include_ip { remote::public_ip().await } else { None };
+    let farm_id = {
+        let mut s = st.settings.read().unwrap().clone();
+        if s.farm_id.is_empty() {
+            s.farm_id = format!("PF-{:08X}", rand::random::<u32>());
+            let id = s.farm_id.clone();
+            let _ = st.save_settings(s);
+            id
+        } else {
+            s.farm_id
+        }
+    };
+    let rustdesk: Vec<String> = st
+        .db
+        .lock()
+        .unwrap()
+        .list()
+        .unwrap_or_default()
+        .iter()
+        .filter(|n| n.control_actual && !n.passport.rustdesk_id.is_empty())
+        .map(|n| format!("{} {}", n.name, n.passport.rustdesk_id))
+        .collect();
+    let rustdesk = if rustdesk.is_empty() { "—".to_string() } else { rustdesk.join(", ") };
     let (nodes, active, controls) = {
         let rows = st.db.lock().unwrap().list().unwrap_or_default();
         let live: Vec<_> = rows.iter().filter(|n| n.status != NodeStatus::Retired).collect();
@@ -2935,13 +2987,15 @@ async fn status_mail(st: &AppState, reason: (&str, &str)) -> (String, String) {
     let s = st.settings.read().unwrap().clone();
     let endpoint = s.remote_endpoint.unwrap_or_else(|| "—".into());
     let panel = st.election.url.clone().unwrap_or_else(|| format!("{}://<control-node>:{}", st.cfg.scheme(), st.cfg.port()));
-    let ip = ip.unwrap_or_else(|| "?".into());
+    let ip = ip.unwrap_or_else(|| "not sent (Access → email → include the address) / не отправляется".into());
     let controls = if controls.is_empty() { "—".into() } else { controls.join(", ") };
     let peers = s.vpn_peers.len();
     let subject = format!("PENTAFRAME: farm online / ферма в сети ({active}/{nodes})");
     let body = format!(
         "PENTAFRAME farm is online ({en}).\n\n\
+         Farm: {farm_id}\n\
          Time (UTC, unix): {t}\n\
+         RustDesk ID (control computers): {rustdesk}\n\
          Home public address: {ip}\n\
          VPN entrance (WireGuard): {endpoint}\n\
          Nodes up: {active} of {nodes}\n\
@@ -2951,7 +3005,9 @@ async fn status_mail(st: &AppState, reason: (&str, &str)) -> (String, String) {
          and sign in with the token and your 2FA code.\n\n\
          ---\n\n\
          Ферма PENTAFRAME в сети ({ru}).\n\n\
+         Ферма: {farm_id}\n\
          Время (UTC, unix): {t}\n\
+         RustDesk ID (управляющие компьютеры): {rustdesk}\n\
          Внешний адрес дома: {ip}\n\
          Вход VPN (WireGuard): {endpoint}\n\
          Узлы: {active} работают из {nodes}\n\
@@ -3047,7 +3103,7 @@ async fn lang_topup_loop(st: Shared) {
     tokio::time::sleep(std::time::Duration::from_secs(120)).await;
     loop {
         let ai = { brain_settings(&st).api_key.len() > 3 || brain_settings(&st).local_only };
-        if ai && st.election.is_leader() {
+        if ai && st.election.is_leader() && st.settings.read().unwrap().options.lang_topup {
             for l in lang::list() {
                 if !l.builtin && !l.translating && l.done < 100 && l.author.contains("AI") {
                     match lang::start_ai(st.clone(), l.code.clone(), l.name.clone()) {
@@ -3071,7 +3127,7 @@ async fn discovery_loop(st: Shared) {
         tick.tick().await;
         let (on, hidden, devices) = {
             let s = st.settings.read().unwrap();
-            (s.options.discover_devices, s.hidden_devices.clone(), s.devices.iter().map(|d| d.address.clone()).collect::<Vec<_>>())
+            (s.options.discover_allowed, s.hidden_devices.clone(), s.devices.iter().map(|d| d.address.clone()).collect::<Vec<_>>())
         };
         if !on || st.cfg.standalone || !st.election.is_leader() {
             st.found.lock().unwrap().clear();
@@ -3186,6 +3242,23 @@ async fn discovery_loop(st: Shared) {
     }
 }
 
+/// Finding devices goes on only with the owner's confirmation that the network is
+/// theirs (or that they have permission); off at any time.
+pub fn set_discovery(o: &mut settings::FarmOptions, on: bool, my_network: bool, via: &str) -> Result<(), &'static str> {
+    if on && !my_network {
+        return Err("finding devices looks at every device on this network: confirm it is your network or that you have permission (my_network: true)");
+    }
+    o.discover_allowed = on;
+    o.discover_allowed_at = if on { now() } else { 0 };
+    o.discover_allowed_via = if on { via.to_string() } else { String::new() };
+    if on {
+        tracing::warn!(via, "finding devices on the network turned on: the owner confirmed it is their network");
+    } else {
+        tracing::info!(via, "finding devices on the network turned off");
+    }
+    Ok(())
+}
+
 pub fn found_kind_word(kind: &str, ru: bool) -> &'static str {
     let (r, e) = match kind {
         "camera" => ("камера или видеорегистратор", "camera or video recorder"),
@@ -3252,7 +3325,7 @@ fn hide_found(st: &AppState, key: &str) -> Result<String, AppError> {
 async fn list_found(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
     require_admin(&st, &headers)?;
     let list = st.found.lock().unwrap().clone();
-    let on = st.settings.read().unwrap().options.discover_devices;
+    let on = st.settings.read().unwrap().options.discover_allowed;
     let hidden = st.settings.read().unwrap().hidden_devices.len();
     let ports: std::collections::HashMap<u16, &str> = discovery::PORTS.iter().copied().collect();
     Ok(Json(serde_json::json!({ "enabled": on, "hidden": hidden, "found": list, "port_names": ports })))
@@ -3335,6 +3408,15 @@ struct OptionsReq {
     split_by_default: Option<bool>,
     auto_update: Option<bool>,
     discover_devices: Option<bool>,
+    /// Any automatic action by its key (settings::AUTOMATIONS): {"auto_place": false}.
+    #[serde(flatten)]
+    switches: std::collections::HashMap<String, serde_json::Value>,
+    /// Everything by hand: every automatic action off, joining with approval, no device finding.
+    #[serde(default)]
+    all_manual: bool,
+    /// Turning finding on needs the owner's word: "this is my network or I have permission".
+    #[serde(default)]
+    my_network: bool,
 }
 
 async fn set_options(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<OptionsReq>) -> Result<StatusCode, AppError> {
@@ -3354,10 +3436,29 @@ async fn set_options(State(st): State<Shared>, headers: HeaderMap, Json(r): Json
         o.split_by_default = v;
     }
     if let Some(v) = r.discover_devices {
-        o.discover_devices = v;
+        set_discovery(o, v, r.my_network, "panel").map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+    }
+    for (k, v) in &r.switches {
+        if let Some(b) = v.as_bool() {
+            if !o.set(k, b) {
+                return Err(err(StatusCode::BAD_REQUEST, &format!("no such option: {k}")));
+            }
+            tracing::info!(option = %k, on = b, "farm option changed");
+        }
+    }
+    let mut manual = false;
+    if r.all_manual {
+        for (k, _, _) in settings::AUTOMATIONS {
+            o.set(k, false);
+        }
+        let _ = set_discovery(o, false, false, "panel");
+        s.approval = Some(ApprovalMode::Strict);
+        manual = true;
+        tracing::warn!("everything by hand: every automatic action switched off from the panel");
     }
     st.save_settings(s)?;
-    if let Some(v) = r.auto_update {
+    let auto_update = if manual { Some(false) } else { r.auto_update };
+    if let Some(v) = auto_update {
         if v {
             let _ = std::fs::remove_file(NO_AUTO_UPDATE);
         } else {

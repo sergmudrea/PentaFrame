@@ -50,6 +50,11 @@
   "where": "console.rs"
  },
  {
+  "en": "The AI is switched off (Options → The AI takes tasks): farm commands work, /help. Turn on: /option ai_tasks on",
+  "ru": "ИИ выключен (Опции → «ИИ берёт задачи»): работают команды фермы, /help. Включить: /option ai_tasks on",
+  "where": "console.rs"
+ },
+ {
   "en": "industrial controller ({1}): watched only, the farm never writes to it",
   "ru": "промышленный контроллер ({1}): ферма только смотрит, ничего в него не пишет",
   "where": "discovery.rs"
@@ -460,6 +465,11 @@
   "where": "main.rs"
  },
  {
+  "en": "the farm does not pick computers by itself (Options → The farm picks the computer is off): name the computer, e.g. /install files @pc1",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
   "en": "bad job name",
   "ru": "",
   "where": "main.rs"
@@ -556,6 +566,11 @@
  },
  {
   "en": "check the speech-to-text address",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "the AI is switched off (Options → The AI takes tasks): farm commands still work, /help",
   "ru": "",
   "where": "main.rs"
  },
@@ -680,6 +695,11 @@
   "where": "main.rs"
  },
  {
+  "en": "finding devices looks at every device on this network: confirm it is your network or that you have permission (my_network: true)",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
   "en": "no such found device: see /found",
   "ru": "",
   "where": "main.rs"
@@ -748,6 +768,11 @@
   "en": "unknown key {1}",
   "ru": "",
   "where": "sessions.rs"
+ },
+ {
+  "en": "Autosleep for worker computers",
+  "ru": "Автосон рабочих компьютеров",
+  "where": "settings.rs"
  },
  {
   "en": "🔐 Dangerous actions from Telegram need two-factor sign-in. Turn it on in the panel: Settings → Signing in. Until then, do it in the panel.",
@@ -1395,8 +1420,8 @@
   "where": "tgcmd.rs"
  },
  {
-  "en": "Finding devices is off: Options → \"Find new devices\".",
-  "ru": "Поиск устройств выключен: Опции → «Находить новые устройства».",
+  "en": "Finding devices is off by default: the farm does not look at a network without your permission. If it is your network: /discover on mine (or Options).",
+  "ru": "Поиск устройств выключен — так по умолчанию: ферма не смотрит сеть без вашего разрешения. Если это ваша сеть: /discover on mine (или Опции).",
   "where": "tgcmd.rs"
  },
  {
@@ -1412,6 +1437,26 @@
  {
   "en": "ports",
   "ru": "порты",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "⚙️ The farm's automation (/option key on|off):",
+  "ru": "⚙️ Автоматика фермы (/option ключ on|off):",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Automatic updates — in the panel, Options",
+  "ru": "Автообновление — в панели, Опции",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Finding devices on the network — /discover",
+  "ru": "Поиск устройств в сети — /discover",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "New computers join without approval — in the panel, Options",
+  "ru": "Новые компьютеры вступают без одобрения — в панели, Опции",
   "where": "tgcmd.rs"
  },
  {
@@ -1622,6 +1667,36 @@
  {
   "en": "Progress: /jobs · everything together: /result name",
   "ru": "Ход: /jobs · всё вместе: /result имя",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Example: /option auto_place off (the list: /options)",
+  "ru": "Пример: /option auto_place off (список — /options)",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Finding devices is off: the farm no longer looks at the network.",
+  "ru": "Поиск устройств выключен: ферма больше не смотрит сеть.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Finding devices is on: once a minute the farm looks at its network (DHCP addresses, ARP, ONVIF) and tells you about new devices. Turn off: /discover off",
+  "ru": "Поиск устройств включён: раз в минуту ферма смотрит свою сеть (адреса DHCP, ARP, ONVIF) и сообщает о новых устройствах. Выключить: /discover off",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Finding devices asks every device on the network the farm is plugged into: cameras over ONVIF and 25 ports on each. Do it only on your own network or with its owner's permission — not on a hotel, office or café network.",
+  "ru": "Поиск устройств опрашивает каждое устройство в сети, к которой подключена ферма: камеры по ONVIF и 25 портов у каждого. Делайте это только в своей сети или с разрешения её владельца — не в сети отеля, офиса или кафе.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Turn on, if it is your network or you have permission: /discover on mine",
+  "ru": "Включить, если это ваша сеть или у вас есть разрешение: /discover on mine",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Turn off: /discover off",
+  "ru": "Выключить: /discover off",
   "where": "tgcmd.rs"
  },
  {
@@ -1837,6 +1912,16 @@
  {
   "en": "New devices on the farm network: cameras, NAS, printers",
   "ru": "Новые устройства в сети фермы: камеры, NAS, принтеры",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Finding devices: on only for your own network",
+  "ru": "Поиск устройств в сети: вкл. только для своей сети",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "All the farm's automation: what is on and off",
+  "ru": "Вся автоматика фермы: что включено, что выключено",
   "where": "tgcmd.rs"
  },
  {

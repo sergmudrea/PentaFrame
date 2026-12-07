@@ -28,9 +28,82 @@ pub struct FarmOptions {
     /// Big computations are split over every computer by default (Compute, the AI, /split).
     #[serde(default = "yes")]
     pub split_by_default: bool,
-    /// New devices on the farm network (cameras, NAS, printers…) are found and announced.
+    /// Looking for devices on the network (cameras, NAS, printers…): off until the owner
+    /// confirms the network is theirs or they have permission. A new field name, so a
+    /// value saved by earlier versions (on by default) does not turn it on.
+    #[serde(default)]
+    pub discover_allowed: bool,
+    /// When the owner allowed it (unix seconds) and through what (panel, telegram, console).
+    #[serde(default)]
+    pub discover_allowed_at: u64,
+    #[serde(default)]
+    pub discover_allowed_via: String,
+    /// The farm picks the computer for an app; off: every install names its computer.
     #[serde(default = "yes")]
-    pub discover_devices: bool,
+    pub auto_place: bool,
+    /// Apps move to another computer when theirs fails; off: an app stays on the computer it was installed on.
+    #[serde(default = "yes")]
+    pub auto_move: bool,
+    /// A new computer that boots from the network installs the farm system on its disk by itself;
+    /// off: it boots from its own disk until "Reinstall" is pressed for it.
+    #[serde(default = "yes")]
+    pub auto_install: bool,
+    /// "apt install x" from the console gets -y (no question that would hang).
+    #[serde(default = "yes")]
+    pub auto_yes: bool,
+    /// The AI takes tasks (chat, Telegram, schedules, the chat API); off: commands only.
+    #[serde(default = "yes")]
+    pub ai_tasks: bool,
+    /// Languages the AI translated are topped up by the AI after updates.
+    #[serde(default = "yes")]
+    pub lang_topup: bool,
+}
+
+/// Every automatic action with its switch: (key, Russian, English).
+pub const AUTOMATIONS: &[(&str, &str, &str)] = &[
+    ("ai_tasks", "ИИ берёт задачи", "The AI takes tasks"),
+    ("auto_place", "Ферма сама выбирает компьютер для приложения", "The farm picks the computer for an app"),
+    ("auto_move", "Приложения переезжают с упавшего компьютера", "Apps move off a failed computer"),
+    ("split_by_default", "Делить вычисления по всем компьютерам", "Split computations over every computer"),
+    ("auto_lite", "Облегчённая установка, если не хватает памяти", "Light install when memory is short"),
+    ("auto_install", "Новые компьютеры ставят систему сами (загрузка по сети)", "New computers install the system by themselves (network boot)"),
+    ("auto_yes", "Добавлять -y к установке пакетов", "Add -y to package installs"),
+    ("autosleep", "Автосон рабочих компьютеров", "Autosleep for worker computers"),
+    ("lang_topup", "ИИ доводит свои переводы после обновлений", "The AI tops up its translations after updates"),
+];
+
+impl FarmOptions {
+    pub fn get(&self, key: &str) -> Option<bool> {
+        Some(match key {
+            "ai_tasks" => self.ai_tasks,
+            "auto_place" => self.auto_place,
+            "auto_move" => self.auto_move,
+            "split_by_default" => self.split_by_default,
+            "auto_lite" => self.auto_lite,
+            "auto_install" => self.auto_install,
+            "auto_yes" => self.auto_yes,
+            "autosleep" => self.autosleep,
+            "lang_topup" => self.lang_topup,
+            _ => return None,
+        })
+    }
+
+    pub fn set(&mut self, key: &str, v: bool) -> bool {
+        let f = match key {
+            "ai_tasks" => &mut self.ai_tasks,
+            "auto_place" => &mut self.auto_place,
+            "auto_move" => &mut self.auto_move,
+            "split_by_default" => &mut self.split_by_default,
+            "auto_lite" => &mut self.auto_lite,
+            "auto_install" => &mut self.auto_install,
+            "auto_yes" => &mut self.auto_yes,
+            "autosleep" => &mut self.autosleep,
+            "lang_topup" => &mut self.lang_topup,
+            _ => return false,
+        };
+        *f = v;
+        true
+    }
 }
 
 fn thirty() -> u32 {
@@ -42,7 +115,21 @@ fn yes() -> bool {
 
 impl Default for FarmOptions {
     fn default() -> Self {
-        Self { autosleep: false, sleep_after_min: 30, auto_lite: true, split_by_default: true, discover_devices: true }
+        Self {
+            autosleep: false,
+            sleep_after_min: 30,
+            auto_lite: true,
+            split_by_default: true,
+            discover_allowed: false,
+            discover_allowed_at: 0,
+            discover_allowed_via: String::new(),
+            auto_place: true,
+            auto_move: true,
+            auto_install: true,
+            auto_yes: true,
+            ai_tasks: true,
+            lang_topup: true,
+        }
     }
 }
 
@@ -82,6 +169,9 @@ pub struct Settings {
     /// Found devices the owner chose to hide (their keys: MAC or ip:<address>).
     #[serde(default)]
     pub hidden_devices: Vec<String>,
+    /// The farm's own identifier for messages (random, made once): emails name the farm by it, not by an address.
+    #[serde(default)]
+    pub farm_id: String,
     #[serde(default)]
     pub app_secrets: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
     /// Keys for chat apps that talk to the brain over the OpenAI-compatible API.

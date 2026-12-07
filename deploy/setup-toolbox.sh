@@ -7,7 +7,7 @@
 set -eu
 [ "$(id -u)" = 0 ] || { echo "run as root (sudo)"; exit 1; }
 PKGS="tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus ocrmypdf poppler-utils qpdf python3-pypdf
-pandoc python3-docx python3-openpyxl python3-pptx imagemagick ffmpeg sox yt-dlp unzip p7zip-full jq"
+pandoc python3-docx python3-openpyxl python3-pptx imagemagick ffmpeg sox yt-dlp unzip p7zip-full jq w3m lynx"
 [ "${LIGHT:-0}" = 1 ] || PKGS="$PKGS libreoffice-nogui fonts-dejavu fonts-liberation"
 apt-get update -qq
 for p in $PKGS; do
