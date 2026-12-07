@@ -17,7 +17,10 @@ jobs:
       - run: cargo test --workspace
       # Language packs: the list of texts to translate is up to date.
       - run: python3 lab/lang/extract.py --check
-      - run: cargo run -q -p pf-registry -- --lang-template | diff -q - lang/TEMPLATE.json || (echo "lang/TEMPLATE.json is out of date: cargo run -p pf-registry -- --lang-template > lang/TEMPLATE.json" && exit 1)
+      - name: Language template is up to date
+        run: |
+          cargo run -q -p pf-registry -- --lang-template > /tmp/tpl.json
+          diff -q /tmp/tpl.json lang/TEMPLATE.json || { echo "lang/TEMPLATE.json is out of date, run: cargo run -p pf-registry -- --lang-template > lang/TEMPLATE.json"; exit 1; }
       - name: Hardware check script
         run: sh pxe/check-hardware.sh
       - run: cargo build --release --workspace
