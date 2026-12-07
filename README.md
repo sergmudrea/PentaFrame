@@ -2,19 +2,78 @@
 
 **English** · [Русский](README.ru.md)
 
-**A self-healing home lab from retired office PCs for about $200.**
-Plug a computer into the farm switch and it installs itself and joins. Give the farm a task in plain words and its AI does it.
+**Plug in any old computer and it becomes part of your home lab. A pentest machine, team access and an AI admin come with it.**
 
-[![ci](https://github.com/sergmudrea/PentaFrame/actions/workflows/ci.yml/badge.svg)](https://github.com/sergmudrea/PentaFrame/actions)
+No weekends lost to Kubernetes, VPNs and certificates, no zoo of tools, subscriptions and logins. Plug it in and it rolls.
 
-📖 **[Full reference](docs/reference.md)**: every part, panel section, button, console rule, Telegram command, installer option, config key and API call.
+[![ci](https://github.com/sergmudrea/PentaFrame/actions/workflows/ci.yml/badge.svg)](https://github.com/sergmudrea/PentaFrame/actions) · Apache-2.0 · written in Rust · 📖 **[Full reference](docs/reference.md)**
+
+---
+
+## Sound familiar?
+
+- **Old PCs and laptops gather dust,** and turning them into a lab means days of installing systems, Kubernetes, networks, keys and storage by hand.
+- **Your pentest lab is a zoo.** Kali in one VM, scanners somewhere else, a VPN from one vendor, remote access from another, each with its own price, login and update schedule.
+- **One laptop is not enough.** A scan of a whole subnet, a wordlist, a render or a pile of files takes all night on one machine, while the other computers in the room sit idle.
+- **Your team needs the lab machines** from anywhere, without handing out passwords and without guessing who did what.
+- **You would rather say what you want** — "scan this network", "install Nextcloud", "why is pc2 slow?" — from your phone or Telegram than type it out by hand.
+
+PENTAFRAME is one thing instead of all of that.
+
+## Try it in 5 minutes
+
+A ready farm in a VM (VirtualBox or VMware) on Windows 10/11, Linux or an Intel Mac. No admin rights needed on Windows:
+
+```powershell
+irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.ps1 | iex
+```
+
+The panel opens in the browser. Then plug in real computers: each one boots from the network or a USB stick, installs itself and appears in the panel. → [docs/vm.md](docs/vm.md) · [all ways to start](#getting-started)
+
+## What you get
+
+**1. A home lab from any hardware: plug it in and it rolls.**
+Office mini PCs, laptops (lid closed, battery as a UPS), gaming desktops with GPUs, servers, Raspberry Pi; Windows, macOS and FreeBSD join with a plugin. The farm decides where each service runs, moves work off a dead machine and survives the loss of a control computer. Ready services in one click (files, media, local AI, monitoring, ad blocking, desktops, cameras), plus any Docker image of your own.
+
+**2. A pentest machine.**
+- Kali, Ubuntu, Debian, Fedora, Arch and Alpine consoles on any farm computer in one click, in the panel, in Telegram or over SSH.
+- **Divide and rule:** one big job is split over every computer at once and comes back as one result. A subnet scan with nmap on four machines is one line: `/split items=… image=instrumentisto/nmap nmap -sV $(cat $PF_ITEMS)`.
+- USB over the network: Wi-Fi adapters, SDRs, dongles and PLC adapters plugged into one computer work on another.
+- The AI drives the tools (shell, program windows, the HexStrike MCP server) and asks before every risky step.
+
+**3. One unit for a team, with distributed access.**
+- One console for everything: `/help` for the farm, `df -h` for the main computer, `@pc2 apt install -y htop` for another one, plain words for the AI. The same rules work in the panel, Telegram and the `pf` terminal command.
+- WireGuard VPN with a QR code per device, your own RustDesk server, desktops in the browser, a daily "farm is online" email.
+- Every line anyone sends and every answer goes into the log (TXT/CSV/PDF), with keys masked. Two-factor sign-in; dangerous commands from Telegram need a fresh 2FA code each time.
+
+**And an AI admin over all of it:** DeepSeek, OpenAI, Anthropic, Gemini and 16 other cloud services, or a fully local AI (Ollama) on your own hardware. One AI works, a second one checks the result.
+
+## How it started
+
+PENTAFRAME began as a **pen**etration testing **frame**work: a structure for running security tests at home or in the cloud, quickly and without fuss. It was written by a working OT/ICS penetration tester who got tired of hunting down separate products, each with its own price, and juggling them to get one lab working. Nothing on the market was whole.
+
+So the first rule was simple: **it has to be easy and fast**. The second came soon after: **it has to be modular**. One core, with everything else plugged in.
+
+Along the way it grew. A lab needs computers, so the farm learned to take any hardware and install itself. Several computers need an orchestrator, so the farm learned to place services and survive failures. A team needs access, so VPN, remote desktops, 2FA and the log came along. Typing everything by hand gets old, so an AI admin and a Telegram bot came too. Big jobs are slow on one machine, so came divide and rule.
+
+What came out is a home lab that builds itself from whatever you have. Pentesting is one of the things it does very well.
+
+## Where it is going
+
+**Anything with a "brain" joins the farm.** An old TV box, a board, a phone with a broken screen, a router, a microcontroller: if it has a processor and a little memory (think 64 MB of RAM and 1 GB of storage), the farm should take it in, learn what it can do and give it matching work. A router scans Wi-Fi, a phone lends its camera and GSM, an FPGA computes, a PC runs services. The plan is in the [roadmap](docs/roadmap.md#next-big-step-plan-not-started-a-hub-for-everything-with-a-brain). It is not started yet, so ideas and help are welcome.
+
+## Use it responsibly
+
+PENTAFRAME has real offensive security tools in it. Use them only on systems you own or have written permission to test. Risky steps wait for your approval, and every action is logged.
+
+## Honest limits
+
+One ordinary program does not get faster by spreading over machines: the farm shares services and jobs, not a single app. The project is young and has one author. Every change is checked in CI (unit tests, a real k3s cluster, emulated hardware), but it has not been run at scale yet. Bug reports from real hardware are the most useful contribution.
 
 ---
 
 ## Contents
 
-- [Why PENTAFRAME](#why-pentaframe)
-- [Why](#why)
 - [What you can do with it](#what-you-can-do-with-it)
 - [A $200 home lab](#a-200-home-lab)
 - [How it works](#how-it-works)
@@ -24,48 +83,6 @@ Plug a computer into the farm switch and it installs itself and joins. Give the 
 - [Repository layout](#repository-layout)
 - [Status and testing](#status-and-testing)
 - [Relation to PENTAFRAME](#relation-to-pentaframe)
-
----
-
-## Why PENTAFRAME
-
-**What it is.** PENTAFRAME turns any computers you have into one home server that installs, heals and runs itself, and that you manage by talking to an AI. Old office PCs, laptops, a gaming desktop, a Raspberry Pi: plug them in, and they become one pool of power, storage and services.
-
-**Why it is needed.**
-- **Good computers end up in the bin.** A 5-year-old office PC is retired while it still has a working CPU, memory and disk. Alone it is weak; ten of them are a serious server. Nobody joins them because it takes days of expert work.
-- **Computing moved to rented clouds.** Files, photos, AI, backups and work tools live on someone else's servers, paid monthly, under someone else's rules. Running your own was possible, but only for administrators.
-- **Clustering is solved, but only for experts.** Kubernetes, network boot, certificates and VPNs already do everything needed. They are just too hard to put together at home.
-
-**How PENTAFRAME does it.**
-- **Plug and play.** A machine boots from the network or a USB stick, installs itself and joins. No setup screens, no per-machine configuration.
-- **The administrator is an AI.** You write "set up a cloud for the family photos with a nightly backup" in a chat, Telegram or the panel. One AI does the work, a second one checks it, and risky steps wait for your "yes".
-- **Any hardware, any OS.** x86 and ARM, laptops with a battery as a UPS, GPUs used by AI and video services, Windows and macOS computers lending a VM.
-- **It survives failures.** Three control nodes, services move off a dead machine, and data disks are encrypted with each machine's own TPM.
-- **Open and private.** Apache-2.0, everything runs at home, and AI can be fully local.
-
-**How it should change computing.**
-1. **Power you own adds up.** A new task does not mean a new computer or a bigger subscription: you plug in one more used machine and the farm grows. Computing becomes like building blocks, not appliances.
-2. **Nothing useful is thrown away.** Every retired PC, laptop or board stays useful for years as part of the farm.
-3. **You state the goal, not the steps.** Installing, updating, fixing and wiring services together stop being skills a person needs. People state goals; the farm's AI carries them out and shows its work.
-4. **Your data and your AI stay at home.** A family, a small business, a school or a lab gets its own cloud, its own AI and its own remote access, without renting them.
-5. **Computing for everyone, for about $200.** What used to need a server room and an administrator fits on a shelf and is run from a phone.
-
-**Honest limits.** One ordinary program does not get faster by spreading over machines: the farm shares services and jobs, not a single app. The project is young; it is checked in CI on emulated hardware, not yet at scale on real machines.
-
-## Why
-
-Used office mini PCs — Lenovo ThinkCentre Tiny, Dell OptiPlex Micro, HP EliteDesk Mini — sell for a fraction of their price. One is weak. Several are a real server, but joining them today means days of manual configuration: installing systems, keys, Kubernetes, networks, storage, remote access.
-
-**PENTAFRAME Pre-Model** does all of that for you:
-
-1. **Plug and play.** A computer plugged into the farm switch boots over the network, installs Debian 13 to its disk, joins the cluster, and shows up in the web panel with its CPU, memory and disks.
-2. **One server out of many machines.** The farm decides where each service runs, moves work off a failed node, and survives the loss of a control node.
-3. **Any computer.** Tiny PCs, laptops (lid closed, battery as a UPS), big desktops with GPUs, rack servers, Raspberry Pi 4/5; Windows, macOS and FreeBSD computers join through a plugin and lend the farm a VM. → [docs/any-hardware.md](docs/any-hardware.md)
-4. **Reachable from anywhere.** VPN with a QR code, a daily "farm is online" email, a desktop in the browser, RustDesk, USB over the network.
-5. **A brain.** An AI orchestrator (DeepSeek by default) carries out tasks on the farm — installs, configures, builds documents — while a second AI checks the result and risky steps wait for your approval.
-6. **Talk to it from anywhere, through anything.** The panel chat, any OpenAI-compatible chat app (Open WebUI, LibreChat, Chatbox) and a Telegram bot, all at once; several AI providers with automatic fallback. The same brain also runs **on one ordinary computer** as a personal AI agent (an OpenClaw alternative) that hands work to the farm.
-
-> The farm is not "one big computer": an ordinary program does not run on the cores of other machines. Work is shared at the level of services and jobs.
 
 ## What you can do with it
 
