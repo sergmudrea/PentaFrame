@@ -3264,7 +3264,8 @@ async fn room_loop(st: Shared) {
 fn current_advertise(url: &str, mine: &[String]) -> String {
     let Some(rest) = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")) else { return url.to_string() };
     let host = rest.split([':', '/']).next().unwrap_or("");
-    let is_ip = host.parse::<std::net::Ipv4Addr>().is_ok();
+    // A name (DDNS) or loopback stays as written; only a LAN address that left is replaced.
+    let is_ip = host.parse::<std::net::Ipv4Addr>().is_ok_and(|a| !a.is_loopback());
     let now = mine.iter().find(|a| *a != "127.0.0.1" && !a.starts_with("10.42.") && !a.starts_with("10.43."));
     match now {
         Some(ip) if is_ip && !mine.iter().any(|a| a == host) => {
@@ -4755,6 +4756,7 @@ mod power_tests {
         assert_eq!(current_advertise("https://192.168.0.5:7700", &mine), "https://192.168.1.108:7700");
         assert_eq!(current_advertise("https://192.168.1.108:7700", &mine), "https://192.168.1.108:7700");
         assert_eq!(current_advertise("https://farm.example.org:7700", &mine), "https://farm.example.org:7700");
+        assert_eq!(current_advertise("https://127.0.0.1:7701", &["10.0.2.15".to_string()]), "https://127.0.0.1:7701");
         let a = room_alert(&[("nextcloud".into(), "0/1 nodes are available: 1 Insufficient memory.".into())]).unwrap();
         assert!(a.contains("nextcloud") && a.contains("оперативной памяти") && a.contains("RAM"));
         assert!(power_alert("pf-1", Some(b(40, false)), b(41, true)).unwrap().contains("back"));

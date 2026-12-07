@@ -261,9 +261,9 @@
       "where": "panel"
     },
     {
-      "en": "Brain settings (DeepSeek key, verifier, safety)",
-      "key": "Настройки мозга (ключ DeepSeek, проверяющий, безопасность)",
-      "ru": "Настройки мозга (ключ DeepSeek, проверяющий, безопасность)",
+      "en": "Brain settings (outside AI API key, verifier, safety)",
+      "key": "Настройки мозга (ключ API внешнего ИИ, проверяющий, безопасность)",
+      "ru": "Настройки мозга (ключ API внешнего ИИ, проверяющий, безопасность)",
       "text": "",
       "where": "panel"
     },
@@ -2683,9 +2683,9 @@
       "where": "panel"
     },
     {
-      "en": "First enter the DeepSeek key in Settings (or turn on “local AI only”)",
-      "key": "Сначала укажите ключ DeepSeek в «Настройках» (или включите «только внутренний ИИ»)",
-      "ru": "Сначала укажите ключ DeepSeek в «Настройках» (или включите «только внутренний ИИ»)",
+      "en": "First connect an outside AI: an API key of any service (DeepSeek, OpenAI, OpenRouter, Anthropic…) in Settings or with /ai, or turn on “local AI only”",
+      "key": "Сначала подключите внешний ИИ: API-ключ любого сервиса (DeepSeek, OpenAI, OpenRouter, Anthropic…) в «Настройках» или командой /ai — либо включите «только внутренний ИИ»",
+      "ru": "Сначала подключите внешний ИИ: API-ключ любого сервиса (DeepSeek, OpenAI, OpenRouter, Anthropic…) в «Настройках» или командой /ai — либо включите «только внутренний ИИ»",
       "text": "",
       "where": "panel"
     },

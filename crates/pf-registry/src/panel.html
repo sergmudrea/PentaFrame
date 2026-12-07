@@ -779,7 +779,7 @@ const EN = {
   // sections
   "Мозг фермы": "Farm brain", "Задача для ИИ": "Task for the AI", "Выполнить": "Run", "Задача": "Task", "Состояние": "State", "Шаги": "Steps", "Токены": "Tokens",
   "Например: поставь Nextcloud и настрой его на данные в /srv/cloud; или: собери из файлов в /srv/reports один отчёт в docx": "For example: install Nextcloud with its data in /srv/cloud; or: merge the files in /srv/reports into one docx report",
-  "Настройки мозга (ключ DeepSeek, проверяющий, безопасность)": "Brain settings (DeepSeek key, verifier, safety)", "Ключ API": "API key", "пусто = не менять": "empty = keep", "Адрес API": "API address",
+  "Настройки мозга (ключ API внешнего ИИ, проверяющий, безопасность)": "Brain settings (outside AI API key, verifier, safety)", "Ключ API": "API key", "пусто = не менять": "empty = keep", "Адрес API": "API address",
   "Модель-исполнитель": "Worker model", "Проверяющий": "Verifier", "внешний ИИ": "external AI", "внутренний ИИ фермы": "the farm's local AI", "без проверки": "no verification",
   "Модель-проверяющий": "Verifier model", "Внутренний ИИ (адрес)": "Local AI (address)", "Внутренняя модель": "Local model", "Только внутренний ИИ": "Local AI only",
   "нет": "no", "да, ничего не отправлять наружу": "yes, send nothing outside", "Одобрение шагов": "Step approval", "спрашивать только опасные": "ask for risky steps only",
@@ -910,7 +910,7 @@ const EN = {
   "По умолчанию DeepSeek: исполнитель делает, проверяющий проверяет результат.": "DeepSeek by default: the worker does, the verifier checks the result.",
   "Внутренний ИИ фермы": "The farm's local AI", "Другие ИИ и запасные варианты": "Other AIs and fallbacks", "Расписание и память": "Schedule and memory",
   "Голосовые сообщения": "Voice messages", "Инструменты MCP": "MCP tools", "Другие фермы": "Other farms",
-  "Сначала укажите ключ DeepSeek в «Настройках» (или включите «только внутренний ИИ»)": "First enter the DeepSeek key in Settings (or turn on “local AI only”)",
+  "Сначала подключите внешний ИИ: API-ключ любого сервиса (DeepSeek, OpenAI, OpenRouter, Anthropic…) в «Настройках» или командой /ai — либо включите «только внутренний ИИ»": "First connect an outside AI: an API key of any service (DeepSeek, OpenAI, OpenRouter, Anthropic…) in Settings or with /ai, or turn on “local AI only”",
   "Открыть настройки": "Open settings", "Файл ещё загружается": "A file is still uploading", "Не удалось загрузить {n}: {e}": "Could not upload {n}: {e}",
   "Приложенные файлы (лежат на ферме):": "Attached files (stored on the farm):", "Убрать": "Remove",
   "Что делают кнопки": "What the buttons do", "Нет / Рабочий / Главный": "None / Worker / Control",
@@ -1423,7 +1423,7 @@ function renderBrain(b) {
       <td><span class="badge ${(TST[t.status] || [])[1] || ""}">${esc(t_((TST[t.status] || [t.status])[0]))}</span>${t.pending ? `<div class="sub">${esc(sv(t.pending))}</div>` : ""}</td>
       <td class="mono">${t.steps}</td><td class="mono hide-sm">${t.tokens_in + t.tokens_out}</td>
       <td><button data-act="task" data-task="${esc(t.id)}">Открыть</button></td></tr>`).join("")
-    : `<tr><td colspan="5" class="empty">${b.configured ? "Задач пока нет: напишите, что сделать" : `Сначала укажите ключ DeepSeek в «Настройках» (или включите «только внутренний ИИ») <a href="#settings">Открыть настройки</a>`}</td></tr>`;
+    : `<tr><td colspan="5" class="empty">${b.configured ? "Задач пока нет: напишите, что сделать" : `${t("Сначала подключите внешний ИИ: API-ключ любого сервиса (DeepSeek, OpenAI, OpenRouter, Anthropic…) в «Настройках» или командой /ai — либо включите «только внутренний ИИ»")} <a href="#settings">${t("Открыть настройки")}</a>`}</td></tr>`;
   const waiting = b.tasks.filter(x => x.status === "waiting_approval").length;
   $("cntAssistant").hidden = !waiting; $("cntAssistant").textContent = waiting;
   if (!brainFilled) {
