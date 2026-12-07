@@ -4370,6 +4370,594 @@
       "where": "panel"
     },
     {
+      "en": "Options",
+      "key": "Опции",
+      "ru": "Опции",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Farm options",
+      "key": "Опции фермы",
+      "ru": "Опции фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "What the farm does by itself and what is on. Switches act at once; the rest opens with Change.",
+      "key": "Что ферма делает сама и что включено. Переключатели действуют сразу; остальное открывается кнопкой «Изменить».",
+      "ru": "Что ферма делает сама и что включено. Переключатели действуют сразу; остальное открывается кнопкой «Изменить».",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Automation",
+      "key": "Автоматика",
+      "ru": "Автоматика",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Autosleep for worker computers",
+      "key": "Автосон рабочих компьютеров",
+      "ru": "Автосон рабочих компьютеров",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A worker with nothing to do powers off and is woken by Wake-on-LAN when work comes. Wired computers only, not VMs or laptops; control computers never sleep. Wake-on-LAN must be on in the BIOS.",
+      "key": "Рабочий компьютер, которому нечего делать, выключается и будится по Wake-on-LAN, когда приходит работа. Только компьютеры по кабелю, не ВМ и не ноутбуки; управляющие не спят никогда. Wake-on-LAN должен быть включён в BIOS.",
+      "ru": "Рабочий компьютер, которому нечего делать, выключается и будится по Wake-on-LAN, когда приходит работа. Только компьютеры по кабелю, не ВМ и не ноутбуки; управляющие не спят никогда. Wake-on-LAN должен быть включён в BIOS.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Sleep after",
+      "key": "Засыпать после",
+      "ru": "Засыпать после",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "minutes without work",
+      "key": "минут без работы",
+      "ru": "минут без работы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Split computations over every computer",
+      "key": "Делить вычисления по всем компьютерам",
+      "ru": "Делить вычисления по всем компьютерам",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Divide and rule: a big job (Compute, /split, the assistant) is cut into parts, 2 per computer, when no number is given.",
+      "key": "Разделяй и властвуй: большая задача (Вычисления, /split, ассистент) режется на части — по 2 на каждый компьютер, — если число частей не задано.",
+      "ru": "Разделяй и властвуй: большая задача (Вычисления, /split, ассистент) режется на части — по 2 на каждый компьютер, — если число частей не задано.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Light install when memory is short",
+      "key": "Облегчённая установка, если не хватает памяти",
+      "ru": "Облегчённая установка, если не хватает памяти",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "An app no computer has memory for installs with small reservations (demo) instead of waiting. Off: the install refuses and says why.",
+      "key": "Приложение, которому ни один компьютер не подходит по памяти, ставится с маленькими запросами (демо), а не ждёт. Выключено — установка откажет и скажет почему.",
+      "ru": "Приложение, которому ни один компьютер не подходит по памяти, ставится с маленькими запросами (демо), а не ждёт. Выключено — установка откажет и скажет почему.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Automatic updates",
+      "key": "Автообновление",
+      "ru": "Автообновление",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The farm checks for a new release at every start and nightly. Off: only with Update now or /update.",
+      "key": "Ферма проверяет новый релиз при каждом запуске и раз в сутки ночью. Выключено — только кнопкой «Обновить сейчас» или /update.",
+      "ru": "Ферма проверяет новый релиз при каждом запуске и раз в сутки ночью. Выключено — только кнопкой «Обновить сейчас» или /update.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Joining and access",
+      "key": "Подключение и доступ",
+      "ru": "Подключение и доступ",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "New computers",
+      "key": "Новые компьютеры",
+      "ru": "Новые компьютеры",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Trusted: they join by themselves (the farm on its own switch). Checked: they wait for approval with the code on their screen.",
+      "key": "Без проверки — вступают сами (ферма на своём коммутаторе). С проверкой — ждут одобрения с кодом с их экрана.",
+      "ru": "Без проверки — вступают сами (ферма на своём коммутаторе). С проверкой — ждут одобрения с кодом с их экрана.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Two-factor sign-in",
+      "key": "Двухфакторный вход",
+      "ru": "Двухфакторный вход",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A code from the app when signing in; in Telegram dangerous actions need a code.",
+      "key": "Код из приложения при входе в панель; в Telegram опасные действия — только с кодом.",
+      "ru": "Код из приложения при входе в панель; в Telegram опасные действия — только с кодом.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "VPN (WireGuard)",
+      "key": "VPN (WireGuard)",
+      "ru": "VPN (WireGuard)",
+      "text": "",
+      "where": "panel-message"
+    },
+    {
+      "en": "Reach the farm from the internet on a phone or laptop.",
+      "key": "Доступ к ферме из интернета с телефона и ноутбука.",
+      "ru": "Доступ к ферме из интернета с телефона и ноутбука.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "At start and daily: the address, the computers, how to get in.",
+      "key": "При включении и раз в сутки — адрес, компьютеры, как войти.",
+      "ru": "При включении и раз в сутки — адрес, компьютеры, как войти.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Telegram bot",
+      "key": "Бот Telegram",
+      "ru": "Бот Telegram",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Every farm command and the assistant in the messenger.",
+      "key": "Все команды фермы и ассистент в мессенджере.",
+      "ru": "Все команды фермы и ассистент в мессенджере.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Assistant and data",
+      "key": "Ассистент и данные",
+      "ru": "Ассистент и данные",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "AI connected",
+      "key": "ИИ подключён",
+      "ru": "ИИ подключён",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Without an AI the commands and automation work; with one, tasks in plain words.",
+      "key": "Без ИИ работают команды и автоматика; с ИИ — задачи словами.",
+      "ru": "Без ИИ работают команды и автоматика; с ИИ — задачи словами.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "AI step approval",
+      "key": "Одобрение шагов ИИ",
+      "ru": "Одобрение шагов ИИ",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "{n} languages. A new one: /translate code or Settings → Languages.",
+      "key": "Языков: {n}. Новый — /translate код или «Настройки → Языки».",
+      "ru": "Языков: {n}. Новый — /translate код или «Настройки → Языки».",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Shared storage (NFS)",
+      "key": "Общее хранилище (NFS)",
+      "ru": "Общее хранилище (NFS)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "With NFS apps move with their data; without it data stays on its computer's disk.",
+      "key": "С NFS приложения переезжают вместе с данными; без него данные лежат на диске своего компьютера.",
+      "ru": "С NFS приложения переезжают вместе с данными; без него данные лежат на диске своего компьютера.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "on",
+      "key": "включено",
+      "ru": "включено",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "off",
+      "key": "выключено",
+      "ru": "выключено",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Change",
+      "key": "Изменить",
+      "ru": "Изменить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "connected",
+      "key": "подключён",
+      "ru": "подключён",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "not connected",
+      "key": "не подключён",
+      "ru": "не подключён",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "set",
+      "key": "настроено",
+      "ru": "настроено",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "own ones",
+      "key": "есть свои",
+      "ru": "есть свои",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "ru and en",
+      "key": "ru и en",
+      "ru": "ru и en",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "NFS",
+      "key": "NFS",
+      "ru": "NFS",
+      "text": "",
+      "where": "panel-message"
+    },
+    {
+      "en": "local",
+      "key": "локально",
+      "ru": "локально",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Saved",
+      "key": "Сохранено",
+      "ru": "Сохранено",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "New computation: split over the farm",
+      "key": "Новое вычисление: разделить по ферме",
+      "ru": "Новое вычисление: разделить по ферме",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Divide and rule: one big job is cut into parts and every computer of the farm works on its part at once. Each part knows its share from variables:",
+      "key": "Разделяй и властвуй: одна большая задача режется на части, и все компьютеры фермы считают свою часть одновременно. Каждая часть знает свой кусок по переменным:",
+      "ru": "Разделяй и властвуй: одна большая задача режется на части, и все компьютеры фермы считают свою часть одновременно. Каждая часть знает свой кусок по переменным:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "(0…),",
+      "key": "(0…),",
+      "ru": "(0…),",
+      "text": "",
+      "where": "panel-message"
+    },
+    {
+      "en": ", for a list the file",
+      "key": ", для списка — файл",
+      "ru": ", для списка — файл",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "with its own lines, for numbers",
+      "key": "со своими строками, для чисел —",
+      "ru": "со своими строками, для чисел —",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Whatever a part prints goes into the joint result.",
+      "key": "Что часть напечатает — попадёт в общий результат.",
+      "ru": "Что часть напечатает — попадёт в общий результат.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "What to split",
+      "key": "Что делить",
+      "ru": "Что делить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "a list: hosts, files, addresses — one per line",
+      "key": "список: хосты, файлы, адреса — по строке",
+      "ru": "список: хосты, файлы, адреса — по строке",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "a range of numbers",
+      "key": "диапазон чисел",
+      "ru": "диапазон чисел",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "just N equal parts",
+      "key": "просто N одинаковых частей",
+      "ru": "просто N одинаковых частей",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "How many parts",
+      "key": "На сколько частей",
+      "ru": "На сколько частей",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "the farm decides: over every computer (2 each)",
+      "key": "сама: по всем компьютерам (2 на каждый)",
+      "ru": "сама: по всем компьютерам (2 на каждый)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "a set number",
+      "key": "задать число",
+      "ru": "задать число",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The list (one item per line)",
+      "key": "Список (по строке на элемент)",
+      "ru": "Список (по строке на элемент)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "From",
+      "key": "От",
+      "ru": "От",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "To (not included)",
+      "key": "До (не включая)",
+      "ru": "До (не включая)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Program (container image)",
+      "key": "Программа (образ контейнера)",
+      "ru": "Программа (образ контейнера)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Name (optional)",
+      "key": "Название (необязательно)",
+      "ru": "Название (необязательно)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "office-scan",
+      "key": "скан-офиса",
+      "ru": "скан-офиса",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Each part's command",
+      "key": "Команда каждой части",
+      "ru": "Команда каждой части",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Resources per part",
+      "key": "Ресурсы на часть",
+      "ru": "Ресурсы на часть",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Split and start",
+      "key": "Разделить и запустить",
+      "ru": "Разделить и запустить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Every part's output in order, each with the computer it ran on.",
+      "key": "Вывод всех частей по порядку; под каждой — на каком компьютере она считалась.",
+      "ru": "Вывод всех частей по порядку; под каждой — на каком компьютере она считалась.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Result",
+      "key": "Результат",
+      "ru": "Результат",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Result: {n}",
+      "key": "Результат: {n}",
+      "ru": "Результат: {n}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "No output yet: the parts have not started.",
+      "key": "Вывода пока нет: части ещё не начали работу.",
+      "ru": "Вывода пока нет: части ещё не начали работу.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Network scan in parts (nmap)",
+      "key": "Скан сети по частям (nmap)",
+      "ru": "Скан сети по частям (nmap)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Sum a million numbers",
+      "key": "Посчитать сумму миллиона чисел",
+      "ru": "Посчитать сумму миллиона чисел",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Check that sites are up",
+      "key": "Проверить, живы ли сайты",
+      "ru": "Проверить, живы ли сайты",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Each part says hello from its computer",
+      "key": "Каждая часть — привет со своего компьютера",
+      "ru": "Каждая часть — привет со своего компьютера",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Fill in the list: one item per line",
+      "key": "Впишите список: по строке на элемент",
+      "ru": "Впишите список: по строке на элемент",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "\"{n}\": {p} parts, {q} at a time",
+      "key": "«{n}»: {p} частей, по {q} одновременно",
+      "ru": "«{n}»: {p} частей, по {q} одновременно",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "by themselves",
+      "key": "сами",
+      "ru": "сами",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "with approval",
+      "key": "с одобрением",
+      "ru": "с одобрением",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The AI does everything itself, without asking.",
+      "key": "ИИ делает всё сам, без вопросов.",
+      "ru": "ИИ делает всё сам, без вопросов.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The AI asks before every step.",
+      "key": "ИИ спрашивает перед каждым шагом.",
+      "ru": "ИИ спрашивает перед каждым шагом.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The AI asks only before risky steps (deleting, installing, secrets).",
+      "key": "ИИ спрашивает только перед рискованными шагами (удаление, установка, секреты).",
+      "ru": "ИИ спрашивает только перед рискованными шагами (удаление, установка, секреты).",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Safe steps by itself, risky ones with your approval.",
+      "key": "Безопасное — само, рискованное — с вашего одобрения.",
+      "ru": "Безопасное — само, рискованное — с вашего одобрения.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The AI asks before risky steps.",
+      "key": "ИИ спрашивает перед рискованными шагами.",
+      "ru": "ИИ спрашивает перед рискованными шагами.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "all by itself",
+      "key": "всё само",
+      "ru": "всё само",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "every step",
+      "key": "каждый шаг",
+      "ru": "каждый шаг",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "risky ones",
+      "key": "рискованные",
+      "ru": "рискованные",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Updates",
       "key": "Обновление",
       "ru": "Обновление",
@@ -6484,6 +7072,13 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "🧩 \"{1}\": {2} parts, {3} at a time over the farm's computers. Progress: /jobs · result: /result {4}",
+      "key": "🧩 \"{1}\": {2} parts, {3} at a time over the farm's computers. Progress: /jobs · result: /result {4}",
+      "ru": "🧩 «{1}»: {2} частей, по {3} одновременно на компьютерах фермы. Ход: /jobs · результат: /result {4}",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "(exit {1}: the command did not start — a farm-side start error, not the command's; update the farm)",
       "key": "(exit {1}: the command did not start — a farm-side start error, not the command's; update the farm)",
       "ru": "(exit {1}: команда не запустилась — ошибка запуска на стороне фермы, не самой команды; обнови ферму)",
@@ -6641,6 +7236,20 @@
       "en": "main",
       "key": "main",
       "ru": "главный",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "No computations. Start one: /split command",
+      "key": "No computations. Start one: /split command",
+      "ru": "Вычислений нет. Начать: /split команда",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🧩 Computations (parts: done / total · running · failed):",
+      "key": "🧩 Computations (parts: done / total · running · failed):",
+      "ru": "🧩 Вычисления (части: готово / всего · идут · ошибки):",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -6886,6 +7495,69 @@
       "en": "Show a window's screen: /programs id",
       "key": "Show a window's screen: /programs id",
       "ru": "Показать экран окна: /programs id",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Divide and rule: one big job in parts over every computer of the farm.",
+      "key": "Divide and rule: one big job in parts over every computer of the farm.",
+      "ru": "Разделяй и властвуй: одна большая задача — кусками на все компьютеры фермы.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/split command — the farm splits it (2 parts per computer); the command has $PF_PART (0…) and $PF_PARTS",
+      "key": "/split command — the farm splits it (2 parts per computer); the command has $PF_PART (0…) and $PF_PARTS",
+      "ru": "/split команда — ферма сама делит на части (по 2 на компьютер); в команде есть $PF_PART (0…) и $PF_PARTS",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/split 8 command — exactly 8 parts",
+      "key": "/split 8 command — exactly 8 parts",
+      "ru": "/split 8 команда — ровно 8 частей",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/split range=1-1000000 command — numbers shared out: $PF_FROM…$PF_TO",
+      "key": "/split range=1-1000000 command — numbers shared out: $PF_FROM…$PF_TO",
+      "ru": "/split range=1-1000000 команда — числа поровну: $PF_FROM…$PF_TO",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/split items=192.168.1.1,192.168.1.2,192.168.1.3 command — a list shared out: the file $PF_ITEMS with this part's lines",
+      "key": "/split items=192.168.1.1,192.168.1.2,192.168.1.3 command — a list shared out: the file $PF_ITEMS with this part's lines",
+      "ru": "/split items=192.168.1.1,192.168.1.2,192.168.1.3 команда — список поровну: файл $PF_ITEMS со своими строками",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/split image=instrumentisto/nmap items=… nmap -sV $(cat $PF_ITEMS) — your own program (a container image)",
+      "key": "/split image=instrumentisto/nmap items=… nmap -sV $(cat $PF_ITEMS) — your own program (a container image)",
+      "ru": "/split image=instrumentisto/nmap items=… nmap -sV $(cat $PF_ITEMS) — своя программа (образ контейнера)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Progress: /jobs · everything together: /result name",
+      "key": "Progress: /jobs · everything together: /result name",
+      "ru": "Ход: /jobs · всё вместе: /result имя",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "No output yet: the parts have not started.",
+      "key": "No output yet: the parts have not started.",
+      "ru": "Вывода пока нет: части ещё не начали работу.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Example: /result split-ab12cd (names: /jobs)",
+      "key": "Example: /result split-ab12cd (names: /jobs)",
+      "ru": "Пример: /result split-ab12cd (имена — /jobs)",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -7142,6 +7814,20 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "Split a big job over every computer: /split command",
+      "key": "Split a big job over every computer: /split command",
+      "ru": "Разделить большую задачу по всем компьютерам: /split команда",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Computations: progress by parts",
+      "key": "Computations: progress by parts",
+      "ru": "Вычисления: ход по частям",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "A short name for a computer: /name long short",
       "key": "A short name for a computer: /name long short",
       "ru": "Короткое имя компьютеру: /name длинное короткое",
@@ -7376,6 +8062,13 @@
       "en": "❔ Help",
       "key": "❔ Help",
       "ru": "❔ Помощь",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "give the command each part runs",
+      "key": "give the command each part runs",
+      "ru": "",
       "text": "",
       "where": "tgcmd.rs"
     }

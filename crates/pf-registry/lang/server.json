@@ -1145,6 +1145,11 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "🧩 \"{1}\": {2} parts, {3} at a time over the farm's computers. Progress: /jobs · result: /result {4}",
+  "ru": "🧩 «{1}»: {2} частей, по {3} одновременно на компьютерах фермы. Ход: /jobs · результат: /result {4}",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "(exit {1}: the command did not start — a farm-side start error, not the command's; update the farm)",
   "ru": "(exit {1}: команда не запустилась — ошибка запуска на стороне фермы, не самой команды; обнови ферму)",
   "where": "tgcmd.rs"
@@ -1257,6 +1262,16 @@
  {
   "en": "main",
   "ru": "главный",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "No computations. Start one: /split command",
+  "ru": "Вычислений нет. Начать: /split команда",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🧩 Computations (parts: done / total · running · failed):",
+  "ru": "🧩 Вычисления (части: готово / всего · идут · ошибки):",
   "where": "tgcmd.rs"
  },
  {
@@ -1432,6 +1447,51 @@
  {
   "en": "Show a window's screen: /programs id",
   "ru": "Показать экран окна: /programs id",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Divide and rule: one big job in parts over every computer of the farm.",
+  "ru": "Разделяй и властвуй: одна большая задача — кусками на все компьютеры фермы.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/split command — the farm splits it (2 parts per computer); the command has $PF_PART (0…) and $PF_PARTS",
+  "ru": "/split команда — ферма сама делит на части (по 2 на компьютер); в команде есть $PF_PART (0…) и $PF_PARTS",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/split 8 command — exactly 8 parts",
+  "ru": "/split 8 команда — ровно 8 частей",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/split range=1-1000000 command — numbers shared out: $PF_FROM…$PF_TO",
+  "ru": "/split range=1-1000000 команда — числа поровну: $PF_FROM…$PF_TO",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/split items=192.168.1.1,192.168.1.2,192.168.1.3 command — a list shared out: the file $PF_ITEMS with this part's lines",
+  "ru": "/split items=192.168.1.1,192.168.1.2,192.168.1.3 команда — список поровну: файл $PF_ITEMS со своими строками",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/split image=instrumentisto/nmap items=… nmap -sV $(cat $PF_ITEMS) — your own program (a container image)",
+  "ru": "/split image=instrumentisto/nmap items=… nmap -sV $(cat $PF_ITEMS) — своя программа (образ контейнера)",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Progress: /jobs · everything together: /result name",
+  "ru": "Ход: /jobs · всё вместе: /result имя",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "No output yet: the parts have not started.",
+  "ru": "Вывода пока нет: части ещё не начали работу.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Example: /result split-ab12cd (names: /jobs)",
+  "ru": "Пример: /result split-ab12cd (имена — /jobs)",
   "where": "tgcmd.rs"
  },
  {
@@ -1615,6 +1675,16 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "Split a big job over every computer: /split command",
+  "ru": "Разделить большую задачу по всем компьютерам: /split команда",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Computations: progress by parts",
+  "ru": "Вычисления: ход по частям",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "A short name for a computer: /name long short",
   "ru": "Короткое имя компьютеру: /name длинное короткое",
   "where": "tgcmd.rs"
@@ -1782,6 +1852,11 @@
  {
   "en": "❔ Help",
   "ru": "❔ Помощь",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "give the command each part runs",
+  "ru": "",
   "where": "tgcmd.rs"
  }
 ]

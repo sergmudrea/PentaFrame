@@ -20,6 +20,7 @@ Contents:
 15. [Files and folders](#15-files-and-folders)
 16. [Repository layout](#16-repository-layout)
 17. [Languages and the pf command](#17-languages-and-the-pf-command)
+18. [Options and divide and rule](#18-options-and-divide-and-rule)
 
 ---
 
@@ -124,7 +125,7 @@ At `https://<farm address>:7700` (the VM installer prints it). Sign in with the 
 A card per catalog app (section 8): **Install** (the farm picks the computer; when none has enough memory it installs a light "demo" where it can), **Where** (the farm picks / a given computer), **Run as demo**, **Logs**, **Remove**, the app's link (active once it runs). State: saturated green running, light yellow starting, grey not installed, with the reason when it does not start (disk full, download failed, no fitting computer, crashing).
 
 ### 3.3 Compute
-One-off jobs on the farm (container + command): create, view, delete.
+Divide and rule: one big job cut into parts over every computer (section 18). The form: what to split (a list / a range of numbers / N equal parts), how many parts (the farm decides: 2 per computer, or a number), the program (container image), the command, four ready examples; **Result** shows every part's output in order with the computer it ran on. **Delete** stops it.
 
 ### 3.4 Devices
 External devices (printer, NAS, camera…) by name and address; **USB over the network** from one computer to another.
@@ -137,6 +138,9 @@ Everything sent from the panel and Telegram with the answers (11.3): search, cha
 
 ### 3.7 Settings
 **Who works** (worker, verifier, fallback: service and model; step approval: dangerous only / all / never; step limit), **Connected AIs** (+ Add AI, ↻ all models, ⬇ download into the farm), **MCP tools** (about 30 ready or "other"), **Voice messages** (speech-to-text address, key, model), **Updates** (last check, version, Update now, update log), **Panel sign-in** (2FA with a QR for Google Authenticator, Aegis…), **Farm** (joining: trusted / checked; app data storage; how to connect a Linux computer and Windows/macOS, with the commands).
+
+### 3.7b Options
+What the farm does by itself and what is on, in one place (section 18): switches for autosleep (with minutes), splitting by default, light install, automatic updates; joining (trusted / checked); the state of 2FA, VPN, email, Telegram, the AI, step approval, languages and storage, each with **Change**.
 
 ### 3.8 Farm (bottom of the menu)
 - **Tiles**, one per computer: `@name`, state, threads, memory, disk, load, its apps (✅/⏳), its program windows (🪟 to open), RustDesk ID, "full mode" on Windows.
@@ -208,6 +212,8 @@ Connect: Console → Where else to talk → Connect a bot (token from @BotFather
 | `/key key` | The DeepSeek key (main AI); the bot deletes the message. |
 | `/mcp`, `/mcps`, `/delmcp name` | MCP tools: connect step by step / list / remove. |
 | `/devices`, `/access`, `/settings` | Devices, access (VPN, email), settings. |
+| `/split [N] [items=a,b] [range=1-1000] [image=…] command` | One big job in parts over every computer 🔐 (section 18). `/split` alone explains. |
+| `/jobs`, `/result name` | Computations: parts done / running / failed; every part's output together. |
 | `/update` | Update the farm. |
 | `/lang ru` / `/lang en` (any two-letter code) | Bot language. |
 | `/new`, `/stop` | New AI conversation / stop the task. |
@@ -224,7 +230,7 @@ Connect: Console → Where else to talk → Connect a bot (token from @BotFather
 - **Step approval:** dangerous only (default: deleting, formatting, rebooting, network…), all, or never. The step limit stops runaway tasks.
 - **Ready services:** DeepSeek, OpenAI, Anthropic, Gemini, OpenRouter, Groq, Mistral, xAI, Together, Perplexity, Qwen, Kimi, Z.ai, Fireworks, Cerebras, SambaNova, DeepInfra, NVIDIA NIM, Cohere, Novita; at home: Ollama, LM Studio, llama.cpp, vLLM, LocalAI, Jan. Each has 3–5 models marked fast, smart, for code, reasons, searches the web; ↻ all models loads the service's list with your key.
 - **Models for the farm's own AI:** 20 Ollama models and Hugging Face GGUFs (`hf.co/…`) with the memory each needs; ⬇ download into the farm.
-- **Assistant tools:** run a command on a computer, read/write files, install/remove apps, program windows (`program_start/list/output/input/stop`), MCP tools.
+- **Assistant tools:** run a command on a computer, read/write files, install/remove apps, program windows (`program_start/list/output/input/stop`), splitting a big job over the farm (`split_job`, `job_result`), MCP tools.
 - **MCP (about 30 ready):** MuAPI, GitHub, Hugging Face, Stripe, Apify, Context7, DeepWiki, Microsoft Learn, Exa, Home Assistant, Zapier, n8n, filesystem, fetch, git, time, memory, sequential thinking, Playwright, ElevenLabs, Firecrawl, Tavily, Brave, Notion, Supabase, Airtable, Replicate, Perplexity, HexStrike, Kubernetes; "other" takes any address and a key in any form (`Bearer x`, `token=x`, the bare key).
 - **Chat apps:** the farm speaks the OpenAI protocol (`/v1/chat/completions`): Open WebUI, LibreChat, Chatbox connect with a key from the panel.
 
@@ -360,6 +366,8 @@ Everything the panel does: `Authorization: Bearer <admin_token>` (or a session t
 | `GET /api/v1/auth/2fa` · `POST …/setup\|enable\|disable` | Two-factor sign-in. |
 | `GET /api/v1/telegram` · `PUT` | The Telegram bot. |
 | `GET /api/v1/settings` · `PUT …/approval\|storage` | Farm settings. |
+| `GET/PUT /api/v1/options` | Options (section 18): `{autosleep, sleep_after_min, auto_lite, split_by_default, auto_update}`. |
+| `POST /api/v1/jobs` · `GET /api/v1/jobs/{name}/result?tail=` | A computation `{shell, image, items[], range_from, range_to, completions, parallelism, auto}` → `{name, parts, parallel}`; every part's output. |
 | `/api/v1/devices`, `/api/v1/custom-apps`, `/api/v1/jobs`, `/api/v1/chat/keys` | Devices, own apps, compute jobs, chat keys. |
 | `POST /v1/chat/completions`, `GET /v1/models` | Chat with the assistant, OpenAI protocol. |
 | `GET /healthz`, `GET /metrics`, `GET /api/v1/cluster`, `GET /api/v1/leader` | Alive, metrics, cluster, who leads. |
@@ -417,3 +425,35 @@ Everything the panel does: `Authorization: Bearer <admin_token>` (or a session t
 | `pf` | Line by line (`pf>`), Ctrl-D to leave. |
 | `PF_LANG=en pf …` | Answer language (ru, en or a pack's code). |
 | `PF_URL=https://<farm>:7700 PF_TOKEN=<token> pf …` | From another computer. |
+
+---
+
+## 18. Options and divide and rule
+
+**Options** (menu → Options, `GET/PUT /api/v1/options`). Kept in the farm's settings and copied to every control computer.
+
+| Option | Default | What it does |
+|---|---|---|
+| Autosleep for worker computers | off | A worker with no apps, no jobs and no program windows for N minutes (default 30, 5–1440) is drained and powered off; when work cannot find a place (a pod waits for room), the biggest sleeper is woken by Wake-on-LAN (once every 3 minutes at most). A command to a sleeping computer wakes it too ("asleep, sent Wake-on-LAN, send again"). Never sleep: control computers, Windows/macOS hosts and their VMs, laptops, computers without a wired network card. Wake-on-LAN must be on in the BIOS/UEFI. |
+| Split computations over every computer | on | A job with no number of parts given is cut into 2 parts per awake computer (at most the number of list items / numbers, 1000 at most). |
+| Light install when memory is short | on | An app no computer has memory for installs as a demo with small reservations. Off: the install refuses and says why. |
+| Automatic updates | on | Check for a release at every start and nightly. Off: `/etc/pf/no-auto-update` exists; update with Update now or `/update`. |
+
+The rest of the Options page shows what is set elsewhere: joining (trusted / checked), 2FA, VPN, email, Telegram, AI, step approval, languages, storage.
+
+**Divide and rule — one big computation over every computer.** The farm's computers are small, so a big job is cut into parts and every computer takes its share at once (a Kubernetes Indexed Job spread over the computers).
+- Each part runs the command with `sh -c` in a container (default `alpine:3.22`; any image: `instrumentisto/nmap`, `python:3-alpine`, `kalilinux/kali-rolling`…) and knows its share:
+  - `PF_PART` (0…) and `PF_PARTS` — always;
+  - a **list** (hosts, files, URLs; up to 100 000 lines): `$PF_ITEMS` is a file with this part's lines (contiguous chunks);
+  - a **range** of numbers: `$PF_FROM` … `$PF_TO` (not included).
+- What a part prints goes into the joint result: Compute → **Result**, `/result name`, `GET /api/v1/jobs/{name}/result` — the parts in order, each under `===== part N · computer · state =====`.
+- Ways in: the Compute form; `/split` in the console, Telegram (🔐 2FA code) and `pf`; the assistant splits big work itself (`split_job`, then `job_result`).
+
+Examples:
+```
+/split items=192.168.1.1,192.168.1.2,192.168.1.3,192.168.1.4 image=instrumentisto/nmap nmap -sV -T4 $(cat $PF_ITEMS)
+/split range=1-1000001 image=python:3-alpine python3 -c "import os; print(sum(range(int(os.environ['PF_FROM']), int(os.environ['PF_TO']))))"
+/split 8 echo "part $PF_PART of $PF_PARTS on $(hostname)"
+/jobs
+/result split-ab12cd
+```

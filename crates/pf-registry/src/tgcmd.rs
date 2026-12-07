@@ -11,6 +11,8 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("tasks", "Последние задачи", "Recent tasks"),
     ("log", "Журнал: что отправлено и что ответили", "Log: what was sent and the answers"),
     ("translate", "Перевести ферму на другой язык силами ИИ: /translate es", "Translate the farm into another language with the AI: /translate es"),
+    ("split", "Разделить большую задачу по всем компьютерам: /split команда", "Split a big job over every computer: /split command"),
+    ("jobs", "Вычисления: ход по частям", "Computations: progress by parts"),
     ("name", "Короткое имя компьютеру: /name длинное короткое", "A short name for a computer: /name long short"),
     ("programs", "Программы в окнах на компьютерах фермы", "Programs in windows on the farm's computers"),
     ("run", "Запустить программу в окне: /run команда", "Start a program in a window: /run command"),
@@ -190,6 +192,8 @@ pub enum Danger {
     Shell { node: String, command: String },
     /// Start a program in a window (distro: empty, or kali, ubuntu...).
     Run { node: String, distro: String, command: String },
+    /// A computation split over the farm's computers (/split).
+    Split(Box<orchestrator::JobRequest>),
 }
 
 impl Danger {
@@ -203,6 +207,8 @@ impl Danger {
             (Danger::Shell { command, .. }, false) => format!("run \"{command}\""),
             (Danger::Run { command, .. }, true) => format!("запустить в окне «{command}»"),
             (Danger::Run { command, .. }, false) => format!("start \"{command}\" in a window"),
+            (Danger::Split(j), true) => format!("разделить по ферме «{}»", j.shell),
+            (Danger::Split(j), false) => format!("split over the farm \"{}\"", j.shell),
         }
     }
 }
@@ -540,6 +546,38 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
         }
         "recorder" => Some(recorder_cmd(st, &args, ru).await),
         "log" | "history" => plain(history_text(st, &args, ru)),
+        "split" => {
+            let raw = text.trim_start().split_once(char::is_whitespace).map(|x| x.1).unwrap_or("").trim();
+            match parse_split(raw) {
+                Ok(j) => Some(Reply { text: String::new(), secret: false, keyboard: None, danger: Some(Danger::Split(Box::new(j))), open: None }),
+                Err(_) if raw.is_empty() => plain(say(
+                    "Разделяй и властвуй: одна большая задача — кусками на все компьютеры фермы.\n\
+/split команда — ферма сама делит на части (по 2 на компьютер); в команде есть $PF_PART (0…) и $PF_PARTS\n\
+/split 8 команда — ровно 8 частей\n\
+/split range=1-1000000 команда — числа поровну: $PF_FROM…$PF_TO\n\
+/split items=192.168.1.1,192.168.1.2,192.168.1.3 команда — список поровну: файл $PF_ITEMS со своими строками\n\
+/split image=instrumentisto/nmap items=… nmap -sV $(cat $PF_ITEMS) — своя программа (образ контейнера)\n\
+Ход: /jobs · всё вместе: /result имя",
+                    "Divide and rule: one big job in parts over every computer of the farm.\n\
+/split command — the farm splits it (2 parts per computer); the command has $PF_PART (0…) and $PF_PARTS\n\
+/split 8 command — exactly 8 parts\n\
+/split range=1-1000000 command — numbers shared out: $PF_FROM…$PF_TO\n\
+/split items=192.168.1.1,192.168.1.2,192.168.1.3 command — a list shared out: the file $PF_ITEMS with this part's lines\n\
+/split image=instrumentisto/nmap items=… nmap -sV $(cat $PF_ITEMS) — your own program (a container image)\n\
+Progress: /jobs · everything together: /result name",
+                )),
+                Err(e) => plain(format!("⚠️ {e}")),
+            }
+        }
+        "jobs" => plain(jobs_text(st, ru).await),
+        "result" => match args.first() {
+            Some(name) => plain(match st.kube.job_result(name, 200).await {
+                Ok(r) if r.trim().is_empty() => say("Вывода пока нет: части ещё не начали работу.", "No output yet: the parts have not started."),
+                Ok(r) => brain::tail(&r, 3800).to_string(),
+                Err(e) => format!("⚠️ {}", brain::tail(&format!("{e:#}"), 300)),
+            }),
+            None => plain(say("Пример: /result split-ab12cd (имена — /jobs)", "Example: /result split-ab12cd (names: /jobs)")),
+        },
         "translate" => plain(match args.split_first() {
             Some((code, name)) => {
                 let code = code.to_lowercase();
@@ -1360,6 +1398,22 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
                 (Err(e), _) => format!("⚠️ {e}"),
             }
         }
+        Danger::Split(j) => match start_split(st, *j).await {
+            Ok(j) => {
+                if ru {
+                    format!(
+                        "🧩 «{}»: {} частей, по {} одновременно на компьютерах фермы. Ход: /jobs · результат: /result {}",
+                        j.name, j.completions, j.parallelism, j.name
+                    )
+                } else {
+                    format!(
+                        "🧩 \"{}\": {} parts, {} at a time over the farm's computers. Progress: /jobs · result: /result {}",
+                        j.name, j.completions, j.parallelism, j.name
+                    )
+                }
+            }
+            Err(AppError(_, e)) => format!("⚠️ {e}"),
+        },
         Danger::Run { node, distro, command } => match sessions::start_in(st, &node, &distro, &command, "").await {
             Ok(x) => {
                 if ru {
@@ -1501,6 +1555,9 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
+    "split",
+    "jobs",
+    "result",
     "translate",
     "log",
     "history",
@@ -1975,3 +2032,89 @@ mod yes_tests {
 
 /// The console's current folder on each computer ("cd" between lines).
 static CWD: std::sync::LazyLock<Mutex<std::collections::HashMap<String, String>>> = std::sync::LazyLock::new(Default::default);
+
+/// "/split [N] [image=…] [items=a,b,c] [range=1-1000] command".
+pub fn parse_split(raw: &str) -> Result<orchestrator::JobRequest, String> {
+    let mut j = orchestrator::JobRequest {
+        name: String::new(),
+        image: String::new(),
+        command: vec![],
+        completions: 1,
+        parallelism: 1,
+        cpu_millis: 500,
+        mem_mb: 256,
+        min_node_ram_gb: 0,
+        prefer_role: None,
+        shell: String::new(),
+        items: vec![],
+        range_from: 0,
+        range_to: 0,
+        auto: true,
+    };
+    let mut rest = raw.trim();
+    loop {
+        let (w, after) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+        if let Ok(n) = w.parse::<u32>() {
+            j.completions = n.clamp(1, 1000);
+            j.parallelism = n.clamp(1, 100);
+            j.auto = false;
+        } else if let Some(v) = w.strip_prefix("image=") {
+            j.image = v.to_string();
+        } else if let Some(v) = w.strip_prefix("items=") {
+            j.items = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect();
+        } else if let Some(v) = w.strip_prefix("range=") {
+            let (a, b) = v.split_once('-').ok_or("range=from-to, e.g. range=1-1000000")?;
+            j.range_from = a.parse().map_err(|_| "range: numbers, e.g. range=1-1000000")?;
+            j.range_to = b.parse().map_err(|_| "range: numbers, e.g. range=1-1000000")?;
+        } else if let Some(v) = w.strip_prefix("name=") {
+            j.name = v.to_string();
+        } else {
+            break;
+        }
+        rest = after.trim_start();
+    }
+    if rest.is_empty() {
+        return Err("give the command each part runs".into());
+    }
+    j.shell = rest.to_string();
+    Ok(j)
+}
+
+async fn jobs_text(st: &AppState, ru: bool) -> String {
+    let list = st.kube.job_statuses().await.unwrap_or_default();
+    if list.is_empty() {
+        return if ru {
+            "Вычислений нет. Начать: /split команда".into()
+        } else {
+            "No computations. Start one: /split command".into()
+        };
+    }
+    let mut out = vec![if ru {
+        "🧩 Вычисления (части: готово / всего · идут · ошибки):".to_string()
+    } else {
+        "🧩 Computations (parts: done / total · running · failed):".to_string()
+    }];
+    for j in list {
+        let mark = if j.succeeded >= j.completions {
+            "✅"
+        } else if j.failed > 0 {
+            "⚠️"
+        } else {
+            "⏳"
+        };
+        out.push(format!("{mark} {} — {}/{} · {} · {}   /result {}", j.name, j.succeeded, j.completions, j.active, j.failed, j.name));
+    }
+    out.join("\n")
+}
+
+#[cfg(test)]
+mod split_tests {
+    #[test]
+    fn split_lines_parse() {
+        let j = super::parse_split("range=1-1000 image=python:3-alpine python3 -c 'print(1)'").unwrap();
+        assert_eq!((j.range_from, j.range_to, j.image.as_str(), j.shell.as_str(), j.auto), (1, 1000, "python:3-alpine", "python3 -c 'print(1)'", true));
+        let j = super::parse_split("8 items=a,b,c echo $PF_ITEMS").unwrap();
+        assert_eq!((j.completions, j.items.len(), j.auto), (8, 3, false));
+        assert!(super::parse_split("").is_err());
+    }
+}

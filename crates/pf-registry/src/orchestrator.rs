@@ -403,7 +403,7 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
 
 // ---------- jobs ----------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct JobRequest {
     pub name: String,
     pub image: String,
@@ -422,6 +422,44 @@ pub struct JobRequest {
     #[serde(default)]
     pub min_node_ram_gb: u32,
     pub prefer_role: Option<String>,
+    /// A command line (run with sh -c) that gets its part of the work in variables:
+    /// PF_PART (0…), PF_PARTS; with `items`: PF_ITEMS — a file with this part's lines;
+    /// with a range: PF_FROM, PF_TO (this part's numbers, PF_TO not included).
+    #[serde(default)]
+    pub shell: String,
+    /// The list to divide (hosts, files, URLs…), one item per part of the work.
+    #[serde(default)]
+    pub items: Vec<String>,
+    /// The numbers to divide: from…to (to not included); both 0: no range.
+    #[serde(default)]
+    pub range_from: i64,
+    #[serde(default)]
+    pub range_to: i64,
+    /// Split over the farm's computers: the farm picks the number of parts.
+    #[serde(default)]
+    pub auto: bool,
+}
+
+/// What every part runs first: works out its share, then the command.
+const SPLIT_PRELUDE: &str = r#"PF_PART=${JOB_COMPLETION_INDEX:-0}; export PF_PART
+if [ -f /pf/items.txt ]; then t=$(wc -l < /pf/items.txt); c=$(( (t + PF_PARTS - 1) / PF_PARTS )); awk -v a=$((PF_PART * c)) -v b=$(((PF_PART + 1) * c)) 'NR>a && NR<=b' /pf/items.txt > /tmp/pf-items.txt; PF_ITEMS=/tmp/pf-items.txt; export PF_ITEMS; fi
+if [ -n "${PF_RANGE_TO:-}" ]; then s=$((PF_RANGE_TO - PF_RANGE_FROM)); c=$(( (s + PF_PARTS - 1) / PF_PARTS )); PF_FROM=$((PF_RANGE_FROM + PF_PART * c)); PF_TO=$((PF_FROM + c)); [ $PF_TO -gt $PF_RANGE_TO ] && PF_TO=$PF_RANGE_TO; export PF_FROM PF_TO; fi
+echo "[part $((PF_PART + 1)) of $PF_PARTS on $(hostname)]"
+"#;
+
+/// The number of parts for `workers` computers: two each (fast ones take more), never
+/// more than the items or numbers there are.
+pub fn auto_parts(j: &JobRequest, workers: u32) -> (u32, u32) {
+    let w = workers.clamp(1, 100);
+    let mut parts = w * 2;
+    if !j.items.is_empty() {
+        parts = parts.min(j.items.len() as u32);
+    }
+    if j.range_to > j.range_from {
+        parts = parts.min((j.range_to - j.range_from).min(1000) as u32);
+    }
+    let parts = parts.clamp(1, 1000);
+    (parts, w.min(parts))
 }
 
 fn one() -> u32 {
@@ -452,8 +490,17 @@ pub fn validate_job(j: &JobRequest) -> Result<()> {
     if !(10..=64_000).contains(&j.cpu_millis) || !(16..=262_144).contains(&j.mem_mb) {
         bail!("cpu_millis 10..64000, mem_mb 16..262144");
     }
-    if j.command.len() > 64 || j.command.iter().any(|a| a.len() > 4096) {
+    if j.command.len() > 64 || j.command.iter().any(|a| a.len() > 4096) || j.shell.len() > 16_000 {
         bail!("command too long");
+    }
+    if j.items.len() > 100_000 || j.items.iter().map(|i| i.len() + 1).sum::<usize>() > 900_000 {
+        bail!("the list is too big (up to 100 000 lines, 900 KB)");
+    }
+    if j.items.iter().any(|i| i.contains('\n')) {
+        bail!("one item per line");
+    }
+    if j.range_to < j.range_from {
+        bail!("range: from must not be bigger than to");
     }
     Ok(())
 }
@@ -467,10 +514,30 @@ pub fn job_manifests(j: &JobRequest) -> Vec<Value> {
             "limits":   { "memory": format!("{}Mi", j.mem_mb) }
         }
     });
-    if !j.command.is_empty() {
+    if !j.shell.is_empty() {
+        container["command"] = json!(["sh", "-c", format!("{SPLIT_PRELUDE}{}", j.shell)]);
+    } else if !j.command.is_empty() {
         container["command"] = json!(j.command);
     }
+    let mut env = vec![json!({"name": "PF_PARTS", "value": j.completions.to_string()})];
+    if j.range_to > j.range_from {
+        env.push(json!({"name": "PF_RANGE_FROM", "value": j.range_from.to_string()}));
+        env.push(json!({"name": "PF_RANGE_TO", "value": j.range_to.to_string()}));
+    }
+    container["env"] = json!(env);
     let labels = json!({ "pf/managed": "true", "pf/job": j.name });
+    let mut volumes = vec![];
+    let mut extra = vec![];
+    if !j.items.is_empty() {
+        let cm = format!("pfjob-{}", j.name);
+        extra.push(json!({
+            "apiVersion": "v1", "kind": "ConfigMap",
+            "metadata": { "name": cm, "namespace": JOBS_NS, "labels": labels },
+            "data": { "items.txt": format!("{}\n", j.items.join("\n")) }
+        }));
+        volumes.push(json!({"name": "pf-items", "configMap": {"name": cm}}));
+        container["volumeMounts"] = json!([{"name": "pf-items", "mountPath": "/pf", "readOnly": true}]);
+    }
     let job = json!({
         "apiVersion": "batch/v1",
         "kind": "Job",
@@ -494,12 +561,16 @@ pub fn job_manifests(j: &JobRequest) -> Vec<Value> {
                         "whenUnsatisfiable": "ScheduleAnyway",
                         "labelSelector": { "matchLabels": { "pf/job": j.name } }
                     }],
-                    "containers": [container]
+                    "containers": [container],
+                    "volumes": volumes
                 }
             }
         }
     });
-    vec![namespace(JOBS_NS), job]
+    let mut out = vec![namespace(JOBS_NS)];
+    out.extend(extra);
+    out.push(job);
+    out
 }
 
 // ---------- kubectl ----------
@@ -758,7 +829,40 @@ impl Kube {
             return Ok(());
         }
         self.kubectl(&["delete", "-n", JOBS_NS, "job", name, "--ignore-not-found", "--cascade=foreground"], None).await?;
+        let _ = self.kubectl(&["delete", "-n", JOBS_NS, "configmap", &format!("pfjob-{name}"), "--ignore-not-found"], None).await;
         Ok(())
+    }
+
+    /// Every part's output, in order, each under a header saying where it ran.
+    pub async fn job_result(&self, name: &str, tail: u32) -> Result<String> {
+        if self.dry_run() {
+            return Ok(String::new());
+        }
+        let v: Value = serde_json::from_str(&self.kubectl(&["get", "pods", "-n", JOBS_NS, "-l", &format!("pf/job={name}"), "-o", "json"], None).await?)?;
+        // One pod per part: the one that succeeded, else the newest try.
+        let mut best: std::collections::BTreeMap<u64, Value> = Default::default();
+        for p in v["items"].as_array().into_iter().flatten() {
+            let idx: u64 = p["metadata"]["annotations"]["batch.kubernetes.io/job-completion-index"].as_str().and_then(|x| x.parse().ok()).unwrap_or(0);
+            let ok = p["status"]["phase"] == "Succeeded";
+            let newer =
+                |a: &Value, b: &Value| a["metadata"]["creationTimestamp"].as_str().unwrap_or("") > b["metadata"]["creationTimestamp"].as_str().unwrap_or("");
+            let keep = match best.get(&idx) {
+                None => true,
+                Some(cur) => (ok && cur["status"]["phase"] != "Succeeded") || (cur["status"]["phase"] != "Succeeded" && newer(p, cur)),
+            };
+            if keep {
+                best.insert(idx, p.clone());
+            }
+        }
+        let mut out = String::new();
+        for (idx, p) in &best {
+            let pod = p["metadata"]["name"].as_str().unwrap_or("");
+            let node = p["spec"]["nodeName"].as_str().unwrap_or("?");
+            let phase = p["status"]["phase"].as_str().unwrap_or("?");
+            let logs = self.kubectl(&["logs", "-n", JOBS_NS, pod, &format!("--tail={tail}")], None).await.unwrap_or_else(|e| format!("(no output yet: {e:#})"));
+            out.push_str(&format!("===== part {} · {node} · {phase} =====\n{}\n", idx + 1, logs.trim_end()));
+        }
+        Ok(out)
     }
 
     pub async fn app_statuses(&self, catalog: &[App]) -> Result<Vec<AppStatus>> {
@@ -826,6 +930,41 @@ impl Kube {
         }
         self.kubectl(&["uncordon", name], None).await?;
         Ok(())
+    }
+
+    /// Running or starting pods of apps and computations, per node (for autosleep).
+    pub async fn pods_per_node(&self) -> Result<std::collections::HashMap<String, usize>> {
+        let mut m = std::collections::HashMap::new();
+        for ns in [APPS_NS, JOBS_NS] {
+            let v: Value =
+                serde_json::from_str(&self.kubectl(&["get", "pods", "-n", ns, "-o", "json"], None).await.unwrap_or_else(|_| "{\"items\":[]}".into()))?;
+            for p in v["items"].as_array().into_iter().flatten() {
+                let phase = p["status"]["phase"].as_str().unwrap_or("");
+                if phase == "Succeeded" || phase == "Failed" {
+                    continue;
+                }
+                if let Some(n) = p["spec"]["nodeName"].as_str() {
+                    *m.entry(n.to_string()).or_insert(0) += 1;
+                }
+            }
+        }
+        Ok(m)
+    }
+
+    /// Apps and computations waiting because no computer has room.
+    pub async fn unschedulable_pods(&self) -> Result<usize> {
+        let mut n = 0;
+        for ns in [APPS_NS, JOBS_NS] {
+            let v: Value =
+                serde_json::from_str(&self.kubectl(&["get", "pods", "-n", ns, "-o", "json"], None).await.unwrap_or_else(|_| "{\"items\":[]}".into()))?;
+            n += v["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|p| p["status"]["conditions"].as_array().into_iter().flatten().any(|c| c["type"] == "PodScheduled" && c["reason"] == "Unschedulable"))
+                .count();
+        }
+        Ok(n)
     }
 
     pub async fn job_statuses(&self) -> Result<Vec<JobStatus>> {
@@ -946,12 +1085,44 @@ mod tests {
             mem_mb: 256,
             min_node_ram_gb: 0,
             prefer_role: None,
+            ..Default::default()
         };
         assert!(validate_job(&j).is_ok());
         j.name = "Bad Name".into();
         assert!(validate_job(&j).is_err());
         j.name = "x".into();
         j.image = "alpine\nkind: Secret".into();
+        assert!(validate_job(&j).is_err());
+    }
+
+    #[test]
+    fn split_job_shares_items_and_ranges() {
+        let mut j = JobRequest {
+            name: "scan".into(),
+            image: "instrumentisto/nmap".into(),
+            shell: "nmap $(cat $PF_ITEMS)".into(),
+            items: (1..=10).map(|i| format!("10.0.0.{i}")).collect(),
+            cpu_millis: 500,
+            mem_mb: 256,
+            auto: true,
+            ..Default::default()
+        };
+        let (p, q) = auto_parts(&j, 3);
+        assert_eq!((p, q), (6, 3));
+        j.completions = p;
+        j.parallelism = q;
+        assert!(validate_job(&j).is_ok());
+        let m = job_manifests(&j);
+        assert!(m.iter().any(|x| x["kind"] == "ConfigMap" && x["data"]["items.txt"].as_str().unwrap().lines().count() == 10));
+        let job = m.iter().find(|x| x["kind"] == "Job").unwrap();
+        assert_eq!(job["spec"]["completions"], 6);
+        assert_eq!(job["spec"]["template"]["spec"]["containers"][0]["command"][0], "sh");
+        // Few items: no more parts than items.
+        j.items = vec!["a".into(), "b".into()];
+        assert_eq!(auto_parts(&j, 5).0, 2);
+        j.items.clear();
+        j.range_from = 10;
+        j.range_to = 5;
         assert!(validate_job(&j).is_err());
     }
 
@@ -967,6 +1138,7 @@ mod tests {
             mem_mb: 256,
             min_node_ram_gb: 0,
             prefer_role: Some("compute".into()),
+            ..Default::default()
         };
         let m = job_manifests(&j);
         assert_eq!(m[1]["spec"]["completionMode"], "Indexed");

@@ -1071,6 +1071,11 @@ async fn reinstall_node(State(st): State<Shared>, Path(id): Path<String>, header
 /// Moves the node's work elsewhere, then tells it to power off.
 async fn sleep_node(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
+    do_sleep(&st, &id).await
+}
+
+async fn do_sleep(st: &AppState, id: &str) -> Result<StatusCode, AppError> {
+    let id = id.to_string();
     let node = st.db.lock().unwrap().by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
     if node.status != NodeStatus::Active {
         return Err(err(StatusCode::CONFLICT, "only an active node can be put to sleep"));
@@ -1114,7 +1119,11 @@ fn magic_packet(mac: &str) -> Option<Vec<u8>> {
 
 async fn wake_node(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
-    let node = st.db.lock().unwrap().by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
+    do_wake(&st, &id).await
+}
+
+async fn do_wake(st: &AppState, id: &str) -> Result<StatusCode, AppError> {
+    let node = st.db.lock().unwrap().by_id(id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
     let sock = tokio::net::UdpSocket::bind("0.0.0.0:0").await.map_err(|e| AppError::from(anyhow::Error::from(e)))?;
     sock.set_broadcast(true).map_err(|e| AppError::from(anyhow::Error::from(e)))?;
     let mut targets = vec!["255.255.255.255:9".to_string()];
@@ -1354,7 +1363,17 @@ async fn install_app_named(st: &Shared, name: &str, lite: bool, node: &str) -> R
     }
     app.pin_node = node.to_string();
     let biggest = active.iter().map(|n| n.passport.ram_gb()).max().unwrap_or(0);
-    let lite = lite || (biggest > 0 && biggest < app.min_node_ram_gb as u64);
+    let auto_lite = st.settings.read().unwrap().options.auto_lite;
+    if !lite && !auto_lite && biggest > 0 && biggest < app.min_node_ram_gb as u64 {
+        return Err(err(
+            StatusCode::CONFLICT,
+            &format!(
+                "{} needs a computer with {} GB of memory; the biggest has {biggest} GB. Install it as a demo, or switch on \"light install\" in Options",
+                app.name, app.min_node_ram_gb
+            ),
+        ));
+    }
+    let lite = lite || (auto_lite && biggest > 0 && biggest < app.min_node_ram_gb as u64);
     if lite {
         tracing::info!(app = %app.name, biggest, wants = app.min_node_ram_gb, "installing with small reservations (demo)");
     }
@@ -1413,12 +1432,47 @@ async fn list_jobs(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Ve
     Ok(Json(st.kube.job_statuses().await.map_err(kube_error)?))
 }
 
-async fn create_job(State(st): State<Shared>, headers: HeaderMap, Json(j): Json<orchestrator::JobRequest>) -> Result<StatusCode, AppError> {
+async fn create_job(State(st): State<Shared>, headers: HeaderMap, Json(j): Json<orchestrator::JobRequest>) -> ApiResult<serde_json::Value> {
     require_admin(&st, &headers)?;
+    let j = start_split(&st, j).await?;
+    Ok(Json(serde_json::json!({ "name": j.name, "parts": j.completions, "parallel": j.parallelism })))
+}
+
+/// Divide and rule: a computation split into parts over the farm's computers. With `auto`
+/// (or the Options default and no count given) the farm picks the parts: two per computer.
+async fn start_split(st: &AppState, mut j: orchestrator::JobRequest) -> Result<orchestrator::JobRequest, AppError> {
+    if j.name.trim().is_empty() {
+        j.name = format!("split-{}", random_hex(3));
+    }
+    if j.image.trim().is_empty() {
+        j.image = "docker.io/library/alpine:3.22".into();
+    }
+    let workers = st.db.lock().unwrap().list()?.iter().filter(|n| n.status == NodeStatus::Active && n.host.is_none() && !n.asleep).count() as u32;
+    if j.auto || (j.completions <= 1 && st.settings.read().unwrap().options.split_by_default && (!j.shell.is_empty())) {
+        let (parts, par) = orchestrator::auto_parts(&j, workers);
+        j.completions = parts;
+        j.parallelism = par;
+    }
+    j.parallelism = j.parallelism.clamp(1, j.completions.max(1));
     orchestrator::validate_job(&j).map_err(bad_request)?;
     st.kube.run_job(&j).await.map_err(kube_error)?;
-    tracing::info!(job = %j.name, pieces = j.completions, parallel = j.parallelism, "job started");
-    Ok(StatusCode::CREATED)
+    tracing::info!(job = %j.name, parts = j.completions, parallel = j.parallelism, workers, "computation started, split over the farm");
+    Ok(j)
+}
+
+#[derive(Deserialize)]
+struct ResultQuery {
+    #[serde(default)]
+    tail: Option<u32>,
+}
+
+/// All parts' output, in order (plain text).
+async fn job_result(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap, Query(q): Query<ResultQuery>) -> Result<String, AppError> {
+    require_admin(&st, &headers)?;
+    if !orchestrator::valid_k8s_name(&name) {
+        return Err(err(StatusCode::BAD_REQUEST, "bad job name"));
+    }
+    st.kube.job_result(&name, q.tail.unwrap_or(2000).clamp(10, 100_000)).await.map_err(kube_error)
 }
 
 async fn delete_job(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
@@ -2114,6 +2168,19 @@ async fn brain_exec(st: &AppState, node: Option<&str>, script: &str, stdin: Opti
     };
     let resolved = resolve_node(st, n);
     let n = resolved.as_str();
+    // A sleeping computer: wake it, the command goes when it is back.
+    let sleeping = st.db.lock().unwrap().list().ok().and_then(|l| l.into_iter().find(|x| x.name == n && x.asleep));
+    if let Some(z) = sleeping {
+        let woke = do_wake(st, &z.node_id).await.is_ok();
+        return (
+            -1,
+            if woke {
+                format!("{n} was asleep: Wake-on-LAN sent, it is back in a minute or two; send the command again then")
+            } else {
+                format!("{n} is asleep and could not be woken (no MAC address?)")
+            },
+        );
+    }
     let host = st.db.lock().unwrap().list().ok().and_then(|l| l.into_iter().find(|x| x.name == n && x.status == NodeStatus::Active && x.host.is_some()));
     if let Some(h) = host {
         if stdin.is_some() {
@@ -2360,6 +2427,52 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
                         risky,
                     );
                     out
+                }
+                "split_job" => {
+                    let cmd = args["command"].as_str().unwrap_or("");
+                    let parts = args["parts"].as_u64().unwrap_or(0) as u32;
+                    let j = orchestrator::JobRequest {
+                        name: String::new(),
+                        image: args["image"].as_str().unwrap_or("").to_string(),
+                        command: vec![],
+                        completions: parts.max(1),
+                        parallelism: parts.clamp(1, 100),
+                        cpu_millis: 500,
+                        mem_mb: 256,
+                        min_node_ram_gb: 0,
+                        prefer_role: None,
+                        shell: cmd.to_string(),
+                        items: args["items"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default(),
+                        range_from: args["range_from"].as_i64().unwrap_or(0),
+                        range_to: args["range_to"].as_i64().unwrap_or(0),
+                        auto: parts == 0,
+                    };
+                    let r = start_split(st, j).await;
+                    let out = match &r {
+                        Ok(j) => format!("started split job {}: {} parts, {} at a time; follow it with job_result", j.name, j.completions, j.parallelism),
+                        Err(AppError(_, e)) => format!("error: {e}"),
+                    };
+                    brain_step(&mut t, "shell", &format!("🧩 {cmd}"), args["purpose"].as_str().unwrap_or(""), Some(if r.is_ok() { 0 } else { 1 }), &out, risky);
+                    out
+                }
+                "job_result" => {
+                    let name = args["name"].as_str().unwrap_or("");
+                    let status = st.kube.job_statuses().await.unwrap_or_default().into_iter().find(|j| j.name == name);
+                    match status {
+                        None => format!("no computation named {name}"),
+                        Some(s) => {
+                            let tail = args["tail"].as_u64().unwrap_or(200).clamp(10, 5000) as u32;
+                            let out = st.kube.job_result(name, tail).await.unwrap_or_else(|e| format!("{e:#}"));
+                            format!(
+                                "{name}: {}/{} parts done, {} running, {} failed\n{}",
+                                s.succeeded,
+                                s.completions,
+                                s.active,
+                                s.failed,
+                                brain::tail(&out, 12_000)
+                            )
+                        }
+                    }
                 }
                 "program_list" => {
                     let list = sessions::list(st).await;
@@ -2921,6 +3034,126 @@ async fn recorder_watch(st: Shared) {
     }
 }
 
+// ---------- options: what the farm does by itself ----------
+
+const NO_AUTO_UPDATE: &str = "/etc/pf/no-auto-update";
+
+async fn get_options(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let s = st.settings.read().unwrap().clone();
+    let rc = st.remote_cfg();
+    Ok(Json(serde_json::json!({
+        "options": s.options,
+        "auto_update": !std::path::Path::new(NO_AUTO_UPDATE).exists(),
+        "approval": settings::approval_str(st.approval()),
+        "storage": match st.storage() { orchestrator::Storage::Local => "local", orchestrator::Storage::Nfs { .. } => "nfs" },
+        "notify": s.notify.as_ref().is_some_and(|n| !n.email.is_empty()),
+        "vpn": rc.as_ref().is_some_and(|c| remote::server_public(c).is_some()),
+        "twofa": st.totp_secret().is_some(),
+        "telegram": s.telegram.as_ref().is_some_and(|t| !t.token.is_empty()),
+        "ai": brain_settings(&st).api_key.len() > 3 || brain_settings(&st).local_only,
+        "step_approval": brain_settings(&st).policy,
+        "languages": lang::list().len(),
+    })))
+}
+
+#[derive(Deserialize)]
+struct OptionsReq {
+    autosleep: Option<bool>,
+    sleep_after_min: Option<u32>,
+    auto_lite: Option<bool>,
+    split_by_default: Option<bool>,
+    auto_update: Option<bool>,
+}
+
+async fn set_options(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<OptionsReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let mut s = st.settings.read().unwrap().clone();
+    let o = &mut s.options;
+    if let Some(v) = r.autosleep {
+        o.autosleep = v;
+    }
+    if let Some(v) = r.sleep_after_min {
+        o.sleep_after_min = v.clamp(5, 1440);
+    }
+    if let Some(v) = r.auto_lite {
+        o.auto_lite = v;
+    }
+    if let Some(v) = r.split_by_default {
+        o.split_by_default = v;
+    }
+    st.save_settings(s)?;
+    if let Some(v) = r.auto_update {
+        if v {
+            let _ = std::fs::remove_file(NO_AUTO_UPDATE);
+        } else {
+            std::fs::write(NO_AUTO_UPDATE, "off from the panel (Options)\n")
+                .map_err(|e| AppError(StatusCode::INTERNAL_SERVER_ERROR, format!("{NO_AUTO_UPDATE}: {e}")))?;
+        }
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Can this computer sleep and be woken? A wired Linux worker of the farm, not a VM,
+/// not a laptop, not where the farm itself runs.
+fn may_sleep(n: &NodeRow) -> bool {
+    let p = &n.passport;
+    let vm = format!("{} {}", p.vendor, p.model).to_lowercase();
+    let wired = p.nics.iter().any(|x| !x.name.starts_with("wl") && !x.name.starts_with("ww") && pxe::normalize_mac(&x.mac).is_some());
+    n.status == NodeStatus::Active
+        && !n.asleep
+        && !n.control_desired
+        && !n.control_actual
+        && n.host.is_none()
+        && n.parent.is_none()
+        && p.form != "laptop"
+        && wired
+        && !["virtualbox", "vmware", "qemu", "kvm", "hyper-v", "virtual machine", "bochs"].iter().any(|v| vm.contains(v))
+}
+
+/// Autosleep (Options): workers with nothing to do for a while power off; when apps or
+/// computations wait for room, the biggest sleeping one is woken by Wake-on-LAN.
+async fn autosleep_loop(st: Shared) {
+    let mut idle_since: std::collections::HashMap<String, u64> = Default::default();
+    let mut last_wake = 0u64;
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
+    loop {
+        tick.tick().await;
+        let opt = st.settings.read().unwrap().options.clone();
+        if !opt.autosleep || !st.election.is_leader() || st.cfg.standalone || st.kube.dry_run() {
+            idle_since.clear();
+            continue;
+        }
+        let rows = st.db.lock().unwrap().list().unwrap_or_default();
+        let busy = st.kube.pods_per_node().await.unwrap_or_default();
+        // Work waiting for room: wake the biggest sleeper (at most one every 3 minutes).
+        if st.kube.unschedulable_pods().await.unwrap_or(0) > 0 && now() > last_wake + 180 {
+            if let Some(z) = rows.iter().filter(|n| n.asleep && n.status == NodeStatus::Active).max_by_key(|n| n.passport.ram_mb) {
+                if do_wake(&st, &z.node_id).await.is_ok() {
+                    last_wake = now();
+                    tracing::info!(node = %z.name, "autosleep: work is waiting, woke a sleeping computer");
+                }
+            }
+        }
+        let windows: std::collections::HashSet<String> = sessions::list(&st).await.into_iter().map(|s| s.node).collect();
+        for n in rows.iter() {
+            let idle = may_sleep(n) && busy.get(&n.name).copied().unwrap_or(0) == 0 && !windows.contains(&n.name);
+            if !idle {
+                idle_since.remove(&n.node_id);
+                continue;
+            }
+            let since = *idle_since.entry(n.node_id.clone()).or_insert_with(now);
+            if now() >= since + opt.sleep_after_min as u64 * 60 {
+                idle_since.remove(&n.node_id);
+                match do_sleep(&st, &n.node_id).await {
+                    Ok(_) => tracing::info!(node = %n.name, minutes = opt.sleep_after_min, "autosleep: idle, powering off"),
+                    Err(AppError(_, e)) => tracing::warn!(node = %n.name, "autosleep: {e}"),
+                }
+            }
+        }
+    }
+}
+
 async fn notify_loop(st: Shared) {
     tokio::time::sleep(std::time::Duration::from_secs(60)).await;
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(300));
@@ -3087,6 +3320,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/apps/{name}/logs", get(app_logs))
         .route("/api/v1/jobs", get(list_jobs).post(create_job))
         .route("/api/v1/jobs/{name}", axum::routing::delete(delete_job))
+        .route("/api/v1/jobs/{name}/result", get(job_result))
         .route("/api/v1/nodes/register", post(register))
         .route("/api/v1/nodes/{id}/ticket", get(ticket))
         .route("/api/v1/join/redeem", post(redeem))
@@ -3138,6 +3372,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/login", post(login))
         .route("/api/v1/update", get(get_update).post(post_update))
         .route("/api/v1/history", get(audit::api))
+        .route("/api/v1/options", get(get_options).put(set_options))
         .route("/api/v1/lang", get(lang::api_list))
         .route("/api/v1/lang/template", get(lang::api_template))
         .route("/api/v1/lang/{code}", get(lang::api_get).put(lang::api_put).delete(lang::api_delete))
@@ -3271,6 +3506,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(telegram::bot_loop(state.clone()));
     tokio::spawn(schedule_loop(state.clone()));
     tokio::spawn(recorder_watch(state.clone()));
+    tokio::spawn(autosleep_loop(state.clone()));
 
     if state.election.ha {
         tokio::spawn(ha_loop(state.clone()));

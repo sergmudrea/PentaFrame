@@ -13,6 +13,36 @@ use serde_json::{json, Value};
 
 pub const EXT_NS: &str = "pf-ext";
 
+/// What the farm does by itself; each one switched in the panel's Options.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FarmOptions {
+    /// Idle worker computers power off and wake by Wake-on-LAN when work comes (off by default).
+    #[serde(default)]
+    pub autosleep: bool,
+    /// Minutes with nothing to do before a worker sleeps.
+    #[serde(default = "thirty")]
+    pub sleep_after_min: u32,
+    /// An app that fits nowhere installs with small reservations instead of waiting.
+    #[serde(default = "yes")]
+    pub auto_lite: bool,
+    /// Big computations are split over every computer by default (Compute, the AI, /split).
+    #[serde(default = "yes")]
+    pub split_by_default: bool,
+}
+
+fn thirty() -> u32 {
+    30
+}
+fn yes() -> bool {
+    true
+}
+
+impl Default for FarmOptions {
+    fn default() -> Self {
+        Self { autosleep: false, sleep_after_min: 30, auto_lite: true, split_by_default: true }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Settings {
     /// Two-factor login turned on in the panel (base32); admin.totp_secret in registry.toml wins.
@@ -43,6 +73,9 @@ pub struct Settings {
     /// Short names the owner gave computers ("@laptop" instead of "@pf-virtualbox-15704f"), by node id.
     #[serde(default)]
     pub node_labels: std::collections::BTreeMap<String, String>,
+    /// Farm options switched on and off in the panel (Options).
+    #[serde(default)]
+    pub options: FarmOptions,
     #[serde(default)]
     pub app_secrets: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
     /// Keys for chat apps that talk to the brain over the OpenAI-compatible API.

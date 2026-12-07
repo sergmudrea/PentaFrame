@@ -172,6 +172,14 @@
   .pcs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; } .pcs:empty { display: none; }
   .pcs button { font-size: 12px; padding: 2px 10px; border-radius: 12px; }
   .diskwarn:empty { display: none; }
+  .opt { display: grid; grid-template-columns: 130px 1fr auto; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+  .opt:first-of-type { border-top: 0; } .opt p { margin: 2px 0 0; } .opt[hidden] { display: none; }
+  .switch { position: relative; width: 42px; height: 24px; display: inline-block; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; border-radius: 12px; background: var(--line); transition: .2s; cursor: pointer; }
+  .switch span::before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: .2s; }
+  .switch input:checked + span { background: #13a14b; } .switch input:checked + span::before { transform: translateX(18px); }
+  .switch input:focus-visible + span { outline: 2px solid var(--act); outline-offset: 2px; }
   .langsel { width: auto; padding: 4px 8px; font-size: 13px; background: transparent; }
   a.btn { display: inline-block; border: 1px solid var(--line); border-radius: 6px; padding: 7px 14px; text-decoration: none; color: inherit; }
   .units { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-bottom: 16px; }
@@ -311,6 +319,7 @@
       <a href="#log" data-go="log"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 10h7M9 14h7M9 18h4"/></svg><span class="lbl">Журнал</span></a>
       <a href="#access" data-go="access"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span class="lbl">Доступ</span></a>
       <a href="#settings" data-go="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span class="lbl">Настройки</span></a>
+      <a href="#options" data-go="options"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span class="lbl">Опции</span></a>
       <a href="#farm" data-go="farm" data-farm><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg><span class="lbl">Ферма</span><span class="count" id="cntFarm" hidden></span></a>
     </nav>
     <div class="foot">
@@ -470,21 +479,35 @@
           <thead><tr><th>Задача</th><th>Образ</th><th>Прогресс</th><th>Идут</th><th>Ошибки</th><th></th></tr></thead>
           <tbody id="jobs"></tbody>
         </table></div>
-        <details class="add"><summary>Новая задача</summary>
+        <details class="add" open><summary>Новое вычисление: разделить по ферме</summary>
           <form class="job" id="jobForm">
-            <label class="wide">Название<input name="name" placeholder="render-1" required pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" maxlength="50"></label>
-            <label class="wide">Образ<input name="image" placeholder="alpine:3" required></label>
-            <label>Частей<input name="completions" type="number" min="1" max="1000" value="4"></label>
-            <label>Одновременно<input name="parallelism" type="number" min="1" max="100" value="2"></label>
-            <label class="full">Команда (каждая часть получает свой номер в $JOB_COMPLETION_INDEX)
-              <input name="cmd" class="code" placeholder='echo "часть $JOB_COMPLETION_INDEX на $(hostname)"'></label>
-            <label>CPU, милли<input name="cpu_millis" type="number" min="10" value="500"></label>
-            <label>Память, МБ<input name="mem_mb" type="number" min="16" value="256"></label>
-            <label>Мин. RAM узла, ГБ<input name="min_node_ram_gb" type="number" min="0" value="0"></label>
-            <label>Предпочитать роль<input name="prefer_role" placeholder="compute"></label>
-            <div class="actions"><button class="primary" type="submit">Запустить на ферме</button></div>
+            <p class="note full">Разделяй и властвуй: одна большая задача режется на части, и все компьютеры фермы считают свою часть одновременно. Каждая часть знает свой кусок по переменным: <span class="mono">$PF_PART</span> (0…), <span class="mono">$PF_PARTS</span>, для списка — файл <span class="mono">$PF_ITEMS</span> со своими строками, для чисел — <span class="mono">$PF_FROM</span>…<span class="mono">$PF_TO</span>. <span>Что часть напечатает — попадёт в общий результат.</span></p>
+            <label class="wide">Что делить<select name="split"><option value="items">список: хосты, файлы, адреса — по строке</option><option value="range">диапазон чисел</option><option value="index">просто N одинаковых частей</option></select></label>
+            <label class="wide">На сколько частей<select name="parts"><option value="auto">сама: по всем компьютерам (2 на каждый)</option><option value="n">задать число</option></select></label>
+            <label class="full" data-for="items">Список (по строке на элемент)<textarea name="items" rows="4" class="code" placeholder="192.168.1.1&#10;192.168.1.2&#10;192.168.1.3"></textarea></label>
+            <label data-for="range" hidden>От<input name="range_from" type="number" value="1"></label>
+            <label data-for="range" hidden>До (не включая)<input name="range_to" type="number" value="1000001"></label>
+            <label data-for="n" hidden>Частей<input name="completions" type="number" min="1" max="1000" value="8"></label>
+            <label data-for="n" hidden>Одновременно<input name="parallelism" type="number" min="1" max="100" value="4"></label>
+            <label class="wide">Программа (образ контейнера)<input name="image" placeholder="alpine:3 · instrumentisto/nmap · python:3-alpine" list="imageHints"></label>
+            <datalist id="imageHints"><option value="docker.io/library/alpine:3.22"><option value="instrumentisto/nmap"><option value="python:3-alpine"><option value="kalilinux/kali-rolling"><option value="ffmpeg/ffmpeg"></datalist>
+            <label class="wide">Название (необязательно)<input name="name" placeholder="скан-офиса" pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" maxlength="50"></label>
+            <label class="full">Команда каждой части<textarea name="cmd" rows="2" class="code" required placeholder='nmap -sV $(cat $PF_ITEMS)'></textarea></label>
+            <div class="full chips" id="jobExamples"></div>
+            <details class="full"><summary class="sub">Ресурсы на часть</summary>
+              <div class="row" style="gap:12px;justify-content:flex-start">
+                <label>CPU, милли<input name="cpu_millis" type="number" min="10" value="500"></label>
+                <label>Память, МБ<input name="mem_mb" type="number" min="16" value="256"></label>
+                <label>Мин. RAM узла, ГБ<input name="min_node_ram_gb" type="number" min="0" value="0"></label>
+                <label>Предпочитать роль<input name="prefer_role" placeholder="compute"></label>
+              </div></details>
+            <div class="actions"><button class="primary" type="submit">Разделить и запустить</button></div>
           </form>
         </details>
+        <div class="block" id="jobResultBox" hidden>
+          <div class="block-head"><h2 id="jobResultTitle"></h2><p class="sub">Вывод всех частей по порядку; под каждой — на каком компьютере она считалась.</p></div>
+          <pre class="term" id="jobResult"></pre>
+        </div>
       </div>
     </section>
 
@@ -520,6 +543,11 @@
     </section>
 
     <!-- ================= Access ================= -->
+    <section class="view" data-view="options" hidden>
+      <div class="view-head"><div><h1>Опции фермы</h1><p>Что ферма делает сама и что включено. Переключатели действуют сразу; остальное открывается кнопкой «Изменить».</p></div></div>
+      <div id="optionsBox"></div>
+    </section>
+
     <section class="view" data-view="log" hidden>
       <div class="view-head"><div><h1>Журнал</h1><p>Всё, что отправлено ферме, компьютерам и ИИ — из панели и из Telegram, — и что ответили. Ключи, токены и коды 2FA скрыты.</p></div></div>
       <div class="block">
@@ -921,6 +949,8 @@ const EN = {
   "🌐 Перевести силами ИИ": "🌐 Translate with the AI", "код: es, fr, de, zh…": "code: es, fr, de, zh…", "ИИ переводит…": "the AI is translating…",
   "Подключённый ИИ переведёт всю ферму и сохранит язык на главном компьютере": "The connected AI translates the whole farm and saves the language on the main computer",
   "ИИ допереведёт пустые тексты": "The AI fills in the empty texts", "доперевести ИИ": "finish with AI", "Введите код языка: es, fr, de, zh, pt-br…": "Type a language code: es, fr, de, zh, pt-br…", "Перевод начат": "Translation started",
+  "Опции": "Options", "Опции фермы": "Farm options", "Что ферма делает сама и что включено. Переключатели действуют сразу; остальное открывается кнопкой «Изменить».": "What the farm does by itself and what is on. Switches act at once; the rest opens with Change.", "Автоматика": "Automation", "Автосон рабочих компьютеров": "Autosleep for worker computers", "Рабочий компьютер, которому нечего делать, выключается и будится по Wake-on-LAN, когда приходит работа. Только компьютеры по кабелю, не ВМ и не ноутбуки; управляющие не спят никогда. Wake-on-LAN должен быть включён в BIOS.": "A worker with nothing to do powers off and is woken by Wake-on-LAN when work comes. Wired computers only, not VMs or laptops; control computers never sleep. Wake-on-LAN must be on in the BIOS.", "Засыпать после": "Sleep after", "минут без работы": "minutes without work", "Делить вычисления по всем компьютерам": "Split computations over every computer", "Разделяй и властвуй: большая задача (Вычисления, /split, ассистент) режется на части — по 2 на каждый компьютер, — если число частей не задано.": "Divide and rule: a big job (Compute, /split, the assistant) is cut into parts, 2 per computer, when no number is given.", "Облегчённая установка, если не хватает памяти": "Light install when memory is short", "Приложение, которому ни один компьютер не подходит по памяти, ставится с маленькими запросами (демо), а не ждёт. Выключено — установка откажет и скажет почему.": "An app no computer has memory for installs with small reservations (demo) instead of waiting. Off: the install refuses and says why.", "Автообновление": "Automatic updates", "Ферма проверяет новый релиз при каждом запуске и раз в сутки ночью. Выключено — только кнопкой «Обновить сейчас» или /update.": "The farm checks for a new release at every start and nightly. Off: only with Update now or /update.", "Подключение и доступ": "Joining and access", "Без проверки": "Trusted", "С проверкой": "Checked", "Новые компьютеры": "New computers", "Без проверки — вступают сами (ферма на своём коммутаторе). С проверкой — ждут одобрения с кодом с их экрана.": "Trusted: they join by themselves (the farm on its own switch). Checked: they wait for approval with the code on their screen.", "Двухфакторный вход": "Two-factor sign-in", "Код из приложения при входе в панель; в Telegram опасные действия — только с кодом.": "A code from the app when signing in; in Telegram dangerous actions need a code.", "VPN (WireGuard)": "VPN (WireGuard)", "Доступ к ферме из интернета с телефона и ноутбука.": "Reach the farm from the internet on a phone or laptop.", "Письмо «ферма в сети»": "\"Farm is online\" email", "При включении и раз в сутки — адрес, компьютеры, как войти.": "At start and daily: the address, the computers, how to get in.", "Бот Telegram": "Telegram bot", "Все команды фермы и ассистент в мессенджере.": "Every farm command and the assistant in the messenger.", "Ассистент и данные": "Assistant and data", "ИИ подключён": "AI connected", "Без ИИ работают команды и автоматика; с ИИ — задачи словами.": "Without an AI the commands and automation work; with one, tasks in plain words.", "Одобрение шагов ИИ": "AI step approval", "Языков: {n}. Новый — /translate код или «Настройки → Языки».": "{n} languages. A new one: /translate code or Settings → Languages.", "Общее хранилище (NFS)": "Shared storage (NFS)", "С NFS приложения переезжают вместе с данными; без него данные лежат на диске своего компьютера.": "With NFS apps move with their data; without it data stays on its computer's disk.", "включено": "on", "выключено": "off", "Изменить": "Change", "подключён": "connected", "не подключён": "not connected", "настроено": "set", "есть свои": "own ones", "ru и en": "ru and en", "NFS": "NFS", "локально": "local", "Сохранено": "Saved", "Новое вычисление: разделить по ферме": "New computation: split over the farm", "Разделяй и властвуй: одна большая задача режется на части, и все компьютеры фермы считают свою часть одновременно. Каждая часть знает свой кусок по переменным:": "Divide and rule: one big job is cut into parts and every computer of the farm works on its part at once. Each part knows its share from variables:", "(0…),": "(0…),", ", для списка — файл": ", for a list the file", "со своими строками, для чисел —": "with its own lines, for numbers", "Что часть напечатает — попадёт в общий результат.": "Whatever a part prints goes into the joint result.", "Что делить": "What to split", "список: хосты, файлы, адреса — по строке": "a list: hosts, files, addresses — one per line", "диапазон чисел": "a range of numbers", "просто N одинаковых частей": "just N equal parts", "На сколько частей": "How many parts", "сама: по всем компьютерам (2 на каждый)": "the farm decides: over every computer (2 each)", "задать число": "a set number", "Список (по строке на элемент)": "The list (one item per line)", "От": "From", "До (не включая)": "To (not included)", "Частей": "Parts", "Одновременно": "At a time", "Программа (образ контейнера)": "Program (container image)", "Название (необязательно)": "Name (optional)", "скан-офиса": "office-scan", "Команда каждой части": "Each part's command", "Ресурсы на часть": "Resources per part", "Разделить и запустить": "Split and start", "Вывод всех частей по порядку; под каждой — на каком компьютере она считалась.": "Every part's output in order, each with the computer it ran on.", "Результат": "Result", "Результат: {n}": "Result: {n}", "Вывода пока нет: части ещё не начали работу.": "No output yet: the parts have not started.", "Скан сети по частям (nmap)": "Network scan in parts (nmap)", "Посчитать сумму миллиона чисел": "Sum a million numbers", "Проверить, живы ли сайты": "Check that sites are up", "Каждая часть — привет со своего компьютера": "Each part says hello from its computer", "Впишите список: по строке на элемент": "Fill in the list: one item per line", "«{n}»: {p} частей, по {q} одновременно": "\"{n}\": {p} parts, {q} at a time",
+  "сами": "by themselves", "с одобрением": "with approval", "ИИ делает всё сам, без вопросов.": "The AI does everything itself, without asking.", "ИИ спрашивает перед каждым шагом.": "The AI asks before every step.", "ИИ спрашивает только перед рискованными шагами (удаление, установка, секреты).": "The AI asks only before risky steps (deleting, installing, secrets).", "Безопасное — само, рискованное — с вашего одобрения.": "Safe steps by itself, risky ones with your approval.", "ИИ спрашивает перед рискованными шагами.": "The AI asks before risky steps.", "всё само": "all by itself", "каждый шаг": "every step", "рискованные": "risky ones",
   "Обновление": "Updates", "Обновить сейчас": "Update now", "Обновляется…": "Updating…", "Ещё не проверялось": "Not checked yet",
   "Последняя проверка: {w}": "Last check: {w}", "Последняя проверка не удалась: {w}": "Last check failed: {w}", "версия {v}": "version {v}",
   "Журнал последнего обновления": "Log of the last update", "Обновление запущено: программы перезапустятся сами": "Update started: the programs restart by themselves",
@@ -1792,7 +1822,7 @@ function renderJobs(jobs) {
       <td class="mono">${esc(j.name)}</td><td class="mono sub">${esc(j.image)}</td>
       <td><span class="bar"><i style="width:${pct}%"></i></span> <span class="mono sub">${j.succeeded}/${j.completions}</span></td>
       <td class="mono">${j.active}</td><td class="mono">${j.failed}</td>
-      <td><button class="danger" data-act="deljob" data-job="${esc(j.name)}">Удалить</button></td>
+      <td><button data-jobres="${esc(j.name)}">${esc(t("Результат"))}</button> <button class="danger" data-act="deljob" data-job="${esc(j.name)}">Удалить</button></td>
     </tr>`;
   }).join("");
 }
@@ -1878,21 +1908,100 @@ document.addEventListener("click", async (ev) => {
   b.disabled = false; refresh();
 });
 
+const JOB_EXAMPLES = [
+  ["Скан сети по частям (nmap)", "items", "instrumentisto/nmap", "nmap -sV -T4 $(cat $PF_ITEMS)", "192.168.1.1\n192.168.1.2\n192.168.1.3\n192.168.1.4"],
+  ["Посчитать сумму миллиона чисел", "range", "python:3-alpine", "python3 -c \"import os; print(sum(range(int(os.environ['PF_FROM']), int(os.environ['PF_TO']))))\"", ""],
+  ["Проверить, живы ли сайты", "items", "docker.io/library/alpine:3.22", "while read u; do printf '%s ' \"$u\"; wget -q -T 10 --spider \"$u\" && echo ok || echo DOWN; done < $PF_ITEMS", "https://example.com\nhttps://github.com"],
+  ["Каждая часть — привет со своего компьютера", "index", "docker.io/library/alpine:3.22", "echo \"часть $PF_PART из $PF_PARTS, $(nproc) ядер\"", ""],
+];
+function syncJobForm() {
+  const f = $("jobForm"), sp = f.elements.split.value, n = f.elements.parts.value === "n";
+  f.querySelectorAll("[data-for]").forEach(l => { l.hidden = !(l.dataset.for === sp || (l.dataset.for === "n" && n)); });
+}
+$("jobForm").addEventListener("change", syncJobForm);
+$("jobExamples").innerHTML = JOB_EXAMPLES.map(([n], i) => `<button type="button" class="ghost" data-jobex="${i}">${esc(t(n))}</button>`).join("");
+document.addEventListener("click", (ev) => {
+  const e = ev.target.closest("[data-jobex]");
+  if (e) {
+    const [, sp, img, cmd, items] = JOB_EXAMPLES[+e.dataset.jobex], f = $("jobForm");
+    f.elements.split.value = sp; f.elements.image.value = img; f.elements.cmd.value = cmd; if (items) f.elements.items.value = items;
+    syncJobForm(); return;
+  }
+  const r = ev.target.closest("[data-jobres]"); if (r) showJobResult(r.dataset.jobres);
+});
+let jobResultName = null;
+async function showJobResult(name) {
+  jobResultName = name; $("jobResultBox").hidden = false; $("jobResultTitle").textContent = t("Результат: {n}", { n: name });
+  try {
+    const r = await fetch(`/api/v1/jobs/${encodeURIComponent(name)}/result?tail=2000`, { headers: { "Authorization": "Bearer " + token } });
+    $("jobResult").textContent = (await r.text()) || t("Вывода пока нет: части ещё не начали работу.");
+  } catch (e) { $("jobResult").textContent = e.message; }
+}
 $("jobForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = new FormData(ev.target);
   const num = (k) => parseInt(f.get(k), 10);
-  const cmd = (f.get("cmd") || "").trim();
+  const sp = f.get("split"), auto = f.get("parts") === "auto";
   const body = {
-    name: f.get("name").trim(), image: f.get("image").trim(),
-    command: cmd ? ["sh", "-c", cmd] : [],
-    completions: num("completions"), parallelism: num("parallelism"),
+    name: (f.get("name") || "").trim(), image: (f.get("image") || "").trim(),
+    shell: (f.get("cmd") || "").trim(), auto,
+    completions: auto ? 1 : num("completions"), parallelism: auto ? 1 : num("parallelism"),
+    items: sp === "items" ? (f.get("items") || "").split("\n").map(x => x.trim()).filter(Boolean) : [],
+    range_from: sp === "range" ? num("range_from") : 0, range_to: sp === "range" ? num("range_to") : 0,
     cpu_millis: num("cpu_millis"), mem_mb: num("mem_mb"),
     min_node_ram_gb: num("min_node_ram_gb"),
     prefer_role: (f.get("prefer_role") || "").trim() || null,
   };
-  try { await api("/jobs", { method: "POST", body: JSON.stringify(body) }); toast("Задача отправлена на ферму"); ev.target.reset(); refresh(); }
-  catch (e) { toast(e.message, true); }
+  if (sp === "items" && !body.items.length) { toast(t("Впишите список: по строке на элемент"), true); return; }
+  try {
+    const r = await api("/jobs", { method: "POST", body: JSON.stringify(body) });
+    toast(t("«{n}»: {p} частей, по {q} одновременно", { n: r.name, p: r.parts, q: r.parallel })); refresh(); setTimeout(() => showJobResult(r.name), 4000);
+  } catch (e) { toast(e.message, true); }
+});
+
+// ---------- Options: what the farm does by itself ----------
+async function renderOptions() {
+  let o; try { o = await api("/options"); } catch (e) { return; }
+  const sw = (key, on, title, text) => `<div class="opt"><label class="switch"><input type="checkbox" data-opt="${key}" ${on ? "checked" : ""}><span></span></label>
+    <div><b>${esc(t(title))}</b><p class="sub">${esc(t(text))}</p></div></div>`;
+  const st = (on, title, text, go, onText, offText) => `<div class="opt"><span class="badge ${on ? "s-active" : "s-off"}">${esc(t(on ? (onText || "включено") : (offText || "выключено")))}</span>
+    <div><b>${esc(t(title))}</b><p class="sub">${esc(t(text))}</p></div><button type="button" class="ghost" data-go-btn="${go}">${esc(t("Изменить"))}</button></div>`;
+  const op = o.options;
+  $("optionsBox").innerHTML = `
+    <div class="block"><div class="block-head"><h2>${esc(t("Автоматика"))}</h2></div>
+      ${sw("autosleep", op.autosleep, "Автосон рабочих компьютеров", "Рабочий компьютер, которому нечего делать, выключается и будится по Wake-on-LAN, когда приходит работа. Только компьютеры по кабелю, не ВМ и не ноутбуки; управляющие не спят никогда. Wake-on-LAN должен быть включён в BIOS.")}
+      <div class="opt" ${op.autosleep ? "" : "hidden"}><span></span><div><b>${esc(t("Засыпать после"))}</b> <input type="number" min="5" max="1440" value="${op.sleep_after_min}" data-opt-num="sleep_after_min" style="width:90px"> ${esc(t("минут без работы"))}</div></div>
+      ${sw("split_by_default", op.split_by_default, "Делить вычисления по всем компьютерам", "Разделяй и властвуй: большая задача (Вычисления, /split, ассистент) режется на части — по 2 на каждый компьютер, — если число частей не задано.")}
+      ${sw("auto_lite", op.auto_lite, "Облегчённая установка, если не хватает памяти", "Приложение, которому ни один компьютер не подходит по памяти, ставится с маленькими запросами (демо), а не ждёт. Выключено — установка откажет и скажет почему.")}
+      ${sw("auto_update", o.auto_update, "Автообновление", "Ферма проверяет новый релиз при каждом запуске и раз в сутки ночью. Выключено — только кнопкой «Обновить сейчас» или /update.")}
+    </div>
+    <div class="block"><div class="block-head"><h2>${esc(t("Подключение и доступ"))}</h2></div>
+      <div class="opt"><span class="badge s-active">${esc(t(o.approval === "trusted" ? "сами" : "с одобрением"))}</span>
+        <div><b>${esc(t("Новые компьютеры"))}</b><p class="sub">${esc(t("Без проверки — вступают сами (ферма на своём коммутаторе). С проверкой — ждут одобрения с кодом с их экрана."))}</p></div>
+        <span class="seg"><button type="button" data-optmode="trusted" class="${o.approval === "trusted" ? "on" : ""}">${esc(t("Без проверки"))}</button><button type="button" data-optmode="strict" class="${o.approval === "strict" ? "on" : ""}">${esc(t("С проверкой"))}</button></span></div>
+      ${st(o.twofa, "Двухфакторный вход", "Код из приложения при входе в панель; в Telegram опасные действия — только с кодом.", "settings")}
+      ${st(o.vpn, "VPN (WireGuard)", "Доступ к ферме из интернета с телефона и ноутбука.", "access")}
+      ${st(o.notify, "Письмо «ферма в сети»", "При включении и раз в сутки — адрес, компьютеры, как войти.", "access")}
+      ${st(o.telegram, "Бот Telegram", "Все команды фермы и ассистент в мессенджере.", "assistant")}
+    </div>
+    <div class="block"><div class="block-head"><h2>${esc(t("Ассистент и данные"))}</h2></div>
+      ${st(o.ai, "ИИ подключён", "Без ИИ работают команды и автоматика; с ИИ — задачи словами.", "settings", "подключён", "не подключён")}
+      ${st(true, "Одобрение шагов ИИ", { auto_all: "ИИ делает всё сам, без вопросов.", ask_all: "ИИ спрашивает перед каждым шагом.", ask_risky: "ИИ спрашивает только перед рискованными шагами (удаление, установка, секреты).", safe_auto: "Безопасное — само, рискованное — с вашего одобрения." }[o.step_approval] || "ИИ спрашивает перед рискованными шагами.", "settings", { auto_all: "всё само", ask_all: "каждый шаг" }[o.step_approval] || "рискованные")}
+      ${st(o.languages > 2, "Языки", t("Языков: {n}. Новый — /translate код или «Настройки → Языки».", { n: o.languages }), "settings", "есть свои", "ru и en")}
+      ${st(o.storage === "nfs", "Общее хранилище (NFS)", "С NFS приложения переезжают вместе с данными; без него данные лежат на диске своего компьютера.", "settings", "NFS", "локально")}
+    </div>`;
+}
+document.addEventListener("change", async (ev) => {
+  const c = ev.target.closest("[data-opt]"), n = ev.target.closest("[data-opt-num]");
+  if (!c && !n) return;
+  const body = c ? { [c.dataset.opt]: c.checked } : { [n.dataset.optNum]: +n.value };
+  try { await api("/options", { method: "PUT", body: JSON.stringify(body) }); toast(t("Сохранено")); } catch (e) { toast(e.message, true); }
+  renderOptions();
+});
+document.addEventListener("click", async (ev) => {
+  const m = ev.target.closest("[data-optmode]"); if (!m) return;
+  try { await api("/settings/approval", { method: "PUT", body: JSON.stringify({ approval: m.dataset.optmode }) }); toast(t("Сохранено")); } catch (e) { toast(e.message, true); }
+  renderOptions();
 });
 
 $("peerForm").addEventListener("submit", async (ev) => {
@@ -2364,6 +2473,7 @@ function go(v) {
   try { localStorage.setItem("pf_view", v); } catch (e) {}
   if (v === "assistant" && token) renderPrograms(); else if (v !== "assistant") clearInterval(progTimer);
   if (v === "log" && token) renderLog();
+  if (v === "options" && token) renderOptions();
   if (v === "farm" && token && lastNodes) api("/sessions").then(r => { lastSess = (r && r.sessions) || []; renderUnits(lastNodes, lastApps, lastSess); }).catch(() => renderUnits(lastNodes, lastApps, []));
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
 }

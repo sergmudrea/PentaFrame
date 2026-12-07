@@ -434,6 +434,21 @@ pub fn tools(mcp: &[crate::mcp::McpServer], farms: &[Farm], browser: bool) -> Va
                 "purpose": {"type": "string"}, "node": node
             }, "required": ["command", "purpose"]}}},
         {"type": "function", "function": {
+            "name": "split_job",
+            "description": "Divide and rule: run one big computation in parts over every computer of the farm at once (the farm's computers are small: split anything that can be split — scans of many hosts, ranges of numbers, many files, brute-force spaces, renders). The command runs with sh -c in a container; each part gets PF_PART (0…) and PF_PARTS, with items: PF_ITEMS (a file with this part's lines), with a range: PF_FROM…PF_TO (PF_TO not included). Each part prints its result to stdout. Returns the job name; follow it with job_result.",
+            "parameters": {"type": "object", "properties": {
+                "command": {"type": "string", "description": "e.g. nmap -sV $(cat $PF_ITEMS), or python3 -c ... using PF_FROM/PF_TO"},
+                "image": {"type": "string", "description": "container image with the program (default alpine; e.g. instrumentisto/nmap, python:3-alpine, kalilinux/kali-rolling)"},
+                "items": {"type": "array", "items": {"type": "string"}, "description": "the list to share out (hosts, URLs, file names…)"},
+                "range_from": {"type": "integer"}, "range_to": {"type": "integer"},
+                "parts": {"type": "integer", "description": "omit: the farm picks (2 per computer)"},
+                "purpose": {"type": "string"}
+            }, "required": ["command", "purpose"]}}},
+        {"type": "function", "function": {
+            "name": "job_result",
+            "description": "Progress and output of a split computation (every part's output in order, each with the computer it ran on).",
+            "parameters": {"type": "object", "properties": {"name": {"type": "string"}, "tail": {"type": "integer", "description": "lines per part, default 200"}}, "required": ["name"]}}},
+        {"type": "function", "function": {
             "name": "program_list",
             "description": "List the program windows on all farm nodes: id, node, command, finished or not.",
             "parameters": {"type": "object", "properties": {}}}},
@@ -610,7 +625,8 @@ pub fn needs_approval(policy: &str, name: &str, args: &Value, mcp: &[crate::mcp:
     let risk = match name {
         "run_shell" | "program_start" => risk_of_command(args["command"].as_str().unwrap_or("")),
         "program_input" => risk_of_command(args["text"].as_str().unwrap_or("")),
-        "program_list" | "program_output" | "program_stop" => None,
+        "program_list" | "program_output" | "program_stop" | "job_result" => None,
+        "split_job" => risk_of_command(args["command"].as_str().unwrap_or("")),
         "write_file" => risk_of_path(args["path"].as_str().unwrap_or("")),
         // The other farm's AI asks its own owner by its own rules.
         "farm_task" | "remember" | "forget" => None,
@@ -808,7 +824,8 @@ pub fn sh_quote(s: &str) -> String {
 
 /// `lang`: "ru" or "en", the language of the panel the task came from.
 /// Where to find the tools for documents, OCR, sound and video (installed on demand).
-const TOOLBOX: &str = " Toolbox (install with apt-get -y if missing; deploy/setup-toolbox.sh installs all): \
+const TOOLBOX: &str = " The farm's computers are small: divide big work (many hosts, files, numbers, URLs) with split_job so every computer takes a part, then gather it with job_result. \
+Toolbox (install with apt-get -y if missing; deploy/setup-toolbox.sh installs all): \
 OCR: tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng, ocrmypdf (searchable PDFs); \
 PDF: poppler-utils (pdftotext, pdftoppm, pdfimages), qpdf (merge, split, rotate), python3-pypdf; \
 Word/Excel/PowerPoint: libreoffice-nogui (soffice --headless --convert-to pdf|docx|xlsx), pandoc, \

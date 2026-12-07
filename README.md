@@ -161,9 +161,10 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
   | HexStrike | 150+ pentest tools for the assistant (MCP) | 30888 |
 
 - **Your own apps:** any Docker image from the panel, or TOML files in `/etc/pf/catalog/` ([examples](deploy/catalog/)).
-- **Distributed jobs:** N pieces, M at a time, across nodes.
+- **Divide and rule:** one big computation (a list of hosts, a range of numbers, many files) is cut into parts over every computer and gathered into one result: the Compute form, `/split` in the console and Telegram, or the AI does it itself. → [docs/reference.md](docs/reference.md#18-options-and-divide-and-rule)
 - **External devices:** NAS, printers, cameras, servers reachable by name from farm services; service data on an external NAS (NFS).
-- **Sleep and wake:** **Sleep** moves the work away and powers a node off; **Wake** uses Wake-on-LAN.
+- **Sleep and wake:** **Sleep** moves the work away and powers a node off; **Wake** uses Wake-on-LAN. **Autosleep** (opt-in): idle wired workers sleep and are woken when work comes; control computers never sleep.
+- **Options page:** everything the farm does by itself and what is on, in one place.
 - **Any language**: Russian and English built in; any other language is one JSON file ([lang/](lang/README.md)) — the panel, Telegram, the console and the `pf` terminal command use it. `pf` gives the farm console over SSH.
 - **Farm view**: a tile per computer with its state, apps and program windows; click one for a command line on it. **Short names** (`@laptop`) and `@this` for the orchestrator.
 - **Windows full mode** (`PF_FULL=1`, after a plain warning): Windows itself becomes a farm member — PowerShell commands and programs (background, interactive console, on the user's screen), with or without the farm VM. → [docs/other-os.md](docs/other-os.md#windows-in-full-mode)

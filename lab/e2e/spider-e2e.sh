@@ -312,6 +312,17 @@ curl -sk "$R/api/v1/lang/es" | grep -q '"ES:Sign in"' || fail "the panel gets th
 code -X DELETE $R/api/v1/lang/es >/dev/null
 pass "/translate: the connected AI translates the whole farm and saves the language"
 
+echo "== 11d. farm options and divide-and-rule commands"
+code $R/api/v1/options >/dev/null; [ "$(jget "d['options']['autosleep']")" = False ] || fail "autosleep must be off by default: $(cat $W/out)"
+[ "$(jget "d['options']['split_by_default']")" = True ] || fail "splitting is on by default"
+code -X PUT -d '{"autosleep":true,"sleep_after_min":2}' $R/api/v1/options >/dev/null
+code $R/api/v1/options >/dev/null; [ "$(jget "(d['options']['autosleep'], d['options']['sleep_after_min'])")" = "(True, 5)" ] || fail "options saved and clamped: $(cat $W/out)"
+code -X PUT -d '{"autosleep":false}' $R/api/v1/options >/dev/null
+code -X POST -d '{"text":"/split"}' $R/api/v1/console >/dev/null; grep -q 'PF_ITEMS' "$W/out" || fail "/split explains itself: $(cat $W/out)"
+code -X POST -d '{"text":"/split range=9-x echo"}' $R/api/v1/console >/dev/null; grep -q 'range' "$W/out" || fail "/split checks its range: $(cat $W/out)"
+code -X POST -d '{"text":"/jobs"}' $R/api/v1/console >/dev/null; [ "$(cat $W/out | head -c 1)" = "{" ] || fail "/jobs answers"
+pass "Options: autosleep off by default, saved and clamped; /split help and checks, /jobs"
+
 echo "== 12. dangerous actions from Telegram: a fresh 2FA code every time"
 totp() { python3 -c "import hmac,hashlib,struct,time,base64,sys;k=base64.b32decode(sys.argv[1]+'='*(-len(sys.argv[1])%8));c=int(time.time()//30)+int(sys.argv[2]);h=hmac.new(k,struct.pack('>Q',c),hashlib.sha1).digest();o=h[19]&15;print('%06d'%((struct.unpack('>I',h[o:o+4])[0]&0x7fffffff)%1000000))" "$1" "$2"; }
 code $R/api/v1/telegram >/dev/null; CODE=$(jget "d['pair_code']")

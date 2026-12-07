@@ -105,6 +105,20 @@ kubectl -n pf-jobs logs -l pf/job=ci-render --prefix | sort | head -6
 curl -s -H "$A" https://127.0.0.1:7701/api/v1/jobs | python3 -c 'import sys,json;j=[x for x in json.load(sys.stdin) if x["name"]=="ci-render"][0];assert j["succeeded"]==6,j;print("  ",j)'
 pass "6 indexed pieces completed"
 
+echo "== 4b. divide and rule: a list and a range split automatically"
+curl -sf -X POST -H "$A" -H "$J" -d '{"name":"ci-split","image":"busybox:1.36","shell":"while read x; do echo \"item $x\"; done < $PF_ITEMS","items":["a","b","c","d","e","f","g"],"auto":true,"cpu_millis":50,"mem_mb":32}' https://127.0.0.1:7701/api/v1/jobs | tee /dev/stderr | grep -q '"parts"' || fail "split job not started"
+kubectl -n pf-jobs wait --for=condition=complete job/ci-split --timeout=180s
+r=$(curl -sf -H "$A" https://127.0.0.1:7701/api/v1/jobs/ci-split/result)
+echo "$r" | head -20
+for x in a b c d e f g; do echo "$r" | grep -q "^item $x$" || fail "item $x missing from the joint result"; done
+echo "$r" | grep -q "===== part 0" || fail "result has no part headers"
+pass "7 items shared out over the parts, all back in one result"
+curl -sf -X POST -H "$A" -H "$J" -d '{"name":"ci-sum","image":"busybox:1.36","shell":"s=0; i=$PF_FROM; while [ $i -lt $PF_TO ]; do s=$((s+i)); i=$((i+1)); done; echo sum $s","range_from":1,"range_to":1001,"completions":4,"parallelism":4,"cpu_millis":50,"mem_mb":32}' https://127.0.0.1:7701/api/v1/jobs >/dev/null
+kubectl -n pf-jobs wait --for=condition=complete job/ci-sum --timeout=180s
+total=$(curl -sf -H "$A" https://127.0.0.1:7701/api/v1/jobs/ci-sum/result | awk '/^sum /{t+=$2} END{print t}')
+[ "$total" = 500500 ] || fail "range split sum $total, expected 500500"
+pass "range 1..1000 in 4 parts sums to 500500"
+
 echo "== 5. placement rule: job that needs more RAM than any node stays pending"
 curl -sf -X POST -H "$A" -H "$J" -d '{"name":"ci-too-big","image":"busybox:1.36","command":["true"],"min_node_ram_gb":4096}' https://127.0.0.1:7701/api/v1/jobs
 sleep 8
