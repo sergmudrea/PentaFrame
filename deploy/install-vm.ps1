@@ -138,7 +138,18 @@ Step '5/6 create and start the VM'
 if ($hv -eq 'virtualbox') {
   $vms = & $vbox list vms 2>&1
   $vms | ForEach-Object { Write-Host "    $_" }
+  # A broken registration ("<inaccessible>", or "same UUID as an existing virtual machine" in the
+  # VirtualBox window, e.g. after a run as administrator): forget it, the files stay.
+  foreach ($l in $vms) { if ("$l" -match '^"<inaccessible>" \{([0-9a-f-]+)\}') { Run $vbox @('unregistervm', $Matches[1]) -NoThrow } }
+  $vms = & $vbox list vms 2>&1
   $exists = $vms -match "`"$Name`""
+  $vboxFile = Join-Path (Join-Path $Dir $Name) "$Name.vbox"
+  if (-not $exists -and (Test-Path $vboxFile)) {
+    # The VM's files are here but VirtualBox forgot it: register the same VM again (data kept).
+    Run $vbox @('registervm', $vboxFile) -NoThrow
+    $exists = (& $vbox list vms 2>&1) -match "`"$Name`""
+    if ($exists) { Step "  registered the existing VM again: $vboxFile" }
+  }
   if (-not $exists) {
     Run $vbox @('createvm', '--name', $Name, '--ostype', 'Debian_64', '--register', '--basefolder', $Dir)
     Run $vbox @('modifyvm', $Name, '--memory', "$mem", '--cpus', "$cpus", '--firmware', 'bios', '--ioapic', 'on', '--graphicscontroller', 'vmsvga', '--vram', '16',
@@ -166,6 +177,11 @@ if ($hv -eq 'virtualbox') {
   if ("$state" -notmatch 'running') {
     # Sizing and disk settings for this computer (also updates a VM made by an older installer).
     Run $vbox @('modifyvm', $Name, '--memory', "$mem", '--cpus', "$cpus", '--uart1', '0x3F8', '4', '--uartmode1', 'file', (Join-Path $LogDir 'vm-console.log')) -NoThrow
+    # USB ports in the VM: USB 3 (xHCI), else USB 1.1 (no Extension Pack needed). No catch-all
+    # filter: it would take this computer's own keyboard and mouse. A device goes to the VM from
+    # the VirtualBox window (Devices -> USB) or by a filter: VBoxManage usbfilter add 0 --target PENTAFRAME --name x --vendorid XXXX
+    Run $vbox @('modifyvm', $Name, '--usbxhci', 'on') -NoThrow
+    if ($LASTEXITCODE) { Run $vbox @('modifyvm', $Name, '--usbohci', 'on') -NoThrow; Step '  USB 1.1 ports on (USB 3 needs the VirtualBox Extension Pack)' } else { Step '  USB 3 ports on' }
     if ($wantGb -gt 0) {
       # A bigger disk: the space is taken on this computer only as the farm fills it.
       $capMb = 0; foreach ($l in (& $vbox showmediuminfo disk $disk)) { if ($l -match '^Capacity:\s+(\d+)\s+MBytes') { $capMb = [int64]$Matches[1] } }
@@ -195,7 +211,8 @@ if ($hv -eq 'virtualbox') {
   $mac = ((& $vbox showvminfo $Name --machinereadable) -match '^macaddress1=') -replace '^macaddress1="?|"$', ''
 } else {
   $vmx = Join-Path $Dir 'pentaframe.vmx'
-  $c = Get-Content $vmx | Where-Object { $_ -notmatch '^(memsize|numvcpus|guestinfo\.pf_token|serial0\.\w+) =' }
+  $c = Get-Content $vmx | Where-Object { $_ -notmatch '^(memsize|numvcpus|guestinfo\.pf_token|serial0\.\w+|usb\.present|ehci\.present|usb_xhci\.present) =' }
+  $c += 'usb.present = "TRUE"'; $c += 'ehci.present = "TRUE"'; $c += 'usb_xhci.present = "TRUE"' 
   $c += "memsize = `"$mem`""; $c += "numvcpus = `"$cpus`""; $c += "guestinfo.pf_token = `"$token`""
   $c += 'serial0.present = "TRUE"'; $c += 'serial0.fileType = "file"'; $c += "serial0.fileName = `"$(Join-Path $LogDir 'vm-console.log')`""
   Set-Content -Path $vmx -Value $c -Encoding ascii

@@ -53,6 +53,12 @@ if [ ! -f "$DISK" ]; then
   curl -fL -o "$DIR/pentaframe-vm.zip" "$REL/pentaframe-vm.zip"
   (cd "$DIR" && unzip -o -q pentaframe-vm.zip && rm pentaframe-vm.zip)
 fi
+# A broken registration ("<inaccessible>", "same UUID as an existing virtual machine"): forget
+# it, the files stay; files present but VM not registered: register the same VM again.
+VBoxManage list vms | sed -n 's/^"<inaccessible>" {\(.*\)}$/\1/p' | while read -r u; do VBoxManage unregistervm "$u" || true; done
+if ! VBoxManage list vms | grep -q "\"$NAME\"" && [ -f "$DIR/$NAME/$NAME.vbox" ]; then
+  VBoxManage registervm "$DIR/$NAME/$NAME.vbox" && step "registered the existing VM again"
+fi
 if ! VBoxManage list vms | grep -q "\"$NAME\""; then
   VBoxManage createvm --name "$NAME" --ostype Debian_64 --register --basefolder "$DIR" >/dev/null
   VBoxManage modifyvm "$NAME" --memory "$MEM" --cpus "$CPUS" --firmware bios --ioapic on --graphicscontroller vmsvga --vram 16 \
@@ -70,6 +76,9 @@ if VBoxManage showvminfo "$NAME" --machinereadable | grep -q '^VMState="running"
 fi
 if ! VBoxManage showvminfo "$NAME" --machinereadable | grep -q '^VMState="running"'; then
   VBoxManage modifyvm "$NAME" --memory "$MEM" --cpus "$CPUS" || true
+  # USB ports in the VM (USB 3, else USB 1.1). No catch-all filter: it would take this
+  # computer's keyboard and mouse. Devices: VirtualBox window -> Devices -> USB, or usbfilter.
+  VBoxManage modifyvm "$NAME" --usbxhci on 2>/dev/null && step "USB 3 ports on" || { VBoxManage modifyvm "$NAME" --usbohci on 2>/dev/null; step "USB 1.1 ports on (USB 3 needs the Extension Pack)"; }
   if [ -n "${PF_DISK_GB:-}" ]; then
     CAP=$(VBoxManage showmediuminfo disk "$DISK" | awk '/^Capacity:/ {print $2}')
     step "disk now $((CAP / 1024)) GB, asked for $PF_DISK_GB GB"

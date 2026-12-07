@@ -85,6 +85,8 @@ run() {
     # --no-block: this service runs before them (ordering), a blocking restart would wait for itself.
     if systemctl is-active -q "$prog"; then systemctl restart --no-block "$prog" && echo "$prog: restarts in a moment"; fi
   done
+  # USB tools in the VMs and machines installed before they were in the image (lsusb).
+  command -v lsusb >/dev/null 2>&1 || { apt-get -o DPkg::Lock::Timeout=60 install -y -qq usbutils >/dev/null 2>&1 && echo "usbutils: installed"; }
   echo "[$(date -u +%FT%TZ)] done"
 }
 
