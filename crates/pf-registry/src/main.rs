@@ -3041,6 +3041,26 @@ async fn alert(st: Shared, text: String) {
     }
 }
 
+/// After an update new texts appear: languages the AI translated are brought back
+/// to 100% by the AI itself (only the new texts), shortly after start and then daily.
+async fn lang_topup_loop(st: Shared) {
+    tokio::time::sleep(std::time::Duration::from_secs(120)).await;
+    loop {
+        let ai = { brain_settings(&st).api_key.len() > 3 || brain_settings(&st).local_only };
+        if ai && st.election.is_leader() {
+            for l in lang::list() {
+                if !l.builtin && !l.translating && l.done < 100 && l.author.contains("AI") {
+                    match lang::start_ai(st.clone(), l.code.clone(), l.name.clone()) {
+                        Ok(n) => tracing::info!(lang = %l.code, texts = n, "the AI translates the texts added by an update"),
+                        Err(e) => tracing::warn!(lang = %l.code, "language top-up: {e}"),
+                    }
+                }
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(24 * 3600)).await;
+    }
+}
+
 /// Finds devices plugged into the farm network and tells the owner about new ones.
 async fn discovery_loop(st: Shared) {
     let cfg = st.cfg.discovery.clone();
@@ -3167,21 +3187,19 @@ async fn discovery_loop(st: Shared) {
 }
 
 pub fn found_kind_word(kind: &str, ru: bool) -> &'static str {
-    match (kind, ru) {
-        ("camera", false) => "camera or video recorder",
-        ("camera", true) => "камера или видеорегистратор",
-        ("nas", false) => "network storage (NAS)",
-        ("nas", true) => "сетевое хранилище (NAS)",
-        ("printer", false) => "printer",
-        ("printer", true) => "принтер",
-        ("ot", false) => "industrial controller",
-        ("ot", true) => "промышленный контроллер",
-        ("router", false) => "router",
-        ("router", true) => "роутер",
-        ("computer", false) => "computer",
-        ("computer", true) => "компьютер",
-        (_, false) => "device",
-        (_, true) => "устройство",
+    let (r, e) = match kind {
+        "camera" => ("камера или видеорегистратор", "camera or video recorder"),
+        "nas" => ("сетевое хранилище (NAS)", "network storage (NAS)"),
+        "printer" => ("принтер", "printer"),
+        "ot" => ("промышленный контроллер", "industrial controller"),
+        "router" => ("роутер", "router"),
+        "computer" => ("компьютер", "computer"),
+        _ => ("устройство", "device"),
+    };
+    if ru {
+        r
+    } else {
+        e
     }
 }
 
@@ -3768,6 +3786,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(recorder_watch(state.clone()));
     tokio::spawn(autosleep_loop(state.clone()));
     tokio::spawn(discovery_loop(state.clone()));
+    tokio::spawn(lang_topup_loop(state.clone()));
 
     if state.election.ha {
         tokio::spawn(ha_loop(state.clone()));

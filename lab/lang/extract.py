@@ -6,7 +6,7 @@ console, messages) into crates/pf-registry/lang/server.json. Language packs tran
   python3 lab/lang/extract.py --check  fail if the file is out of date (CI)
 
 Pairs found: `if ru { "…" } else { "…" }` (also with format!), say("…", "…"),
-and ("cmd", "…", "…") menu rows. Placeholders ({}, {name}, {x:02}) become {1}, {2}… in order.
+("cmd", "…", "…") menu rows and ("…", "…") tables. Placeholders ({}, {name}, {x:02}) become {1}, {2}… in order.
 """
 import json, os, re, sys
 
@@ -83,6 +83,15 @@ def pairs(text):
         c = re.compile(r"\s*,\s*").match(text, a[1])
         b = c and lit_at(text, c.end(), 2)
         if b and re.search(r"[А-Яа-яЁё]", a[0]) and not re.search(r"[А-Яа-яЁё]", b[0]):
+            found.append((a[0], b[0]))
+    # ("русский", "English") pairs: tables of words and reasons.
+    for m in re.finditer(r'\(\s*(?=")', text):
+        a = lit_at(text, m.end(), 1)
+        if not a:
+            continue
+        c = re.compile(r"\s*,\s*").match(text, a[1])
+        b = c and lit_at(text, c.end(), 1)
+        if b and re.match(r"\s*\)", text[b[1]:b[1] + 3]) and re.search(r"[А-Яа-яЁё]", a[0]) and not re.search(r"[А-Яа-яЁё]", b[0]):
             found.append((a[0], b[0]))
     return found
 

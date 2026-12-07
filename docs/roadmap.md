@@ -67,7 +67,7 @@
 - **Any hardware, next:** IPMI power control for servers, splitting one GPU between several services (device plugins with time-slicing), a WSL farm that also serves network boot.
 - **Real-world checks:** WSL install on Windows Home/Pro, the USB stick on real laptops with Wi-Fi, NVIDIA/AMD/Intel drivers and GPU services, Canva/ElevenLabs/GitHub MCP.
 - **Plugins:** USB sharing from Windows/Mac hosts (usbipd-win); VPN on several control nodes at once.
-- Automatic sleep of idle nodes (now by button only).
+- [x] Automatic sleep of idle nodes (Options → Autosleep), devices plugged into the farm switch found and connected by themselves (cameras, NAS, printers, controllers).
 - Node console in the panel (through the station's USB console).
 - Updating services to new versions from the panel; Prometheus + Grafana as a catalog service.
 - **Dock:** test the M600 on a tail with the ID pin; first printed tray; slot board in KiCad; controller firmware; list of compatible models.
@@ -89,6 +89,19 @@ Goal: the farm connects not only PCs but anything that computes, from a server d
 | PDAs and old devices | Windows CE, Palm, old netbooks | over serial/USB/network with a minimal protocol: a remote screen, sensors |
 | GPUs, NPUs, TPUs | NVIDIA, Coral, Hailo | a node resource: the farm gives them AI and compute |
 | PLCs and industrial (OT) | Siemens, Modbus/OPC UA | read-only monitoring by default; writing only with explicit permission |
+
+**Any link that carries signals (plan, later)**
+
+A device whose network card is dead, or that has none, should still join: everything that can move bits is a possible link to the farm.
+| Link | Examples | How it would work |
+|---|---|---|
+| USB | USB-Ethernet gadget mode (phones, Raspberry Pi Zero, many boards), USB-to-USB bridge cables, USB serial | the device appears as a network card (RNDIS/CDC-ECM/NCM) or a serial line on a farm computer; that computer routes it into the farm network |
+| Serial (UART/RS-232/RS-485) | routers' console pins, PLCs, old devices | PPP/SLIP over the line: slow, but enough for a micro-agent and a console |
+| PCI Express / M.2 (NVMe slot) / Thunderbolt | NTB adapters (non-transparent bridges), M.2 network/accelerator cards, Thunderbolt networking between two computers | a fast point-to-point link between two machines in one case or one rack; Thunderbolt and USB4 already carry IP between computers |
+| Management ports | IPMI/BMC, Intel AMT, JTAG, SWD | power and console control, firmware recovery; JTAG/SWD for boards and microcontrollers |
+| Other | CAN, Bluetooth, Wi-Fi Direct, powerline, optical | sensors and small devices: the micro-agent over whatever the device has |
+
+The farm's side stays the same: any link ends as a network interface or a serial line on some farm computer, which becomes the device's gateway; the passport says which link it came over and how fast it is, and the farm gives it work to match.
 
 **To think through before starting**
 - **The micro-agent protocol:** passport (what it can: CPU, memory, sensors, actuators), heartbeat, commands — over MQTT or HTTP, small enough for 200 MHz / 64 MB and for ESP32 firmware.

@@ -67,7 +67,7 @@ What came out is a home lab that builds itself from whatever you have. **The goa
 
 ## Where it is going
 
-**Anything with a "brain" joins the farm.** An old TV box, a board, a phone with a broken screen, a router, a microcontroller: if it has a processor and a little memory (think 64 MB of RAM and 1 GB of storage), the farm should take it in, learn what it can do and give it matching work. A router scans Wi-Fi, a phone lends its camera and GSM, an FPGA computes, a PC runs services. The plan is in the [roadmap](docs/roadmap.md#next-big-step-plan-not-started-a-hub-for-everything-with-a-brain). It is not started yet, so ideas and help are welcome.
+**Anything with a "brain" joins the farm.** An old TV box, a board, a phone with a broken screen, a router, a microcontroller: if it has a processor and a little memory (think 64 MB of RAM and 1 GB of storage), the farm should take it in, learn what it can do and give it matching work. A router scans Wi-Fi, a phone lends its camera and GSM, an FPGA computes, a PC runs services. And a dead network card should not stop it: USB, serial lines, PCI Express and M.2 slots, Thunderbolt and management ports (IPMI, JTAG) — anything that carries signals — can become the device's link to the farm. The plan is in the [roadmap](docs/roadmap.md#next-big-step-plan-not-started-a-hub-for-everything-with-a-brain). It is not started yet, so ideas and help are welcome.
 
 ## Use it responsibly
 
@@ -89,7 +89,7 @@ One ordinary program does not get faster by spreading over machines: the farm sh
 - [Documentation](#documentation)
 - [Repository layout](#repository-layout)
 - [Status and testing](#status-and-testing)
-- [Relation to PENTAFRAME](#relation-to-pentaframe)
+- [The bigger idea](#the-bigger-idea)
 
 ## What you can do with it
 
@@ -311,6 +311,6 @@ Every push is checked in [GitHub Actions](https://github.com/sergmudrea/PentaFra
 
 License: [Apache-2.0](LICENSE).
 
-## Relation to PENTAFRAME
+## The bigger idea
 
-Pre-Model is the first step of the bigger PENTAFRAME idea: modular computers a person assembles with simple moves. Here the same idea is tested on hardware that already exists, without custom electronics.
+PENTAFRAME has a bigger idea behind it: modular computers a person assembles with simple moves. This software tests that idea on hardware that already exists, without custom electronics.

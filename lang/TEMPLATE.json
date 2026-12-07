@@ -5651,6 +5651,104 @@
       "where": "console.rs"
     },
     {
+      "en": "industrial controller ({1}): watched only, the farm never writes to it",
+      "key": "industrial controller ({1}): watched only, the farm never writes to it",
+      "ru": "промышленный контроллер ({1}): ферма только смотрит, ничего в него не пишет",
+      "text": "",
+      "where": "discovery.rs"
+    },
+    {
+      "en": "its web page says \"{1}\"",
+      "key": "its web page says \"{1}\"",
+      "ru": "на его веб-странице: «{1}»",
+      "text": "",
+      "where": "discovery.rs"
+    },
+    {
+      "en": "Next: /install cameras (live view) or /install cctv (recorder); the stream is rtsp://user:password@{1}:554/…; loop recording: /recorder add {2} rtsp://user:password@{3}:554/…",
+      "key": "Next: /install cameras (live view) or /install cctv (recorder); the stream is rtsp://user:password@{1}:554/…; loop recording: /recorder add {2} rtsp://user:password@{3}:554/…",
+      "ru": "Дальше: /install cameras (просмотр) или /install cctv (регистратор), поток — rtsp://логин:пароль@{1}:554/…; запись по кругу: /recorder add {2} rtsp://логин:пароль@{3}:554/…",
+      "text": "",
+      "where": "discovery.rs"
+    },
+    {
+      "en": "Next: keep app data on it — Settings → Farm → Storage (needs an NFS folder). Apps reach it as {1}.pf-ext.svc.cluster.local",
+      "key": "Next: keep app data on it — Settings → Farm → Storage (needs an NFS folder). Apps reach it as {1}.pf-ext.svc.cluster.local",
+      "ru": "Дальше: хранилище данных приложений на нём — Настройки → Ферма → Хранилище (нужна папка NFS). Приложения видят его как {1}.pf-ext.svc.cluster.local",
+      "text": "",
+      "where": "discovery.rs"
+    },
+    {
+      "en": "An industrial device: the farm only watches and never writes to it. Apps reach it as {1}.pf-ext.svc.cluster.local",
+      "key": "An industrial device: the farm only watches and never writes to it. Apps reach it as {1}.pf-ext.svc.cluster.local",
+      "ru": "Промышленное устройство: ферма только смотрит, ничего в него не пишет. Приложения видят его как {1}.pf-ext.svc.cluster.local",
+      "text": "",
+      "where": "discovery.rs"
+    },
+    {
+      "en": "Farm apps reach it as {1}.pf-ext.svc.cluster.local",
+      "key": "Farm apps reach it as {1}.pf-ext.svc.cluster.local",
+      "ru": "Приложения фермы видят его как {1}.pf-ext.svc.cluster.local",
+      "text": "",
+      "where": "discovery.rs"
+    },
+    {
+      "en": "answered as an ONVIF camera",
+      "key": "answered as an ONVIF camera",
+      "ru": "ответила как камера ONVIF",
+      "text": "",
+      "where": "discovery.rs"
+    },
+    {
+      "en": "has a video stream (RTSP)",
+      "key": "has a video stream (RTSP)",
+      "ru": "отдаёт видеопоток (RTSP)",
+      "text": "",
+      "where": "discovery.rs"
+    },
+    {
+      "en": "takes print jobs",
+      "key": "takes print jobs",
+      "ru": "принимает задания печати",
+      "text": "",
+      "where": "discovery.rs"
+    },
+    {
+      "en": "shares folders (NFS/SMB/AFP)",
+      "key": "shares folders (NFS/SMB/AFP)",
+      "ru": "раздаёт папки (NFS/SMB/AFP)",
+      "text": "",
+      "where": "discovery.rs"
+    },
+    {
+      "en": "answers DNS",
+      "key": "answers DNS",
+      "ru": "отвечает на запросы DNS",
+      "text": "",
+      "where": "discovery.rs"
+    },
+    {
+      "en": "a computer (SSH / remote desktop / shares)",
+      "key": "a computer (SSH / remote desktop / shares)",
+      "ru": "компьютер (SSH / удалённый стол / общие папки)",
+      "text": "",
+      "where": "discovery.rs"
+    },
+    {
+      "en": "no open ports (it may still be starting)",
+      "key": "no open ports (it may still be starting)",
+      "ru": "открытых портов нет (может, ещё загружается)",
+      "text": "",
+      "where": "discovery.rs"
+    },
+    {
+      "en": "unknown device",
+      "key": "unknown device",
+      "ru": "неизвестное устройство",
+      "text": "",
+      "where": "discovery.rs"
+    },
+    {
       "en": "bad file path: letters, digits, . - _ and /",
       "key": "bad file path: letters, digits, . - _ and /",
       "ru": "",
@@ -5759,6 +5857,55 @@
       "en": "⏳ Still working (task {1}). Ask again a bit later.",
       "key": "⏳ Still working (task {1}). Ask again a bit later.",
       "ru": "⏳ Ещё работаю (задача {1}). Спроси ещё раз чуть позже.",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "camera or video recorder",
+      "key": "camera or video recorder",
+      "ru": "камера или видеорегистратор",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "network storage (NAS)",
+      "key": "network storage (NAS)",
+      "ru": "сетевое хранилище (NAS)",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "printer",
+      "key": "printer",
+      "ru": "принтер",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "industrial controller",
+      "key": "industrial controller",
+      "ru": "промышленный контроллер",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "router",
+      "key": "router",
+      "ru": "роутер",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "computer",
+      "key": "computer",
+      "ru": "компьютер",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "device",
+      "key": "device",
+      "ru": "устройство",
       "text": "",
       "where": "main.rs"
     },
@@ -8244,6 +8391,181 @@
       "en": "❔ Help",
       "key": "❔ Help",
       "ru": "❔ Помощь",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Cancel: /cancel",
+      "key": "Cancel: /cancel",
+      "ru": "Отмена: /cancel",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "✏️ Other (own address or command)",
+      "key": "✏️ Other (own address or command)",
+      "ru": "✏️ Другое (свой адрес или команда)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🧰 Connecting an MCP tool. Pick a ready one; I fill in the address and ask only for the key:",
+      "key": "🧰 Connecting an MCP tool. Pick a ready one; I fill in the address and ask only for the key:",
+      "ru": "🧰 Подключаем инструмент MCP. Выбери готовый — я сам подставлю адрес и спрошу только ключ:",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "The key is optional: \"-\" for none.",
+      "key": "The key is optional: \"-\" for none.",
+      "ru": "Ключ необязателен: «-» — без него.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🧰 Connecting an MCP tool. Step 1 of 4.",
+      "key": "🧰 Connecting an MCP tool. Step 1 of 4.",
+      "ru": "🧰 Подключаем инструмент MCP. Шаг 1 из 4.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "What to call it? Letters, digits, - or _, e.g. muapi",
+      "key": "What to call it? Letters, digits, - or _, e.g. muapi",
+      "ru": "Как его назвать? Латиница, цифры, - или _, например: muapi",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Step 4 of 4. Ask you before each action of this tool?",
+      "key": "Step 4 of 4. Ask you before each action of this tool?",
+      "ru": "Шаг 4 из 4. Спрашивать тебя перед каждым действием этого инструмента?",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "✋ Ask (safer)",
+      "key": "✋ Ask (safer)",
+      "ru": "✋ Спрашивать (надёжнее)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "⚡ Don't ask",
+      "key": "⚡ Don't ask",
+      "ru": "⚡ Не спрашивать",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "✏️ Another (own address)",
+      "key": "✏️ Another (own address)",
+      "ru": "✏️ Другой (свой адрес)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🤖 Connecting an AI. Step 1 of 3.",
+      "key": "🤖 Connecting an AI. Step 1 of 3.",
+      "ru": "🤖 Подключаем ИИ. Шаг 1 из 3.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Pick the service. 🏠 — models on your own computer (Ollama, LM Studio…): no key needed.",
+      "key": "Pick the service. 🏠 — models on your own computer (Ollama, LM Studio…): no key needed.",
+      "ru": "Выбери сервис. 🏠 — модели на твоём компьютере (Ollama, LM Studio…): ключ не нужен.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "What to call this AI? Letters, digits, - _",
+      "key": "What to call this AI? Letters, digits, - _",
+      "ru": "Как назвать этот ИИ? Латиница, цифры, - _",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "The address of its OpenAI-compatible API, e.g. https://api.example.com/v1",
+      "key": "The address of its OpenAI-compatible API, e.g. https://api.example.com/v1",
+      "ru": "Адрес его OpenAI-совместимого API, например: https://api.example.com/v1",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Step 3 of 3. Model: - (keep as is) or a model name from DeepSeek's docs.",
+      "key": "Step 3 of 3. Model: - (keep as is) or a model name from DeepSeek's docs.",
+      "ru": "Шаг 3 из 3. Модель: - (оставить как есть) или имя модели из документации DeepSeek.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Pick a button or \"Other\".",
+      "key": "Pick a button or \"Other\".",
+      "ru": "Выбери кнопкой или «Другое».",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "The whole link, please: https://…",
+      "key": "The whole link, please: https://…",
+      "ru": "Нужна ссылка целиком: https://…",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "This service needs the key.",
+      "key": "This service needs the key.",
+      "ru": "Без ключа этот сервис не пустит.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Send an IP address, a computer name or an http://… address.",
+      "key": "Send an IP address, a computer name or an http://… address.",
+      "ru": "Пришли IP-адрес, имя компьютера или адрес http://…",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Name: letters, digits, - and _ only.",
+      "key": "Name: letters, digits, - and _ only.",
+      "ru": "Имя: только латиница, цифры, - и _.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "An https://… address or a command, please.",
+      "key": "An https://… address or a command, please.",
+      "ru": "Нужен адрес https://… или команда.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Start again: /mcp",
+      "key": "Start again: /mcp",
+      "ru": "Начать заново: /mcp",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Pick a button or type a name from the list.",
+      "key": "Pick a button or type a name from the list.",
+      "ru": "Выбери кнопкой или напиши имя из списка.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "An address like https://…, please.",
+      "key": "An address like https://…, please.",
+      "ru": "Нужен адрес вида https://…",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Send the key as one word, without spaces.",
+      "key": "Send the key as one word, without spaces.",
+      "ru": "Пришли ключ одним словом, без пробелов.",
       "text": "",
       "where": "tgcmd.rs"
     },

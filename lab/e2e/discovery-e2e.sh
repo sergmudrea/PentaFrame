@@ -10,7 +10,9 @@ R=http://127.0.0.1:7814
 A="Authorization: Bearer $T"; J="Content-Type: application/json"
 pass() { echo "PASS  $*"; }
 fail() { echo "FAIL  $*"; tail -n 30 "$W/reg.log"; exit 1; }
-trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
+# The fake devices listen on ports under 1024 (RTSP 554, web 80, SMB 445): root or sudo.
+SUDO=""; [ "$(id -u)" = 0 ] || SUDO="sudo -n"
+trap 'kill $(jobs -p) 2>/dev/null || true; $SUDO pkill -f "$W/fake.py" 2>/dev/null || true' EXIT
 
 cat > "$W/fake.py" <<'PY'
 import socket, threading, sys
@@ -32,7 +34,7 @@ serve("127.0.0.24", 9100); serve("127.0.0.24", 631)
 serve("127.0.0.25", 445); serve("127.0.0.25", 5000)
 threading.Event().wait()
 PY
-python3 "$W/fake.py" & sleep 0.5
+$SUDO python3 "$W/fake.py" & sleep 1
 
 echo "1765000000 aa:bb:cc:00:00:23 127.0.0.23 IPC-Garage *" > "$W/leases"
 printf 'IP address HW type Flags HW address Mask Device\n127.0.0.24 0x1 0x2 aa:bb:cc:00:00:24 * eth1\n' > "$W/arp"

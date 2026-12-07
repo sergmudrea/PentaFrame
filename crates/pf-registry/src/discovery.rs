@@ -178,26 +178,34 @@ pub fn classify(ports: &[u16], hint: &str, onvif: bool) -> (&'static str, String
 
 /// The same reason in Russian.
 pub fn reason_ru(en: &str) -> String {
+    // Both languages side by side, so language packs get these texts too.
+    let ru = true;
     if let Some(r) = en.strip_prefix("industrial controller (") {
         let what = r.split(')').next().unwrap_or("");
-        return format!("промышленный контроллер ({what}): ферма только смотрит, ничего в него не пишет");
+        return if ru {
+            format!("промышленный контроллер ({what}): ферма только смотрит, ничего в него не пишет")
+        } else {
+            format!("industrial controller ({what}): watched only, the farm never writes to it")
+        };
     }
     if let Some(w) = en.strip_prefix("its web page says \"") {
-        return format!("на его веб-странице: «{}»", w.trim_end_matches('"'));
+        let w = w.trim_end_matches('"');
+        return if ru { format!("на его веб-странице: «{w}»") } else { format!("its web page says \"{w}\"") };
     }
-    match en {
-        "answered as an ONVIF camera" => "ответила как камера ONVIF",
-        "has a video stream (RTSP)" => "отдаёт видеопоток (RTSP)",
-        "takes print jobs" => "принимает задания печати",
-        "shares folders (NFS/SMB/AFP)" => "раздаёт папки (NFS/SMB/AFP)",
-        "answers DNS" => "отвечает на запросы DNS",
-        "a computer (SSH / remote desktop / shares)" => "компьютер (SSH / удалённый стол / общие папки)",
-        "no open ports (it may still be starting)" => "открытых портов нет (может, ещё загружается)",
-        "unknown device" => "неизвестное устройство",
-        x => x,
-    }
-    .to_string()
+    REASONS.iter().find(|x| x.1 == en).map(|x| x.0).unwrap_or(en).to_string()
 }
+
+/// Reasons as (Russian, English): language packs translate them too.
+const REASONS: &[(&str, &str)] = &[
+    ("ответила как камера ONVIF", "answered as an ONVIF camera"),
+    ("отдаёт видеопоток (RTSP)", "has a video stream (RTSP)"),
+    ("принимает задания печати", "takes print jobs"),
+    ("раздаёт папки (NFS/SMB/AFP)", "shares folders (NFS/SMB/AFP)"),
+    ("отвечает на запросы DNS", "answers DNS"),
+    ("компьютер (SSH / удалённый стол / общие папки)", "a computer (SSH / remote desktop / shares)"),
+    ("открытых портов нет (может, ещё загружается)", "no open ports (it may still be starting)"),
+    ("неизвестное устройство", "unknown device"),
+];
 
 /// The kind the farm stores for an external device.
 pub fn device_kind(kind: &str) -> &'static str {
@@ -339,15 +347,35 @@ pub fn port_words(ports: &[u16]) -> String {
 
 /// What to do after connecting it, by kind.
 pub fn next_step(kind: &str, name: &str, ip: &str, ru: bool) -> String {
-    match (kind, ru) {
-        ("camera", true) => format!("Дальше: /install cameras (просмотр) или /install cctv (регистратор), поток — rtsp://логин:пароль@{ip}:554/…; запись по кругу: /recorder add {name} rtsp://логин:пароль@{ip}:554/…"),
-        ("camera", false) => format!("Next: /install cameras (live view) or /install cctv (recorder); the stream is rtsp://user:password@{ip}:554/…; loop recording: /recorder add {name} rtsp://user:password@{ip}:554/…"),
-        ("nas", true) => format!("Дальше: хранилище данных приложений на нём — Настройки → Ферма → Хранилище (нужна папка NFS). Приложения видят его как {name}.pf-ext.svc.cluster.local"),
-        ("nas", false) => format!("Next: keep app data on it — Settings → Farm → Storage (needs an NFS folder). Apps reach it as {name}.pf-ext.svc.cluster.local"),
-        ("ot", true) => format!("Промышленное устройство: ферма только смотрит, ничего в него не пишет. Приложения видят его как {name}.pf-ext.svc.cluster.local"),
-        ("ot", false) => format!("An industrial device: the farm only watches and never writes to it. Apps reach it as {name}.pf-ext.svc.cluster.local"),
-        (_, true) => format!("Приложения фермы видят его как {name}.pf-ext.svc.cluster.local"),
-        (_, false) => format!("Farm apps reach it as {name}.pf-ext.svc.cluster.local"),
+    match kind {
+        "camera" => {
+            if ru {
+                format!("Дальше: /install cameras (просмотр) или /install cctv (регистратор), поток — rtsp://логин:пароль@{ip}:554/…; запись по кругу: /recorder add {name} rtsp://логин:пароль@{ip}:554/…")
+            } else {
+                format!("Next: /install cameras (live view) or /install cctv (recorder); the stream is rtsp://user:password@{ip}:554/…; loop recording: /recorder add {name} rtsp://user:password@{ip}:554/…")
+            }
+        }
+        "nas" => {
+            if ru {
+                format!("Дальше: хранилище данных приложений на нём — Настройки → Ферма → Хранилище (нужна папка NFS). Приложения видят его как {name}.pf-ext.svc.cluster.local")
+            } else {
+                format!("Next: keep app data on it — Settings → Farm → Storage (needs an NFS folder). Apps reach it as {name}.pf-ext.svc.cluster.local")
+            }
+        }
+        "ot" => {
+            if ru {
+                format!("Промышленное устройство: ферма только смотрит, ничего в него не пишет. Приложения видят его как {name}.pf-ext.svc.cluster.local")
+            } else {
+                format!("An industrial device: the farm only watches and never writes to it. Apps reach it as {name}.pf-ext.svc.cluster.local")
+            }
+        }
+        _ => {
+            if ru {
+                format!("Приложения фермы видят его как {name}.pf-ext.svc.cluster.local")
+            } else {
+                format!("Farm apps reach it as {name}.pf-ext.svc.cluster.local")
+            }
+        }
     }
 }
 
