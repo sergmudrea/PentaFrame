@@ -6,6 +6,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A newer push to the same branch cancels the run still going: no queue of stale builds.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -223,7 +228,22 @@ jobs:
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
+      # The FreeBSD build runs in a VM (~15 minutes). When the agent's code is the same as in
+      # the last release, take that release's FreeBSD binary instead.
+      - name: Reuse the last FreeBSD build if the agent did not change
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git ls-files -s crates/pf-agent crates/pf-proto Cargo.lock Cargo.toml | sha256sum | cut -d' ' -f1 > pf-agent-freebsd.src
+          if gh release download latest -R "$GITHUB_REPOSITORY" -p pf-agent-freebsd-x86_64 -p pf-agent-freebsd.src -D old 2>/dev/null \
+             && cmp -s old/pf-agent-freebsd.src pf-agent-freebsd.src; then
+            cp old/pf-agent-freebsd-x86_64 .; echo "hit=true" >> "$GITHUB_OUTPUT"; echo "agent unchanged: reusing the released FreeBSD build"
+          else
+            echo "hit=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: vmactions/freebsd-vm@v1
+        if: steps.reuse.outputs.hit != 'true'
         with:
           usesh: true
           prepare: pkg install -y rust
@@ -236,7 +256,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: plugin-freebsd
-          path: pf-agent-freebsd-x86_64
+          path: |
+            pf-agent-freebsd-x86_64
+            pf-agent-freebsd.src
 
   plugin-linux-arm64:
     # The farm VM on an Apple Silicon Mac is arm64 Linux.
@@ -323,6 +345,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          # Replaced file by file, never deleted first: a cancelled run (a newer push) can not
+          # leave the farms without a release to update from.
+          if gh release view latest >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh release upload latest out/* --clobber
+            gh release edit latest --notes "Built from $GITHUB_SHA by CI (all checks green). Linux x86_64/arm64 binaries, plugins for Windows/macOS/FreeBSD, the WSL root filesystem for Windows, the ready farm VM for VirtualBox/VMware."
+            exit 0
+          fi
           gh release create latest out/* --target "$GITHUB_SHA" --prerelease --title "Latest build" \
             --notes "Built from $GITHUB_SHA by CI (all checks green). Linux x86_64/arm64 binaries, plugins for Windows/macOS/FreeBSD, the WSL root filesystem for Windows, the ready farm VM for VirtualBox/VMware."
