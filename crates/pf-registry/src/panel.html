@@ -827,7 +827,7 @@ const EN = {
   "Другие ИИ: по строке «имя адрес ключ» (OpenAI, OpenRouter, Groq, ещё один DeepSeek…)": "More AIs: one per line \"name address key\" (OpenAI, OpenRouter, Groq, another DeepSeek…)",
   "Цепочка исполнителей": "Worker chain", "Цепочка проверяющих": "Verifier chain",
   "Другие фермы для поручений: по строке «имя адрес токен»": "Other farms to hand work to: one per line \"name address token\"",
-  "Сертификат тех ферм (PEM), если у них свой центр сертификатов": "Those farms' certificate (PEM) if they have their own CA", "Каждая ферма сама создаёт свой центр сертификатов при первом запуске. Сертификат этой фермы:": "Every farm creates its own certificate authority on first start. This farm's certificate:", "скачать": "download", "скопировать": "copy", "— вставьте его в это поле на другой ферме. С другой фермы возьмите так же: её панель → Доступ или https://её-адрес/ca.crt.": "— paste it into this field on the other farm. Take the other farm's the same way: its panel → Access, or https://its-address/ca.crt.", "скопировано ✓": "copied ✓", "новое с прошлой выгрузки": "new since the last download", "сегодня": "today", "24 часа": "24 hours", "7 дней": "7 days", "за день…": "a day…", "всё время": "all time", "За какое время показывать и выгружать": "Which period to show and download", "Нового с прошлой выгрузки нет — выберите «всё время» или день": "Nothing new since the last download: pick all time or a day", "не получилось — нажмите «скачать»": "did not work: use download",
+  "Сертификат тех ферм (PEM), если у них свой центр сертификатов": "Those farms' certificate (PEM) if they have their own CA", "Каждая ферма сама создаёт свой центр сертификатов при первом запуске. Сертификат этой фермы:": "Every farm creates its own certificate authority on first start. This farm's certificate:", "скачать": "download", "скопировать": "copy", "— вставьте его в это поле на другой ферме. С другой фермы возьмите так же: её панель → Доступ или https://её-адрес/ca.crt.": "— paste it into this field on the other farm. Take the other farm's the same way: its panel → Access, or https://its-address/ca.crt.", "скопировано ✓": "copied ✓", "Ферма не отвечает: её компьютер выключен, перезагружается или пропала сеть. Панель сама продолжит, когда он вернётся.": "The farm does not answer: its computer is off, restarting or offline. The panel carries on when it is back.", "новое с прошлой выгрузки": "new since the last download", "сегодня": "today", "24 часа": "24 hours", "7 дней": "7 days", "за день…": "a day…", "всё время": "all time", "За какое время показывать и выгружать": "Which period to show and download", "Нового с прошлой выгрузки нет — выберите «всё время» или день": "Nothing new since the last download: pick all time or a day", "не получилось — нажмите «скачать»": "did not work: use download",
   "Окна чата: Open WebUI, LibreChat, Chatbox, Telegram": "Chat windows: Open WebUI, LibreChat, Chatbox, Telegram",
   "Имя ключа": "Key name", "Создать ключ для чата": "Create a chat key", "Токен бота Telegram (от @BotFather)": "Telegram bot token (from @BotFather)", "Подключить бота": "Connect the bot",
   "Ответить или уточнить…": "Reply or add details…",
@@ -1180,10 +1180,16 @@ function toast(msg, isErr) {
 }
 
 async function api(path, opts = {}) {
-  const r = await fetch("/api/v1" + path, {
-    ...opts,
-    headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json", ...(opts.headers || {}) },
-  });
+  let r;
+  try {
+    r = await fetch("/api/v1" + path, {
+      ...opts,
+      headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json", ...(opts.headers || {}) },
+    });
+  } catch (e) {
+    // The browser could not reach the farm at all ("Failed to fetch").
+    throw new Error(t("Ферма не отвечает: её компьютер выключен, перезагружается или пропала сеть. Панель сама продолжит, когда он вернётся."));
+  }
   if (r.status === 401) { logout(); throw new Error(t("неверный токен")); }
   if (!r.ok) {
     let m = r.status + ""; try { m = (await r.json()).error || m; } catch (e) {}

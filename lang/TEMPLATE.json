@@ -1444,6 +1444,13 @@
       "where": "panel"
     },
     {
+      "en": "The farm does not answer: its computer is off, restarting or offline. The panel carries on when it is back.",
+      "key": "Ферма не отвечает: её компьютер выключен, перезагружается или пропала сеть. Панель сама продолжит, когда он вернётся.",
+      "ru": "Ферма не отвечает: её компьютер выключен, перезагружается или пропала сеть. Панель сама продолжит, когда он вернётся.",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "new since the last download",
       "key": "новое с прошлой выгрузки",
       "ru": "новое с прошлой выгрузки",
