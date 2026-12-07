@@ -894,6 +894,10 @@ const EN = {
   "запрос": "request", "ответ": "answer", "время": "time", "канал": "channel", "направление": "direction", "куда": "to", "результат": "result", "текст": "text", "записей": "entries", "куда / результат": "to / result",
   "Журнал пуст — нечего выгружать": "The log is empty: nothing to export", "Браузер не дал открыть окно для PDF": "The browser blocked the PDF window",
   "Скачать как текст": "Download as text", "Скачать таблицей (Excel, Google Таблицы)": "Download as a table (Excel, Google Sheets)", "Откроется для печати — выберите «Сохранить как PDF»": "Opens for printing: choose Save as PDF",
+  "в фоне (вывод сохраняется)": "in the background (output kept)", "на экране пользователя (программы с окнами)": "on the user's screen (programs with windows)",
+  "Get-Process · ipconfig /all · notepad — пусто: консоль PowerShell": "Get-Process · ipconfig /all · notepad — empty: a PowerShell console",
+  "Полный режим вместе с виртуальной машиной: то же без $env:PF_NO_VM='1'.": "Full mode together with a VM: the same without $env:PF_NO_VM='1'.",
+  "Ферма полностью управляет этой Windows: команды и программы от SYSTEM": "The farm fully drives this Windows: commands and programs as SYSTEM", "полный режим": "full mode",
   "Обновление": "Updates", "Обновить сейчас": "Update now", "Обновляется…": "Updating…", "Ещё не проверялось": "Not checked yet",
   "Последняя проверка: {w}": "Last check: {w}", "Последняя проверка не удалась: {w}": "Last check failed: {w}", "версия {v}": "version {v}",
   "Журнал последнего обновления": "Log of the last update", "Обновление запущено: программы перезапустятся сами": "Update started: the programs restart by themselves",
@@ -1469,7 +1473,7 @@ function renderUnits(nodes, apps, sess) {
     const d = n.disk ? ` · ${t("диск")} ${Math.round((n.disk.total_mb - n.disk.free_mb) * 100 / Math.max(1, n.disk.total_mb))}%` : "";
     return `<button type="button" class="unit ${unitSel === n.node_id ? "on" : ""} ${n.status === "active" ? "" : "off"}" data-unit="${esc(n.node_id)}">
       <div class="top"><span class="ic">${icon(n)}</span><span class="nmx">@${esc(n.label || n.name)}${n.control === "control" ? " ★" : ""}</span></div>
-      <span class="badge ${st[0]}">${esc(st[1])}</span>
+      <span class="badge ${st[0]}">${esc(st[1])}</span>${n.host && n.accepts_commands && n.passport.os === "windows" ? ` <span class="badge" style="border-color:#d64545;color:#d64545" title="${esc(t("Ферма полностью управляет этой Windows: команды и программы от SYSTEM"))}">${t("полный режим")}</span>` : ""}
       <div class="sm">${n.passport.cpu_threads} ${t("потоков")} · ${(n.passport.ram_mb / 1024).toFixed(0)} ${t("ГБ")}${d}${n.load1 != null && n.status === "active" ? ` · ${t("нагрузка")} ${Math.min(100, Math.round(100 * n.load1 / n.passport.cpu_threads))}%` : ""}</div>
       ${myApps.length ? `<div class="lst">${myApps.map(a => `<span title="${esc(t(a.ready ? "работает" : "запускается"))}">${a.ready ? "✅" : "⏳"} ${esc(lang === "ru" && a.title_ru ? a.title_ru : a.title)}</span>`).join("")}</div>` : ""}
       ${myWins.length ? `<div class="lst">${myWins.map(x => `<span class="win" data-openwin="${esc(x.id)}" data-node="${esc(x.node || "-")}" title="${esc(t("открыть окно программы"))}">🪟 ${esc(x.title)}${x.finished ? " ✓" : ""}</span>`).join("")}</div>` : ""}
@@ -1681,8 +1685,10 @@ function renderSettings(st) {
       ${st.join_command ? `<code class="cmd">${esc(st.join_command)}</code>` : `<p class="sub">Файл-сервер фермы ещё не запущен. В консоли: <span class="mono">@this sh /opt/pentaframe/pxe/setup-pxe.sh SERVER=${esc(location.hostname)} MODE=http</span></p>`}
       <p class="sub mono">${t("отпечаток центра сертификатов: {f}", { f: esc(st.ca_fingerprint || "—") })}</p></div>
     <div class="card"><h3>Windows, macOS, FreeBSD</h3>
-      <p>Плагин фермы: компьютер появится в списке, а роль («Рабочий» или «Главный») выбирается здесь, в панели. Ферма поднимет на нём небольшую виртуальную машину.</p>
-      ${st.host_join_windows ? `<p class="sub">Windows (PowerShell от администратора; нужна Pro и Hyper-V):</p><code class="cmd">${esc(st.host_join_windows)}</code>
+      <p>Плагин фермы: компьютер появится в списке. Два способа, можно оба сразу: <b>а)</b> ферма поднимет на нём виртуальную машину — роль («Рабочий» или «Главный») выбирается здесь, в панели; <b>б)</b> <b>полный режим</b> для Windows — сама Windows становится участником фермы: команды PowerShell, программы в фоне и на экране, всё от SYSTEM.</p>
+      ${st.host_join_windows ? `<p class="sub">а) Windows с виртуальной машиной (PowerShell от администратора; нужна Pro и Hyper-V):</p><code class="cmd">${esc(st.host_join_windows)}</code>
+      <p class="sub">б) Windows в полном режиме (любая редакция, и Home тоже). ⚠️ Администратор фермы сможет делать на этом компьютере всё — только для тестовых машин и своих компьютеров. Установщик попросит ввести FULL:</p><code class="cmd">${esc("$env:PF_FULL='1'; $env:PF_NO_VM='1'; " + st.host_join_windows)}</code>
+      <p class="sub">${t("Полный режим вместе с виртуальной машиной: то же без $env:PF_NO_VM='1'.")}</p>
       <p class="sub">macOS или FreeBSD (Терминал):</p><code class="cmd">${esc(st.host_join_unix)}</code>` : `<p class="sub">Файл-сервер фермы ещё не запущен. В консоли: <span class="mono">@this sh /opt/pentaframe/pxe/setup-pxe.sh SERVER=${esc(location.hostname)} MODE=http</span></p>`}</div>
     ${own ? `<div class="card"><h3>Свои приложения в каталоге</h3><p>${own}</p></div>` : ""}`;
 }
@@ -1893,19 +1899,31 @@ const PROG_PRESETS = [
   ["Своя команда", ""],
 ];
 let progOpen = null, progTimer = null, progList = [];
-function fillProgForm(nodes, def) {
+let winNodes = [];
+const LINUX_DISTROS = () => [["", t("прямо на компьютере")], ["kali", "Kali Linux"], ["ubuntu", "Ubuntu"], ["debian", "Debian"], ["fedora", "Fedora"], ["arch", "Arch"], ["alpine", "Alpine"]];
+const WIN_MODES = () => [["", t("в фоне (вывод сохраняется)")], ["screen", t("на экране пользователя (программы с окнами)")]];
+function syncDistro() {
+  const f = $("progForm"), win = winNodes.includes(f.elements.node.value), d = f.elements.distro, cur = d.value;
+  const opts = win ? WIN_MODES() : LINUX_DISTROS();
+  if (d.dataset.kind !== (win ? "win" : "lin")) { d.innerHTML = opts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join(""); d.dataset.kind = win ? "win" : "lin"; d.value = opts.some(o => o[0] === cur) ? cur : ""; }
+  f.elements.command.placeholder = win ? t("Get-Process · ipconfig /all · notepad — пусто: консоль PowerShell") : "nmap -sV 192.168.1.1";
+}
+function fillProgForm(nodes, def, win) {
+  winNodes = win || [];
   const sel = $("progNode"), cur = sel.value;
-  sel.innerHTML = nodes.length ? nodes.map(n => `<option value="${esc(n)}">${esc(n)}${n === def ? " — " + esc(t("главный")) : ""}</option>`).join("") : `<option value="">${esc(t("этот компьютер"))}</option>`;
+  sel.innerHTML = nodes.length ? nodes.map(n => `<option value="${esc(n)}">${winNodes.includes(n) ? "🪟 " : ""}${esc(n)}${n === def ? " — " + esc(t("главный")) : ""}</option>`).join("") : `<option value="">${esc(t("этот компьютер"))}</option>`;
   sel.value = cur && nodes.includes(cur) ? cur : def || (nodes[0] || "");
+  syncDistro();
   if (!$("progPreset").options.length) {
     $("progPreset").innerHTML = PROG_PRESETS.map(([n], i) => `<option value="${i}">${esc(t(n))}</option>`).join("");
     $("progForm").elements.command.value = PROG_PRESETS[0][1];
   }
 }
+$("progNode").addEventListener("change", syncDistro);
 $("progPreset").addEventListener("change", (e) => { const p = PROG_PRESETS[+e.target.value]; $("progForm").elements.command.value = p[1]; $("progForm").elements.distro.value = p[2] || ""; $("progForm").elements.title.value = p[1] ? t(p[0]).split(":")[0] : ""; $("progForm").elements.command.focus(); });
 async function renderPrograms() {
   try {
-    const r = await api("/sessions"); progList = r.sessions; fillProgForm(r.nodes, r.default_node);
+    const r = await api("/sessions"); progList = r.sessions; fillProgForm(r.nodes, r.default_node, r.windows);
     $("progTabs").innerHTML = progList.length ? progList.map(x => `<button type="button" class="win-tab ${progOpen && progOpen.id === x.id ? "on" : ""}" data-win="${esc(x.id)}" data-node="${esc(x.node || "-")}">
         <b>${esc(x.title)}</b><span class="sub mono">${esc(x.node || t("этот компьютер"))} · ${esc(x.command.length > 60 ? x.command.slice(0, 60) + "…" : x.command)}</span>
         <span class="badge ${x.finished ? "" : "s-active"}">${esc(t(x.finished ? "закончилась" : "работает"))}</span></button>`).join("")

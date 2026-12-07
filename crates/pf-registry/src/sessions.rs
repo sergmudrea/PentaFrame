@@ -52,6 +52,94 @@ else echo 'no container runtime here (k3s, docker or podman)'; fi"
     ))
 }
 
+// ---------- Windows computers in full mode (the plugin with PF_FULL=1) ----------
+// No tmux there: each window is a folder in C:\ProgramData\Pentaframe\sessions\<id> with the
+// command, its output (out.log) and, for a PowerShell console, the lines typed into it (in.txt).
+// The farm reaches it through the agent (host_exec); commands arrive base64-encoded.
+
+const WIN_ROOT: &str = "C:\\ProgramData\\Pentaframe\\sessions";
+
+/// Is `node` a Windows computer that takes the farm's commands?
+pub fn win_host(st: &AppState, node: &str) -> bool {
+    if node.is_empty() || node == "-" {
+        return false;
+    }
+    let name = resolve_node(st, node);
+    let rows = st.db.lock().unwrap().list().unwrap_or_default();
+    rows.iter()
+        .find(|n| n.name == name && n.host.is_some())
+        .is_some_and(|n| n.passport.os == "windows" && st.live.lock().unwrap().get(&n.node_id).is_some_and(|l| l.1))
+}
+
+fn b64(s: &str) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(s.as_bytes())
+}
+
+/// PowerShell that decodes a base64 string into a variable.
+fn ps_text(var: &str, s: &str) -> String {
+    format!("${var}=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{}'));", b64(s))
+}
+
+fn win_start_script(id: &str, command: &str, title: &str, screen: bool, now: u64) -> String {
+    let d = format!("{WIN_ROOT}\\{id}");
+    // An empty command: an interactive PowerShell console fed line by line from in.txt.
+    let body = if command.trim().is_empty() {
+        format!(
+            "$d='{d}'; $pos=0; 'PowerShell {id}: введите команду внизу окна / type a command below' | Out-File -Append \"$d\\out.log\" -Encoding utf8\n\
+while (-not (Test-Path \"$d\\stop\")) {{\n\
+  if (Test-Path \"$d\\in.txt\") {{ $l = @(Get-Content \"$d\\in.txt\" -Encoding utf8)\n\
+    for ($i = $pos; $i -lt $l.Count; $i++) {{ \"PS $((Get-Location).Path)> $($l[$i])\" | Out-File -Append \"$d\\out.log\" -Encoding utf8\n\
+      try {{ Invoke-Expression $l[$i] *>&1 | Out-String -Width 200 | Out-File -Append \"$d\\out.log\" -Encoding utf8 }} catch {{ $_ | Out-String | Out-File -Append \"$d\\out.log\" -Encoding utf8 }} }}\n\
+    $pos = $l.Count }}\n\
+  Start-Sleep -Milliseconds 400 }}\n"
+        )
+    } else {
+        format!(
+            "$d='{d}'\n& {{\n{command}\n}} *>&1 | Out-String -Stream -Width 200 | Out-File -Append \"$d\\out.log\" -Encoding utf8\n\
+\"`n[program finished, exit $LASTEXITCODE]\" | Out-File -Append \"$d\\out.log\" -Encoding utf8\nNew-Item -ItemType File \"$d\\done\" -Force | Out-Null\n"
+        )
+    };
+    let launch = if screen {
+        // On the desktop of whoever is logged on: a one-off task in their session.
+        format!(
+            "$u=(Get-CimInstance Win32_ComputerSystem).UserName; if (-not $u) {{ 'nobody is logged on to this computer: a window cannot be shown'; exit 3 }}\n\
+$a=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument \"-NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File `\"$d\\cmd.ps1`\"\"\n\
+$p=New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Highest\n\
+Register-ScheduledTask -TaskName 'PF-{id}' -Action $a -Principal $p -Force | Out-Null; Start-ScheduledTask -TaskName 'PF-{id}'; $procid=0\n"
+        )
+    } else {
+        "$procid=(Start-Process powershell.exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',\"$d\\cmd.ps1\" -WindowStyle Hidden -PassThru).Id\n".to_string()
+    };
+    format!(
+        "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $d='{d}'; New-Item -ItemType Directory -Force $d | Out-Null\n{}{}{}\
+Set-Content \"$d\\cmd.ps1\" $body -Encoding UTF8\n{launch}\
+@{{id='{id}'; title=$title; cmd=$cmd; pid=$procid; started={now}; screen=${screen}}} | ConvertTo-Json | Set-Content \"$d\\meta.json\" -Encoding UTF8\n'started'",
+        ps_text("body", &body),
+        ps_text("title", title),
+        ps_text("cmd", if command.trim().is_empty() { "PowerShell" } else { command }),
+    )
+}
+
+const WIN_LIST: &str = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-ChildItem 'C:\\ProgramData\\Pentaframe\\sessions' -Directory -EA 0 | ForEach-Object { $m = Get-Content \"$($_.FullName)\\meta.json\" -Raw -EA 0 | ConvertFrom-Json; if ($m) { $alive = $m.pid -and (Get-Process -Id $m.pid -EA 0); $done = (Test-Path \"$($_.FullName)\\done\") -or (-not $m.screen -and -not $alive); $t = if ($m.screen) { \"$($m.title) (на экране)\" } else { $m.title }; \"$($m.id)|~|$($m.started)|~|$(if ($done) {1} else {0})|~|$t|~|$($m.cmd -replace '\\r?\\n',' ')\" } }";
+
+async fn win_list(st: &AppState, node: &str) -> Vec<Session> {
+    let (_, out) = brain_exec(st, Some(node), WIN_LIST, None).await;
+    out.lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.trim().splitn(5, "|~|").collect();
+            (f.len() == 5 && valid_id(f[0])).then(|| Session {
+                id: f[0].to_string(),
+                node: node.to_string(),
+                started: f[1].parse().unwrap_or(0),
+                finished: f[2] == "1",
+                title: f[3].to_string(),
+                command: f[4].to_string(),
+            })
+        })
+        .collect()
+}
+
 pub fn valid_id(id: &str) -> bool {
     id.len() == 9 && id.starts_with("pf-") && id[3..].chars().all(|c| c.is_ascii_hexdigit())
 }
@@ -71,11 +159,21 @@ fn places(st: &AppState) -> Vec<Option<String>> {
         .filter(|n| n.status == NodeStatus::Active && n.host.is_none())
         .map(|n| Some(n.name))
         .collect();
-    if nodes.is_empty() {
+    if nodes.is_empty() && win_places(st).is_empty() {
         vec![None]
     } else {
         nodes
     }
+}
+
+/// Windows computers in full mode, where windows also live.
+fn win_places(st: &AppState) -> Vec<String> {
+    let rows = st.db.lock().unwrap().list().unwrap_or_default();
+    let live = st.live.lock().unwrap();
+    rows.into_iter()
+        .filter(|n| n.status == NodeStatus::Active && n.host.is_some() && n.passport.os == "windows" && live.get(&n.node_id).is_some_and(|l| l.1))
+        .map(|n| n.name)
+        .collect()
 }
 
 fn node_arg(node: &str) -> Option<&str> {
@@ -98,7 +196,7 @@ pub fn default_node(st: &AppState) -> String {
 /// `distro` empty: on the computer itself; else inside that system (kali, ubuntu...).
 pub async fn start_in(st: &AppState, node: &str, distro: &str, command: &str, title: &str) -> Result<Session, String> {
     let command = command.trim();
-    if (command.is_empty() && distro.is_empty()) || command.len() > 4000 {
+    if (command.is_empty() && distro.is_empty() && !win_host(st, node)) || command.len() > 4000 {
         return Err("give a command (up to 4000 characters)".into());
     }
     let node = if node.is_empty() { default_node(st) } else { node.to_string() };
@@ -110,6 +208,22 @@ pub async fn start_in(st: &AppState, node: &str, distro: &str, command: &str, ti
     } else {
         command.split_whitespace().next().unwrap_or("program").to_string()
     };
+    if win_host(st, &node) {
+        // Windows: "" in the background (output kept), "screen" on the logged-on user's desktop.
+        if !distro.is_empty() && distro != "screen" && distro != "windows" {
+            return Err(format!("{node} is a Windows computer: Linux systems ({distro}) run on the farm's Linux computers"));
+        }
+        let screen = distro == "screen";
+        let now = now();
+        let (code, out) = brain_exec(st, Some(&node), &win_start_script(&id, command, &title, screen, now), None).await;
+        if code != 0 || !out.contains("started") {
+            return Err(format!("could not start on {node}: {}", brain::tail(&out, 500)));
+        }
+        let shown = if command.is_empty() { "PowerShell".to_string() } else { command.to_string() };
+        return Ok(Session {
+            id, node, command: shown, title: if screen { format!("{title} (на экране)") } else { title }, started: now, finished: false
+        });
+    }
     let shown = if distro.is_empty() { command.to_string() } else { format!("[{distro}] {}", if command.is_empty() { "shell" } else { command }) };
     let run = if distro.is_empty() { command.to_string() } else { in_distro(distro, &id, command)? };
     let now = now();
@@ -150,6 +264,10 @@ pub async fn list(st: &AppState) -> Vec<Session> {
             .collect::<Vec<_>>()
     });
     let mut all: Vec<Session> = futures_util::future::join_all(jobs).await.into_iter().flatten().collect();
+    let win = win_places(st);
+    for w in futures_util::future::join_all(win.iter().map(|n| win_list(st, n))).await {
+        all.extend(w);
+    }
     all.sort_by_key(|s| std::cmp::Reverse(s.started));
     all
 }
@@ -159,7 +277,12 @@ pub async fn read(st: &AppState, node: &str, id: &str, lines: u32) -> Result<Str
     if !valid_id(id) {
         return Err("bad window id".into());
     }
-    let (code, out) = brain_exec(st, node_arg(node), &format!("tmux capture-pane -p -J -t {id} -S -{}", lines.clamp(10, 5000)), None).await;
+    let script = if win_host(st, node) {
+        format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8; $d='{WIN_ROOT}\\{id}'; if (-not (Test-Path $d)) {{ 'no such window'; exit 1 }}; Get-Content \"$d\\out.log\" -Tail {} -Encoding utf8 -EA 0", lines.clamp(10, 5000))
+    } else {
+        format!("tmux capture-pane -p -J -t {id} -S -{}", lines.clamp(10, 5000))
+    };
+    let (code, out) = brain_exec(st, node_arg(node), &script, None).await;
     if code != 0 {
         return Err(format!("no such window: {}", brain::tail(&out, 300)));
     }
@@ -173,6 +296,20 @@ const KEYS: &[&str] = &["Enter", "C-c", "C-d", "C-z", "C-l", "Tab", "Escape", "U
 pub async fn send(st: &AppState, node: &str, id: &str, text: &str, key: &str, enter: bool) -> Result<(), String> {
     if !valid_id(id) {
         return Err("bad window id".into());
+    }
+    if win_host(st, node) {
+        if !key.is_empty() && key != "Enter" {
+            return Err("Windows windows take typed lines only (a PowerShell console); stop a program with ✕".into());
+        }
+        if text.is_empty() {
+            return Ok(());
+        }
+        let script = format!(
+            "$d='{WIN_ROOT}\\{id}'; if (-not (Test-Path \"$d\\cmd.ps1\")) {{ 'no such window'; exit 1 }}; {} Add-Content \"$d\\in.txt\" $t -Encoding utf8; 'ok'",
+            ps_text("t", text)
+        );
+        let (code, out) = brain_exec(st, Some(node), &script, None).await;
+        return if code == 0 { Ok(()) } else { Err(brain::tail(&out, 300).to_string()) };
     }
     let mut script = String::new();
     if !text.is_empty() {
@@ -204,7 +341,14 @@ pub async fn stop(st: &AppState, node: &str, id: &str) -> Result<(), String> {
     if !valid_id(id) {
         return Err("bad window id".into());
     }
-    let (code, out) = brain_exec(st, node_arg(node), &format!("tmux kill-session -t {id}"), None).await;
+    let script = if win_host(st, node) {
+        format!(
+            "$d='{WIN_ROOT}\\{id}'; New-Item -ItemType File \"$d\\stop\" -Force -EA 0 | Out-Null; $m = Get-Content \"$d\\meta.json\" -Raw -EA 0 | ConvertFrom-Json; if ($m -and $m.pid) {{ taskkill /T /F /PID $m.pid 2>&1 | Out-Null }}; Unregister-ScheduledTask -TaskName 'PF-{id}' -Confirm:$false -EA 0; Start-Sleep 1; Remove-Item -Recurse -Force $d -EA 0; 'closed'"
+        )
+    } else {
+        format!("tmux kill-session -t {id}")
+    };
+    let (code, out) = brain_exec(st, node_arg(node), &script, None).await;
     if code != 0 {
         return Err(brain::tail(&out, 300));
     }
@@ -254,8 +398,10 @@ fn bad(e: String) -> AppError {
 
 pub async fn api_list(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
     require_admin(&st, &headers)?;
-    let nodes: Vec<String> = places(&st).into_iter().flatten().collect();
-    Ok(Json(serde_json::json!({ "sessions": list(&st).await, "nodes": nodes, "default_node": default_node(&st) })))
+    let mut nodes: Vec<String> = places(&st).into_iter().flatten().collect();
+    let win = win_places(&st);
+    nodes.extend(win.iter().cloned());
+    Ok(Json(serde_json::json!({ "sessions": list(&st).await, "nodes": nodes, "windows": win, "default_node": default_node(&st) })))
 }
 
 pub async fn api_start(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<StartReq>) -> ApiResult<Session> {
@@ -288,4 +434,20 @@ pub async fn api_stop(State(st): State<Shared>, Path((node, id)): Path<(String, 
     require_admin(&st, &headers)?;
     stop(&st, &node, &id).await.map_err(bad)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod win_tests {
+    use super::*;
+    #[test]
+    fn windows_scripts_carry_the_command_safely() {
+        let s = win_start_script("pf-abc123", "nmap -sV 'x' \"y\" $env:X", "nmap", false, 1);
+        assert!(!s.contains("nmap -sV"), "the command travels base64-encoded");
+        assert!(s.contains("Start-Process powershell.exe"));
+        let g = win_start_script("pf-abc123", "notepad", "n", true, 1);
+        assert!(g.contains("LogonType Interactive"));
+        if std::env::var("PF_SHOW").is_ok() {
+            println!("{s}\n----\n{g}\n----\n{}", win_start_script("pf-abc123", "", "ps", false, 1));
+        }
+    }
 }

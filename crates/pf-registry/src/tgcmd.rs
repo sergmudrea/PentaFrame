@@ -437,7 +437,9 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
             // "/run kali: nmap ..." or "/shell kali": inside that system.
             let distro = match words.first() {
                 Some(w) if cmd == "shell" => w.trim_end_matches(':').to_lowercase(),
-                Some(w) if w.ends_with(':') && sessions::DISTROS.iter().any(|d| d.0 == w.trim_end_matches(':')) => w.trim_end_matches(':').to_lowercase(),
+                Some(w) if w.ends_with(':') && (sessions::DISTROS.iter().any(|d| d.0 == w.trim_end_matches(':')) || *w == "screen:") => {
+                    w.trim_end_matches(':').to_lowercase()
+                }
                 _ => String::new(),
             };
             if !distro.is_empty() {
@@ -452,7 +454,7 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
                     format!("Example: /shell kali or /shell ubuntu @node. Systems: {list}")
                 });
             }
-            if command.is_empty() && distro.is_empty() {
+            if command.is_empty() && distro.is_empty() && !sessions::win_host(st, &node) {
                 return plain(say(
                     "Пример: /run nmap -sV 192.168.1.1, /run @узел htop, /run kali: nmap -sV 192.168.1.1",
                     "Example: /run nmap -sV 192.168.1.1, /run @node htop, /run kali: nmap -sV 192.168.1.1",
@@ -1334,18 +1336,27 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
             // so "cd .." works like in a terminal.
             let key = resolve_node(st, &node);
             let cwd = CWD.lock().unwrap().get(&key).cloned();
-            let go = cwd.as_deref().map(|d| format!("cd {} 2>/dev/null; ", brain::sh_quote(d))).unwrap_or_default();
-            let is_cd = command == "cd" || command.starts_with("cd ");
+            let win = sessions::win_host(st, &node);
+            let go = match (cwd.as_deref(), win) {
+                (Some(d), true) => format!("Set-Location -LiteralPath '{}' -EA 0; ", d.replace('\'', "''")),
+                (Some(d), false) => format!("cd {} 2>/dev/null; ", brain::sh_quote(d)),
+                (None, _) => String::new(),
+            };
+            let is_cd = command == "cd" || command.starts_with("cd ") || command.eq_ignore_ascii_case("cd..");
             let script = if is_cd {
                 let to = command[2..].trim();
-                format!("{go}cd {} && pwd", if to.is_empty() { "~".to_string() } else { to.to_string() })
+                if win {
+                    format!("{go}Set-Location {}; (Get-Location).Path", if to.is_empty() { "~" } else { to })
+                } else {
+                    format!("{go}cd {} && pwd", if to.is_empty() { "~" } else { to })
+                }
             } else {
                 format!("{go}{command}")
             };
             let (code, out) = brain_exec(st, (!node.is_empty()).then_some(node.as_str()), &script, None).await;
             if is_cd && code == 0 {
                 let dir = out.trim().lines().last().unwrap_or("").to_string();
-                if dir.starts_with('/') {
+                if dir.starts_with('/') || dir.get(1..3) == Some(":\\") {
                     CWD.lock().unwrap().insert(key.clone(), dir.clone());
                     let at = if node.is_empty() { String::new() } else { format!("[{node}] ") };
                     return format!("{at}📁 {dir}");
@@ -1753,7 +1764,13 @@ pub fn node_help(st: &AppState, name: &str, ru: bool) -> String {
             )
         };
     }
-    let farm = if n.host.is_some() {
+    let farm = if n.host.is_some() && p.os == "windows" {
+        if ru {
+            format!("\n/run {at} — консоль PowerShell в окне\n/run {at} ping -t 8.8.8.8 — программа в фоне, вывод в окне\n/run {at} screen: notepad — программа на экране пользователя")
+        } else {
+            format!("\n/run {at} — a PowerShell console in a window\n/run {at} ping -t 8.8.8.8 — a background program, output in a window\n/run {at} screen: notepad — a program on the user's screen")
+        }
+    } else if n.host.is_some() {
         String::new()
     } else if ru {
         format!("\n/install files {at} — поставить приложение на этот компьютер\n/run {at} htop — программа в окне\n/shell kali {at} — консоль Kali на нём")

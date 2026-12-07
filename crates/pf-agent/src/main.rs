@@ -138,7 +138,9 @@ struct Agent {
 async fn run_command(command: &str) -> (i32, String) {
     let mut c = if cfg!(windows) {
         let mut c = tokio::process::Command::new("powershell.exe");
-        c.args(["-NoProfile", "-NonInteractive", "-Command", command]);
+        // UTF-8 out, so Cyrillic and other letters reach the farm intact.
+        let command = format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8; $OutputEncoding=[Text.Encoding]::UTF8; {command}");
+        c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &command]);
         c
     } else {
         let mut c = tokio::process::Command::new("sh");
