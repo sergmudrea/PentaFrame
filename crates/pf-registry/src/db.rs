@@ -83,6 +83,7 @@ impl NodeRow {
             disk: None,
             accepts_commands: false,
             label: String::new(),
+            tg_2fa: String::new(),
         }
     }
 }

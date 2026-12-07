@@ -92,7 +92,7 @@ static WAITING_CODE: std::sync::Mutex<Vec<(i64, tgcmd::Danger, u64)>> = std::syn
 /// Asks for a code from the authenticator app; without two-factor sign-in it refuses.
 async fn ask_code(st: &Shared, t: &settings::Telegram, chat: i64, ru: bool, d: tgcmd::Danger) {
     // Options → "2FA in Telegram": off, only for risky actions, or for every one.
-    let mode = st.settings.read().unwrap().tg_2fa.clone();
+    let mode = tgcmd::level_for(st, &d);
     if !tgcmd::needs_code(&d, &mode) {
         let approve_id = match &d {
             tgcmd::Danger::Approve(id) => Some(id.clone()),

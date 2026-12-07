@@ -196,6 +196,9 @@ pub struct Settings {
     /// (only what changes disks, packages, the system, access or the farm), "off" (never).
     #[serde(default = "risky")]
     pub tg_2fa: String,
+    /// The same per computer (farm name -> level), over the farm's own.
+    #[serde(default)]
+    pub tg_2fa_nodes: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub app_secrets: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
     /// Keys for chat apps that talk to the brain over the OpenAI-compatible API.

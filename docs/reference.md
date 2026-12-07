@@ -227,7 +227,7 @@ Connect: Console → Where else to talk → Connect a bot (token from @BotFather
 | `/cancel` | Cancel a step-by-step setup. |
 | plain text / voice | A task for the AI (voice when speech-to-text is connected). |
 
-🔐 The 2FA code in Telegram (Options → "2FA code in Telegram", `/2fa`): **for changes** (default) — only actions that change disks, packages, the system, access or the farm (`apt install`, `rm -r`, `mount`, `systemctl stop`, writing to `/etc`…), allowing an AI step, removing an app; **always** — every action on computers; **never**. The chat can only tighten it (`/2fa all`); loosening is in the panel. Actions that need the code are refused while 2FA is off.
+🔐 The 2FA code in Telegram (Options → "2FA code in Telegram", `/2fa`; per computer in the node list or `@pc /2fa all`): **for changes** (default) — only actions that change disks, packages, the system, access or the farm (`apt install`, `rm -r`, `mount`, `systemctl stop`, writing to `/etc`…), allowing an AI step, removing an app; **always** — every action on computers; **never**. The chat can only tighten it (`/2fa all`); loosening is in the panel. Actions that need the code are refused while 2FA is off.
 
 ---
 

@@ -100,6 +100,11 @@ pub struct Found {
     pub last_seen: u64,
 }
 
+/// k3s pod and service networks (10.42.0.0/16, 10.43.0.0/16): the farm's containers.
+pub fn in_cluster_net(ip: &str) -> bool {
+    ip.starts_with("10.42.") || ip.starts_with("10.43.")
+}
+
 /// "expiry mac ip hostname clientid" per line.
 pub fn parse_leases(text: &str) -> Vec<(String, String, String)> {
     text.lines()
@@ -121,6 +126,13 @@ pub fn parse_arp(text: &str) -> Vec<(String, String)> {
         .filter_map(|l| {
             let f: Vec<&str> = l.split_whitespace().collect();
             if f.len() < 4 || f[2] == "0x0" || f[3] == "00:00:00:00:00:00" || f[0].parse::<Ipv4Addr>().is_err() {
+                return None;
+            }
+            // The farm's own containers (k3s pods on cni0/flannel, Docker) are not devices.
+            let dev = f.get(5).copied().unwrap_or("");
+            if ["cni", "flannel", "veth", "docker", "br-", "kube", "vxlan", "cali", "tunl", "pf-remote", "pfvpn"].iter().any(|p| dev.starts_with(p))
+                || in_cluster_net(f[0])
+            {
                 return None;
             }
             Some((f[3].to_lowercase(), f[0].to_string()))
@@ -411,6 +423,10 @@ mod tests {
         assert_eq!(l, vec![("aa:bb:cc:00:11:22".into(), "10.77.0.23".into(), "IPC-cam".into()), ("de:ad:00:00:00:01".into(), "10.77.0.24".into(), "".into())]);
         let a = parse_arp("IP address       HW type     Flags       HW address            Mask     Device\n10.77.0.30 0x1 0x2 11:22:33:44:55:66 * eth1\n10.77.0.31 0x1 0x0 00:00:00:00:00:00 * eth1\n");
         assert_eq!(a, vec![("11:22:33:44:55:66".into(), "10.77.0.30".into())]);
+        let pods = parse_arp(
+            "IP address HW type Flags HW address Mask Device\n10.42.0.11 0x1 0x2 aa:aa:aa:aa:aa:11 * cni0\n10.77.0.31 0x1 0x2 aa:aa:aa:aa:aa:12 * veth1234\n",
+        );
+        assert!(pods.is_empty());
     }
 
     #[test]

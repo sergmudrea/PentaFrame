@@ -596,18 +596,28 @@ Progress: /jobs · everything together: /result name",
         "found" => plain(found_text(st, ru)),
         "options" => plain(options_text(st, ru)),
         "2fa" => {
+            let (node_for, rest) = at_node(&args);
+            let args: Vec<&str> = rest.split_whitespace().collect();
             let mode = match args.first().map(|x| x.to_lowercase()).as_deref() {
                 Some("off") | Some("never") | Some("выкл") => Some("off"),
                 Some("risky") | Some("changes") | Some("изменения") => Some("risky"),
                 Some("all") | Some("always") | Some("всегда") => Some("all"),
                 _ => None,
             };
-            let cur = st.settings.read().unwrap().tg_2fa.clone();
+            let node_for = if node_for.is_empty() { String::new() } else { resolve_node(st, &node_for) };
+            let cur = {
+                let s = st.settings.read().unwrap();
+                if node_for.is_empty() { s.tg_2fa.clone() } else { s.tg_2fa_nodes.get(&node_for).cloned().unwrap_or_else(|| s.tg_2fa.clone()) }
+            };
             match mode {
                 // Loosening it from the chat itself would let a stolen Telegram account switch it off.
                 Some(m) if m == "all" || cur == "off" || (m == "risky" && cur == "risky") => {
                     let mut s = st.settings.read().unwrap().clone();
-                    s.tg_2fa = m.to_string();
+                    if node_for.is_empty() {
+                        s.tg_2fa = m.to_string();
+                    } else {
+                        s.tg_2fa_nodes.insert(node_for.clone(), m.to_string());
+                    }
                     plain(match st.save_settings(s) {
                         Ok(()) => if ru { format!("Код 2FA в Telegram: {m}.") } else { format!("2FA code in Telegram: {m}.") },
                         Err(e) => format!("⚠️ {e:#}"),
@@ -1507,6 +1517,19 @@ pub fn wiz_input(st: &AppState, chat: i64, ru: bool, input: &str) -> Option<Repl
 /// A program tool started with npx or uvx (needs Node.js or uv on the farm).
 fn m_needs(line: &str) -> bool {
     line.split_whitespace().nth(1).is_some_and(|w| w == "npx" || w == "uvx")
+}
+
+/// The 2FA level for an action: the computer's own, else the farm's.
+pub fn level_for(st: &AppState, d: &Danger) -> String {
+    let s = st.settings.read().unwrap();
+    let node = match d {
+        Danger::Shell { node, .. } | Danger::Run { node, .. } => node.clone(),
+        _ => return s.tg_2fa.clone(),
+    };
+    drop(s);
+    let node = if node.is_empty() { sessions::default_node(st) } else { resolve_node(st, &node) };
+    let s = st.settings.read().unwrap();
+    s.tg_2fa_nodes.get(&node).cloned().unwrap_or_else(|| s.tg_2fa.clone())
 }
 
 /// Does this action need the 2FA code in Telegram? mode: "all", "risky" or "off".

@@ -1212,6 +1212,10 @@ async fn list_nodes(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<V
     for n in &mut list {
         n.label = labels.get(&n.node_id).cloned().unwrap_or_default();
     }
+    let levels = st.settings.read().unwrap().tg_2fa_nodes.clone();
+    for n in &mut list {
+        n.tg_2fa = levels.get(&n.name).cloned().unwrap_or_default();
+    }
     if let Some(d) = local_disk() {
         // The registry's own computer (the ready VM): its disk even without an agent report.
         if let Some(n) = list.iter_mut().find(|n| n.control == ControlState::Control && n.disk.is_none()) {
@@ -1451,7 +1455,21 @@ fn default_lines() -> u32 {
 async fn app_logs(State(st): State<Shared>, Path(name): Path<String>, Query(q): Query<LogsQuery>, headers: HeaderMap) -> Result<String, AppError> {
     require_admin(&st, &headers)?;
     let app = st.find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
-    st.kube.app_logs(&app, q.lines).await.map_err(kube_error)
+    let logs = st.kube.app_logs(&app, q.lines).await.unwrap_or_default();
+    if !logs.trim().is_empty() {
+        return Ok(logs);
+    }
+    // No output yet: say why instead of an empty window (waiting for a computer, downloading…).
+    let status = st.kube.app_statuses(std::slice::from_ref(&app)).await.ok().and_then(|v| v.into_iter().next());
+    Ok(match status {
+        Some(s) if !s.installed => "not installed / не установлено".to_string(),
+        Some(s) => format!(
+            "no output yet / вывода пока нет{}{}",
+            if s.reason.is_empty() { String::new() } else { format!("\n\nwhy / почему: {}", s.reason) },
+            if s.detail.is_empty() { String::new() } else { format!("\n{}", s.detail) }
+        ),
+        None => "no output yet / вывода пока нет".to_string(),
+    })
 }
 
 async fn list_jobs(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Vec<orchestrator::JobStatus>> {
@@ -2849,6 +2867,30 @@ struct NewPeer {
 }
 
 /// "Switch VPN on" in the panel: sets up the WireGuard entrance on this control node.
+#[derive(Deserialize)]
+struct Node2faReq {
+    /// "" (the farm's level), "off", "risky" or "all".
+    level: String,
+}
+
+/// A computer's own level of the 2FA code in Telegram.
+async fn set_node_2fa(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap, Json(r): Json<Node2faReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    if !["", "off", "risky", "all"].contains(&r.level.as_str()) {
+        return Err(err(StatusCode::BAD_REQUEST, "level: off, risky, all, or empty for the farm's"));
+    }
+    let name = st.db.lock().unwrap().by_id(&id)?.map(|n| n.name).ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
+    let mut s = st.settings.read().unwrap().clone();
+    if r.level.is_empty() {
+        s.tg_2fa_nodes.remove(&name);
+    } else {
+        s.tg_2fa_nodes.insert(name.clone(), r.level.clone());
+    }
+    st.save_settings(s)?;
+    tracing::info!(node = %name, level = %r.level, "2FA level in Telegram for one computer");
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// The VPN entrance off: its keys and devices are kept, "Switch on" brings it back.
 async fn disable_vpn(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
     require_admin(&st, &headers)?;
@@ -4224,6 +4266,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/remote/enable", post(enable_vpn))
         .route("/api/v1/remote/disable", post(disable_vpn))
         .route("/api/v1/switch/{what}", axum::routing::put(switch_api))
+        .route("/api/v1/nodes/{id}/2fa", axum::routing::put(set_node_2fa))
         .route("/api/v1/remote/peers", post(add_vpn_peer))
         .route("/api/v1/remote/peers/{name}", axum::routing::delete(remove_vpn_peer))
         .route("/api/v1/remote/notify", axum::routing::put(set_notify))

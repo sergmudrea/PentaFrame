@@ -187,19 +187,20 @@ pub fn load_catalog(dir: Option<&std::path::Path>) -> Result<Vec<App>> {
 
 /// Placement: hard rule on minimum node RAM, soft preference for a role.
 fn affinity(min_ram_gb: u32, prefer_role: Option<&str>, prefer_gpu: bool) -> Value {
-    // pf/ram-gb is a string label; "Gt" compares it as an integer.
-    let mut a = json!({
-        "nodeAffinity": {
-            "requiredDuringSchedulingIgnoredDuringExecution": {
-                "nodeSelectorTerms": [{
-                    "matchExpressions": [{
-                        "key": "pf/ram-gb", "operator": "Gt",
-                        "values": [(min_ram_gb.saturating_sub(1)).to_string()]
-                    }]
+    // pf/ram-gb is a string label; "Gt" compares it as an integer. With no minimum there is
+    // no hard rule at all: a computer without the label (a control node set up by hand, the
+    // ready VM) must still be able to run the app.
+    let mut a = json!({ "nodeAffinity": {} });
+    if min_ram_gb > 0 {
+        a["nodeAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"] = json!({
+            "nodeSelectorTerms": [{
+                "matchExpressions": [{
+                    "key": "pf/ram-gb", "operator": "Gt",
+                    "values": [(min_ram_gb.saturating_sub(1)).to_string()]
                 }]
-            }
-        }
-    });
+            }]
+        });
+    }
     let mut prefs = vec![];
     if let Some(role) = prefer_role {
         prefs.push(json!({ "weight": 50, "preference": { "matchExpressions": [{ "key": "pf/role", "operator": "In", "values": [role] }]}}));
@@ -366,10 +367,12 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
     if !app.gpu.is_empty() {
         let spec = &mut deployment["spec"]["template"]["spec"];
         // Hard rule: only a node whose card is ready (driver and runtime installed).
-        spec["affinity"]["nodeAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]["nodeSelectorTerms"][0]["matchExpressions"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({ "key": format!("pf/gpu-ready-{}", app.gpu), "operator": "In", "values": ["true"] }));
+        let rule = json!({ "key": format!("pf/gpu-ready-{}", app.gpu), "operator": "In", "values": ["true"] });
+        let na = &mut spec["affinity"]["nodeAffinity"];
+        match na["requiredDuringSchedulingIgnoredDuringExecution"]["nodeSelectorTerms"][0]["matchExpressions"].as_array_mut() {
+            Some(list) => list.push(rule),
+            None => na["requiredDuringSchedulingIgnoredDuringExecution"] = json!({ "nodeSelectorTerms": [{ "matchExpressions": [rule] }] }),
+        }
         if let Some(rc) = gpu_runtime {
             spec["runtimeClassName"] = json!(rc);
         }

@@ -635,6 +635,11 @@
   "where": "main.rs"
  },
  {
+  "en": "level: off, risky, all, or empty for the farm's",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
   "en": "set the email first: Access → \"Farm is online\" email",
   "ru": "",
   "where": "main.rs"

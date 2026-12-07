@@ -521,6 +521,9 @@ pub struct NodeInfo {
     /// The short name its owner gave it (used as @name), empty if none.
     #[serde(default)]
     pub label: String,
+    /// Its own level of the 2FA code in Telegram ("off", "risky", "all"); empty: the farm's.
+    #[serde(default)]
+    pub tg_2fa: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

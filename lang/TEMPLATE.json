@@ -5938,6 +5938,20 @@
       "where": "panel"
     },
     {
+      "en": "2FA code in Telegram:",
+      "key": "Код 2FA в Telegram:",
+      "ru": "Код 2FA в Telegram:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "as in Options",
+      "key": "как в Опциях",
+      "ru": "как в Опциях",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Updates",
       "key": "Обновление",
       "ru": "Обновление",
@@ -7333,6 +7347,13 @@
     {
       "en": "address like home.example.org:51820 or 203.0.113.7:51820",
       "key": "address like home.example.org:51820 or 203.0.113.7:51820",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "level: off, risky, all, or empty for the farm's",
+      "key": "level: off, risky, all, or empty for the farm's",
       "ru": "",
       "text": "",
       "where": "main.rs"
