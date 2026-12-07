@@ -32,8 +32,8 @@ if [ -f "$B" ] && grep -q '^Environment=PF_REGISTRY=https://' "$B" && ! grep -q 
 fi
 # Quiet screen: kernel notices of container network ports flooded the VM's console.
 if [ ! -f /etc/sysctl.d/90-pf-quiet-console.conf ]; then
-  printf '# Only real errors on the screen; all of it stays in journalctl -k.\nkernel.printk = 3 4 1 3\n' > /etc/sysctl.d/90-pf-quiet-console.conf
-  sysctl -q -w kernel.printk="3 4 1 3" 2>/dev/null || true
+  printf '# Warnings and errors on the screen, not every container port; all in journalctl -k.\nkernel.printk = 5 4 1 7\n' > /etc/sysctl.d/90-pf-quiet-console.conf
+  sysctl -q -w kernel.printk="5 4 1 7" 2>/dev/null || true
 fi
 # The clock: a VM after a restart can be hours off, and hotel networks often block time
 # servers (NTP). Two-factor codes and certificates need the right time: if it is not synced,
