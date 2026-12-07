@@ -60,6 +60,7 @@
 
 ## Next
 
+- **Another system on a farm computer with one command:** `@tiny1 /vm kali` — a light QEMU/KVM virtual machine with a ready Kali (Parrot, Ubuntu, Windows from an ISO) on that computer's Debian, its screen in the panel, snapshots; or reinstalling the whole computer with another system over the network, with an explicit confirmation. Today `@tiny1 /shell kali` runs Kali as a container.
 - **VLESS / Xray against DPI:** the farm going out through `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://` links or Xray JSON (sing-box, both VPN points); its own VLESS + Reality entrance on 443 next to WireGuard, a link and QR per device (Hiddify, v2rayNG, Streisand); an AmneziaWG entrance; a relay server for homes behind a grey IP. Full list: [CHECKLIST.md](../CHECKLIST.md).
 - **Real hardware:** M600 + 2–3 nodes, PXE on a real network, TPM.
 - **Real-world checks:** Hyper-V/Lima/bhyve plugins, WireGuard through a router, Gmail, USB/IP with a real device, DeepSeek and HexStrike.
