@@ -75,7 +75,7 @@ PENTAFRAME has real offensive security tools in it. Use them only on systems you
 
 ## Honest limits
 
-One ordinary program does not get faster by spreading over machines: the farm shares services and jobs, not a single app. The project is young and has one author. Every change is checked in CI (unit tests, a real k3s cluster, emulated hardware), but it has not been run at scale yet. Bug reports from real hardware are the most useful contribution.
+One ordinary program does not get faster by spreading over machines: the farm shares services and jobs, not a single app. The project is young and has one author. Every change is checked in CI (unit tests, a real k3s cluster, emulated hardware), and testing on real hardware is under way. Bug reports from real hardware are the most useful contribution.
 
 ---
 
@@ -307,7 +307,7 @@ Every push is checked in [GitHub Actions](https://github.com/sergmudrea/PentaFra
 - **the ready farm VM:** built by the installer, a fresh copy boots in QEMU with the token in its BIOS serial and becomes a control node by itself; packed for VirtualBox/VMware and published;
 - plugin builds on real Windows, macOS, FreeBSD and arm64 Linux; static binaries and .deb packages.
 
-**Not yet run on real hardware** — including Hyper-V/Lima/bhyve, a real router with WireGuard, a real mailbox, USB devices, the real DeepSeek and Telegram, and real chat apps. The first step is a Lenovo M600 following [first-unit.md](docs/first-unit.md).
+**Testing on real hardware is under way:** the ready farm VM on a Windows laptop, the panel, the real Telegram bot and two-factor sign-in already work there. Next: Tiny PCs and the Lenovo M600 following [first-unit.md](docs/first-unit.md), Hyper-V/Lima/bhyve, WireGuard through a real router, USB devices, cameras and NAS on the farm switch.
 
 License: [Apache-2.0](LICENSE).
 
