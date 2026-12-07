@@ -4958,6 +4958,118 @@
       "where": "panel"
     },
     {
+      "en": "Found on the farm network",
+      "key": "Найдено в сети фермы",
+      "ru": "Найдено в сети фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Plug a camera, video recorder, NAS or printer into the farm switch: within a minute the farm notices it, works out what it is and offers to connect it. Only your own devices or ones you have permission for.",
+      "key": "Воткните камеру, видеорегистратор, NAS или принтер в свитч фермы — ферма заметит его за минуту, поймёт, что это, и предложит подключить. Только свои устройства или те, на которые есть разрешение.",
+      "ru": "Воткните камеру, видеорегистратор, NAS или принтер в свитч фермы — ферма заметит его за минуту, поймёт, что это, и предложит подключить. Только свои устройства или те, на которые есть разрешение.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "camera or video recorder",
+      "key": "камера или видеорегистратор",
+      "ru": "камера или видеорегистратор",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "network storage (NAS)",
+      "key": "сетевое хранилище (NAS)",
+      "ru": "сетевое хранилище (NAS)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "industrial controller",
+      "key": "промышленный контроллер",
+      "ru": "промышленный контроллер",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "router",
+      "key": "роутер",
+      "ru": "роутер",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "device",
+      "key": "устройство",
+      "ru": "устройство",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Finding devices is off.",
+      "key": "Поиск устройств выключен.",
+      "ru": "Поиск устройств выключен.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "No new devices. The farm looks once a minute.",
+      "key": "Новых устройств нет. Ферма смотрит раз в минуту.",
+      "ru": "Новых устройств нет. Ферма смотрит раз в минуту.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Hidden: {n}.",
+      "key": "Скрыто: {n}.",
+      "ru": "Скрыто: {n}.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "no open ports",
+      "key": "портов не видно",
+      "ru": "портов не видно",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Hide",
+      "key": "Скрыть",
+      "ru": "Скрыть",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "\"{n}\" connected. {next}",
+      "key": "«{n}» подключено. {next}",
+      "ru": "«{n}» подключено. {next}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Hidden",
+      "key": "Скрыто",
+      "ru": "Скрыто",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Find new devices on the farm network",
+      "key": "Находить новые устройства в сети фермы",
+      "ru": "Находить новые устройства в сети фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A camera, video recorder, NAS, printer or controller plugged into the farm switch is found by itself (DHCP addresses, ARP, ONVIF): the farm works out what it is, tells the panel and Telegram and connects it with one button. Industrial controllers are only watched.",
+      "key": "Камера, видеорегистратор, NAS, принтер или контроллер, воткнутые в свитч фермы, находятся сами (адреса DHCP, ARP, ONVIF): ферма определяет, что это, сообщает в панель и Telegram и подключает одной кнопкой. Промышленные контроллеры только смотрятся.",
+      "ru": "Камера, видеорегистратор, NAS, принтер или контроллер, воткнутые в свитч фермы, находятся сами (адреса DHCP, ARP, ONVIF): ферма определяет, что это, сообщает в панель и Telegram и подключает одной кнопкой. Промышленные контроллеры только смотрятся.",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Updates",
       "key": "Обновление",
       "ru": "Обновление",
@@ -6274,6 +6386,13 @@
       "where": "main.rs"
     },
     {
+      "en": "no such found device: see /found",
+      "key": "no such found device: see /found",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
       "en": "leader is changing, retry in a few seconds",
       "key": "leader is changing, retry in a few seconds",
       "ru": "",
@@ -6669,6 +6788,20 @@
       "en": "Example: /shell kali or /shell ubuntu @node. Systems: {1}",
       "key": "Example: /shell kali or /shell ubuntu @node. Systems: {1}",
       "ru": "Пример: /shell kali или /shell ubuntu @узел. Системы: {1}",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "✅ \"{1}\" ({2}) connected: farm apps reach it by name. {3}",
+      "key": "✅ \"{1}\" ({2}) connected: farm apps reach it by name. {3}",
+      "ru": "✅ «{1}» ({2}) подключено: приложения фермы видят его по имени. {3}",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Hidden: {1}. It will not be announced again.",
+      "key": "Hidden: {1}. It will not be announced again.",
+      "ru": "Скрыто: {1}. Больше не напомню.",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -7254,6 +7387,34 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "Finding devices is off: Options → \"Find new devices\".",
+      "key": "Finding devices is off: Options → \"Find new devices\".",
+      "ru": "Поиск устройств выключен: Опции → «Находить новые устройства».",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "No new devices on the farm network. Plug a camera, NAS or printer into the farm switch: the farm notices it within a minute.",
+      "key": "No new devices on the farm network. Plug a camera, NAS or printer into the farm switch: the farm notices it within a minute.",
+      "ru": "Новых устройств в сети фермы нет. Воткните камеру, NAS или принтер в свитч фермы — ферма заметит его в течение минуты.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🔌 Found on the farm network:",
+      "key": "🔌 Found on the farm network:",
+      "ru": "🔌 Найдено в сети фермы:",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "ports",
+      "key": "ports",
+      "ru": "порты",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "What to show?",
       "key": "What to show?",
       "ru": "Что показать?",
@@ -7548,6 +7709,20 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "Example: /adopt 10.77.0.23 [name] [nas|printer|camera|server|other] (what was found: /found)",
+      "key": "Example: /adopt 10.77.0.23 [name] [nas|printer|camera|server|other] (what was found: /found)",
+      "ru": "Пример: /adopt 10.77.0.23 [имя] [nas|printer|camera|server|other] (что найдено — /found)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Example: /hide 10.77.0.23",
+      "key": "Example: /hide 10.77.0.23",
+      "ru": "Пример: /hide 10.77.0.23",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "No output yet: the parts have not started.",
       "key": "No output yet: the parts have not started.",
       "ru": "Вывода пока нет: части ещё не начали работу.",
@@ -7824,6 +7999,13 @@
       "en": "Computations: progress by parts",
       "key": "Computations: progress by parts",
       "ru": "Вычисления: ход по частям",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "New devices on the farm network: cameras, NAS, printers",
+      "key": "New devices on the farm network: cameras, NAS, printers",
+      "ru": "Новые устройства в сети фермы: камеры, NAS, принтеры",
       "text": "",
       "where": "tgcmd.rs"
     },

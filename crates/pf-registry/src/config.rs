@@ -52,6 +52,9 @@ pub struct Config {
     /// The farm brain: how its commands run on this control node.
     #[serde(default)]
     pub brain: crate::brain::BrainConfig,
+    /// Finding devices plugged into the farm network (DHCP leases, ARP, ONVIF).
+    #[serde(default)]
+    pub discovery: crate::discovery::DiscoveryConfig,
 }
 
 /// Two-factor login for the panel/API (see `pf-registry --init-totp`).

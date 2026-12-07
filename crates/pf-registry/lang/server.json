@@ -575,6 +575,11 @@
   "where": "main.rs"
  },
  {
+  "en": "no such found device: see /found",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
   "en": "leader is changing, retry in a few seconds",
   "ru": "",
   "where": "main.rs"
@@ -857,6 +862,16 @@
  {
   "en": "Example: /shell kali or /shell ubuntu @node. Systems: {1}",
   "ru": "Пример: /shell kali или /shell ubuntu @узел. Системы: {1}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "✅ \"{1}\" ({2}) connected: farm apps reach it by name. {3}",
+  "ru": "✅ «{1}» ({2}) подключено: приложения фермы видят его по имени. {3}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Hidden: {1}. It will not be announced again.",
+  "ru": "Скрыто: {1}. Больше не напомню.",
   "where": "tgcmd.rs"
  },
  {
@@ -1275,6 +1290,26 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "Finding devices is off: Options → \"Find new devices\".",
+  "ru": "Поиск устройств выключен: Опции → «Находить новые устройства».",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "No new devices on the farm network. Plug a camera, NAS or printer into the farm switch: the farm notices it within a minute.",
+  "ru": "Новых устройств в сети фермы нет. Воткните камеру, NAS или принтер в свитч фермы — ферма заметит его в течение минуты.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🔌 Found on the farm network:",
+  "ru": "🔌 Найдено в сети фермы:",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "ports",
+  "ru": "порты",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "What to show?",
   "ru": "Что показать?",
   "where": "tgcmd.rs"
@@ -1485,6 +1520,16 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "Example: /adopt 10.77.0.23 [name] [nas|printer|camera|server|other] (what was found: /found)",
+  "ru": "Пример: /adopt 10.77.0.23 [имя] [nas|printer|camera|server|other] (что найдено — /found)",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Example: /hide 10.77.0.23",
+  "ru": "Пример: /hide 10.77.0.23",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "No output yet: the parts have not started.",
   "ru": "Вывода пока нет: части ещё не начали работу.",
   "where": "tgcmd.rs"
@@ -1682,6 +1727,11 @@
  {
   "en": "Computations: progress by parts",
   "ru": "Вычисления: ход по частям",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "New devices on the farm network: cameras, NAS, printers",
+  "ru": "Новые устройства в сети фермы: камеры, NAS, принтеры",
   "where": "tgcmd.rs"
  },
  {

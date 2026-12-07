@@ -11,6 +11,7 @@ mod chat;
 mod config;
 mod console;
 mod db;
+mod discovery;
 mod files;
 mod lang;
 mod leader;
@@ -100,6 +101,8 @@ struct AppState {
     exec_queue: Mutex<std::collections::HashMap<String, Vec<pf_proto::ExecRequest>>>,
     /// Results that came back, by request id.
     exec_done: Mutex<std::collections::HashMap<String, pf_proto::ExecResult>>,
+    /// Devices found on the farm network, not yet connected or hidden.
+    found: Mutex<Vec<discovery::Found>>,
 }
 
 impl AppState {
@@ -2455,6 +2458,32 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
                     brain_step(&mut t, "shell", &format!("🧩 {cmd}"), args["purpose"].as_str().unwrap_or(""), Some(if r.is_ok() { 0 } else { 1 }), &out, risky);
                     out
                 }
+                "found_devices" => {
+                    let list = st.found.lock().unwrap().clone();
+                    if list.is_empty() {
+                        "no new devices on the farm network".to_string()
+                    } else {
+                        serde_json::to_string(&list).unwrap_or_default()
+                    }
+                }
+                "adopt_device" => {
+                    let addr = args["address"].as_str().unwrap_or("");
+                    let r = adopt_found(st, addr, args["name"].as_str().map(String::from), args["kind"].as_str().map(String::from), false).await;
+                    let out = match &r {
+                        Ok((d, next)) => format!("connected {} ({}) as {}. {next}", d.name, d.address, d.kind),
+                        Err(AppError(_, e)) => format!("error: {e}"),
+                    };
+                    brain_step(
+                        &mut t,
+                        "shell",
+                        &format!("🔌 {addr}"),
+                        "connect a device found on the farm network",
+                        Some(if r.is_ok() { 0 } else { 1 }),
+                        &out,
+                        risky,
+                    );
+                    out
+                }
                 "job_result" => {
                     let name = args["name"].as_str().unwrap_or("");
                     let status = st.kube.job_statuses().await.unwrap_or_default().into_iter().find(|j| j.name == name);
@@ -3012,6 +3041,229 @@ async fn alert(st: Shared, text: String) {
     }
 }
 
+/// Finds devices plugged into the farm network and tells the owner about new ones.
+async fn discovery_loop(st: Shared) {
+    let cfg = st.cfg.discovery.clone();
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(cfg.interval_secs.max(2)));
+    let mut known: std::collections::HashMap<String, discovery::Found> = Default::default();
+    let mut first = true;
+    loop {
+        tick.tick().await;
+        let (on, hidden, devices) = {
+            let s = st.settings.read().unwrap();
+            (s.options.discover_devices, s.hidden_devices.clone(), s.devices.iter().map(|d| d.address.clone()).collect::<Vec<_>>())
+        };
+        if !on || st.cfg.standalone || !st.election.is_leader() {
+            st.found.lock().unwrap().clear();
+            continue;
+        }
+        // Farm computers are not "devices": their addresses and network cards.
+        let rows = st.db.lock().unwrap().list().unwrap_or_default();
+        let mut farm_ips: std::collections::HashSet<String> = Default::default();
+        let mut farm_macs: std::collections::HashSet<String> = Default::default();
+        for r in &rows {
+            farm_ips.extend(r.last_ip.iter().cloned());
+            farm_ips.extend(r.address.iter().map(|a| a.split('/').next().unwrap_or(a).to_string()));
+            farm_macs.extend(r.passport.nics.iter().map(|n| n.mac.to_lowercase()));
+            if let Some(h) = &r.host {
+                farm_macs.insert(h.vm_mac.to_lowercase());
+            }
+        }
+        let mut seen: Vec<(String, String, String)> = vec![];
+        for (mac, ip, host) in discovery::parse_leases(&std::fs::read_to_string(&cfg.leases).unwrap_or_default()) {
+            seen.push((mac, ip, host));
+        }
+        let arp = discovery::parse_arp(&std::fs::read_to_string(&cfg.arp).unwrap_or_default());
+        for (mac, ip) in &arp {
+            if !seen.iter().any(|x| &x.1 == ip) {
+                seen.push((mac.clone(), ip.clone(), String::new()));
+            }
+        }
+        let onvif = if cfg.onvif { discovery::onvif_probe().await } else { Default::default() };
+        for ip in onvif.keys() {
+            if !seen.iter().any(|x| &x.1 == ip) {
+                let mac = arp.iter().find(|x| &x.1 == ip).map(|x| x.0.clone()).unwrap_or_default();
+                seen.push((mac, ip.clone(), String::new()));
+            }
+        }
+        let now_s = now();
+        let mut current = vec![];
+        for (mac, ip, host) in seen {
+            let key = if mac.is_empty() { format!("ip:{ip}") } else { mac.clone() };
+            if farm_ips.contains(&ip)
+                || (!mac.is_empty() && farm_macs.contains(&mac))
+                || devices.contains(&ip)
+                || hidden.contains(&key)
+                || hidden.contains(&format!("ip:{ip}"))
+            {
+                continue;
+            }
+            let on = onvif.get(&ip).cloned();
+            // Known and recently looked at: keep what we know, refresh the address.
+            let stale = known.get(&key).is_none_or(|k| {
+                k.ip != ip || k.ports.is_empty() || now_s.saturating_sub(k.last_seen.max(k.first_seen)) > 1800 || (on.is_some() && k.onvif.is_none())
+            });
+            let f = if !stale {
+                let mut k = known[&key].clone();
+                k.hostname = if host.is_empty() { k.hostname } else { host };
+                k
+            } else {
+                let ports = discovery::open_ports(&ip).await;
+                let hint = {
+                    let w = discovery::fetch_hint(&st.web, &ip, &ports).await;
+                    match &on {
+                        Some(o) if w.is_empty() => o.clone(),
+                        Some(o) => format!("{o} · {w}"),
+                        None => w,
+                    }
+                };
+                let (kind, reason) = discovery::classify(&ports, &format!("{host} {hint}"), on.is_some());
+                let first_seen = known.get(&key).map(|k| k.first_seen).unwrap_or(now_s);
+                let f = discovery::Found {
+                    key: key.clone(),
+                    mac,
+                    ip: ip.clone(),
+                    hostname: host,
+                    kind: kind.into(),
+                    reason_ru: discovery::reason_ru(&reason),
+                    reason,
+                    ports,
+                    hint,
+                    onvif: on,
+                    first_seen,
+                    last_seen: now_s,
+                };
+                if !first && !known.contains_key(&key) {
+                    let what = format!(
+                        "{} {}{} — {}{}",
+                        f.ip,
+                        found_kind_word(&f.kind, false),
+                        if f.hostname.is_empty() { String::new() } else { format!(" «{}»", f.hostname) },
+                        f.reason,
+                        if f.hint.is_empty() { String::new() } else { format!(" ({})", f.hint) }
+                    );
+                    let what_ru = format!(
+                        "{} {}{} — {}",
+                        f.ip,
+                        found_kind_word(&f.kind, true),
+                        if f.hostname.is_empty() { String::new() } else { format!(" «{}»", f.hostname) },
+                        f.reason_ru
+                    );
+                    tracing::info!(ip = %f.ip, kind = %f.kind, "new device on the farm network");
+                    tokio::spawn(alert(
+                        st.clone(),
+                        format!("🔌 PENTAFRAME: new device on the farm network: {what}. Connect: /adopt {ip} / новое устройство в сети фермы: {what_ru}. Подключить: /adopt {ip}"),
+                    ));
+                }
+                f
+            };
+            known.insert(key, f.clone());
+            current.push(f);
+        }
+        first = false;
+        current.sort_by_key(|a| a.ip.parse::<std::net::Ipv4Addr>().ok());
+        *st.found.lock().unwrap() = current;
+    }
+}
+
+pub fn found_kind_word(kind: &str, ru: bool) -> &'static str {
+    match (kind, ru) {
+        ("camera", false) => "camera or video recorder",
+        ("camera", true) => "камера или видеорегистратор",
+        ("nas", false) => "network storage (NAS)",
+        ("nas", true) => "сетевое хранилище (NAS)",
+        ("printer", false) => "printer",
+        ("printer", true) => "принтер",
+        ("ot", false) => "industrial controller",
+        ("ot", true) => "промышленный контроллер",
+        ("router", false) => "router",
+        ("router", true) => "роутер",
+        ("computer", false) => "computer",
+        ("computer", true) => "компьютер",
+        (_, false) => "device",
+        (_, true) => "устройство",
+    }
+}
+
+fn find_found(st: &AppState, key: &str) -> Option<discovery::Found> {
+    let k = key.to_lowercase();
+    st.found.lock().unwrap().iter().find(|f| f.key == k || f.ip == k || (!f.mac.is_empty() && f.mac == k)).cloned()
+}
+
+/// Connect a found device: it becomes an external device farm apps reach by name.
+/// Returns the device and what to do next.
+async fn adopt_found(st: &AppState, key: &str, name: Option<String>, kind: Option<String>, ru: bool) -> Result<(settings::ExternalDevice, String), AppError> {
+    let f = find_found(st, key).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such found device: see /found"))?;
+    let taken: Vec<String> = st.settings.read().unwrap().devices.iter().map(|d| d.name.clone()).collect();
+    let name = name.filter(|n| !n.is_empty()).unwrap_or_else(|| discovery::suggest_name(&f, &taken));
+    let kind = kind.filter(|k| !k.is_empty()).unwrap_or_else(|| discovery::device_kind(&f.kind).to_string());
+    let mut ports: Vec<u16> = f.ports.iter().copied().filter(|p| ![502u16, 102, 44818].contains(p) || f.kind == "ot").take(16).collect();
+    if ports.is_empty() {
+        ports.push(80);
+    }
+    let d = settings::ExternalDevice {
+        name: name.clone(),
+        kind,
+        address: f.ip.clone(),
+        ports,
+        nfs_path: None,
+        note: [f.hostname.as_str(), f.hint.as_str(), f.reason.as_str()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join(" · "),
+    };
+    settings::validate_device(&d).map_err(bad_request)?;
+    st.kube.apply_device(&d).await.map_err(kube_error)?;
+    let mut s = st.settings.read().unwrap().clone();
+    s.devices.retain(|x| x.name != d.name);
+    s.devices.push(d.clone());
+    st.save_settings(s)?;
+    st.found.lock().unwrap().retain(|x| x.key != f.key);
+    tracing::info!(device = %d.name, address = %d.address, "found device connected");
+    Ok((d, discovery::next_step(&f.kind, &name, &f.ip, ru)))
+}
+
+fn hide_found(st: &AppState, key: &str) -> Result<String, AppError> {
+    let f = find_found(st, key).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such found device: see /found"))?;
+    let mut s = st.settings.read().unwrap().clone();
+    if !s.hidden_devices.contains(&f.key) {
+        s.hidden_devices.push(f.key.clone());
+    }
+    st.save_settings(s)?;
+    st.found.lock().unwrap().retain(|x| x.key != f.key);
+    Ok(f.ip)
+}
+
+async fn list_found(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let list = st.found.lock().unwrap().clone();
+    let on = st.settings.read().unwrap().options.discover_devices;
+    let hidden = st.settings.read().unwrap().hidden_devices.len();
+    let ports: std::collections::HashMap<u16, &str> = discovery::PORTS.iter().copied().collect();
+    Ok(Json(serde_json::json!({ "enabled": on, "hidden": hidden, "found": list, "port_names": ports })))
+}
+
+#[derive(Deserialize, Default)]
+struct AdoptReq {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    kind: Option<String>,
+    #[serde(default)]
+    lang: Option<String>,
+}
+
+async fn adopt_found_api(State(st): State<Shared>, Path(key): Path<String>, headers: HeaderMap, body: Option<Json<AdoptReq>>) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let r = body.map(|b| b.0).unwrap_or_default();
+    let ru = r.lang.as_deref().unwrap_or("ru") == "ru";
+    let (d, next) = adopt_found(&st, &key, r.name, r.kind, ru).await?;
+    Ok(Json(serde_json::json!({ "device": d, "next": next })))
+}
+
+async fn hide_found_api(State(st): State<Shared>, Path(key): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    hide_found(&st, &key)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// The camera recorder in "ask" mode: tells the owner once when its space is full.
 async fn recorder_watch(st: Shared) {
     let mut full = false;
@@ -3064,6 +3316,7 @@ struct OptionsReq {
     auto_lite: Option<bool>,
     split_by_default: Option<bool>,
     auto_update: Option<bool>,
+    discover_devices: Option<bool>,
 }
 
 async fn set_options(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<OptionsReq>) -> Result<StatusCode, AppError> {
@@ -3081,6 +3334,9 @@ async fn set_options(State(st): State<Shared>, headers: HeaderMap, Json(r): Json
     }
     if let Some(v) = r.split_by_default {
         o.split_by_default = v;
+    }
+    if let Some(v) = r.discover_devices {
+        o.discover_devices = v;
     }
     st.save_settings(s)?;
     if let Some(v) = r.auto_update {
@@ -3373,6 +3629,9 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/update", get(get_update).post(post_update))
         .route("/api/v1/history", get(audit::api))
         .route("/api/v1/options", get(get_options).put(set_options))
+        .route("/api/v1/found", get(list_found))
+        .route("/api/v1/found/{key}/adopt", post(adopt_found_api))
+        .route("/api/v1/found/{key}/hide", post(hide_found_api))
         .route("/api/v1/lang", get(lang::api_list))
         .route("/api/v1/lang/template", get(lang::api_template))
         .route("/api/v1/lang/{code}", get(lang::api_get).put(lang::api_put).delete(lang::api_delete))
@@ -3490,6 +3749,7 @@ async fn main() -> anyhow::Result<()> {
         live: Mutex::new(Default::default()),
         exec_queue: Mutex::new(Default::default()),
         exec_done: Mutex::new(Default::default()),
+        found: Mutex::new(vec![]),
     });
     // Tasks cut off by a restart are not resumed blindly: the owner restarts them.
     {
@@ -3507,6 +3767,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(schedule_loop(state.clone()));
     tokio::spawn(recorder_watch(state.clone()));
     tokio::spawn(autosleep_loop(state.clone()));
+    tokio::spawn(discovery_loop(state.clone()));
 
     if state.election.ha {
         tokio::spawn(ha_loop(state.clone()));

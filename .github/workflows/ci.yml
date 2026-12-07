@@ -36,6 +36,8 @@ jobs:
           python3 -m playwright install --with-deps chromium
       - name: Spider mode (providers, chat API, Telegram, voice, schedules, memory, browser, standalone agent)
         run: B=target/release bash lab/e2e/spider-e2e.sh
+      - name: Devices found on the farm network (cameras, printers, NAS)
+        run: B=target/release bash lab/e2e/discovery-e2e.sh
 
   e2e-k3s:
     # Real single-node k3s: orchestrator, scheduling rules and leader election on a real Lease.

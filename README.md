@@ -63,7 +63,7 @@ So the first rule was **easy and fast**, and the second was **modular**: one cor
 
 Along the way it grew, and every piece answered a real need. A lab needs computers, so the farm learned to take any hardware and install itself. Several computers need an orchestrator, so it learned to place services and survive failures. A team needs access, so VPN, remote desktops, 2FA and the log came along. Typing everything by hand gets old, so an AI admin and a Telegram bot came too. Big jobs are slow on one machine, so came divide and rule.
 
-What came out is a home lab that builds itself from whatever you have. **The goal:** plug anything into the switch — a computer, a NAS, a camera recorder — and the farm sees it, sets it up and puts it to work. Computers already work this way. Other devices (NAS, printers, cameras and recorders) are added today by name and address in the panel, or by asking the AI. Finding them on their own is next.
+What came out is a home lab that builds itself from whatever you have. **The goal:** plug anything into the switch — a computer, a NAS, a camera recorder — and the farm sees it, sets it up and puts it to work. Computers already work this way. Cameras, recorders, NAS, printers and controllers are found on the farm network within a minute, identified, announced in the panel and Telegram, and connected with one button or `/adopt`. → [docs/reference.md](docs/reference.md#19-devices-found-on-the-farm-network)
 
 ## Where it is going
 

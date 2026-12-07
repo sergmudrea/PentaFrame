@@ -172,6 +172,10 @@
   .pcs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; } .pcs:empty { display: none; }
   .pcs button { font-size: 12px; padding: 2px 10px; border-radius: 12px; }
   .diskwarn:empty { display: none; }
+  .fd { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+  .fd:first-child { border-top: 0; } .fd p { margin: 2px 0 0; } .fd-ico { font-size: 26px; text-align: center; }
+  .fd-act { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; } .fd-act input { width: 130px; }
+  @media (max-width: 700px) { .fd { grid-template-columns: 32px 1fr; } .fd-act { grid-column: 1 / -1; justify-content: flex-start; } }
   .opt { display: grid; grid-template-columns: 130px 1fr auto; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
   .opt:first-of-type { border-top: 0; } .opt p { margin: 2px 0 0; } .opt[hidden] { display: none; }
   .switch { position: relative; width: 42px; height: 24px; display: inline-block; }
@@ -514,6 +518,11 @@
     <!-- ================= Devices ================= -->
     <section class="view" data-view="devices" data-farm hidden>
       <div class="view-head"><div><h1>Устройства</h1><p>Что подключено к ферме, но само в неё не входит.</p></div></div>
+      <div class="block" id="foundBlock">
+        <div class="block-head"><h2>Найдено в сети фермы</h2>
+          <p>Воткните камеру, видеорегистратор, NAS или принтер в свитч фермы — ферма заметит его за минуту, поймёт, что это, и предложит подключить. Только свои устройства или те, на которые есть разрешение.</p></div>
+        <div id="found" class="found"></div>
+      </div>
       <div class="block">
         <div class="block-head"><h2>Внешние устройства</h2>
           <p>NAS, принтеры, камеры, серверы в сети. Приложения фермы видят их по имени <span class="mono">имя.pf-ext.svc.cluster.local</span>.</p></div>
@@ -951,6 +960,7 @@ const EN = {
   "ИИ допереведёт пустые тексты": "The AI fills in the empty texts", "доперевести ИИ": "finish with AI", "Введите код языка: es, fr, de, zh, pt-br…": "Type a language code: es, fr, de, zh, pt-br…", "Перевод начат": "Translation started",
   "Опции": "Options", "Опции фермы": "Farm options", "Что ферма делает сама и что включено. Переключатели действуют сразу; остальное открывается кнопкой «Изменить».": "What the farm does by itself and what is on. Switches act at once; the rest opens with Change.", "Автоматика": "Automation", "Автосон рабочих компьютеров": "Autosleep for worker computers", "Рабочий компьютер, которому нечего делать, выключается и будится по Wake-on-LAN, когда приходит работа. Только компьютеры по кабелю, не ВМ и не ноутбуки; управляющие не спят никогда. Wake-on-LAN должен быть включён в BIOS.": "A worker with nothing to do powers off and is woken by Wake-on-LAN when work comes. Wired computers only, not VMs or laptops; control computers never sleep. Wake-on-LAN must be on in the BIOS.", "Засыпать после": "Sleep after", "минут без работы": "minutes without work", "Делить вычисления по всем компьютерам": "Split computations over every computer", "Разделяй и властвуй: большая задача (Вычисления, /split, ассистент) режется на части — по 2 на каждый компьютер, — если число частей не задано.": "Divide and rule: a big job (Compute, /split, the assistant) is cut into parts, 2 per computer, when no number is given.", "Облегчённая установка, если не хватает памяти": "Light install when memory is short", "Приложение, которому ни один компьютер не подходит по памяти, ставится с маленькими запросами (демо), а не ждёт. Выключено — установка откажет и скажет почему.": "An app no computer has memory for installs with small reservations (demo) instead of waiting. Off: the install refuses and says why.", "Автообновление": "Automatic updates", "Ферма проверяет новый релиз при каждом запуске и раз в сутки ночью. Выключено — только кнопкой «Обновить сейчас» или /update.": "The farm checks for a new release at every start and nightly. Off: only with Update now or /update.", "Подключение и доступ": "Joining and access", "Без проверки": "Trusted", "С проверкой": "Checked", "Новые компьютеры": "New computers", "Без проверки — вступают сами (ферма на своём коммутаторе). С проверкой — ждут одобрения с кодом с их экрана.": "Trusted: they join by themselves (the farm on its own switch). Checked: they wait for approval with the code on their screen.", "Двухфакторный вход": "Two-factor sign-in", "Код из приложения при входе в панель; в Telegram опасные действия — только с кодом.": "A code from the app when signing in; in Telegram dangerous actions need a code.", "VPN (WireGuard)": "VPN (WireGuard)", "Доступ к ферме из интернета с телефона и ноутбука.": "Reach the farm from the internet on a phone or laptop.", "Письмо «ферма в сети»": "\"Farm is online\" email", "При включении и раз в сутки — адрес, компьютеры, как войти.": "At start and daily: the address, the computers, how to get in.", "Бот Telegram": "Telegram bot", "Все команды фермы и ассистент в мессенджере.": "Every farm command and the assistant in the messenger.", "Ассистент и данные": "Assistant and data", "ИИ подключён": "AI connected", "Без ИИ работают команды и автоматика; с ИИ — задачи словами.": "Without an AI the commands and automation work; with one, tasks in plain words.", "Одобрение шагов ИИ": "AI step approval", "Языков: {n}. Новый — /translate код или «Настройки → Языки».": "{n} languages. A new one: /translate code or Settings → Languages.", "Общее хранилище (NFS)": "Shared storage (NFS)", "С NFS приложения переезжают вместе с данными; без него данные лежат на диске своего компьютера.": "With NFS apps move with their data; without it data stays on its computer's disk.", "включено": "on", "выключено": "off", "Изменить": "Change", "подключён": "connected", "не подключён": "not connected", "настроено": "set", "есть свои": "own ones", "ru и en": "ru and en", "NFS": "NFS", "локально": "local", "Сохранено": "Saved", "Новое вычисление: разделить по ферме": "New computation: split over the farm", "Разделяй и властвуй: одна большая задача режется на части, и все компьютеры фермы считают свою часть одновременно. Каждая часть знает свой кусок по переменным:": "Divide and rule: one big job is cut into parts and every computer of the farm works on its part at once. Each part knows its share from variables:", "(0…),": "(0…),", ", для списка — файл": ", for a list the file", "со своими строками, для чисел —": "with its own lines, for numbers", "Что часть напечатает — попадёт в общий результат.": "Whatever a part prints goes into the joint result.", "Что делить": "What to split", "список: хосты, файлы, адреса — по строке": "a list: hosts, files, addresses — one per line", "диапазон чисел": "a range of numbers", "просто N одинаковых частей": "just N equal parts", "На сколько частей": "How many parts", "сама: по всем компьютерам (2 на каждый)": "the farm decides: over every computer (2 each)", "задать число": "a set number", "Список (по строке на элемент)": "The list (one item per line)", "От": "From", "До (не включая)": "To (not included)", "Частей": "Parts", "Одновременно": "At a time", "Программа (образ контейнера)": "Program (container image)", "Название (необязательно)": "Name (optional)", "скан-офиса": "office-scan", "Команда каждой части": "Each part's command", "Ресурсы на часть": "Resources per part", "Разделить и запустить": "Split and start", "Вывод всех частей по порядку; под каждой — на каком компьютере она считалась.": "Every part's output in order, each with the computer it ran on.", "Результат": "Result", "Результат: {n}": "Result: {n}", "Вывода пока нет: части ещё не начали работу.": "No output yet: the parts have not started.", "Скан сети по частям (nmap)": "Network scan in parts (nmap)", "Посчитать сумму миллиона чисел": "Sum a million numbers", "Проверить, живы ли сайты": "Check that sites are up", "Каждая часть — привет со своего компьютера": "Each part says hello from its computer", "Впишите список: по строке на элемент": "Fill in the list: one item per line", "«{n}»: {p} частей, по {q} одновременно": "\"{n}\": {p} parts, {q} at a time",
   "сами": "by themselves", "с одобрением": "with approval", "ИИ делает всё сам, без вопросов.": "The AI does everything itself, without asking.", "ИИ спрашивает перед каждым шагом.": "The AI asks before every step.", "ИИ спрашивает только перед рискованными шагами (удаление, установка, секреты).": "The AI asks only before risky steps (deleting, installing, secrets).", "Безопасное — само, рискованное — с вашего одобрения.": "Safe steps by itself, risky ones with your approval.", "ИИ спрашивает перед рискованными шагами.": "The AI asks before risky steps.", "всё само": "all by itself", "каждый шаг": "every step", "рискованные": "risky ones",
+  "Найдено в сети фермы": "Found on the farm network", "Воткните камеру, видеорегистратор, NAS или принтер в свитч фермы — ферма заметит его за минуту, поймёт, что это, и предложит подключить. Только свои устройства или те, на которые есть разрешение.": "Plug a camera, video recorder, NAS or printer into the farm switch: within a minute the farm notices it, works out what it is and offers to connect it. Only your own devices or ones you have permission for.", "камера или видеорегистратор": "camera or video recorder", "сетевое хранилище (NAS)": "network storage (NAS)", "промышленный контроллер": "industrial controller", "роутер": "router", "устройство": "device", "Поиск устройств выключен.": "Finding devices is off.", "Новых устройств нет. Ферма смотрит раз в минуту.": "No new devices. The farm looks once a minute.", "Скрыто: {n}.": "Hidden: {n}.", "портов не видно": "no open ports", "Скрыть": "Hide", "«{n}» подключено. {next}": "\"{n}\" connected. {next}", "Скрыто": "Hidden", "Находить новые устройства в сети фермы": "Find new devices on the farm network", "Камера, видеорегистратор, NAS, принтер или контроллер, воткнутые в свитч фермы, находятся сами (адреса DHCP, ARP, ONVIF): ферма определяет, что это, сообщает в панель и Telegram и подключает одной кнопкой. Промышленные контроллеры только смотрятся.": "A camera, video recorder, NAS, printer or controller plugged into the farm switch is found by itself (DHCP addresses, ARP, ONVIF): the farm works out what it is, tells the panel and Telegram and connects it with one button. Industrial controllers are only watched.",
   "Обновление": "Updates", "Обновить сейчас": "Update now", "Обновляется…": "Updating…", "Ещё не проверялось": "Not checked yet",
   "Последняя проверка: {w}": "Last check: {w}", "Последняя проверка не удалась: {w}": "Last check failed: {w}", "версия {v}": "version {v}",
   "Журнал последнего обновления": "Log of the last update", "Обновление запущено: программы перезапустятся сами": "Update started: the programs restart by themselves",
@@ -1839,6 +1849,7 @@ async function refresh() {
     }
     const [c, n, a, j, l, st] = await Promise.all([api("/cluster"), api("/nodes"), api("/apps"), api("/jobs"), api("/leader"), api("/settings")]);
     renderTiles(c); renderNodes(n); renderUsb(n); renderApps(a); renderJobs(j); renderSettings(st);
+    if (!document.querySelector('.view[data-view="devices"]').hidden) renderFound();
     lastNodes = n; lastApps = a; renderPcs(n); renderDiskWarn(n);
     if (!document.querySelector('.view[data-view="farm"]').hidden) { try { lastSess = (await api("/sessions")).sessions || []; } catch (e) {} renderUnits(n, a, lastSess); }
     if (!document.querySelector('.view[data-view="log"]').hidden && !$("logQ").value) renderLog();
@@ -1959,6 +1970,39 @@ $("jobForm").addEventListener("submit", async (ev) => {
   } catch (e) { toast(e.message, true); }
 });
 
+// ---------- Devices found on the farm network ----------
+const FOUND_KIND = { camera: "камера или видеорегистратор", nas: "сетевое хранилище (NAS)", printer: "принтер", ot: "промышленный контроллер", router: "роутер", computer: "компьютер", other: "устройство" };
+const FOUND_ICON = { camera: "📹", nas: "🗄️", printer: "🖨️", ot: "🏭", router: "📡", computer: "🖥️", other: "🔌" };
+async function renderFound() {
+  let r; try { r = await api("/found"); } catch (e) { return; }
+  const box = $("found");
+  if (!r.enabled) { box.innerHTML = `<p class="sub">${esc(t("Поиск устройств выключен."))} <button type="button" class="ghost" data-go-btn="options">${esc(t("Опции"))}</button></p>`; return; }
+  if (!r.found.length) { box.innerHTML = `<p class="sub">${esc(t("Новых устройств нет. Ферма смотрит раз в минуту."))}${r.hidden ? " " + esc(t("Скрыто: {n}.", { n: r.hidden })) : ""}</p>`; return; }
+  box.innerHTML = r.found.map(f => `<div class="fd">
+    <div class="fd-ico">${FOUND_ICON[f.kind] || "🔌"}</div>
+    <div><b>${esc(t(FOUND_KIND[f.kind] || "устройство"))}</b> · <span class="mono">${esc(f.ip)}</span>${f.hostname ? ` · ${esc(f.hostname)}` : ""}
+      <p class="sub">${esc(lang === "ru" && f.reason_ru ? f.reason_ru : f.reason)}${f.hint ? " · " + esc(f.hint) : ""}</p>
+      <p class="sub mono">${f.ports.map(p => esc(p + " " + (r.port_names[p] || ""))).join(" · ") || esc(t("портов не видно"))}${f.mac ? " · " + esc(f.mac) : ""}</p></div>
+    <div class="fd-act"><input placeholder="${esc(t("имя"))}" data-found-name="${esc(f.key)}" maxlength="40">
+      <button class="primary" type="button" data-found-adopt="${esc(f.key)}">${esc(t("Подключить"))}</button>
+      <button type="button" class="ghost" data-found-hide="${esc(f.key)}">${esc(t("Скрыть"))}</button></div></div>`).join("");
+}
+document.addEventListener("click", async (ev) => {
+  const a = ev.target.closest("[data-found-adopt]"), h = ev.target.closest("[data-found-hide]");
+  if (!a && !h) return;
+  const key = (a || h).dataset[a ? "foundAdopt" : "foundHide"];
+  try {
+    if (a) {
+      const name = (document.querySelector(`[data-found-name="${CSS.escape(key)}"]`) || {}).value || "";
+      const r = await api(`/found/${encodeURIComponent(key)}/adopt`, { method: "POST", body: JSON.stringify({ name, lang: lang === "ru" ? "ru" : "en" }) });
+      toast(t("«{n}» подключено. {next}", { n: r.device.name, next: r.next }));
+    } else {
+      await api(`/found/${encodeURIComponent(key)}/hide`, { method: "POST" }); toast(t("Скрыто"));
+    }
+  } catch (e) { toast(e.message, true); }
+  renderFound(); refresh();
+});
+
 // ---------- Options: what the farm does by itself ----------
 async function renderOptions() {
   let o; try { o = await api("/options"); } catch (e) { return; }
@@ -1972,6 +2016,7 @@ async function renderOptions() {
       ${sw("autosleep", op.autosleep, "Автосон рабочих компьютеров", "Рабочий компьютер, которому нечего делать, выключается и будится по Wake-on-LAN, когда приходит работа. Только компьютеры по кабелю, не ВМ и не ноутбуки; управляющие не спят никогда. Wake-on-LAN должен быть включён в BIOS.")}
       <div class="opt" ${op.autosleep ? "" : "hidden"}><span></span><div><b>${esc(t("Засыпать после"))}</b> <input type="number" min="5" max="1440" value="${op.sleep_after_min}" data-opt-num="sleep_after_min" style="width:90px"> ${esc(t("минут без работы"))}</div></div>
       ${sw("split_by_default", op.split_by_default, "Делить вычисления по всем компьютерам", "Разделяй и властвуй: большая задача (Вычисления, /split, ассистент) режется на части — по 2 на каждый компьютер, — если число частей не задано.")}
+      ${sw("discover_devices", op.discover_devices, "Находить новые устройства в сети фермы", "Камера, видеорегистратор, NAS, принтер или контроллер, воткнутые в свитч фермы, находятся сами (адреса DHCP, ARP, ONVIF): ферма определяет, что это, сообщает в панель и Telegram и подключает одной кнопкой. Промышленные контроллеры только смотрятся.")}
       ${sw("auto_lite", op.auto_lite, "Облегчённая установка, если не хватает памяти", "Приложение, которому ни один компьютер не подходит по памяти, ставится с маленькими запросами (демо), а не ждёт. Выключено — установка откажет и скажет почему.")}
       ${sw("auto_update", o.auto_update, "Автообновление", "Ферма проверяет новый релиз при каждом запуске и раз в сутки ночью. Выключено — только кнопкой «Обновить сейчас» или /update.")}
     </div>
@@ -2474,6 +2519,7 @@ function go(v) {
   if (v === "assistant" && token) renderPrograms(); else if (v !== "assistant") clearInterval(progTimer);
   if (v === "log" && token) renderLog();
   if (v === "options" && token) renderOptions();
+  if (v === "devices" && token) renderFound();
   if (v === "farm" && token && lastNodes) api("/sessions").then(r => { lastSess = (r && r.sessions) || []; renderUnits(lastNodes, lastApps, lastSess); }).catch(() => renderUnits(lastNodes, lastApps, []));
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
 }

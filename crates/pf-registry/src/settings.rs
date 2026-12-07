@@ -28,6 +28,9 @@ pub struct FarmOptions {
     /// Big computations are split over every computer by default (Compute, the AI, /split).
     #[serde(default = "yes")]
     pub split_by_default: bool,
+    /// New devices on the farm network (cameras, NAS, printers…) are found and announced.
+    #[serde(default = "yes")]
+    pub discover_devices: bool,
 }
 
 fn thirty() -> u32 {
@@ -39,7 +42,7 @@ fn yes() -> bool {
 
 impl Default for FarmOptions {
     fn default() -> Self {
-        Self { autosleep: false, sleep_after_min: 30, auto_lite: true, split_by_default: true }
+        Self { autosleep: false, sleep_after_min: 30, auto_lite: true, split_by_default: true, discover_devices: true }
     }
 }
 
@@ -76,6 +79,9 @@ pub struct Settings {
     /// Farm options switched on and off in the panel (Options).
     #[serde(default)]
     pub options: FarmOptions,
+    /// Found devices the owner chose to hide (their keys: MAC or ip:<address>).
+    #[serde(default)]
+    pub hidden_devices: Vec<String>,
     #[serde(default)]
     pub app_secrets: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
     /// Keys for chat apps that talk to the brain over the OpenAI-compatible API.

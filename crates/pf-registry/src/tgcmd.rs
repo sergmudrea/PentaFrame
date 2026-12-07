@@ -13,6 +13,7 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("translate", "Перевести ферму на другой язык силами ИИ: /translate es", "Translate the farm into another language with the AI: /translate es"),
     ("split", "Разделить большую задачу по всем компьютерам: /split команда", "Split a big job over every computer: /split command"),
     ("jobs", "Вычисления: ход по частям", "Computations: progress by parts"),
+    ("found", "Новые устройства в сети фермы: камеры, NAS, принтеры", "New devices on the farm network: cameras, NAS, printers"),
     ("name", "Короткое имя компьютеру: /name длинное короткое", "A short name for a computer: /name long short"),
     ("programs", "Программы в окнах на компьютерах фермы", "Programs in windows on the farm's computers"),
     ("run", "Запустить программу в окне: /run команда", "Start a program in a window: /run command"),
@@ -570,6 +571,27 @@ Progress: /jobs · everything together: /result name",
             }
         }
         "jobs" => plain(jobs_text(st, ru).await),
+        "found" => plain(found_text(st, ru)),
+        "adopt" => match args.first() {
+            Some(key) => plain(match adopt_found(st, key, args.get(1).map(|x| x.to_string()), args.get(2).map(|x| x.to_string()), ru).await {
+                Ok((d, next)) => {
+                    if ru {
+                        format!("✅ «{}» ({}) подключено: приложения фермы видят его по имени. {next}", d.name, d.address)
+                    } else {
+                        format!("✅ \"{}\" ({}) connected: farm apps reach it by name. {next}", d.name, d.address)
+                    }
+                }
+                Err(AppError(_, e)) => format!("⚠️ {e}"),
+            }),
+            None => plain(say("Пример: /adopt 10.77.0.23 [имя] [nas|printer|camera|server|other] (что найдено — /found)", "Example: /adopt 10.77.0.23 [name] [nas|printer|camera|server|other] (what was found: /found)")),
+        },
+        "hide" => match args.first() {
+            Some(key) => plain(match hide_found(st, key) {
+                Ok(ip) => if ru { format!("Скрыто: {ip}. Больше не напомню.") } else { format!("Hidden: {ip}. It will not be announced again.") },
+                Err(AppError(_, e)) => format!("⚠️ {e}"),
+            }),
+            None => plain(say("Пример: /hide 10.77.0.23", "Example: /hide 10.77.0.23")),
+        },
         "result" => match args.first() {
             Some(name) => plain(match st.kube.job_result(name, 200).await {
                 Ok(r) if r.trim().is_empty() => say("Вывода пока нет: части ещё не начали работу.", "No output yet: the parts have not started."),
@@ -1558,6 +1580,9 @@ pub const FARM_CMDS: &[&str] = &[
     "split",
     "jobs",
     "result",
+    "found",
+    "adopt",
+    "hide",
     "translate",
     "log",
     "history",
@@ -2117,4 +2142,37 @@ mod split_tests {
         assert_eq!((j.completions, j.items.len(), j.auto), (8, 3, false));
         assert!(super::parse_split("").is_err());
     }
+}
+
+fn found_text(st: &AppState, ru: bool) -> String {
+    let list = st.found.lock().unwrap().clone();
+    if !st.settings.read().unwrap().options.discover_devices {
+        return if ru {
+            "Поиск устройств выключен: Опции → «Находить новые устройства».".into()
+        } else {
+            "Finding devices is off: Options → \"Find new devices\".".into()
+        };
+    }
+    if list.is_empty() {
+        return if ru {
+            "Новых устройств в сети фермы нет. Воткните камеру, NAS или принтер в свитч фермы — ферма заметит его в течение минуты.".into()
+        } else {
+            "No new devices on the farm network. Plug a camera, NAS or printer into the farm switch: the farm notices it within a minute.".into()
+        };
+    }
+    let mut out = vec![if ru { "🔌 Найдено в сети фермы:".to_string() } else { "🔌 Found on the farm network:".to_string() }];
+    for f in list {
+        out.push(format!(
+            "• {} — {}{}\n  {}{}{}\n  /adopt {}   /hide {}",
+            f.ip,
+            crate::found_kind_word(&f.kind, ru),
+            if f.hostname.is_empty() { String::new() } else { format!(" «{}»", f.hostname) },
+            if ru { &f.reason_ru } else { &f.reason },
+            if f.hint.is_empty() { String::new() } else { format!(" · {}", f.hint) },
+            if f.ports.is_empty() { String::new() } else { format!("\n  {}: {}", if ru { "порты" } else { "ports" }, discovery::port_words(&f.ports)) },
+            f.ip,
+            f.ip
+        ));
+    }
+    out.join("\n")
 }

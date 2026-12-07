@@ -21,6 +21,7 @@ Contents:
 16. [Repository layout](#16-repository-layout)
 17. [Languages and the pf command](#17-languages-and-the-pf-command)
 18. [Options and divide and rule](#18-options-and-divide-and-rule)
+19. [Devices found on the farm network](#19-devices-found-on-the-farm-network)
 
 ---
 
@@ -128,7 +129,7 @@ A card per catalog app (section 8): **Install** (the farm picks the computer; wh
 Divide and rule: one big job cut into parts over every computer (section 18). The form: what to split (a list / a range of numbers / N equal parts), how many parts (the farm decides: 2 per computer, or a number), the program (container image), the command, four ready examples; **Result** shows every part's output in order with the computer it ran on. **Delete** stops it.
 
 ### 3.4 Devices
-External devices (printer, NAS, camera…) by name and address; **USB over the network** from one computer to another.
+**Found on the farm network** (section 19): cameras, recorders, NAS, printers and controllers plugged into the farm switch, with what the farm thinks each is and why; **Connect** (optional name) or **Hide**. **External devices** (printer, NAS, camera…) by name and address; **USB over the network** from one computer to another.
 
 ### 3.5 Log
 Everything sent from the panel and Telegram with the answers (11.3): search, channel, farm / computers / AI / errors only, **TXT / CSV / PDF**.
@@ -214,6 +215,7 @@ Connect: Console → Where else to talk → Connect a bot (token from @BotFather
 | `/devices`, `/access`, `/settings` | Devices, access (VPN, email), settings. |
 | `/split [N] [items=a,b] [range=1-1000] [image=…] command` | One big job in parts over every computer 🔐 (section 18). `/split` alone explains. |
 | `/jobs`, `/result name` | Computations: parts done / running / failed; every part's output together. |
+| `/found`, `/adopt address [name] [kind]`, `/hide address` | Devices found on the farm network (section 19): list, connect, hide. |
 | `/update` | Update the farm. |
 | `/lang ru` / `/lang en` (any two-letter code) | Bot language. |
 | `/new`, `/stop` | New AI conversation / stop the task. |
@@ -322,6 +324,7 @@ An app's address: `http(s)://<any farm computer>:<port>`. When no computer has e
 | `[tls]` | HTTPS with the farm's CA (`pf-registry --init-ca`). |
 | `[admin]` `totp_secret`, `require_pairing_code`, `metrics_token` | 2FA from the file, code on approval, token for `/metrics`. |
 | `[brain]` `runner`, `command_timeout_secs` | How the assistant runs commands on the main computer (`systemd-run`, 900 s). |
+| `[discovery]` `leases`, `arp`, `onvif`, `interval_secs` | Finding devices on the farm network: the DHCP leases file (`/var/lib/misc/dnsmasq.leases`), the ARP table, ONVIF on/off, how often (60 s). |
 | `[pxe]` `image_url` | The farm file server's address (for join commands). |
 | `[remote]` | WireGuard by hand (usually not needed: the panel button). |
 | `standalone` | One computer, no farm. |
@@ -366,7 +369,8 @@ Everything the panel does: `Authorization: Bearer <admin_token>` (or a session t
 | `GET /api/v1/auth/2fa` · `POST …/setup\|enable\|disable` | Two-factor sign-in. |
 | `GET /api/v1/telegram` · `PUT` | The Telegram bot. |
 | `GET /api/v1/settings` · `PUT …/approval\|storage` | Farm settings. |
-| `GET/PUT /api/v1/options` | Options (section 18): `{autosleep, sleep_after_min, auto_lite, split_by_default, auto_update}`. |
+| `GET/PUT /api/v1/options` | Options (section 18): `{autosleep, sleep_after_min, auto_lite, split_by_default, discover_devices, auto_update}`. |
+| `GET /api/v1/found` · `POST /api/v1/found/{ip or MAC}/adopt\|hide` | Devices found on the farm network (section 19); adopt takes `{name, kind, lang}` → `{device, next}`. |
 | `POST /api/v1/jobs` · `GET /api/v1/jobs/{name}/result?tail=` | A computation `{shell, image, items[], range_from, range_to, completions, parallelism, auto}` → `{name, parts, parallel}`; every part's output. |
 | `/api/v1/devices`, `/api/v1/custom-apps`, `/api/v1/jobs`, `/api/v1/chat/keys` | Devices, own apps, compute jobs, chat keys. |
 | `POST /v1/chat/completions`, `GET /v1/models` | Chat with the assistant, OpenAI protocol. |
@@ -436,6 +440,7 @@ Everything the panel does: `Authorization: Bearer <admin_token>` (or a session t
 |---|---|---|
 | Autosleep for worker computers | off | A worker with no apps, no jobs and no program windows for N minutes (default 30, 5–1440) is drained and powered off; when work cannot find a place (a pod waits for room), the biggest sleeper is woken by Wake-on-LAN (once every 3 minutes at most). A command to a sleeping computer wakes it too ("asleep, sent Wake-on-LAN, send again"). Never sleep: control computers, Windows/macOS hosts and their VMs, laptops, computers without a wired network card. Wake-on-LAN must be on in the BIOS/UEFI. |
 | Split computations over every computer | on | A job with no number of parts given is cut into 2 parts per awake computer (at most the number of list items / numbers, 1000 at most). |
+| Find new devices on the farm network | on | Cameras, recorders, NAS, printers, controllers plugged into the farm switch are found, identified and announced (section 19). |
 | Light install when memory is short | on | An app no computer has memory for installs as a demo with small reservations. Off: the install refuses and says why. |
 | Automatic updates | on | Check for a release at every start and nightly. Off: `/etc/pf/no-auto-update` exists; update with Update now or `/update`. |
 
@@ -457,3 +462,32 @@ Examples:
 /jobs
 /result split-ab12cd
 ```
+
+---
+
+## 19. Devices found on the farm network
+
+Plug a camera, video recorder, NAS, printer, PLC or router into the farm switch: within a minute the farm notices it, works out what it is, tells the panel (Devices → Found on the farm network) and Telegram, and connects it with one button or `/adopt`. Only your own devices, or ones you have permission for.
+
+**How it finds them** (on the leader control computer, once a minute; Options → Find new devices):
+- the DHCP leases the farm network hands out (`/var/lib/misc/dnsmasq.leases`): address, MAC, the device's own name;
+- the ARP table: devices with fixed addresses once they talk;
+- ONVIF WS-Discovery: cameras answer a multicast question with their name and model.
+
+Farm computers, devices already connected and hidden ones are left out. Devices there when the farm starts are listed but not announced; new ones are announced once.
+
+**How it tells what a device is:** a TCP connect to 25 well-known ports (nothing is sent to them), the title and server header of its web page, its ONVIF answer and its DHCP name. Industrial ports (Modbus 502, S7 102, EtherNet/IP 44818) mark it as an industrial controller: the farm only watches and never writes to it.
+
+| What | Signs |
+|---|---|
+| Camera or video recorder | ONVIF answer; RTSP 554; Dahua 37777; a page saying NVR, DVR, Hikvision, Dahua, Reolink, Axis… |
+| Printer | 9100, IPP 631, LPD 515; a page saying LaserJet, Epson, Brother, Canon… |
+| NAS | NFS 2049, AFP 548, SMB 445 with 5000/5001; Synology, QNAP, TrueNAS… |
+| Industrial controller | Modbus 502, S7 102, EtherNet/IP 44818 |
+| Router | DNS 53; OpenWrt, MikroTik, Keenetic… |
+| Computer | SSH 22, RDP 3389, VNC 5900, SMB 445 |
+
+A device that shows no open ports yet (still starting) is looked at again every minute.
+
+**Connecting** (`/adopt 10.77.0.23 [name] [kind]`, the Connect button, or the assistant's `adopt_device`): it becomes an external device — farm apps reach it as `<name>.pf-ext.svc.cluster.local` on its open ports. The name comes from its DHCP or ONVIF name (or kind + last number of the address). The answer says what to do next: for a camera `/install cameras`, `/install cctv` or `/recorder add <name> rtsp://user:password@<address>:554/…` (the stream's login is the camera's own); for a NAS, app storage in Settings → Farm. `/hide` stops announcing a device.
+

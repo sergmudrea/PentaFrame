@@ -445,6 +445,18 @@ pub fn tools(mcp: &[crate::mcp::McpServer], farms: &[Farm], browser: bool) -> Va
                 "purpose": {"type": "string"}
             }, "required": ["command", "purpose"]}}},
         {"type": "function", "function": {
+            "name": "found_devices",
+            "description": "Devices plugged into the farm network that are not farm computers and not connected yet (cameras, video recorders, NAS, printers, PLCs, routers): address, what the farm thinks it is and why, open ports, web page title, ONVIF name.",
+            "parameters": {"type": "object", "properties": {}}}},
+        {"type": "function", "function": {
+            "name": "adopt_device",
+            "description": "Connect a found device: farm apps then reach it by name (<name>.pf-ext.svc.cluster.local). Returns what to do next (e.g. which app to install for a camera).",
+            "parameters": {"type": "object", "properties": {
+                "address": {"type": "string", "description": "its IP or MAC from found_devices"},
+                "name": {"type": "string", "description": "short name, lowercase letters, digits, '-'; omit to let the farm pick"},
+                "kind": {"type": "string", "enum": ["nas", "printer", "camera", "server", "other"]}
+            }, "required": ["address"]}}},
+        {"type": "function", "function": {
             "name": "job_result",
             "description": "Progress and output of a split computation (every part's output in order, each with the computer it ran on).",
             "parameters": {"type": "object", "properties": {"name": {"type": "string"}, "tail": {"type": "integer", "description": "lines per part, default 200"}}, "required": ["name"]}}},
@@ -625,7 +637,7 @@ pub fn needs_approval(policy: &str, name: &str, args: &Value, mcp: &[crate::mcp:
     let risk = match name {
         "run_shell" | "program_start" => risk_of_command(args["command"].as_str().unwrap_or("")),
         "program_input" => risk_of_command(args["text"].as_str().unwrap_or("")),
-        "program_list" | "program_output" | "program_stop" | "job_result" => None,
+        "program_list" | "program_output" | "program_stop" | "job_result" | "found_devices" | "adopt_device" => None,
         "split_job" => risk_of_command(args["command"].as_str().unwrap_or("")),
         "write_file" => risk_of_path(args["path"].as_str().unwrap_or("")),
         // The other farm's AI asks its own owner by its own rules.
