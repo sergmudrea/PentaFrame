@@ -275,3 +275,18 @@ while :; do
   if [ -f $D/PAUSED ] && { [ "$MODE" != ask ] || [ -f $D/OVERWRITE_OK ]; }; then rm -f $D/PAUSED; start_all; status "recording"; fi
 done
 """
+
+[[app]]
+name = "chat"
+title = "AI chat (Open WebUI)"
+title_ru = "Чат с ИИ (Open WebUI)"
+description = "Open WebUI: a ChatGPT-like chat in the browser and the Open WebUI phone app; talks to the farm's Local AI and to any OpenAI-compatible service (DeepSeek, OpenRouter...) you add in its admin settings"
+description_ru = "Open WebUI: чат как ChatGPT в браузере и в приложении Open WebUI на телефоне; говорит с «Локальной нейросетью» фермы и с любым OpenAI-совместимым сервисом (DeepSeek, OpenRouter…), добавленным в его настройках"
+image = "ghcr.io/open-webui/open-webui:main"
+container_port = 8080
+node_port = 30380
+data_path = "/app/backend/data"
+cpu_millis = 500
+mem_mb = 768
+min_node_ram_gb = 2
+env = { OLLAMA_BASE_URL = "http://ai.pf-apps.svc.cluster.local:11434", ENABLE_SIGNUP = "true" }
