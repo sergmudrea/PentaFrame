@@ -3098,6 +3098,70 @@ async fn alert(st: Shared, text: String) {
     }
 }
 
+// ---------- the farm's certificate: trusted on your devices, no red padlock ----------
+
+/// Names in the panel's certificate and the CA (cert, key) it was issued from.
+static TLS_NAMES: std::sync::LazyLock<Mutex<Vec<String>>> = std::sync::LazyLock::new(Default::default);
+static TLS_CA: std::sync::LazyLock<Mutex<(String, String)>> = std::sync::LazyLock::new(Default::default);
+
+/// Reissues the panel's certificate when this computer's addresses change.
+async fn tls_watch(rcfg: axum_server::tls_rustls::RustlsConfig) {
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));
+    loop {
+        tick.tick().await;
+        let ips = tls::local_ipv4s();
+        let mut names = TLS_NAMES.lock().unwrap().clone();
+        let missing: Vec<String> = ips.into_iter().filter(|ip| !names.contains(ip)).collect();
+        if missing.is_empty() {
+            continue;
+        }
+        names.extend(missing.iter().cloned());
+        names.sort();
+        names.dedup();
+        let (ca, key) = TLS_CA.lock().unwrap().clone();
+        match tls::server_cert(&ca, &key, &names) {
+            Ok(t) => match rcfg.reload_from_pem(t.chain_pem.into_bytes(), t.key_pem.into_bytes()).await {
+                Ok(()) => {
+                    tracing::info!(?missing, "new address: the panel's certificate reissued");
+                    *TLS_NAMES.lock().unwrap() = names;
+                }
+                Err(e) => tracing::warn!("reloading the certificate failed: {e:#}"),
+            },
+            Err(e) => tracing::warn!("reissuing the certificate failed: {e:#}"),
+        }
+    }
+}
+
+/// The farm's CA certificate, for installing on phones and laptops (it is public).
+async fn ca_pem(State(st): State<Shared>) -> Result<impl axum::response::IntoResponse, AppError> {
+    let pem = std::fs::read_to_string(&st.cfg.tls.ca_cert).map_err(|_| err(StatusCode::NOT_FOUND, "this farm has no CA (TLS is off)"))?;
+    Ok((
+        [
+            (axum::http::header::CONTENT_TYPE, "application/x-x509-ca-cert"),
+            (axum::http::header::CONTENT_DISPOSITION, "attachment; filename=\"pentaframe-ca.crt\""),
+        ],
+        pem,
+    ))
+}
+
+async fn ca_der(State(st): State<Shared>) -> Result<impl axum::response::IntoResponse, AppError> {
+    let pem = std::fs::read_to_string(&st.cfg.tls.ca_cert).map_err(|_| err(StatusCode::NOT_FOUND, "this farm has no CA (TLS is off)"))?;
+    let der = tls::pem_to_der(&pem).ok_or_else(|| err(StatusCode::INTERNAL_SERVER_ERROR, "the CA file is not PEM"))?;
+    Ok((
+        [
+            (axum::http::header::CONTENT_TYPE, "application/x-x509-ca-cert"),
+            (axum::http::header::CONTENT_DISPOSITION, "attachment; filename=\"pentaframe-ca.cer\""),
+        ],
+        der,
+    ))
+}
+
+/// What the panel's certificate covers, so the panel can say when the address it was opened on is not in it.
+async fn tls_info(State(st): State<Shared>) -> Json<serde_json::Value> {
+    let fp = std::fs::read_to_string(&st.cfg.tls.ca_cert).ok().map(|p| hex::encode(&sha2::Sha256::digest(p.as_bytes())[..8]));
+    Json(serde_json::json!({ "tls": st.cfg.tls.enabled, "names": TLS_NAMES.lock().unwrap().clone(), "ca_fingerprint": fp }))
+}
+
 // ---------- outside VPN (farm point, pentest point) and two-factor SSH ----------
 
 /// The main computer: where the VPN points live.
@@ -3998,6 +4062,9 @@ fn app(state: Shared) -> Router {
     Router::new()
         .route("/", get(panel))
         .route("/healthz", get(health))
+        .route("/ca.crt", get(ca_pem))
+        .route("/ca.cer", get(ca_der))
+        .route("/api/v1/tls", get(tls_info))
         .route("/api/v1/cluster", get(cluster))
         .route("/api/v1/apps", get(list_apps))
         .route("/api/v1/apps/{name}/install", post(install_app))
@@ -4133,7 +4200,10 @@ async fn main() -> anyhow::Result<()> {
         let ca_cert = std::fs::read_to_string(&cfg.tls.ca_cert)
             .with_context(|| format!("{} missing: run `pf-registry --init-ca` once on the first control node", cfg.tls.ca_cert))?;
         let ca_key = std::fs::read_to_string(&cfg.tls.ca_key).with_context(|| format!("reading {}", cfg.tls.ca_key))?;
-        let mut names = vec![id.clone(), "localhost".to_string(), "127.0.0.1".to_string()];
+        let mut names = vec![id.clone(), "localhost".to_string(), "127.0.0.1".to_string(), "pentaframe.local".to_string(), format!("{id}.local")];
+        // Every address this computer has, so the panel opened by IP matches the certificate
+        // (a watcher reissues it when the addresses change, e.g. the VM on another network).
+        names.extend(tls::local_ipv4s());
         if let Some(host) =
             url.as_deref().and_then(|u| u.split("://").nth(1)).and_then(|h| h.rsplit_once(':').map(|(h, _)| h.to_string()).or(Some(h.to_string())))
         {
@@ -4148,6 +4218,8 @@ async fn main() -> anyhow::Result<()> {
         names.sort();
         names.dedup();
         tracing::info!(?names, "TLS certificate issued from the farm CA");
+        *TLS_NAMES.lock().unwrap() = names.clone();
+        *TLS_CA.lock().unwrap() = (ca_cert.clone(), ca_key.clone());
         Some((tls::server_cert(&ca_cert, &ca_key, &names)?, ca_cert))
     } else {
         tracing::warn!("TLS disabled: tokens travel in clear text on the LAN");
@@ -4264,6 +4336,7 @@ async fn main() -> anyhow::Result<()> {
     match server_tls {
         Some((t, _)) => {
             let rcfg = axum_server::tls_rustls::RustlsConfig::from_pem(t.chain_pem.into_bytes(), t.key_pem.into_bytes()).await?;
+            tokio::spawn(tls_watch(rcfg.clone()));
             let addr: SocketAddr = listen.parse().context("listen must be ip:port")?;
             let handle = axum_server::Handle::new();
             let h = handle.clone();

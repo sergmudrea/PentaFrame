@@ -5588,6 +5588,139 @@
       "where": "panel"
     },
     {
+      "en": "The farm's certificate — no red padlock",
+      "key": "Сертификат фермы — без красного замка",
+      "ru": "Сертификат фермы — без красного замка",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The browser complains because it does not know the farm's certificate authority. Install it once on each of your computers and phones and the panel opens with an ordinary padlock. Install it only on your own devices.",
+      "key": "Браузер ругается, потому что не знает центр сертификации фермы. Установите его один раз на каждый свой компьютер и телефон — и панель откроется с обычным замком. Ставьте только на свои устройства.",
+      "ru": "Браузер ругается, потому что не знает центр сертификации фермы. Установите его один раз на каждый свой компьютер и телефон — и панель откроется с обычным замком. Ставьте только на свои устройства.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Download the certificate (.crt)",
+      "key": "Скачать сертификат (.crt)",
+      "ru": "Скачать сертификат (.crt)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "For Windows / Android / iPhone (.cer)",
+      "key": "Для Windows / Android / iPhone (.cer)",
+      "ru": "Для Windows / Android / iPhone (.cer)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Download the .crt, then in PowerShell (no admin rights; Windows asks \"Install this certificate?\" — Yes):",
+      "key": "Скачайте .crt, затем в PowerShell (без прав администратора; Windows спросит «Установить сертификат?» — Да):",
+      "ru": "Скачайте .crt, затем в PowerShell (без прав администратора; Windows спросит «Установить сертификат?» — Да):",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Or double-click the file → Install Certificate → Current User → Place in \"Trusted Root Certification Authorities\". Restart the browser.",
+      "key": "Или двойной щелчок по файлу → Установить сертификат → Текущий пользователь → Поместить в «Доверенные корневые центры сертификации». Перезапустите браузер.",
+      "ru": "Или двойной щелчок по файлу → Установить сертификат → Текущий пользователь → Поместить в «Доверенные корневые центры сертификации». Перезапустите браузер.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Chrome on Linux: Settings → Privacy → Security → Manage certificates → Authorities → Import.",
+      "key": "Chrome на Linux: Настройки → Конфиденциальность → Безопасность → Управление сертификатами → Центры сертификации → Импорт.",
+      "ru": "Chrome на Linux: Настройки → Конфиденциальность → Безопасность → Управление сертификатами → Центры сертификации → Импорт.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Download the .cer → Settings → Security → Encryption & credentials → Install a certificate → CA certificate.",
+      "key": "Скачайте .cer → Настройки → Безопасность → Шифрование и учётные данные → Установить сертификат → Сертификат ЦС.",
+      "ru": "Скачайте .cer → Настройки → Безопасность → Шифрование и учётные данные → Установить сертификат → Сертификат ЦС.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Open the .cer link in Safari → Allow → Settings → Profile Downloaded → Install. Then General → About → Certificate Trust Settings → turn on \"PENTAFRAME farm CA\".",
+      "key": "Откройте ссылку на .cer в Safari → Разрешить → Настройки → Профиль загружен → Установить. Затем Основные → Об этом устройстве → Доверие сертификатам → включить «PENTAFRAME farm CA».",
+      "ru": "Откройте ссылку на .cer в Safari → Разрешить → Настройки → Профиль загружен → Установить. Затем Основные → Об этом устройстве → Доверие сертификатам → включить «PENTAFRAME farm CA».",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Firefox keeps its own certificates: Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import → tick \"Trust this CA to identify websites\".",
+      "key": "Firefox хранит свои сертификаты: Настройки → Приватность и защита → Сертификаты → Просмотр сертификатов → Центры сертификации → Импортировать → отметить «доверять при идентификации веб-сайтов».",
+      "ru": "Firefox хранит свои сертификаты: Настройки → Приватность и защита → Сертификаты → Просмотр сертификатов → Центры сертификации → Импортировать → отметить «доверять при идентификации веб-сайтов».",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Windows (Chrome, Edge)",
+      "key": "Windows (Chrome, Edge)",
+      "ru": "Windows (Chrome, Edge)",
+      "text": "",
+      "where": "panel-message"
+    },
+    {
+      "en": "macOS (Safari, Chrome)",
+      "key": "macOS (Safari, Chrome)",
+      "ru": "macOS (Safari, Chrome)",
+      "text": "",
+      "where": "panel-message"
+    },
+    {
+      "en": "Linux",
+      "key": "Linux",
+      "ru": "Linux",
+      "text": "",
+      "where": "panel-message"
+    },
+    {
+      "en": "Android",
+      "key": "Android",
+      "ru": "Android",
+      "text": "",
+      "where": "panel-message"
+    },
+    {
+      "en": "iPhone / iPad",
+      "key": "iPhone / iPad",
+      "ru": "iPhone / iPad",
+      "text": "",
+      "where": "panel-message"
+    },
+    {
+      "en": "Firefox",
+      "key": "Firefox",
+      "ru": "Firefox",
+      "text": "",
+      "where": "panel-message"
+    },
+    {
+      "en": "HTTPS is off in the farm's settings.",
+      "key": "HTTPS выключен в настройках фермы.",
+      "ru": "HTTPS выключен в настройках фермы.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Certificate authority fingerprint: {f}. The panel's certificate covers: {n}.",
+      "key": "Отпечаток центра сертификации: {f}. Сертификат панели выписан на: {n}.",
+      "ru": "Отпечаток центра сертификации: {f}. Сертификат панели выписан на: {n}.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The address {h} is not in it yet: the farm adds it within 30 seconds, then reload the page.",
+      "key": "Адреса {h} в нём пока нет: ферма добавит его в течение 30 секунд, обновите страницу.",
+      "ru": "Адреса {h} в нём пока нет: ферма добавит его в течение 30 секунд, обновите страницу.",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Updates",
       "key": "Обновление",
       "ru": "Обновление",
@@ -7067,6 +7200,20 @@
     {
       "en": "set the email first",
       "key": "set the email first",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "this farm has no CA (TLS is off)",
+      "key": "this farm has no CA (TLS is off)",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "the CA file is not PEM",
+      "key": "the CA file is not PEM",
       "ru": "",
       "text": "",
       "where": "main.rs"

@@ -263,6 +263,19 @@ for ($i = 0; $i -lt 180; $i++) {
   }
   Start-Sleep -Seconds 5
 }
+# The farm's certificate into this user's trusted certificates: the panel then opens without
+# the red warning in Chrome and Edge. Windows asks to confirm. PF_NO_CA=1 skips it.
+if ($ok -and -not $env:PF_NO_CA) {
+  $ca = Join-Path $env:TEMP 'pentaframe-ca.crt'
+  & curl.exe -sk -o $ca -m 10 "${url}ca.crt" 2>$null
+  if ($LASTEXITCODE -eq 0 -and (Test-Path $ca) -and ((Get-Content $ca -Raw) -match 'BEGIN CERTIFICATE')) {
+    Step "  installing the farm's certificate so the panel opens without a warning (Windows asks: answer Yes)"
+    try {
+      Import-Certificate -FilePath $ca -CertStoreLocation Cert:\CurrentUser\Root -ErrorAction Stop | Out-Null
+      Step '  certificate installed: restart the browser (Firefox: see Access in the panel)'
+    } catch { Step "  certificate not installed ($($_.Exception.Message)); the panel's Access page has it" }
+  }
+}
 Write-Host ''
 if ($ok) { Step "PENTAFRAME farm is ready: $url" } else {
   Step 'Still starting. In a few minutes open https://pentaframe.local:7700/'

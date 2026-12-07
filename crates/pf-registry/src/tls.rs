@@ -43,6 +43,33 @@ pub fn init_ca(cert_path: &Path, key_path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// This computer's own IPv4 addresses (from /proc/net/fib_trie), loopback left out.
+pub fn local_ipv4s() -> Vec<String> {
+    parse_fib_trie(&std::fs::read_to_string("/proc/net/fib_trie").unwrap_or_default())
+}
+
+pub fn parse_fib_trie(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    let mut last = "";
+    for l in text.lines() {
+        let t = l.trim();
+        if let Some(ip) = t.strip_prefix("|-- ") {
+            last = ip;
+        } else if t.contains("/32 host LOCAL") && !last.starts_with("127.") && last.parse::<std::net::Ipv4Addr>().is_ok() && !out.iter().any(|x| x == last) {
+            out.push(last.to_string());
+        }
+    }
+    out.sort();
+    out
+}
+
+/// DER form of a PEM certificate (Windows, Android and iOS take .cer files).
+pub fn pem_to_der(pem: &str) -> Option<Vec<u8>> {
+    use base64::Engine;
+    let b: String = pem.lines().filter(|l| !l.starts_with("-----")).collect();
+    base64::engine::general_purpose::STANDARD.decode(b.trim()).ok()
+}
+
 /// Issues a server certificate for `names` (DNS names or IP addresses).
 pub fn server_cert(ca_cert_pem: &str, ca_key_pem: &str, names: &[String]) -> Result<ServerTls> {
     let ca_key = KeyPair::from_pem(ca_key_pem).context("reading CA key")?;
@@ -61,6 +88,12 @@ pub fn server_cert(ca_cert_pem: &str, ca_key_pem: &str, names: &[String]) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_addresses_from_fib_trie() {
+        let t = "Main:\n  +-- 0.0.0.0/0 3 0 5\n     |-- 0.0.0.0\n        /0 universe UNICAST\n     +-- 10.0.2.0/24 2 0 2\n        |-- 10.0.2.15\n           /32 host LOCAL\n     |-- 127.0.0.1\n        /32 host LOCAL\n     |-- 192.168.1.102\n        /32 host LOCAL\nLocal:\n     |-- 192.168.1.102\n        /32 host LOCAL\n";
+        assert_eq!(parse_fib_trie(t), vec!["10.0.2.15".to_string(), "192.168.1.102".to_string()]);
+    }
 
     #[test]
     fn issues_cert_for_ip_and_name() {

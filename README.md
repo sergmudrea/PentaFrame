@@ -43,7 +43,7 @@ Office mini PCs, laptops (lid closed, battery as a UPS), gaming desktops with GP
 
 **3. One unit for a team, with distributed access.**
 - One console for everything, four kinds of line: `@pc2 df -h` — a command on that computer, `@pc2 /install files` — a farm command for it, `/status` — the farm (the main computer, or the freest one when it is busy), plain words — the AI, which picks the computer itself. The same rules work in the panel, Telegram and the `pf` terminal command.
-- WireGuard VPN with a QR code per device, your own RustDesk server, desktops in the browser, a daily "farm is online" email. SSH on every farm computer asks for the 2FA code too.
+- WireGuard VPN with a QR code per device, your own RustDesk server, desktops in the browser, a daily "farm is online" email. SSH on every farm computer asks for the 2FA code too. The panel opens without the red warning once the farm's certificate is installed (the VM installer does it).
 - An outside VPN (NordVPN, Proton, Mullvad, your own server; AmneziaWG for networks with DPI) for the whole farm, or a separate point that Kali and Parrot can only go out through.
 - Every line anyone sends and every answer goes into the log (TXT/CSV/PDF), with keys masked. Two-factor sign-in; dangerous commands from Telegram need a fresh 2FA code each time.
 

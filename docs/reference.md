@@ -23,6 +23,7 @@ Contents:
 18. [Options and divide and rule](#18-options-and-divide-and-rule)
 19. [Devices found on the farm network](#19-devices-found-on-the-farm-network)
 20. [Outside VPN and two-factor SSH](#20-outside-vpn-and-two-factor-ssh)
+21. [The farm's certificate: no red padlock](#21-the-farms-certificate-no-red-padlock)
 
 ---
 
@@ -521,4 +522,15 @@ A device that shows no open ports yet (still starting) is looked at again every 
 - A Windows/macOS computer's own VPN app does not cover the farm VM (bridged to the network): use a config file for the farm point.
 
 **Two-factor SSH** (Options → SSH with a 2FA code, `/ssh2fa on`). On every working Linux computer of the farm SSH asks, after the password or key, for the code from the same authenticator app as the panel (`libpam-google-authenticator`, the panel's secret). A password alone or a key alone no longer opens SSH. Needs two-factor sign-in to the panel first. New computers get it within ten minutes. If the SSH settings do not pass `sshd -t`, nothing is changed. Turning it off from Telegram asks for a fresh 2FA code.
+
+---
+
+## 21. The farm's certificate: no red padlock
+
+The panel runs on HTTPS with the farm's own certificate authority (made once, `/etc/pf/ca.crt`). Browsers warn until they know that authority.
+
+- **Install it once on each of your devices**: Access → "The farm's certificate", or straight from `https://<farm>:7700/ca.crt` (PEM) and `/ca.cer` (DER, for Windows, Android, iPhone). Instructions there for Windows, macOS, Linux, Android, iPhone and Firefox.
+- **The ready VM installer does it on Windows** (`install-vm.ps1`: into the current user's trusted roots, Windows asks to confirm; `PF_NO_CA=1` skips it) and on macOS (`install-vm.sh`: into the login keychain); on Linux it prints the command.
+- **The panel's certificate covers** `pentaframe.local`, `<hostname>.local`, the hostname, `localhost` and **every address of the computer**; when the VM moves to another network and gets a new address, the certificate is reissued within 30 seconds, no restart. `GET /api/v1/tls` lists the names and the CA fingerprint; Access shows when the address the panel was opened on is not in it yet.
+- Install the CA only on your own devices, and keep `/etc/pf/ca.key` secret: whoever has it can issue certificates your devices trust.
 

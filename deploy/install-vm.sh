@@ -97,6 +97,16 @@ for i in $(seq 1 180); do
   [ $((i % 12)) -eq 0 ] && step "waiting... $((i / 12)) min"
   sleep 5
 done
+# The farm's certificate, so the panel opens without a warning (PF_NO_CA=1 skips it).
+CA="${TMPDIR:-/tmp}/pentaframe-ca.crt"
+if [ -z "${PF_NO_CA:-}" ] && curl -sk -m 10 -o "$CA" https://pentaframe.local:7700/ca.crt && grep -q 'BEGIN CERTIFICATE' "$CA"; then
+  if [ "$(uname)" = Darwin ]; then
+    step "installing the farm's certificate into your keychain (macOS asks for your password)"
+    security add-trusted-cert -r trustRoot -k "$HOME/Library/Keychains/login.keychain-db" "$CA" && step "certificate installed: restart the browser" || step "certificate not installed; the panel's Access page has it"
+  else
+    step "for a panel without a warning: sudo cp $CA /usr/local/share/ca-certificates/ && sudo update-ca-certificates (browsers: see Access in the panel)"
+  fi
+fi
 echo
 echo "PENTAFRAME farm: https://pentaframe.local:7700/   admin token: $TOKEN  (also in $TOKEN_FILE)"
 echo "Start it again after a reboot: VBoxManage startvm $NAME --type headless"

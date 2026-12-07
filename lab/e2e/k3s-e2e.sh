@@ -58,6 +58,14 @@ pass "admin token alone refused; token + TOTP gives a session"
 
 echo "== 1. leader election on a real Lease"
 curl -s https://127.0.0.1:7701/api/v1/leader | grep -q '"is_leader":true' || fail "A should lead"
+# The farm's certificate for phones and laptops: downloadable, and the panel's certificate
+# covers pentaframe.local and this machine's own addresses (the panel opened by IP).
+command curl -sk https://127.0.0.1:7701/ca.crt | cmp - "$W/ca.crt" || fail "/ca.crt is the farm's CA"
+[ "$(command curl -sk https://127.0.0.1:7701/ca.cer | head -c 1 | od -An -tx1 | tr -d ' ')" = 30 ] || fail "/ca.cer is DER"
+curl -sf --resolve pentaframe.local:7701:127.0.0.1 https://pentaframe.local:7701/healthz >/dev/null || fail "the certificate covers pentaframe.local"
+IP=$(command curl -sk https://127.0.0.1:7701/api/v1/tls | python3 -c 'import sys,json;print([n for n in json.load(sys.stdin)["names"] if n[0].isdigit() and not n.startswith("127.")][0])')
+curl -sf --resolve "x:7701:127.0.0.1" --connect-to "$IP:7701:127.0.0.1:7701" "https://$IP:7701/healthz" >/dev/null || fail "the certificate covers this machine's address $IP"
+pass "CA downloadable (.crt/.cer); the panel's certificate covers pentaframe.local and $IP"
 curl -s https://127.0.0.1:7702/api/v1/leader | grep -q '"leader_id":"reg-a"' || fail "B should follow A"
 kubectl -n pf-system get lease pf-registry -o jsonpath='{.spec.holderIdentity}' | grep -q reg-a || fail "lease holder"
 pass "A leads, B follows, Lease holder is reg-a"

@@ -695,6 +695,16 @@
   "where": "main.rs"
  },
  {
+  "en": "this farm has no CA (TLS is off)",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "the CA file is not PEM",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
   "en": "the VPN points are farm and pentest",
   "ru": "",
   "where": "main.rs"
