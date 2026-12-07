@@ -1,0 +1,396 @@
+# PENTAFRAME — full reference
+
+Everything in the program, part by part: what each part, each button and each option does. To get started see [quickstart.md](quickstart.md); this is the reference to come back to. Русская версия: [docs/ru/reference.md](ru/reference.md).
+
+Contents:
+1. [What the farm is made of](#1-what-the-farm-is-made-of)
+2. [Installers and their options](#2-installers-and-their-options)
+3. [The panel: every section and button](#3-the-panel-every-section-and-button)
+4. [The console: where a line goes](#4-the-console-where-a-line-goes)
+5. [Telegram bot: all commands](#5-telegram-bot-all-commands)
+6. [The assistant (AI) and MCP tools](#6-the-assistant-ai-and-mcp-tools)
+7. [Programs in windows](#7-programs-in-windows)
+8. [Catalog apps](#8-catalog-apps)
+9. [Farm computers: Linux, Windows, macOS](#9-farm-computers-linux-windows-macos)
+10. [Access from outside, email, security](#10-access-from-outside-email-security)
+11. [Updates, disk, log](#11-updates-disk-log)
+12. [registry.toml](#12-registrytoml)
+13. [pf-agent flags](#13-pf-agent-flags)
+14. [HTTP API](#14-http-api)
+15. [Files and folders](#15-files-and-folders)
+16. [Repository layout](#16-repository-layout)
+
+---
+
+## 1. What the farm is made of
+
+| Part | Runs on | What it does |
+|---|---|---|
+| **pf-registry** | the main computer (orchestrator) | The heart: the list of computers, the panel (web UI, built in), the API, the Telegram bot, the AI assistant, app installs, the log, updates. One file. |
+| **pf-agent** | every farm computer | Describes the computer (CPU, memory, disks, battery, RustDesk ID), sends a heartbeat, carries out the farm's orders: role, sleep, USB over the network; on Windows/macOS the farm VM and (when allowed) commands. |
+| **k3s** | Linux computers | Light Kubernetes: runs the catalog apps and decides which computer hosts them. |
+| **pf-brain-exec** | every Linux computer | A helper container through which the farm runs commands on that computer (console, program windows, the assistant). |
+| **pf-update** | the main computer | Takes new versions from the latest release: at start, once a day and on the button. |
+| **Ready VM** (`pentaframe.vmdk`) | VirtualBox / VMware on any PC | Debian with the farm inside: a main computer in about 5 minutes. |
+| **Network boot (PXE)** | the main computer | New computers boot over the network and install the farm system themselves. |
+| **Catalog** (`catalog/builtin.toml`) | inside pf-registry | The one-click apps (section 8). |
+
+Agents talk to `https://<main>:7700` (the farm's own CA); so do the panel and the bot. Apps are on ports 30000–32767 of any farm computer.
+
+---
+
+## 2. Installers and their options
+
+### 2.1 Ready VM on Windows — `install-vm.ps1`
+PowerShell **as your normal user** (not "as administrator"):
+```powershell
+irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.ps1 | iex
+```
+Steps 1/6–6/6, each shown and written to `%USERPROFILE%\PENTAFRAME-VM\logs\install-*.log`: hypervisor check, VM size, disk download, create/update the VM, start, wait for the panel address.
+
+| Option (before the command) | What it does |
+|---|---|
+| `$env:PF_HYPERVISOR='virtualbox'` or `'vmware'` | Pick the hypervisor when both are installed. |
+| `$env:PF_VM_RAM_MB='4096'` | VM memory. Default: a third of the computer's, from 2 GB to half (16 GB at most). |
+| `$env:PF_VM_CPUS='2'` | VM threads. Default: a third (half when there are more than 8). |
+| `$env:PF_DISK_GB='96'` | Grow the VM disk (only grows). VirtualBox copies `.vmdk` to `.vdi` once; VMware uses `vmware-vdiskmanager`. |
+| `$env:PF_ALLOW_ADMIN='1'` | Allow running as administrator (otherwise the VM would be hidden from your normal user in VirtualBox). |
+
+Also: HDD → host cache, SSD → SSD flag and TRIM (no needless disk wear); a visible "PENTAFRAME VM" shortcut in Startup and the Start menu; **running it again = update** (ACPI shutdown up to 2 minutes, settings applied, the VM starts and updates itself; data stays); the VM console goes to `logs\vm-console.log`, the panel address is read from it or from ARP.
+
+### 2.2 Ready VM on Linux/macOS — `install-vm.sh`
+```bash
+curl -sfL https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.sh | sh
+```
+Options `PF_VM_RAM_MB`, `PF_VM_CPUS`, `PF_DISK_GB` as above. Log: `~/PENTAFRAME-VM/logs/`.
+
+### 2.3 Windows with WSL — `install-windows.ps1`
+| Option | What it does |
+|---|---|
+| `$env:PF_MODE='agent'` (default) | Only the agent: the computer appears in a farm. |
+| `$env:PF_MODE='farm'` | The farm inside WSL (no VirtualBox). |
+| `$env:PF_LISTEN='0.0.0.0:8443'` | Where the panel listens in farm mode (default: this computer only). |
+
+### 2.4 Plugin for Windows/macOS/FreeBSD — `install-host.ps1` / `install-host.sh`
+From the farm's file server (`http://<main>:8080/…`); the ready line is in the panel, Settings → Farm.
+
+| Option | What it does |
+|---|---|
+| — | The computer is listed; its role is picked in the panel: None (listed only), Worker or Control — the farm runs a small VM on it (Windows: Hyper-V, needs Pro). |
+| `$env:PF_FULL='1'` | **Windows full mode** (9.3): farm commands and programs on Windows itself, as SYSTEM. Asks you to type `FULL`. |
+| `$env:PF_ACCEPT_FULL='1'` | Agree to full mode without the question (unattended installs). |
+| `$env:PF_NO_VM='1'` | No Hyper-V, no VM (Windows Home, or full mode only). |
+| `$env:PF_ALLOW_COMMANDS='1'` | Commands only (no programs on the screen). macOS: `PF_ALLOW_COMMANDS=1`. |
+
+### 2.5 An ordinary Linux computer — `install-node.sh`
+```bash
+curl -sfL http://<main>:8080/install-node.sh | sudo sh
+```
+| Option | What it does |
+|---|---|
+| `PF_IFACE=eth1` | The NIC on the farm network (when there are several). |
+| `PF_BATTERY_LIMIT=80` | Laptops: hold the charge at 80% (0 = leave as is). |
+| `PF_REBOOT=0` | Raspberry Pi: no automatic reboot after enabling cgroups. |
+
+### 2.6 Others
+| Script | Purpose |
+|---|---|
+| `deploy/install-standalone.sh` | One computer, no farm (assistant only). `PF_BUILD=1` builds from source. |
+| `deploy/bootstrap-control.sh` | The first main computer on plain Debian. `PF_DATASTORE=sqlite` spares the disk (the VM default). |
+| `pxe/setup-pxe.sh` | Network boot. `MODE=http`: only the file server for `install-node.sh`; `SERVER=<address>`. |
+| `pxe/make-usb.sh` | A USB stick any computer installs the farm system from. |
+| `deploy/setup-remote.sh` | VPN (the panel's Switch VPN on does the same). `FARM_NET`, `VPN_NET`, `PORT`. |
+| `deploy/setup-nfs-storage.sh` | Shared NFS storage: apps move with their data. |
+| `pxe/setup-gpu-node.sh` | A computer with an NVIDIA GPU for AI. |
+
+---
+
+## 3. The panel: every section and button
+
+At `https://<farm address>:7700` (the VM installer prints it). Sign in with the admin token (+ a 2FA code when on). At the bottom of the menu: **EN / RU** (language changes only here), **◑** (light/dark), **Log out**.
+
+### 3.1 Console (main page)
+- **The input**: one line for everything (section 4). A colour badge under it shows where the line goes (farm / computer / AI). Enter runs, Shift+Enter is a new line.
+- **Three hint cards** Farm / Computer / AI: click an example to insert it.
+- **Computers:** `@name` buttons (★ main, ⭐ `@this` the orchestrator's computer) put the addressee at the start of the line.
+- **📎 Attach files** (or drag): files go to the farm's `chat-DATE` folder, the assistant sees them.
+- **📜 Log**; **the feed** of what you wrote and the answers (AI tasks update themselves).
+- **Disk warning** at ≥80% full (11.2).
+- **Programs in windows:** tabs, the selected window's screen, key buttons, input; "Start from the list": what, on which computer, where (directly / Kali / Ubuntu / …; on Windows: background / on screen), title, command.
+- **Assistant tasks** (status, steps, tokens, open) and **where else to talk to the assistant** (keys for chat apps, Telegram bot).
+
+### 3.2 Apps
+A card per catalog app (section 8): **Install** (the farm picks the computer; when none has enough memory it installs a light "demo" where it can), **Where** (the farm picks / a given computer), **Run as demo**, **Logs**, **Remove**, the app's link (active once it runs). State: saturated green running, light yellow starting, grey not installed, with the reason when it does not start (disk full, download failed, no fitting computer, crashing).
+
+### 3.3 Compute
+One-off jobs on the farm (container + command): create, view, delete.
+
+### 3.4 Devices
+External devices (printer, NAS, camera…) by name and address; **USB over the network** from one computer to another.
+
+### 3.5 Log
+Everything sent from the panel and Telegram with the answers (11.3): search, channel, farm / computers / AI / errors only, **TXT / CSV / PDF**.
+
+### 3.6 Access
+**VPN (WireGuard)**: Switch VPN on, the farm's internet address, Add device (key + QR for the WireGuard app), remove a device. **"Farm is online" email**: 24 mail services (Gmail, Yandex, Mail.ru, Outlook…) or your own SMTP; Send a test. **Desktop, RustDesk, RDP**: how to reach screens.
+
+### 3.7 Settings
+**Who works** (worker, verifier, fallback: service and model; step approval: dangerous only / all / never; step limit), **Connected AIs** (+ Add AI, ↻ all models, ⬇ download into the farm), **MCP tools** (about 30 ready or "other"), **Voice messages** (speech-to-text address, key, model), **Updates** (last check, version, Update now, update log), **Panel sign-in** (2FA with a QR for Google Authenticator, Aegis…), **Farm** (joining: trusted / checked; app data storage; how to connect a Linux computer and Windows/macOS, with the commands).
+
+### 3.8 Farm (bottom of the menu)
+- **Tiles**, one per computer: `@name`, state, threads, memory, disk, load, its apps (✅/⏳), its program windows (🪟 to open), RustDesk ID, "full mode" on Windows.
+- **Click a tile** for a command line for that computer with its output; a computer that takes no commands shows how to reach its screen (RustDesk, RDP).
+- **Node table:** ✎ short name, status, role, threads, memory, disks, temperature, battery, IP, RustDesk, and buttons:
+
+| Button | What it does |
+|---|---|
+| Approve | Let a new computer in (checked mode; needs the code on its screen). |
+| Make control / Step down | Add it to the controlling computers (up to 3; the farm survives one going off) / back to a worker. |
+| Retire | Remove from the farm: apps move away, k3s is removed from it. |
+| Sleep / Wake | Power off an idle computer / power it on over the network (Wake-on-LAN). |
+| Reinstall | Boots over the network and installs the system again. |
+| Role | Windows/macOS: None / Worker / Control (a VM on it). |
+
+---
+
+## 4. The console: where a line goes
+
+The same rules for the panel console, the Farm tiles and the Telegram bot.
+
+| You type | Goes to | Example |
+|---|---|---|
+| `/command` | the farm | `/help`, `/status`, `/apps`, `/install files` |
+| `/command @name` | the farm, on that computer | `/install files @pc1`, `/run @pc1 htop`, `/shell kali @pc1` |
+| a Linux/Windows command | the main computer (by its first word: `ls`, `df`, `apt`, `ping`, `nmap`, `ipconfig`, `Get-Process`… ~150 words) | `df -h`, `man ls` |
+| `/program …` (not a farm command) | the main computer | `/apt install htop` |
+| `$ anything` / `! anything` | the main computer, no guessing | `$ ./backup.sh` |
+| `@name command` / `@name /command` | that computer | `@pc1 apt install -y nmap`, `@laptop dir C:\` |
+| `@name` / `@name /help` | about that computer: system, memory, disk, examples | `@pc1 /help` |
+| `@this …` (also `@main`, `@orchestrator`) | the orchestrator's own computer | `@this df -h` |
+| plain text | the connected AI | `install Nextcloud on /srv/cloud` |
+
+- Text with Cyrillic letters always goes to the AI.
+- `@name` is the farm name (`pf-virtualbox-15704f`) or a **short name** (✎ in Farm, or `/name long short`).
+- `cd` works between lines: the console keeps the folder per computer.
+- `apt/apt-get/dnf/yum/zypper install …` get `-y`, `pacman -S` gets `--noconfirm` (nobody can answer the question).
+- Exit codes: `127` no such program, `100` apt could not find/install, `200–243` a farm-side start error.
+- One command: up to 15 minutes on Linux (2 on Windows/macOS); long ones go in windows (section 7).
+- In Telegram every computer command asks for a fresh 2FA code; without 2FA they are refused there.
+
+---
+
+## 5. Telegram bot: all commands
+
+Connect: Console → Where else to talk → Connect a bot (token from @BotFather), then `/start` to the bot and the code from the panel. The bot sets its command menu and buttons itself; with no AI connected it shows the menu straight away.
+
+| Command | What it does |
+|---|---|
+| `/start`, `/menu` | Welcome and menu buttons. |
+| `/help` | All commands with examples and the "where a line goes" rules. |
+| `/status` | Farm status: computers, apps, tasks. |
+| `/nodes` | Computers: state, resources, short names. |
+| `/name long short` | A short name (`/name laptop -` removes it). |
+| `/tasks` | Recent AI tasks. |
+| `/log [N] [word]` | The log (`/log 50 nmap`). |
+| `/apps` | Apps: ✅ running, ⏳ starting, ▫️ not installed; install buttons. |
+| `/install name [lite] [@computer]` | Install an app (`lite`: light mode). |
+| `/remove name` | Remove an app 🔐. |
+| `/logs name` | Logs of an app or a program window. |
+| `/programs [id]` | Program windows / a window's screen. |
+| `/run [@computer] [kali:\|screen:] command` | A program in a window 🔐. |
+| `/shell kali [@computer]` | A Kali/Ubuntu/Debian/Fedora/Arch/Alpine console in a window 🔐. |
+| `/sh [@computer] command` | Run a command once 🔐. |
+| `/kill id` | Close a window. |
+| `/recorder …` | Camera recorder: `add name rtsp://…`, `del`, `limit GB`, `mode overwrite\|ask`, `ok`. |
+| `/ai` | Connect an AI step by step (20 cloud + 6 home). `/ai name key [model]` at once. |
+| `/ais`, `/delai name` | Connected AIs / remove one. |
+| `/key key` | The DeepSeek key (main AI); the bot deletes the message. |
+| `/mcp`, `/mcps`, `/delmcp name` | MCP tools: connect step by step / list / remove. |
+| `/devices`, `/access`, `/settings` | Devices, access (VPN, email), settings. |
+| `/update` | Update the farm. |
+| `/lang ru` / `/lang en` (any two-letter code) | Bot language. |
+| `/new`, `/stop` | New AI conversation / stop the task. |
+| `/cancel` | Cancel a step-by-step setup. |
+| plain text / voice | A task for the AI (voice when speech-to-text is connected). |
+
+🔐 Dangerous: only with 2FA on, with a code every time. Allow/Deny buttons for an AI step too.
+
+---
+
+## 6. The assistant (AI) and MCP tools
+
+- The **worker** does the task in steps (commands on computers, app installs, program windows, files); the **verifier** checks the result; the **fallback** steps in when the worker does not answer. "The farm's own AI" is Ollama in the Local AI app.
+- **Step approval:** dangerous only (default: deleting, formatting, rebooting, network…), all, or never. The step limit stops runaway tasks.
+- **Ready services:** DeepSeek, OpenAI, Anthropic, Gemini, OpenRouter, Groq, Mistral, xAI, Together, Perplexity, Qwen, Kimi, Z.ai, Fireworks, Cerebras, SambaNova, DeepInfra, NVIDIA NIM, Cohere, Novita; at home: Ollama, LM Studio, llama.cpp, vLLM, LocalAI, Jan. Each has 3–5 models marked fast, smart, for code, reasons, searches the web; ↻ all models loads the service's list with your key.
+- **Models for the farm's own AI:** 20 Ollama models and Hugging Face GGUFs (`hf.co/…`) with the memory each needs; ⬇ download into the farm.
+- **Assistant tools:** run a command on a computer, read/write files, install/remove apps, program windows (`program_start/list/output/input/stop`), MCP tools.
+- **MCP (about 30 ready):** MuAPI, GitHub, Hugging Face, Stripe, Apify, Context7, DeepWiki, Microsoft Learn, Exa, Home Assistant, Zapier, n8n, filesystem, fetch, git, time, memory, sequential thinking, Playwright, ElevenLabs, Firecrawl, Tavily, Brave, Notion, Supabase, Airtable, Replicate, Perplexity, HexStrike, Kubernetes; "other" takes any address and a key in any form (`Bearer x`, `token=x`, the bare key).
+- **Chat apps:** the farm speaks the OpenAI protocol (`/v1/chat/completions`): Open WebUI, LibreChat, Chatbox connect with a key from the panel.
+
+---
+
+## 7. Programs in windows
+
+Long programs (nmap, tshark, builds, consoles) live in windows on the chosen computer and keep running when you leave.
+
+| Where | How |
+|---|---|
+| Directly on a Linux computer | A tmux session `pf-xxxxxx`; the window stays after the program ends, with its output. |
+| In Kali/Ubuntu/Debian/Fedora/Arch/Alpine | A container on the computer's network; its home is kept in `/var/lib/pf-distro/<name>`. |
+| Windows (full mode), background | A PowerShell process with its output in the window; an empty command gives an interactive PowerShell console. |
+| Windows, on screen | Opens on the screen of whoever is logged on (`screen:`). |
+
+In a window: output (up to 5000 lines), a line of input, keys Enter/Ctrl-C/Ctrl-D/Tab/arrows…, ✕ to close. The farm finds windows again, even after the panel restarts, and shows which computer each runs on.
+
+---
+
+## 8. Catalog apps
+
+| App | What it is | Port | Memory from |
+|---|---|---|---|
+| File storage | File Browser: the farm's files in a browser | 30080 | any |
+| Media server | Jellyfin: films and music | 30096 | 2 GB |
+| Monitoring | Uptime Kuma: are sites and services alive | 30301 | any |
+| Local AI | Ollama: your own AI without the internet | 31434 | 8 GB |
+| Ad blocker | AdGuard Home: DNS without ads | 30053 | any |
+| Desktop | Linux (XFCE) in a browser | 30300 | 2 GB |
+| Own RustDesk | RustDesk server (like AnyDesk) | 31116 | any |
+| Speech to text | Whisper: voice messages to text | 30800 | 4 GB |
+| CCTV | Frigate: recording, detection, archive | 30971 | 2 GB |
+| Camera viewer | go2rtc: live video, no recording | 31984 | any |
+| Camera recorder | Ring recording in a fixed space: overwrite the oldest or pause and ask (`/recorder`) | 30880 | any |
+| HexStrike | 150+ pentest tools for the AI (MCP) | 30888 | 4 GB |
+
+An app's address: `http(s)://<any farm computer>:<port>`. When no computer has enough memory the app installs light (demo). Your own apps: Settings → Your own apps in the catalog.
+
+---
+
+## 9. Farm computers: Linux, Windows, macOS
+
+**9.1 Linux.** Network boot, a USB stick or `install-node.sh`. The computer joins by itself (trusted) or waits for approval with a code (checked). Roles by rules: big disks → storage, strong machines → heavy work, the rest → compute.
+
+**9.2 Windows/macOS with a farm VM.** The `install-host` plugin → role Worker or Control in the panel → the farm runs a small Debian VM there that joins as an ordinary Linux computer.
+
+**9.3 Windows full mode.** `$env:PF_FULL='1'` (and `$env:PF_NO_VM='1'` for no VM): Windows itself is a farm member — PowerShell commands as SYSTEM (`@laptop Get-Process`, `winget install …`), UTF-8 output, `cd` kept; program windows in the background, an interactive PowerShell console, programs on the user's screen; marked "full mode" in Farm, everything in the log. ⚠️ The farm admin can do anything on that computer: test machines and your own computers only. Switch off: run the installer again without `PF_FULL`.
+
+---
+
+## 10. Access from outside, email, security
+
+- **VPN:** Access → Switch VPN on (or `setup-remote.sh`), forward UDP 51820 on the router, add a device → QR code. VPN devices reach only the farm's home network.
+- **"Farm is online" email:** at start and daily — the outside address, the computers, how to get in.
+- **Panel sign-in:** token + a TOTP code; a code cannot be reused; failures lock out for a while.
+- **Own CA:** everything over HTTPS; the fingerprint is in Settings → Farm.
+- **Joining:** trusted (own switch) or checked (code from the new computer's screen).
+- **Secrets:** API keys never leave the farm; the bot deletes messages with keys; the log hides keys, tokens and codes.
+
+---
+
+## 11. Updates, disk, log
+
+**11.1 Updates.** The farm compares its programs with the latest release (SHA-256) at every start, nightly and on **Update now** (or `/update`): pf-registry, pf-agent, the scripts in `/opt/pentaframe` and pf-update itself. Data, settings and the cluster stay. From the console you installed the VM with: run the same installer command again; the VM restarts and updates at start.
+
+**11.2 Disk.** The ready VM has a 64 GB disk (the file grows only as the farm fills it). The farm writes little (capped logs, SQLite, noatime, TRIM). At ≥80% full the console and Apps show a warning with a size slider, the ready command (`PF_DISK_GB`) and **Free space now** (deletes unused program images). The farm takes new space at start.
+
+**11.3 Log.** Every line from the console and Telegram, where it went, the answer with ✅/❌, AI tasks with how they ended, panel actions in words ("Install the app «files»" with the request's details and the reason on failure). Keys, tokens, passwords and 2FA codes are hidden before writing. Export TXT, CSV, PDF; Telegram `/log`. `history.jsonl` next to the farm database; the oldest half goes past 8 MB.
+
+---
+
+## 12. registry.toml
+
+`/etc/pf/registry.toml` on the main computer (example: [deploy/registry.example.toml](../deploy/registry.example.toml)); the ready VM makes it itself.
+
+| Key | Sets |
+|---|---|
+| `listen` | Panel and API address (`0.0.0.0:7700`). |
+| `db_path` | Farm database (SQLite); `history.jsonl` and settings next to it. |
+| `approval` | `trusted`: new computers join; `strict`: they wait for approval. |
+| `admin_token` | Sign-in token for the panel and API. |
+| `ticket_ttl_secs`, `heartbeat_secs` | Join ticket lifetime; heartbeat period (3 missed = offline). |
+| `hostname_prefix` | Start of computer names (`pf-…`). |
+| `[k3s]` `server_url`, `token_file` | The cluster computers join. |
+| `[address_pool]` | Fixed addresses for computers (else DHCP). |
+| `[[rules]]` | Role by hardware: `min_disk_gb`, `min_ram_gb`, `min_cpu_threads` → `storage`/`heavy`/`compute`. |
+| `[orchestrator]` `kubectl`, `data_root`, `dry_run_dir`, `[orchestrator.storage]` | How apps run and where their data lives (local or NFS). |
+| `[tls]` | HTTPS with the farm's CA (`pf-registry --init-ca`). |
+| `[admin]` `totp_secret`, `require_pairing_code`, `metrics_token` | 2FA from the file, code on approval, token for `/metrics`. |
+| `[brain]` `runner`, `command_timeout_secs` | How the assistant runs commands on the main computer (`systemd-run`, 900 s). |
+| `[pxe]` `image_url` | The farm file server's address (for join commands). |
+| `[remote]` | WireGuard by hand (usually not needed: the panel button). |
+| `standalone` | One computer, no farm. |
+
+Settings changed in the panel (AIs, Telegram, email, short names, 2FA…) live in the database and are copied to every controlling computer.
+
+---
+
+## 13. pf-agent flags
+
+| Flag / variable | What it does |
+|---|---|
+| `--registry URL` / `PF_REGISTRY` | The farm's address (else it finds it). |
+| `--state-dir` / `PF_STATE_DIR` | Folder with the computer's key. |
+| `--ca` / `PF_CA` | The farm's certificate. |
+| `--host-mode` | Windows/macOS: host of a farm VM. |
+| `--vm-backend` / `PF_VM_BACKEND` | What runs the VM (Hyper-V, VirtualBox, …). |
+| `--allow-commands` / `PF_ALLOW_COMMANDS` | Hosts: allow the farm's commands (full mode sets it). |
+| `--pairing-code` | Print the computer's approval code. |
+| `--passport` | Print what the agent knows about the computer (JSON). |
+| `--log-file` / `PF_LOG_FILE` | Agent log file. |
+| `--once`, `--dry-run`, `--heartbeats N`, `--poll-secs N` | For tests. |
+| `PF_IFACE`, `PF_BATTERY_LIMIT` | Farm NIC; laptop charge limit. |
+
+---
+
+## 14. HTTP API
+
+Everything the panel does: `Authorization: Bearer <admin_token>` (or a session token after a 2FA sign-in).
+
+| Method and path | What it does |
+|---|---|
+| `GET /api/v1/nodes` | Computers. `POST …/{id}/approve\|retire\|promote\|demote\|sleep\|wake\|reinstall\|role\|usb`, `PUT …/{id}/label` |
+| `GET /api/v1/apps` | Apps. `POST /api/v1/apps/{name}/install?lite=true&node=pc1`, `…/remove`, `GET …/logs` |
+| `POST /api/v1/console` | A console line `{text}` → the answer (section 4). `GET`: the router's words. |
+| `GET /api/v1/sessions` | Program windows. `POST` starts `{node, distro, command, title}`; `GET/DELETE /api/v1/sessions/{node}/{id}`; `POST …/input` |
+| `GET /api/v1/history?q=&via=&limit=` | The log. |
+| `GET /api/v1/brain` · `PUT /api/v1/brain/settings` | The assistant. `POST /api/v1/brain/tasks`, `…/{id}/approve\|cancel\|message`, `GET /api/v1/brain/models?provider=`, `POST /api/v1/brain/pull`, `GET /api/v1/brain/presets` |
+| `GET/PUT /api/v1/brain/files/{path}` | Assistant files (attachments). |
+| `GET /api/v1/update`, `POST /api/v1/update` | Update state / update now. |
+| `GET /api/v1/remote` · `POST /api/v1/remote/enable` | VPN; `…/peers`, `…/endpoint`, `…/notify`, `…/notify/test` |
+| `GET /api/v1/auth/2fa` · `POST …/setup\|enable\|disable` | Two-factor sign-in. |
+| `GET /api/v1/telegram` · `PUT` | The Telegram bot. |
+| `GET /api/v1/settings` · `PUT …/approval\|storage` | Farm settings. |
+| `/api/v1/devices`, `/api/v1/custom-apps`, `/api/v1/jobs`, `/api/v1/chat/keys` | Devices, own apps, compute jobs, chat keys. |
+| `POST /v1/chat/completions`, `GET /v1/models` | Chat with the assistant, OpenAI protocol. |
+| `GET /healthz`, `GET /metrics`, `GET /api/v1/cluster`, `GET /api/v1/leader` | Alive, metrics, cluster, who leads. |
+
+---
+
+## 15. Files and folders
+
+| Path | Contents |
+|---|---|
+| `/etc/pf/registry.toml`, `/etc/pf/ca.crt` | Farm config and certificate. |
+| `/var/lib/pf-registry/` | Farm database, `history.jsonl`, assistant files. |
+| `/opt/pentaframe/` | Release scripts (`deploy/`, `pxe/`). |
+| `/var/lib/pf-update/` | Update log and state. |
+| `/var/lib/pf-data/` | App data. |
+| `/var/lib/pf-distro/<name>` | Homes of Kali/Ubuntu/… for program windows. |
+| `/var/lib/pf-brain/` | Working folder of assistant and console commands. |
+| `/srv/pf-pxe/http/` | The farm file server: `install-node.sh`, `install-host.*`, agents. |
+| `%USERPROFILE%\PENTAFRAME-VM\` | Windows: the VM disk, `logs\` (install, VM console). |
+| `C:\ProgramData\Pentaframe\` | Windows plugin: agent, key, `agent.log`, `sessions\` (full-mode windows). |
+
+---
+
+## 16. Repository layout
+
+| Folder | Contents |
+|---|---|
+| `crates/pf-registry` | The farm: API, panel (`src/panel.html`), bot (`telegram.rs`, `tgcmd.rs`), console (`console.rs`), windows (`sessions.rs`), log (`audit.rs`), AI (`brain.rs`, `presets.rs`, `mcp.rs`), apps (`orchestrator.rs`, `catalog/builtin.toml`). |
+| `crates/pf-agent` | The computer agent. |
+| `crates/pf-proto` | Messages shared by agent and farm. |
+| `deploy/` | Installers, systemd units, VPN, NFS, VM. |
+| `pxe/` | Network boot, image, computer installs, Windows/macOS plugins. |
+| `hardware/` | Rack, 48 V bus and step-down converters. |
+| `lab/e2e/` | End-to-end checks (`spider-e2e.sh`, `vm-appliance.sh`). |
+| `docs/` | Documentation (`docs/ru/` in Russian). |

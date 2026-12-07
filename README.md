@@ -7,6 +7,8 @@ Plug a computer into the farm switch and it installs itself and joins. Give the 
 
 [![ci](https://github.com/sergmudrea/PentaFrame/actions/workflows/ci.yml/badge.svg)](https://github.com/sergmudrea/PentaFrame/actions)
 
+📖 **[Full reference](docs/reference.md)**: every part, panel section, button, console rule, Telegram command, installer option, config key and API call.
+
 ---
 
 ## Contents
@@ -162,6 +164,8 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 - **Distributed jobs:** N pieces, M at a time, across nodes.
 - **External devices:** NAS, printers, cameras, servers reachable by name from farm services; service data on an external NAS (NFS).
 - **Sleep and wake:** **Sleep** moves the work away and powers a node off; **Wake** uses Wake-on-LAN.
+- **Farm view**: a tile per computer with its state, apps and program windows; click one for a command line on it. **Short names** (`@laptop`) and `@this` for the orchestrator.
+- **Windows full mode** (`PF_FULL=1`, after a plain warning): Windows itself becomes a farm member — PowerShell commands and programs (background, interactive console, on the user's screen), with or without the farm VM. → [docs/other-os.md](docs/other-os.md#windows-in-full-mode)
 - **One console for everything** (the panel's main page and the Telegram bot): `/help` for the farm, `df -h` for the main computer, `@pc1 apt install -y htop` for that computer, `@pc1 /help` about it, plain text for the AI; the input shows where a line goes before Enter. → [docs/personal-agent.md](docs/personal-agent.md#one-line-for-everything-where-it-goes)
 - **Log:** every line sent from the panel or Telegram, where it went and the answer, with ✅/❌; keys masked (`/log` in Telegram).
 - **Disk running full** on the ready VM: the panel says so and gives the one command that grows the disk (`PF_DISK_GB`). → [docs/vm.md](docs/vm.md#disk-running-full)
@@ -229,6 +233,7 @@ Binaries and packages: the **[latest release](https://github.com/sergmudrea/Pent
 
 | Document | What it covers |
 |---|---|
+| **[docs/reference.md](docs/reference.md)** | **everything, part by part: installers and options, every panel section and button, console rules, Telegram commands, AI and MCP, apps, Windows full mode, updates, disk, log, config, agent flags, API, files** |
 | [docs/quickstart.md](docs/quickstart.md) | a farm from scratch: control node, network, image, join modes, security |
 | [docs/first-unit.md](docs/first-unit.md) | the first unit: BIOS settings step by step (Lenovo M600), troubleshooting |
 | [docs/other-os.md](docs/other-os.md) | Windows, macOS, FreeBSD: plugin, roles, VMs |
