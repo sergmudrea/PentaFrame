@@ -1745,7 +1745,7 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
                 }
                 _ => format!("\n(exit {code})"),
             };
-            let off = if code == 0 && powers_off(command) {
+            let off = if code == 0 && powers_off(&command) {
                 if ru {
                     "\n\nℹ️ Выключенный компьютер ферма сама включить не может (виртуалку — тоже): включи его кнопкой, \
 в VirtualBox («Запустить» или меню Пуск → PENTAFRAME → Start the farm) или /wake имя, если у него Wake-on-LAN по кабелю. \

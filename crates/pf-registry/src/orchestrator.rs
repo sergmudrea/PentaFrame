@@ -698,7 +698,12 @@ impl Kube {
         }
         let out = child.wait_with_output().await?;
         if !out.status.success() {
-            bail!("kubectl {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim());
+            let e = String::from_utf8_lossy(&out.stderr);
+            // Right after power-on the cluster's API is not up yet: say so plainly.
+            if e.contains(":6443") && (e.contains("connection refused") || e.contains("EOF")) {
+                bail!("the farm's cluster (k3s) is still starting after power-on: 1-3 minutes, then try again / кластер фермы (k3s) ещё запускается после включения: 1–3 минуты, потом повторите");
+            }
+            bail!("kubectl {}: {}", args.join(" "), e.trim());
         }
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     }

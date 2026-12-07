@@ -827,7 +827,7 @@ const EN = {
   "Другие ИИ: по строке «имя адрес ключ» (OpenAI, OpenRouter, Groq, ещё один DeepSeek…)": "More AIs: one per line \"name address key\" (OpenAI, OpenRouter, Groq, another DeepSeek…)",
   "Цепочка исполнителей": "Worker chain", "Цепочка проверяющих": "Verifier chain",
   "Другие фермы для поручений: по строке «имя адрес токен»": "Other farms to hand work to: one per line \"name address token\"",
-  "Сертификат тех ферм (PEM), если у них свой центр сертификатов": "Those farms' certificate (PEM) if they have their own CA", "Каждая ферма сама создаёт свой центр сертификатов при первом запуске. Сертификат этой фермы:": "Every farm creates its own certificate authority on first start. This farm's certificate:", "скачать": "download", "скопировать": "copy", "— вставьте его в это поле на другой ферме. С другой фермы возьмите так же: её панель → Доступ или https://её-адрес/ca.crt.": "— paste it into this field on the other farm. Take the other farm's the same way: its panel → Access, or https://its-address/ca.crt.", "скопировано ✓": "copied ✓", "Ферма не отвечает: её компьютер выключен, перезагружается или пропала сеть. Панель сама продолжит, когда он вернётся.": "The farm does not answer: its computer is off, restarting or offline. The panel carries on when it is back.", "новое с прошлой выгрузки": "new since the last download", "сегодня": "today", "24 часа": "24 hours", "7 дней": "7 days", "за день…": "a day…", "всё время": "all time", "За какое время показывать и выгружать": "Which period to show and download", "Нового с прошлой выгрузки нет — выберите «всё время» или день": "Nothing new since the last download: pick all time or a day", "не получилось — нажмите «скачать»": "did not work: use download",
+  "Сертификат тех ферм (PEM), если у них свой центр сертификатов": "Those farms' certificate (PEM) if they have their own CA", "Каждая ферма сама создаёт свой центр сертификатов при первом запуске. Сертификат этой фермы:": "Every farm creates its own certificate authority on first start. This farm's certificate:", "скачать": "download", "скопировать": "copy", "— вставьте его в это поле на другой ферме. С другой фермы возьмите так же: её панель → Доступ или https://её-адрес/ca.crt.": "— paste it into this field on the other farm. Take the other farm's the same way: its panel → Access, or https://its-address/ca.crt.", "скопировано ✓": "copied ✓", "Ферма ещё запускается — вхожу сама через 5 секунд…": "The farm is still starting: signing in by itself in 5 seconds…", "ферма ещё не запустилась — подождите минуту": "the farm has not started yet: wait a minute", "ферма ещё запускается (выбирает главный компьютер) — повторите через несколько секунд": "the farm is still starting (choosing its main computer): try again in a few seconds", "Ферма не отвечает: её компьютер выключен, перезагружается или пропала сеть. Панель сама продолжит, когда он вернётся.": "The farm does not answer: its computer is off, restarting or offline. The panel carries on when it is back.", "новое с прошлой выгрузки": "new since the last download", "сегодня": "today", "24 часа": "24 hours", "7 дней": "7 days", "за день…": "a day…", "всё время": "all time", "За какое время показывать и выгружать": "Which period to show and download", "Нового с прошлой выгрузки нет — выберите «всё время» или день": "Nothing new since the last download: pick all time or a day", "не получилось — нажмите «скачать»": "did not work: use download",
   "Окна чата: Open WebUI, LibreChat, Chatbox, Telegram": "Chat windows: Open WebUI, LibreChat, Chatbox, Telegram",
   "Имя ключа": "Key name", "Создать ключ для чата": "Create a chat key", "Токен бота Telegram (от @BotFather)": "Telegram bot token (from @BotFather)", "Подключить бота": "Connect the bot",
   "Ответить или уточнить…": "Reply or add details…",
@@ -1193,6 +1193,7 @@ async function api(path, opts = {}) {
   if (r.status === 401) { logout(); throw new Error(t("неверный токен")); }
   if (!r.ok) {
     let m = r.status + ""; try { m = (await r.json()).error || m; } catch (e) {}
+    if (r.status === 503 && /leader/.test(m)) m = t("ферма ещё запускается (выбирает главный компьютер) — повторите через несколько секунд");
     throw new Error(m);
   }
   // Some answers have no body (202 Accepted, 204): never fail on an empty one.
@@ -2351,12 +2352,19 @@ fetch("/api/v1/auth").then(r => r.json()).then(a => {
   if (a.totp) $("otp").hidden = false;
   if (a.standalone) { standalone = true; document.body.classList.add("standalone"); $("brainTitle").textContent = "ИИ-агент"; translateStatic($("brainTitle").parentNode); if (token) go(firstView()); }
 }).catch(() => {});
+let loginTries = 0;
 $("loginBtn").onclick = async () => {
   try {
     const r = await fetch("/api/v1/login", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token: $("tok").value.trim(), code: $("otp").value.trim() }) });
     const d = await r.json();
-    if (!r.ok) throw new Error(d.error || r.status);
+    // Just started: the farm is still choosing its main computer. Try again by itself.
+    if (r.status === 503 && loginTries < 12) {
+      loginTries++; toast(t("Ферма ещё запускается — вхожу сама через 5 секунд…"));
+      setTimeout(() => $("loginBtn").click(), 5000); return;
+    }
+    loginTries = 0;
+    if (!r.ok) throw new Error(r.status === 503 ? t("ферма ещё не запустилась — подождите минуту") : d.error || r.status);
     token = d.session;
     try { sessionStorage.setItem("pf_token", token); } catch (e) {}
     $("otp").value = ""; showApp();
