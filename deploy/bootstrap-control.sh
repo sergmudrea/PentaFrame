@@ -107,7 +107,9 @@ systemctl enable --now pf-registry.service
 mkdir -p /etc/systemd/system/pf-agent.service.d
 cat > /etc/systemd/system/pf-agent.service.d/bootstrap.conf <<CFG
 [Service]
-Environment=PF_REGISTRY=https://$IP:7700
+# 127.0.0.1 first: the registry is on this same computer, and a laptop that moves to
+# another network loses the address it had at install.
+Environment=PF_REGISTRY=https://127.0.0.1:7700,https://$IP:7700
 ExecStart=
 ExecStart=/usr/local/bin/pf-agent --bootstrap-control
 CFG

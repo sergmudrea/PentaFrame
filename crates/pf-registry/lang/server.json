@@ -800,7 +800,7 @@
   "where": "main.rs"
  },
  {
-  "en": "no leader elected yet, retry in a few seconds",
+  "en": "the farm's cluster is not answering yet, so changes wait (reading works): after power-on 1-3 minutes; longer: /status, journalctl -u k3s",
   "ru": "",
   "where": "main.rs"
  },

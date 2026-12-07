@@ -21,6 +21,15 @@ if [ -f "$W" ] && grep -q '^ListenPort = 51820$' "$W"; then
   systemctl try-restart wg-quick@pf-remote 2>/dev/null || true
   echo "[$(date -u +%FT%TZ)] VPN entrance moved from UDP 51820 to 51830 (51820 is the farm's own network)"
 fi
+# The agent on a control computer reached its own registry by the LAN address of install
+# time: on another network (a hotel) the computer showed "offline" though it was running.
+B=/etc/systemd/system/pf-agent.service.d/bootstrap.conf
+if [ -f "$B" ] && grep -q '^Environment=PF_REGISTRY=https://' "$B" && ! grep -q 'PF_REGISTRY=https://127.0.0.1:7700' "$B"; then
+  sed -i 's#^Environment=PF_REGISTRY=https://#Environment=PF_REGISTRY=https://127.0.0.1:7700,https://#' "$B"
+  systemctl daemon-reload 2>/dev/null || true
+  systemctl try-restart pf-agent 2>/dev/null || true
+  echo "[$(date -u +%FT%TZ)] the agent now reaches this computer's registry at 127.0.0.1 too (works on any network)"
+fi
 FORCE=no; [ -e /var/lib/pf-registry/update-request ] && FORCE=yes
 rm -f /var/lib/pf-registry/update-request
 if [ "$FORCE" = no ] && [ "${1:-}" != now ] && { [ -e /var/lib/pf-registry/no-auto-update ] || [ -e /etc/pf/no-auto-update ]; }; then

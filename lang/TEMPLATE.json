@@ -1444,6 +1444,20 @@
       "where": "panel"
     },
     {
+      "en": "Options did not load:",
+      "key": "Опции не загрузились:",
+      "ru": "Опции не загрузились:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Retry",
+      "key": "Повторить",
+      "ru": "Повторить",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "The farm is still starting: signing in by itself in 5 seconds…",
       "key": "Ферма ещё запускается — вхожу сама через 5 секунд…",
       "ru": "Ферма ещё запускается — вхожу сама через 5 секунд…",
@@ -1458,9 +1472,9 @@
       "where": "panel"
     },
     {
-      "en": "the farm is still starting (choosing its main computer): try again in a few seconds",
-      "key": "ферма ещё запускается (выбирает главный компьютер) — повторите через несколько секунд",
-      "ru": "ферма ещё запускается (выбирает главный компьютер) — повторите через несколько секунд",
+      "en": "the farm's cluster (k3s) is not answering yet: changes wait, reading works. After power-on 1-3 minutes; longer: see /status and the k3s journal (journalctl -u k3s)",
+      "key": "кластер фермы (k3s) пока не отвечает — изменения подождут, смотреть можно. После включения это 1–3 минуты; дольше — смотрите /status и журнал k3s (journalctl -u k3s)",
+      "ru": "кластер фермы (k3s) пока не отвечает — изменения подождут, смотреть можно. После включения это 1–3 минуты; дольше — смотрите /status и журнал k3s (journalctl -u k3s)",
       "text": "",
       "where": "panel"
     },
@@ -7709,8 +7723,8 @@
       "where": "main.rs"
     },
     {
-      "en": "no leader elected yet, retry in a few seconds",
-      "key": "no leader elected yet, retry in a few seconds",
+      "en": "the farm's cluster is not answering yet, so changes wait (reading works): after power-on 1-3 minutes; longer: /status, journalctl -u k3s",
+      "key": "the farm's cluster is not answering yet, so changes wait (reading works): after power-on 1-3 minutes; longer: /status, journalctl -u k3s",
       "ru": "",
       "text": "",
       "where": "main.rs"

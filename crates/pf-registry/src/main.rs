@@ -3257,6 +3257,60 @@ async fn room_loop(st: Shared) {
     }
 }
 
+/// The advertised address was fixed at install ("https://192.168.1.10:7700"). A laptop or a
+/// VM that moved to another network (a hotel, another router) no longer has that address:
+/// the other replicas and this one's own panel would forward to nowhere. If the address is
+/// not one of this computer's any more, advertise the current one.
+fn current_advertise(url: &str, mine: &[String]) -> String {
+    let Some(rest) = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")) else { return url.to_string() };
+    let host = rest.split([':', '/']).next().unwrap_or("");
+    let is_ip = host.parse::<std::net::Ipv4Addr>().is_ok();
+    let now = mine.iter().find(|a| *a != "127.0.0.1" && !a.starts_with("10.42.") && !a.starts_with("10.43."));
+    match now {
+        Some(ip) if is_ip && !mine.iter().any(|a| a == host) => {
+            tracing::warn!(old = host, new = %ip, "this computer moved to another network: advertising its current address");
+            url.replacen(host, ip, 1)
+        }
+        _ => url.to_string(),
+    }
+}
+
+/// The VPN entrance used UDP 51820, which the farm's own network (flannel, WireGuard) needs:
+/// with both, k3s's network fails ("flannel-wg: Could not create IPv4 socket") and no app
+/// starts. At start: move the entrance to 51830 (flannel retries by itself).
+async fn free_flannel_port(st: Shared) {
+    // The agent here reached this registry by the install-time LAN address only: on another
+    // network the computer showed "offline". Add 127.0.0.1 in front (pf-update does it too).
+    let b = "/etc/systemd/system/pf-agent.service.d/bootstrap.conf";
+    if std::fs::read_to_string(b).is_ok_and(|c| c.contains("PF_REGISTRY=https://") && !c.contains("PF_REGISTRY=https://127.0.0.1:7700")) {
+        let script = format!(
+            "sed -i 's#^Environment=PF_REGISTRY=https://#Environment=PF_REGISTRY=https://127.0.0.1:7700,https://#' {b} && systemctl daemon-reload && systemctl try-restart pf-agent 2>&1; true"
+        );
+        match brain::run(&st.cfg.brain, &script, None).await {
+            Ok(_) => tracing::warn!("the agent on this computer now reaches the registry at 127.0.0.1 too (any network)"),
+            Err(e) => tracing::warn!("pointing the agent at 127.0.0.1: {e:#}"),
+        }
+    }
+    let w = "/etc/wireguard/pf-remote.wg";
+    let Ok(conf) = std::fs::read_to_string(w) else { return };
+    if !conf.lines().any(|l| l.trim() == "ListenPort = 51820") {
+        return;
+    }
+    let script = "sed -i 's/^ListenPort = 51820$/ListenPort = 51830/' /etc/wireguard/pf-remote.wg; \
+[ -f /etc/pf/remote.nft ] && sed -i 's/udp dport 51820 accept/udp dport 51830 accept/' /etc/pf/remote.nft; \
+systemctl try-restart wg-quick@pf-remote 2>&1; true";
+    match brain::run(&st.cfg.brain, script, None).await {
+        Ok(_) => {
+            let text = "🔧 PENTAFRAME: VPN entrance moved from UDP 51820 (the farm's own network needs it) to 51830: change the port forward on the router / \
+вход VPN переехал с UDP 51820 (нужен сети самой фермы) на 51830: поправь проброс порта на роутере"
+                .to_string();
+            tracing::warn!("{text}");
+            alert(st, text).await;
+        }
+        Err(e) => tracing::warn!("moving the VPN entrance off 51820: {e:#}"),
+    }
+}
+
 /// A short alert to every paired Telegram chat and to the status email.
 async fn alert(st: Shared, text: String) {
     let (tg, mail) = {
@@ -4237,7 +4291,19 @@ async fn follow_leader(State(st): State<Shared>, ConnectInfo(peer): ConnectInfo<
         return err(StatusCode::SERVICE_UNAVAILABLE, "leader is changing, retry in a few seconds").into_response();
     }
     let Some(leader) = st.election.snapshot().leader_url else {
-        return err(StatusCode::SERVICE_UNAVAILABLE, "no leader elected yet, retry in a few seconds").into_response();
+        // No leader known: usually the cluster (k3s) is not answering. Answer here anyway so
+        // the panel works and shows why: everything when this is the only control computer
+        // (nobody else could be writing), otherwise reading and signing in only.
+        let only_control = st.db.lock().unwrap().list().unwrap_or_default().iter().filter(|n| n.control_desired || n.control_actual).count() <= 1;
+        let read = req.method() == axum::http::Method::GET || path == "/api/v1/login" || path == "/api/v1/logout";
+        if only_control || read {
+            return next.run(req).await;
+        }
+        return err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "the farm's cluster is not answering yet, so changes wait (reading works): after power-on 1-3 minutes; longer: /status, journalctl -u k3s",
+        )
+        .into_response();
     };
     let pq = req.uri().path_and_query().map(|p| p.as_str().to_string()).unwrap_or(path);
     let url = format!("{}{}", leader.trim_end_matches('/'), pq);
@@ -4420,7 +4486,7 @@ async fn main() -> anyhow::Result<()> {
         .or_else(|| cfg.ha.id.clone())
         .or_else(|| std::fs::read_to_string("/etc/hostname").ok().map(|s| s.trim().to_string()))
         .unwrap_or_else(|| "pf-registry".into());
-    let url = cli.advertise_url.or_else(|| cfg.ha.advertise_url.clone());
+    let url = cli.advertise_url.or_else(|| cfg.ha.advertise_url.clone()).map(|u| current_advertise(&u, &tls::local_ipv4s()));
     if cfg.ha.enabled && url.is_none() {
         anyhow::bail!("ha.enabled needs advertise_url (or PF_ADVERTISE_URL)");
     }
@@ -4502,6 +4568,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(recorder_watch(state.clone()));
     tokio::spawn(autosleep_loop(state.clone()));
     tokio::spawn(room_loop(state.clone()));
+    tokio::spawn(free_flannel_port(state.clone()));
     tokio::spawn(discovery_loop(state.clone()));
     tokio::spawn(lang_topup_loop(state.clone()));
     tokio::spawn(vpn_loop(state.clone()));
@@ -4684,6 +4751,10 @@ mod power_tests {
         assert!(power_alert("pf-1", None, b(50, false)).is_none());
         assert!(power_alert("pf-1", Some(b(80, true)), b(79, false)).unwrap().contains("power lost"));
         assert!(room_alert(&[]).is_none());
+        let mine = vec!["127.0.0.1".to_string(), "192.168.1.108".to_string()];
+        assert_eq!(current_advertise("https://192.168.0.5:7700", &mine), "https://192.168.1.108:7700");
+        assert_eq!(current_advertise("https://192.168.1.108:7700", &mine), "https://192.168.1.108:7700");
+        assert_eq!(current_advertise("https://farm.example.org:7700", &mine), "https://farm.example.org:7700");
         let a = room_alert(&[("nextcloud".into(), "0/1 nodes are available: 1 Insufficient memory.".into())]).unwrap();
         assert!(a.contains("nextcloud") && a.contains("оперативной памяти") && a.contains("RAM"));
         assert!(power_alert("pf-1", Some(b(40, false)), b(41, true)).unwrap().contains("back"));
