@@ -1,6 +1,7 @@
 [Unit]
 Description=PENTAFRAME: daily update check
 ConditionPathExists=!/etc/pf/no-auto-update
+ConditionPathExists=!/var/lib/pf-registry/no-auto-update
 
 [Timer]
 OnCalendar=*-*-* 04:20

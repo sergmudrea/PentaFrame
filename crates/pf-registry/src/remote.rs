@@ -77,6 +77,9 @@ pub struct Notify {
     /// Put the home's public IP address into the email (off: the farm does not even look it up).
     #[serde(default)]
     pub include_ip: bool,
+    /// Switched off in Options: no emails, the settings are kept.
+    #[serde(default)]
+    pub off: bool,
 }
 
 fn default_smtp_port() -> u16 {

@@ -93,6 +93,9 @@ pub struct Found {
     /// Web page title / server header, ONVIF name and model.
     pub hint: String,
     pub onvif: Option<String>,
+    /// Maker from the MAC address (maclookup.app, when allowed), or "random" for private addresses.
+    #[serde(default)]
+    pub vendor: String,
     pub first_seen: u64,
     pub last_seen: u64,
 }
@@ -206,6 +209,25 @@ const REASONS: &[(&str, &str)] = &[
     ("открытых портов нет (может, ещё загружается)", "no open ports (it may still be starting)"),
     ("неизвестное устройство", "unknown device"),
 ];
+
+/// A MAC the device made up (phones and laptops with private addresses): no maker to look up.
+pub fn mac_is_random(mac: &str) -> bool {
+    u8::from_str_radix(mac.get(0..2).unwrap_or("00"), 16).is_ok_and(|b| b & 0x02 != 0)
+}
+
+/// The vendor part of a MAC ("aa:bb:cc:11:22:33" -> "AABBCC"); only this leaves the farm.
+pub fn oui(mac: &str) -> Option<String> {
+    let h: String = mac.chars().filter(|c| c.is_ascii_hexdigit()).take(6).collect();
+    (h.len() == 6).then(|| h.to_uppercase())
+}
+
+/// Maker of a MAC prefix from api.maclookup.app; None when unknown or unreachable.
+pub async fn lookup_vendor(web: &reqwest::Client, oui: &str) -> Option<String> {
+    let r = web.get(format!("https://api.maclookup.app/v2/macs/{oui}")).timeout(Duration::from_secs(8)).send().await.ok()?;
+    let v: serde_json::Value = r.json().await.ok()?;
+    let c = v["company"].as_str().unwrap_or("").trim();
+    (v["found"].as_bool() == Some(true) && !c.is_empty()).then(|| c.chars().take(80).collect())
+}
 
 /// The kind the farm stores for an external device.
 pub fn device_kind(kind: &str) -> &'static str {
@@ -402,6 +424,9 @@ mod tests {
         assert_eq!(classify(&[53, 80], "", false).0, "router");
         assert_eq!(classify(&[], "", true).0, "camera");
         assert_eq!(device_kind("computer"), "server");
+        assert!(mac_is_random("da:a1:19:00:00:01") && !mac_is_random("00:1a:2b:00:00:01"));
+        assert_eq!(oui("aa:bb:cc:11:22:33").unwrap(), "AABBCC");
+        assert_eq!(classify(&[80], "Hangzhou Hikvision Digital Technology", false).0, "camera");
         assert_eq!(device_kind("ot"), "other");
         assert_eq!(reason_ru(&classify(&[80, 502], "", false).1), "промышленный контроллер (Modbus): ферма только смотрит, ничего в него не пишет");
         assert_eq!(reason_ru("its web page says \"nvr\""), "на его веб-странице: «nvr»");
@@ -428,6 +453,7 @@ mod tests {
             ports: vec![],
             hint: String::new(),
             onvif: None,
+            vendor: String::new(),
             first_seen: 0,
             last_seen: 0,
         };

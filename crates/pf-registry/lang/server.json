@@ -635,6 +635,36 @@
   "where": "main.rs"
  },
  {
+  "en": "set the email first: Access → \"Farm is online\" email",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "connect the bot first: Console → Connect a bot",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "pick the NAS in Settings → Farm → storage",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "policy: safe_auto, ask_all or auto_all",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "2FA in Telegram: all, risky or off",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "switches: notify, telegram, storage, policy, tg2fa",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
   "en": "setup-remote.sh is not on this computer",
   "ru": "",
   "where": "main.rs"
@@ -746,6 +776,16 @@
  },
  {
   "en": "no such found device: see /found",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "this device's MAC address is not known (it is on another network segment)",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "maclookup.app does not know this maker (or is unreachable)",
   "ru": "",
   "where": "main.rs"
  },
@@ -1037,6 +1077,26 @@
  {
   "en": "Example: /shell kali or @pc1 /shell ubuntu. Systems: {1}",
   "ru": "Пример: /shell kali или @pc1 /shell ubuntu. Системы: {1}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "2FA code in Telegram: {1}.",
+  "ru": "Код 2FA в Telegram: {1}.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "2FA code in Telegram now: {1}.",
+  "ru": "Код 2FA в Telegram сейчас: {1}.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "all — for every action on computers; risky — only for what changes disks, packages, the system, access or the farm; off — never.",
+  "ru": "all — для каждого действия на компьютерах; risky — только для того, что меняет диски, пакеты, систему, доступы или ферму; off — никогда.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/2fa all — stricter (the chat can only tighten it; loosen it in the panel, Options).",
+  "ru": "/2fa all — строже (из чата можно только усилить; ослабить — в панели, Опции).",
   "where": "tgcmd.rs"
  },
  {
@@ -1580,6 +1640,16 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "(on mains)",
+  "ru": "(от сети)",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "(on battery)",
+  "ru": "(на батарее)",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "What to show?",
   "ru": "Что показать?",
   "where": "tgcmd.rs"
@@ -1787,6 +1857,11 @@
  {
   "en": "Progress: /jobs · everything together: /result name",
   "ru": "Ход: /jobs · всё вместе: /result имя",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Protection can be loosened only in the panel: Options → \"2FA code in Telegram\" (else whoever stole the Telegram account could switch it off).",
+  "ru": "Ослабить защиту можно только в панели: Опции → «Код 2FA в Telegram» (иначе её выключил бы и тот, кто украл Telegram).",
   "where": "tgcmd.rs"
  },
  {

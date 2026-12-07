@@ -4,7 +4,8 @@
 # scripts in /opt/pentaframe. Data, settings and the cluster stay as they are.
 # Runs at every start (before the farm's services), once a day, and when the
 # panel or the Telegram bot asks (/var/lib/pf-registry/update-request).
-# Off: touch /etc/pf/no-auto-update (the daily run only; the button still works).
+# Off: the panel's Options → Automatic updates (/var/lib/pf-registry/no-auto-update, or
+# /etc/pf/no-auto-update by hand): no update at start or nightly; the button still works.
 # By hand: sudo pf-update now
 set -u
 REL=${PF_RELEASE:-https://github.com/sergmudrea/PentaFrame/releases/download/latest}
@@ -13,6 +14,10 @@ STATE=/var/lib/pf-update
 mkdir -p "$STATE"
 FORCE=no; [ -e /var/lib/pf-registry/update-request ] && FORCE=yes
 rm -f /var/lib/pf-registry/update-request
+if [ "$FORCE" = no ] && [ "${1:-}" != now ] && { [ -e /var/lib/pf-registry/no-auto-update ] || [ -e /etc/pf/no-auto-update ]; }; then
+  echo "[$(date -u +%FT%TZ)] automatic updates are off (Options): only the Update button or pf-update now"
+  exit 0
+fi
 # The very first start: the machine is as new as its image, nothing to fetch.
 if [ ! -f "$STATE/last" ] && [ "$FORCE" = no ] && [ "${1:-}" != now ]; then
   echo "[$(date -u +%FT%TZ)] first start: the programs are as new as the image" | tee "$STATE/last.log"

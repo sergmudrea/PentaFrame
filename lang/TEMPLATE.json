@@ -4384,9 +4384,9 @@
       "where": "panel"
     },
     {
-      "en": "What the farm does by itself and what is on. Switches act at once; the rest opens with Change.",
-      "key": "Что ферма делает сама и что включено. Переключатели действуют сразу; остальное открывается кнопкой «Изменить».",
-      "ru": "Что ферма делает сама и что включено. Переключатели действуют сразу; остальное открывается кнопкой «Изменить».",
+      "en": "What the farm does by itself and what is on. Every switch acts at once; what needs setting up (a VPN file, mail, a 2FA code) opens its page.",
+      "key": "Что ферма делает сама и что включено. Все переключатели действуют сразу; то, что требует настройки (файл VPN, почта, код 2FA), откроет нужную страницу.",
+      "ru": "Что ферма делает сама и что включено. Все переключатели действуют сразу; то, что требует настройки (файл VPN, почта, код 2FA), откроет нужную страницу.",
       "text": "",
       "where": "panel"
     },
@@ -5182,9 +5182,9 @@
       "where": "panel"
     },
     {
-      "en": "Off: every install names its computer: /install files @pc1 or Where in Apps.",
-      "key": "Выключено — при установке нужно указать компьютер: /install files @pc1 или «Где» в Приложениях.",
-      "ru": "Выключено — при установке нужно указать компьютер: /install files @pc1 или «Где» в Приложениях.",
+      "en": "Off: every install names its computer: @pc1 /install files or Where in Apps.",
+      "key": "Выключено — при установке нужно указать компьютер: @pc1 /install files или «Где» в Приложениях.",
+      "ru": "Выключено — при установке нужно указать компьютер: @pc1 /install files или «Где» в Приложениях.",
       "text": "",
       "where": "panel"
     },
@@ -5717,6 +5717,223 @@
       "en": "The address {h} is not in it yet: the farm adds it within 30 seconds, then reload the page.",
       "key": "Адреса {h} в нём пока нет: ферма добавит его в течение 30 секунд, обновите страницу.",
       "ru": "Адреса {h} в нём пока нет: ферма добавит его в течение 30 секунд, обновите страницу.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "random MAC: a phone or laptop with a private address",
+      "key": "случайный MAC: телефон или ноутбук с приватным адресом",
+      "ru": "случайный MAC: телефон или ноутбук с приватным адресом",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Maker: {v}",
+      "key": "Производитель: {v}",
+      "ru": "Производитель: {v}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Look up the maker",
+      "key": "Узнать производителя",
+      "ru": "Узнать производителя",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Look up a device's maker by its MAC",
+      "key": "Узнавать производителя устройства по MAC",
+      "ru": "Узнавать производителя устройства по MAC",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "For found devices the farm asks api.maclookup.app who made them (Hikvision, Synology, HP…), so it is clearer what they are. Only the maker part of the MAC goes to the internet. Off: only with the button next to a device.",
+      "key": "Для найденных устройств ферма спрашивает api.maclookup.app, кто их сделал (Hikvision, Synology, HP…) — так точнее понятно, что это. В интернет уходит только часть MAC, означающая производителя. Выключено — только кнопкой у устройства.",
+      "ru": "Для найденных устройств ферма спрашивает api.maclookup.app, кто их сделал (Hikvision, Synology, HP…) — так точнее понятно, что это. В интернет уходит только часть MAC, означающая производителя. Выключено — только кнопкой у устройства.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A code from the app when signing in; in Telegram dangerous actions need a code. Turning it on and off takes a code, in Settings.",
+      "key": "Код из приложения при входе в панель; в Telegram опасные действия — только с кодом. Включение и выключение — с кодом, в Настройках.",
+      "ru": "Код из приложения при входе в панель; в Telegram опасные действия — только с кодом. Включение и выключение — с кодом, в Настройках.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "VPN (WireGuard) into the farm",
+      "key": "VPN (WireGuard) для входа в ферму",
+      "ru": "VPN (WireGuard) для входа в ферму",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Reach the farm from the internet on a phone or laptop. Off: the keys and devices are kept.",
+      "key": "Доступ к ферме из интернета с телефона и ноутбука. Выключено — ключи и устройства сохраняются.",
+      "ru": "Доступ к ферме из интернета с телефона и ноутбука. Выключено — ключи и устройства сохраняются.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "NordVPN, Proton, Mullvad or your own server: the farm goes out through it. Turning it on takes a VPN file, in Access.",
+      "key": "NordVPN, Proton, Mullvad или свой сервер: ферма выходит в интернет через него. Включение — с файлом VPN в «Доступе».",
+      "ru": "NordVPN, Proton, Mullvad или свой сервер: ферма выходит в интернет через него. Включение — с файлом VPN в «Доступе».",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "At start and daily: the farm ID, RustDesk IDs, the computers, how to get in. Off: the mail settings are kept.",
+      "key": "При включении и раз в сутки — ID фермы, RustDesk ID, компьютеры, как войти. Выключено — настройки почты сохраняются.",
+      "ru": "При включении и раз в сутки — ID фермы, RustDesk ID, компьютеры, как войти. Выключено — настройки почты сохраняются.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Every farm command and the assistant in the messenger. Off: the bot is silent, its token and chats are kept.",
+      "key": "Все команды фермы и ассистент в мессенджере. Выключено — бот молчит, токен и чаты сохраняются.",
+      "ru": "Все команды фермы и ассистент в мессенджере. Выключено — бот молчит, токен и чаты сохраняются.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The AI works",
+      "key": "ИИ работает",
+      "ru": "ИИ работает",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The AI is connected. Off: only farm commands and automation work.",
+      "key": "ИИ подключён. Выключено — работают только команды фермы и автоматика.",
+      "ru": "ИИ подключён. Выключено — работают только команды фермы и автоматика.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "No AI connected yet: turning it on opens Settings.",
+      "key": "ИИ ещё не подключён: включение откроет Настройки.",
+      "ru": "ИИ ещё не подключён: включение откроет Настройки.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "With NFS apps move with their data; off: data stays on its computer's disk.",
+      "key": "С NFS приложения переезжают вместе с данными; выключено — данные на диске своего компьютера.",
+      "ru": "С NFS приложения переезжают вместе с данными; выключено — данные на диске своего компьютера.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Ask before risky steps, before every step, or never.",
+      "key": "Спрашивать перед рискованными шагами, перед каждым или не спрашивать вовсе.",
+      "ru": "Спрашивать перед рискованными шагами, перед каждым или не спрашивать вовсе.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Turning 2FA on: scan the QR code in Panel sign-in",
+      "key": "Включение 2FA: отсканируйте QR-код в «Вход в панель»",
+      "ru": "Включение 2FA: отсканируйте QR-код в «Вход в панель»",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Turning 2FA off takes a code from the app, in Panel sign-in",
+      "key": "Выключение 2FA — с кодом из приложения в «Вход в панель»",
+      "ru": "Выключение 2FA — с кодом из приложения в «Вход в панель»",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Turning the VPN on…",
+      "key": "Включаю VPN…",
+      "ru": "Включаю VPN…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Turning the VPN off…",
+      "key": "Выключаю VPN…",
+      "ru": "Выключаю VPN…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The VPN into the farm is on",
+      "key": "VPN для входа включён",
+      "ru": "VPN для входа включён",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The VPN into the farm is off",
+      "key": "VPN для входа выключен",
+      "ru": "VPN для входа выключен",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Upload a VPN file or find yours in Outside VPN",
+      "key": "Загрузите файл VPN или найдите свой в «Внешнем VPN»",
+      "ru": "Загрузите файл VPN или найдите свой в «Внешнем VPN»",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Connect an AI in Who works",
+      "key": "Подключите ИИ в «Кто работает»",
+      "ru": "Подключите ИИ в «Кто работает»",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "New computers join by themselves",
+      "key": "Новые компьютеры вступают сами",
+      "ru": "Новые компьютеры вступают сами",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "On: without checks (the farm on its own switch). Off: they wait for approval with the code on their screen.",
+      "key": "Включено — без проверки (ферма на своём коммутаторе). Выключено — ждут одобрения с кодом с их экрана.",
+      "ru": "Включено — без проверки (ферма на своём коммутаторе). Выключено — ждут одобрения с кодом с их экрана.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "2FA code in Telegram",
+      "key": "Код 2FA в Telegram",
+      "ru": "Код 2FA в Telegram",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "When the bot asks for the code from the app: never, only for actions that change disks, packages, the system, access or the farm, or for every action on computers.",
+      "key": "Когда бот спрашивает код из приложения: никогда, только для действий, которые меняют диски, пакеты, систему, доступы или ферму, — или для каждого действия на компьютерах.",
+      "ru": "Когда бот спрашивает код из приложения: никогда, только для действий, которые меняют диски, пакеты, систему, доступы или ферму, — или для каждого действия на компьютерах.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "never",
+      "key": "никогда",
+      "ru": "никогда",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "for changes",
+      "key": "для изменений",
+      "ru": "для изменений",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "always",
+      "key": "всегда",
+      "ru": "всегда",
       "text": "",
       "where": "panel"
     },
@@ -7121,6 +7338,48 @@
       "where": "main.rs"
     },
     {
+      "en": "set the email first: Access → \"Farm is online\" email",
+      "key": "set the email first: Access → \"Farm is online\" email",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "connect the bot first: Console → Connect a bot",
+      "key": "connect the bot first: Console → Connect a bot",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "pick the NAS in Settings → Farm → storage",
+      "key": "pick the NAS in Settings → Farm → storage",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "policy: safe_auto, ask_all or auto_all",
+      "key": "policy: safe_auto, ask_all or auto_all",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "2FA in Telegram: all, risky or off",
+      "key": "2FA in Telegram: all, risky or off",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "switches: notify, telegram, storage, policy, tg2fa",
+      "key": "switches: notify, telegram, storage, policy, tg2fa",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
       "en": "setup-remote.sh is not on this computer",
       "key": "setup-remote.sh is not on this computer",
       "ru": "",
@@ -7277,6 +7536,20 @@
     {
       "en": "no such found device: see /found",
       "key": "no such found device: see /found",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "this device's MAC address is not known (it is on another network segment)",
+      "key": "this device's MAC address is not known (it is on another network segment)",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "maclookup.app does not know this maker (or is unreachable)",
+      "key": "maclookup.app does not know this maker (or is unreachable)",
       "ru": "",
       "text": "",
       "where": "main.rs"
@@ -7684,6 +7957,34 @@
       "en": "Example: /shell kali or @pc1 /shell ubuntu. Systems: {1}",
       "key": "Example: /shell kali or @pc1 /shell ubuntu. Systems: {1}",
       "ru": "Пример: /shell kali или @pc1 /shell ubuntu. Системы: {1}",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "2FA code in Telegram: {1}.",
+      "key": "2FA code in Telegram: {1}.",
+      "ru": "Код 2FA в Telegram: {1}.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "2FA code in Telegram now: {1}.",
+      "key": "2FA code in Telegram now: {1}.",
+      "ru": "Код 2FA в Telegram сейчас: {1}.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "all — for every action on computers; risky — only for what changes disks, packages, the system, access or the farm; off — never.",
+      "key": "all — for every action on computers; risky — only for what changes disks, packages, the system, access or the farm; off — never.",
+      "ru": "all — для каждого действия на компьютерах; risky — только для того, что меняет диски, пакеты, систему, доступы или ферму; off — никогда.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/2fa all — stricter (the chat can only tighten it; loosen it in the panel, Options).",
+      "key": "/2fa all — stricter (the chat can only tighten it; loosen it in the panel, Options).",
+      "ru": "/2fa all — строже (из чата можно только усилить; ослабить — в панели, Опции).",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -8444,6 +8745,20 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "(on mains)",
+      "key": "(on mains)",
+      "ru": "(от сети)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "(on battery)",
+      "key": "(on battery)",
+      "ru": "(на батарее)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "What to show?",
       "key": "What to show?",
       "ru": "Что показать?",
@@ -8734,6 +9049,13 @@
       "en": "Progress: /jobs · everything together: /result name",
       "key": "Progress: /jobs · everything together: /result name",
       "ru": "Ход: /jobs · всё вместе: /result имя",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Protection can be loosened only in the panel: Options → \"2FA code in Telegram\" (else whoever stole the Telegram account could switch it off).",
+      "key": "Protection can be loosened only in the panel: Options → \"2FA code in Telegram\" (else whoever stole the Telegram account could switch it off).",
+      "ru": "Ослабить защиту можно только в панели: Опции → «Код 2FA в Telegram» (иначе её выключил бы и тот, кто украл Telegram).",
       "text": "",
       "where": "tgcmd.rs"
     },

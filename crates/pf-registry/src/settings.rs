@@ -57,6 +57,9 @@ pub struct FarmOptions {
     /// Languages the AI translated are topped up by the AI after updates.
     #[serde(default = "yes")]
     pub lang_topup: bool,
+    /// Ask api.maclookup.app who made a found device (only the MAC's vendor part leaves the farm).
+    #[serde(default)]
+    pub mac_lookup: bool,
 }
 
 /// Every automatic action with its switch: (key, Russian, English).
@@ -70,6 +73,7 @@ pub const AUTOMATIONS: &[(&str, &str, &str)] = &[
     ("auto_yes", "Добавлять -y к установке пакетов", "Add -y to package installs"),
     ("autosleep", "Автосон рабочих компьютеров", "Autosleep for worker computers"),
     ("lang_topup", "ИИ доводит свои переводы после обновлений", "The AI tops up its translations after updates"),
+    ("mac_lookup", "Узнавать производителя устройства по MAC (maclookup.app)", "Look up a device's maker by its MAC (maclookup.app)"),
 ];
 
 impl FarmOptions {
@@ -84,6 +88,7 @@ impl FarmOptions {
             "auto_yes" => self.auto_yes,
             "autosleep" => self.autosleep,
             "lang_topup" => self.lang_topup,
+            "mac_lookup" => self.mac_lookup,
             _ => return None,
         })
     }
@@ -99,6 +104,7 @@ impl FarmOptions {
             "auto_yes" => &mut self.auto_yes,
             "autosleep" => &mut self.autosleep,
             "lang_topup" => &mut self.lang_topup,
+            "mac_lookup" => &mut self.mac_lookup,
             _ => return false,
         };
         *f = v;
@@ -106,6 +112,9 @@ impl FarmOptions {
     }
 }
 
+fn risky() -> String {
+    "risky".into()
+}
 fn thirty() -> u32 {
     30
 }
@@ -129,6 +138,7 @@ impl Default for FarmOptions {
             auto_yes: true,
             ai_tasks: true,
             lang_topup: true,
+            mac_lookup: false,
         }
     }
 }
@@ -182,6 +192,10 @@ pub struct Settings {
     /// The farm's own identifier for messages (random, made once): emails name the farm by it, not by an address.
     #[serde(default)]
     pub farm_id: String,
+    /// When Telegram asks for the 2FA code: "all" (every action on computers), "risky"
+    /// (only what changes disks, packages, the system, access or the farm), "off" (never).
+    #[serde(default = "risky")]
+    pub tg_2fa: String,
     #[serde(default)]
     pub app_secrets: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
     /// Keys for chat apps that talk to the brain over the OpenAI-compatible API.
@@ -218,6 +232,9 @@ pub struct Telegram {
     /// Language chosen with /lang per chat (chat id -> "ru" / "en"); else Telegram's.
     #[serde(default)]
     pub lang: std::collections::BTreeMap<String, String>,
+    /// Switched off in Options: the bot is silent, its token and chats are kept.
+    #[serde(default)]
+    pub off: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

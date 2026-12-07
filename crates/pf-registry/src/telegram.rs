@@ -90,7 +90,22 @@ fn answer_later(st: Shared, chat: i64, id: String) {
 static WAITING_CODE: std::sync::Mutex<Vec<(i64, tgcmd::Danger, u64)>> = std::sync::Mutex::new(Vec::new());
 
 /// Asks for a code from the authenticator app; without two-factor sign-in it refuses.
-async fn ask_code(st: &AppState, t: &settings::Telegram, chat: i64, ru: bool, d: tgcmd::Danger) {
+async fn ask_code(st: &Shared, t: &settings::Telegram, chat: i64, ru: bool, d: tgcmd::Danger) {
+    // Options → "2FA in Telegram": off, only for risky actions, or for every one.
+    let mode = st.settings.read().unwrap().tg_2fa.clone();
+    if !tgcmd::needs_code(&d, &mode) {
+        let approve_id = match &d {
+            tgcmd::Danger::Approve(id) => Some(id.clone()),
+            _ => None,
+        };
+        let msg = tgcmd::do_danger(st, d, ru).await;
+        let ok = !msg.starts_with('⚠');
+        send(st, t, chat, &msg, None).await;
+        if let (Some(id), true) = (approve_id, ok) {
+            answer_later(st.clone(), chat, id);
+        }
+        return;
+    }
     if st.totp_secret().is_none() {
         let msg = if ru {
             "🔐 Опасные действия из Telegram — только с двухфакторным входом. Включи его в панели: Настройки → Вход в панель. До тех пор это можно сделать в панели."
@@ -432,7 +447,7 @@ pub async fn bot_loop(st: Shared) {
     let mut menu_for = String::new();
     loop {
         let t = st.settings.read().unwrap().telegram.clone();
-        let Some(t) = t.filter(|t| !t.token.is_empty() && st.election.is_leader()) else {
+        let Some(t) = t.filter(|t| !t.token.is_empty() && !t.off && st.election.is_leader()) else {
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             continue;
         };

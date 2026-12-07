@@ -589,6 +589,35 @@ Progress: /jobs · everything together: /result name",
         "jobs" => plain(jobs_text(st, ru).await),
         "found" => plain(found_text(st, ru)),
         "options" => plain(options_text(st, ru)),
+        "2fa" => {
+            let mode = match args.first().map(|x| x.to_lowercase()).as_deref() {
+                Some("off") | Some("never") | Some("выкл") => Some("off"),
+                Some("risky") | Some("changes") | Some("изменения") => Some("risky"),
+                Some("all") | Some("always") | Some("всегда") => Some("all"),
+                _ => None,
+            };
+            let cur = st.settings.read().unwrap().tg_2fa.clone();
+            match mode {
+                // Loosening it from the chat itself would let a stolen Telegram account switch it off.
+                Some(m) if m == "all" || cur == "off" || (m == "risky" && cur == "risky") => {
+                    let mut s = st.settings.read().unwrap().clone();
+                    s.tg_2fa = m.to_string();
+                    plain(match st.save_settings(s) {
+                        Ok(()) => if ru { format!("Код 2FA в Telegram: {m}.") } else { format!("2FA code in Telegram: {m}.") },
+                        Err(e) => format!("⚠️ {e:#}"),
+                    })
+                }
+                Some(_) => plain(say(
+                    "Ослабить защиту можно только в панели: Опции → «Код 2FA в Telegram» (иначе её выключил бы и тот, кто украл Telegram).",
+                    "Protection can be loosened only in the panel: Options → \"2FA code in Telegram\" (else whoever stole the Telegram account could switch it off).",
+                )),
+                None => plain(if ru {
+                    format!("Код 2FA в Telegram сейчас: {cur}.\nall — для каждого действия на компьютерах; risky — только для того, что меняет диски, пакеты, систему, доступы или ферму; off — никогда.\n/2fa all — строже (из чата можно только усилить; ослабить — в панели, Опции).")
+                } else {
+                    format!("2FA code in Telegram now: {cur}.\nall — for every action on computers; risky — only for what changes disks, packages, the system, access or the farm; off — never.\n/2fa all — stricter (the chat can only tighten it; loosen it in the panel, Options).")
+                }),
+            }
+        }
         "ssh2fa" => match args.first().map(|x| x.to_lowercase()).as_deref() {
             Some("on") => plain(match ssh_2fa_switch(st, true).await {
                 Ok(r) => format!("{}\n{}", if ru { "🔐 Двухфакторный SSH включён: после пароля или ключа SSH спросит код из того же приложения, что и панель." } else { "🔐 Two-factor SSH is on: after the password or key, SSH asks for the code from the same app as the panel." }, r.join("\n")),
@@ -901,12 +930,13 @@ fn nodes(st: &AppState, ru: bool) -> String {
         let p = &n.passport;
         let load = n.load1.map(|l| format!(" · load {l:.1}")).unwrap_or_default();
         let temp = n.temp_c.map(|c| format!(" · {c:.0}°C")).unwrap_or_default();
+        let bat = battery_text(st, &n.node_id, ru);
         let shown = match labels.get(&n.node_id) {
             Some(l) => format!("@{l} ({})", n.name),
             None => format!("@{}", n.name),
         };
         out.push(format!(
-            "{icon} {} — {word}{crown}\n   {} {} · {} {} · {} {}{load}{temp} · {}",
+            "{icon} {} — {word}{crown}\n   {} {} · {} {} · {} {}{load}{temp}{bat} · {}",
             shown,
             p.cpu_threads,
             if ru { "потоков" } else { "threads" },
@@ -1473,6 +1503,90 @@ fn m_needs(line: &str) -> bool {
     line.split_whitespace().nth(1).is_some_and(|w| w == "npx" || w == "uvx")
 }
 
+/// Does this action need the 2FA code in Telegram? mode: "all", "risky" or "off".
+pub fn needs_code(d: &Danger, mode: &str) -> bool {
+    match mode {
+        "off" => false,
+        "all" => true,
+        _ => match d {
+            Danger::Shell { command, .. } | Danger::Run { command, .. } => changes_system(command),
+            Danger::Split(j) => changes_system(&j.shell),
+            Danger::Approve(_) | Danger::RemoveApp(_) | Danger::Ssh2faOff => true,
+        },
+    }
+}
+
+/// Commands that change disks, packages, the system's setup, access or the farm itself.
+pub fn changes_system(cmd: &str) -> bool {
+    if brain::risk_of_command(cmd).is_some() {
+        return true;
+    }
+    let c = format!(" {} ", cmd.to_lowercase().replace(['\n', '\t', ';', '&', '|', '(', ')', '`'], " "));
+    let words: Vec<&str> = c.split_whitespace().collect();
+    let pkg = ["apt", "apt-get", "dnf", "yum", "zypper", "apk", "pacman", "snap", "flatpak", "dpkg", "pip", "pip3", "npm"];
+    let change = [
+        "install",
+        "remove",
+        "purge",
+        "upgrade",
+        "dist-upgrade",
+        "full-upgrade",
+        "autoremove",
+        "erase",
+        "add",
+        "del",
+        "-s",
+        "-r",
+        "-i",
+        "-p",
+        "-syu",
+        "-rns",
+        "uninstall",
+    ];
+    for (i, w) in words.iter().enumerate() {
+        if pkg.contains(w) && words.get(i + 1).is_some_and(|n| change.contains(n)) {
+            return true;
+        }
+    }
+    let marks = [
+        " rm -r",
+        " rm -f",
+        " rm -rf",
+        " rmdir ",
+        " mv /",
+        " mount ",
+        " umount ",
+        " swapoff",
+        " swapon",
+        " mkswap",
+        " losetup ",
+        " lvremove",
+        " vgremove",
+        " pvremove",
+        " systemctl stop",
+        " systemctl disable",
+        " systemctl mask",
+        " systemctl enable",
+        " chmod ",
+        " chown ",
+        " sed -i /etc",
+        " tee /etc",
+        "> /etc",
+        ">> /etc",
+        " truncate ",
+        " shred ",
+        " hostnamectl",
+        " timedatectl set",
+        " sysctl -w",
+        " modprobe ",
+        " rmmod ",
+        " crontab -r",
+        " kill -9 1 ",
+        " killall ",
+    ];
+    marks.iter().any(|m| c.contains(m))
+}
+
 /// The computer a farm command is for: only from "@pc1 /command …" (the router marks it "@@pc1").
 fn at_node(args: &[&str]) -> (String, String) {
     match args.first().and_then(|a| a.strip_prefix("@@")) {
@@ -1677,6 +1791,7 @@ pub const FARM_CMDS: &[&str] = &[
     "option",
     "ssh2fa",
     "vpn",
+    "2fa",
     "adopt",
     "hide",
     "translate",
@@ -2002,8 +2117,9 @@ pub fn node_help(st: &AppState, name: &str, ru: bool) -> String {
         .and_then(|l| l.0)
         .map(|d| format!(" · {} {}/{} GB ({}%)", if ru { "диск" } else { "disk" }, (d.total_mb - d.free_mb) / 1024, d.total_mb / 1024, d.used_percent()))
         .unwrap_or_default();
+    let bat = battery_text(st, &n.node_id, ru);
     let head = format!(
-        "🖥 {at} — {os}, {}, {} {} {} GB RAM{disk}{}",
+        "🖥 {at} — {os}, {}, {} {} {} GB RAM{disk}{bat}{}",
         p.cpu_model,
         p.cpu_threads,
         if ru { "потоков," } else { "threads," },
@@ -2063,6 +2179,23 @@ mod route_tests {
         assert!(super::misplaced_node("sh", &["@@pc1", "ssh", "me@host"]).is_none());
         assert_eq!(super::at_node(&["@@pc1", "ip", "a"]), ("pc1".to_string(), "ip a".to_string()));
         assert_eq!(super::at_node(&["@pc1", "ip", "a"]).0, "");
+        for safe in ["log", "df -h", "apt search radio", "ls -la /etc", "cat /var/log/syslog", "ping 8.8.8.8", "apt list --upgradable"] {
+            assert!(!super::changes_system(safe), "{safe}");
+        }
+        for risky in [
+            "apt update && apt upgrade",
+            "apt install htop",
+            "rm -rf /tmp/x",
+            "mount /dev/sdb1 /mnt",
+            "systemctl stop k3s",
+            "pip install x",
+            "echo 1 > /etc/hosts",
+            "dd if=/dev/zero of=/dev/sda",
+        ] {
+            assert!(super::changes_system(risky), "{risky}");
+        }
+        let d = super::Danger::Shell { node: String::new(), command: "df -h".into() };
+        assert!(!super::needs_code(&d, "risky") && super::needs_code(&d, "all") && !super::needs_code(&super::Danger::Ssh2faOff, "off"));
         assert_eq!(route("@pc1 /apt install htop"), Route::Shell { node: "pc1".into(), command: "apt install htop".into() });
         assert_eq!(route("/apt install htop"), Route::Shell { node: "".into(), command: "apt install htop".into() });
         assert_eq!(route("@win dir C:\\"), Route::Shell { node: "win".into(), command: "dir C:\\".into() });
@@ -2278,7 +2411,18 @@ fn found_text(st: &AppState, ru: bool) -> String {
             f.ip,
             crate::found_kind_word(&f.kind, ru),
             if f.hostname.is_empty() { String::new() } else { format!(" «{}»", f.hostname) },
-            if ru { &f.reason_ru } else { &f.reason },
+            match (f.vendor.as_str(), ru) {
+                ("", _) =>
+                    if ru {
+                        f.reason_ru.clone()
+                    } else {
+                        f.reason.clone()
+                    },
+                ("random", true) => format!("{} · случайный MAC (телефон или ноутбук)", f.reason_ru),
+                ("random", false) => format!("{} · random MAC (a phone or laptop)", f.reason),
+                (v, true) => format!("{} · производитель: {v}", f.reason_ru),
+                (v, false) => format!("{} · maker: {v}", f.reason),
+            },
             if f.hint.is_empty() { String::new() } else { format!(" · {}", f.hint) },
             if f.ports.is_empty() { String::new() } else { format!("\n  {}: {}", if ru { "порты" } else { "ports" }, discovery::port_words(&f.ports)) },
             f.ip,
@@ -2299,7 +2443,7 @@ fn options_text(st: &AppState, ru: bool) -> String {
         let on = s.options.get(k).unwrap_or(false);
         out.push(format!("{} {} — {}", if on { "✅" } else { "⛔" }, if ru { r } else { e }, k));
     }
-    let auto_update = !std::path::Path::new(crate::NO_AUTO_UPDATE).exists();
+    let auto_update = !std::path::Path::new(crate::NO_AUTO_UPDATE).exists() && !std::path::Path::new("/etc/pf/no-auto-update").exists();
     out.push(format!(
         "{} {}",
         if auto_update { "✅" } else { "⛔" },
@@ -2388,5 +2532,14 @@ async fn vpn_cmd(st: &Shared, args: &[&str], ru: bool) -> String {
                 format!("🛡 Outside VPN\nWhole farm: {}\nKali/Parrot point: {}\n\n/vpn detect — find VPNs on the main computer\n/vpn use <file or nordvpn> farm|pentest [kill] — turn on (kill: no internet for the farm without the VPN)\n/vpn off farm|pentest — turn off\nYour own WireGuard/AmneziaWG/OpenVPN file: in the panel, Access → Outside VPN.", show(&v.farm), show(&v.pentest))
             }
         }
+    }
+}
+
+/// " · 🔋 96% (on battery)" for computers with a battery (laptops; a VM sees its host's).
+fn battery_text(st: &AppState, node_id: &str, ru: bool) -> String {
+    match st.batteries.lock().unwrap().get(node_id) {
+        Some(b) if b.on_ac => format!(" · 🔌 {}%{}", b.percent, if ru { " (от сети)" } else { " (on mains)" }),
+        Some(b) => format!(" · 🔋 {}%{}", b.percent, if ru { " (на батарее)" } else { " (on battery)" }),
+        None => String::new(),
     }
 }

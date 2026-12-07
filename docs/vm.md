@@ -54,7 +54,7 @@ The browser warns about the certificate (the farm's own CA). Open it anyway, or 
 The farm updates itself in place: data, settings, apps and the cluster stay.
 - **Run the same install command again.** It restarts the VM, and at start the VM takes the latest programs from the release.
 - **Or press "Update now"** in the panel (Settings → Updates), or send `/update` to the Telegram bot.
-- It also checks once a night. To switch that off: `touch /etc/pf/no-auto-update` on the VM.
+- It also checks once a night. To switch that off: Options → Automatic updates in the panel (or `touch /etc/pf/no-auto-update` on the VM).
 
 The programs (`pf-registry`, `pf-agent`) are checked against the release's SHA-256 sums before they are installed; the scripts in `/opt/pentaframe` come from the repository. The log of the last update is in the panel. VMs installed before December 7, 2026 have no updater yet: reinstall them once.
 

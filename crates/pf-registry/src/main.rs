@@ -791,7 +791,7 @@ async fn heartbeat(
     }
     if let Some(b) = hb.battery {
         let prev = st.batteries.lock().unwrap().insert(node_id.clone(), b);
-        if let Some(text) = power_alert(&node.name, prev, b) {
+        if let Some(text) = power_alert(&shown_name(&st, &node_id, &node.name), prev, b) {
             tracing::warn!("{text}");
             tokio::spawn(alert(st.clone(), text));
         }
@@ -2142,6 +2142,14 @@ async fn host_exec(st: &AppState, node_id: &str, name: &str, command: &str) -> (
     (-1, format!("{name} did not answer in time (asleep or offline?)"))
 }
 
+/// How messages name a computer: its short name when it has one ("@laptop (pf-virtualbox-15704f)").
+fn shown_name(st: &AppState, node_id: &str, name: &str) -> String {
+    match st.settings.read().unwrap().node_labels.get(node_id) {
+        Some(l) if !l.is_empty() => format!("@{l} ({name})"),
+        _ => name.to_string(),
+    }
+}
+
 /// A computer's farm name from what the owner typed: its short name (label) or its farm name.
 fn resolve_node(st: &AppState, name: &str) -> String {
     let labels = st.settings.read().unwrap().node_labels.clone();
@@ -2841,6 +2849,68 @@ struct NewPeer {
 }
 
 /// "Switch VPN on" in the panel: sets up the WireGuard entrance on this control node.
+/// The VPN entrance off: its keys and devices are kept, "Switch on" brings it back.
+async fn disable_vpn(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let (code, out) = brain::run(&st.cfg.brain, "systemctl disable --now wg-quick@pf-remote 2>&1 || ip link del pf-remote 2>&1; true", None)
+        .await
+        .map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    tracing::warn!(code, "VPN entrance switched off from the panel");
+    Ok(Json(serde_json::json!({ "output": out })))
+}
+
+#[derive(Deserialize)]
+struct SwitchReq {
+    on: bool,
+    #[serde(default)]
+    value: String,
+}
+
+/// One switch for things that are kept but paused: the "farm is online" email, the
+/// Telegram bot, shared storage (off: back to local disks), the AI's step approval.
+async fn switch_api(State(st): State<Shared>, Path(what): Path<String>, headers: HeaderMap, Json(r): Json<SwitchReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let mut s = st.settings.read().unwrap().clone();
+    match what.as_str() {
+        "notify" => {
+            let n = s.notify.as_mut().ok_or_else(|| err(StatusCode::CONFLICT, "set the email first: Access → \"Farm is online\" email"))?;
+            n.off = !r.on;
+        }
+        "telegram" => {
+            let t = s
+                .telegram
+                .as_mut()
+                .filter(|t| !t.token.is_empty())
+                .ok_or_else(|| err(StatusCode::CONFLICT, "connect the bot first: Console → Connect a bot"))?;
+            t.off = !r.on;
+        }
+        "storage" => {
+            if r.on {
+                return Err(err(StatusCode::CONFLICT, "pick the NAS in Settings → Farm → storage"));
+            }
+            s.storage_device = None;
+        }
+        "policy" => {
+            if !["safe_auto", "ask_all", "auto_all"].contains(&r.value.as_str()) {
+                return Err(err(StatusCode::BAD_REQUEST, "policy: safe_auto, ask_all or auto_all"));
+            }
+            let mut b = s.brain.clone().unwrap_or_default();
+            b.policy = r.value.clone();
+            s.brain = Some(b);
+        }
+        "tg2fa" => {
+            if !["all", "risky", "off"].contains(&r.value.as_str()) {
+                return Err(err(StatusCode::BAD_REQUEST, "2FA in Telegram: all, risky or off"));
+            }
+            s.tg_2fa = r.value.clone();
+        }
+        _ => return Err(err(StatusCode::NOT_FOUND, "switches: notify, telegram, storage, policy, tg2fa")),
+    }
+    st.save_settings(s)?;
+    tracing::info!(what, on = r.on, value = %r.value, "switched from Options");
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn enable_vpn(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
     require_admin(&st, &headers)?;
     let script = ["/opt/pentaframe/deploy/setup-remote.sh", "deploy/setup-remote.sh"].into_iter().find(|p| std::path::Path::new(p).exists());
@@ -2939,6 +3009,7 @@ async fn set_notify(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<
         smtp_from: r.smtp_from.trim().into(),
         daily: r.daily,
         include_ip: r.include_ip,
+        off: false,
     });
     st.save_settings(s)?;
     Ok(StatusCode::NO_CONTENT)
@@ -3086,7 +3157,7 @@ fn power_alert(node: &str, prev: Option<Battery>, now: Battery) -> Option<String
 async fn alert(st: Shared, text: String) {
     let (tg, mail) = {
         let s = st.settings.read().unwrap();
-        (s.telegram.clone(), s.notify.clone())
+        (s.telegram.clone().filter(|t| !t.off), s.notify.clone().filter(|n| !n.off))
     };
     if let Some(t) = tg.filter(|t| !t.token.is_empty()) {
         telegram::broadcast(&st, &t, &text).await;
@@ -3493,6 +3564,8 @@ async fn discovery_loop(st: Shared) {
     let cfg = st.cfg.discovery.clone();
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(cfg.interval_secs.max(2)));
     let mut known: std::collections::HashMap<String, discovery::Found> = Default::default();
+    // Makers by MAC prefix, asked once each.
+    let mut vendors: std::collections::HashMap<String, String> = Default::default();
     let mut first = true;
     loop {
         tick.tick().await;
@@ -3504,6 +3577,7 @@ async fn discovery_loop(st: Shared) {
             st.found.lock().unwrap().clear();
             continue;
         }
+        let lookup = st.settings.read().unwrap().options.mac_lookup;
         // Farm computers are not "devices": their addresses and network cards.
         let rows = st.db.lock().unwrap().list().unwrap_or_default();
         let mut farm_ips: std::collections::HashSet<String> = Default::default();
@@ -3564,7 +3638,22 @@ async fn discovery_loop(st: Shared) {
                         None => w,
                     }
                 };
-                let (kind, reason) = discovery::classify(&ports, &format!("{host} {hint}"), on.is_some());
+                let vendor = if mac.is_empty() {
+                    String::new()
+                } else if discovery::mac_is_random(&mac) {
+                    "random".to_string()
+                } else if let Some(v) = discovery::oui(&mac).and_then(|o| vendors.get(&o).cloned()) {
+                    v
+                } else if lookup {
+                    let o = discovery::oui(&mac).unwrap_or_default();
+                    let v = discovery::lookup_vendor(&st.web, &o).await.unwrap_or_default();
+                    vendors.insert(o, v.clone());
+                    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+                    v
+                } else {
+                    String::new()
+                };
+                let (kind, reason) = discovery::classify(&ports, &format!("{host} {hint} {vendor}"), on.is_some());
                 let first_seen = known.get(&key).map(|k| k.first_seen).unwrap_or(now_s);
                 let f = discovery::Found {
                     key: key.clone(),
@@ -3577,6 +3666,7 @@ async fn discovery_loop(st: Shared) {
                     ports,
                     hint,
                     onvif: on,
+                    vendor,
                     first_seen,
                     last_seen: now_s,
                 };
@@ -3720,6 +3810,30 @@ async fn adopt_found_api(State(st): State<Shared>, Path(key): Path<String>, head
     Ok(Json(serde_json::json!({ "device": d, "next": next })))
 }
 
+/// Who made this device: one look-up on the owner's request (even with the automatic look-up off).
+async fn found_vendor_api(State(st): State<Shared>, Path(key): Path<String>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let f = find_found(&st, &key).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such found device: see /found"))?;
+    if f.mac.is_empty() {
+        return Err(err(StatusCode::BAD_REQUEST, "this device's MAC address is not known (it is on another network segment)"));
+    }
+    let vendor = if discovery::mac_is_random(&f.mac) {
+        "random".to_string()
+    } else {
+        let o = discovery::oui(&f.mac).ok_or_else(|| err(StatusCode::BAD_REQUEST, "bad MAC"))?;
+        discovery::lookup_vendor(&st.web, &o).await.ok_or_else(|| err(StatusCode::BAD_GATEWAY, "maclookup.app does not know this maker (or is unreachable)"))?
+    };
+    let mut list = st.found.lock().unwrap();
+    if let Some(x) = list.iter_mut().find(|x| x.key == f.key) {
+        x.vendor = vendor.clone();
+        let (kind, reason) = discovery::classify(&x.ports, &format!("{} {} {}", x.hostname, x.hint, vendor), x.onvif.is_some());
+        x.kind = kind.into();
+        x.reason_ru = discovery::reason_ru(&reason);
+        x.reason = reason;
+    }
+    Ok(Json(serde_json::json!({ "vendor": vendor })))
+}
+
 async fn hide_found_api(State(st): State<Shared>, Path(key): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
     hide_found(&st, &key)?;
@@ -3750,7 +3864,9 @@ async fn recorder_watch(st: Shared) {
 
 // ---------- options: what the farm does by itself ----------
 
-const NO_AUTO_UPDATE: &str = "/etc/pf/no-auto-update";
+/// Kept where the panel's service may write (/etc is read-only for it); pf-update also
+/// honours the old /etc/pf/no-auto-update.
+const NO_AUTO_UPDATE: &str = "/var/lib/pf-registry/no-auto-update";
 
 async fn get_options(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
     require_admin(&st, &headers)?;
@@ -3758,17 +3874,21 @@ async fn get_options(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<
     let rc = st.remote_cfg();
     Ok(Json(serde_json::json!({
         "options": s.options,
-        "auto_update": !std::path::Path::new(NO_AUTO_UPDATE).exists(),
+        "auto_update": !std::path::Path::new(NO_AUTO_UPDATE).exists() && !std::path::Path::new("/etc/pf/no-auto-update").exists(),
         "approval": settings::approval_str(st.approval()),
         "storage": match st.storage() { orchestrator::Storage::Local => "local", orchestrator::Storage::Nfs { .. } => "nfs" },
-        "notify": s.notify.as_ref().is_some_and(|n| !n.email.is_empty()),
-        "vpn": rc.as_ref().is_some_and(|c| remote::server_public(c).is_some()),
+        "notify": s.notify.as_ref().is_some_and(|n| !n.email.is_empty() && !n.off),
+        "notify_set": s.notify.as_ref().is_some_and(|n| !n.email.is_empty()),
+        "vpn": rc.as_ref().is_some_and(|c| remote::server_public(c).is_some()) && std::path::Path::new("/sys/class/net/pf-remote").exists(),
         "twofa": st.totp_secret().is_some(),
-        "telegram": s.telegram.as_ref().is_some_and(|t| !t.token.is_empty()),
+        "telegram": s.telegram.as_ref().is_some_and(|t| !t.token.is_empty() && !t.off),
+        "telegram_set": s.telegram.as_ref().is_some_and(|t| !t.token.is_empty()),
+        "vpn_set": rc.as_ref().is_some_and(|c| remote::server_public(c).is_some()),
         "ai": brain_settings(&st).api_key.len() > 3 || brain_settings(&st).local_only,
         "step_approval": brain_settings(&st).policy,
         "languages": lang::list().len(),
         "ssh_2fa": s.ssh_2fa,
+        "tg_2fa": s.tg_2fa,
         "vpn_farm": s.vpn.farm,
         "vpn_pentest": s.vpn.pentest,
     })))
@@ -3801,7 +3921,7 @@ async fn set_options(State(st): State<Shared>, headers: HeaderMap, Json(r): Json
         o.autosleep = v;
     }
     if let Some(v) = r.sleep_after_min {
-        o.sleep_after_min = v.clamp(5, 1440);
+        o.sleep_after_min = v.clamp(1, 1440);
     }
     if let Some(v) = r.auto_lite {
         o.auto_lite = v;
@@ -3836,6 +3956,7 @@ async fn set_options(State(st): State<Shared>, headers: HeaderMap, Json(r): Json
         if v {
             let _ = std::fs::remove_file(NO_AUTO_UPDATE);
         } else {
+            let _ = std::fs::create_dir_all("/var/lib/pf-registry");
             std::fs::write(NO_AUTO_UPDATE, "off from the panel (Options)\n")
                 .map_err(|e| AppError(StatusCode::INTERNAL_SERVER_ERROR, format!("{NO_AUTO_UPDATE}: {e}")))?;
         }
@@ -3911,7 +4032,7 @@ async fn notify_loop(st: Shared) {
         if !st.election.is_leader() {
             continue;
         }
-        let Some(n) = st.settings.read().unwrap().notify.clone() else {
+        let Some(n) = st.settings.read().unwrap().notify.clone().filter(|n| !n.off) else {
             continue;
         };
         let last = *st.last_notify.lock().unwrap();
@@ -4101,6 +4222,8 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/remote", get(get_remote))
         .route("/api/v1/remote/endpoint", axum::routing::put(set_remote_endpoint))
         .route("/api/v1/remote/enable", post(enable_vpn))
+        .route("/api/v1/remote/disable", post(disable_vpn))
+        .route("/api/v1/switch/{what}", axum::routing::put(switch_api))
         .route("/api/v1/remote/peers", post(add_vpn_peer))
         .route("/api/v1/remote/peers/{name}", axum::routing::delete(remove_vpn_peer))
         .route("/api/v1/remote/notify", axum::routing::put(set_notify))
@@ -4132,6 +4255,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/ssh2fa", axum::routing::put(set_ssh_2fa))
         .route("/api/v1/found/{key}/adopt", post(adopt_found_api))
         .route("/api/v1/found/{key}/hide", post(hide_found_api))
+        .route("/api/v1/found/{key}/vendor", post(found_vendor_api))
         .route("/api/v1/lang", get(lang::api_list))
         .route("/api/v1/lang/template", get(lang::api_template))
         .route("/api/v1/lang/{code}", get(lang::api_get).put(lang::api_put).delete(lang::api_delete))
@@ -4304,7 +4428,7 @@ async fn main() -> anyhow::Result<()> {
                         .unwrap_or_default()
                         .into_iter()
                         .filter(|r| r.status == NodeStatus::Offline && before.contains(&r.name))
-                        .map(|r| r.name)
+                        .map(|r| shown_name(&watcher, &r.node_id, &r.name))
                         .collect();
                     if !gone.is_empty() {
                         let list = gone.join(", ");

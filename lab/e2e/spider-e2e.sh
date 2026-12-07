@@ -315,8 +315,8 @@ pass "/translate: the connected AI translates the whole farm and saves the langu
 echo "== 11d. farm options and divide-and-rule commands"
 code $R/api/v1/options >/dev/null; [ "$(jget "d['options']['autosleep']")" = False ] || fail "autosleep must be off by default: $(cat $W/out)"
 [ "$(jget "d['options']['split_by_default']")" = True ] || fail "splitting is on by default"
-code -X PUT -d '{"autosleep":true,"sleep_after_min":2}' $R/api/v1/options >/dev/null
-code $R/api/v1/options >/dev/null; [ "$(jget "(d['options']['autosleep'], d['options']['sleep_after_min'])")" = "(True, 5)" ] || fail "options saved and clamped: $(cat $W/out)"
+code -X PUT -d '{"autosleep":true,"sleep_after_min":0}' $R/api/v1/options >/dev/null
+code $R/api/v1/options >/dev/null; [ "$(jget "(d['options']['autosleep'], d['options']['sleep_after_min'])")" = "(True, 1)" ] || fail "options saved and clamped: $(cat $W/out)"
 code -X PUT -d '{"autosleep":false}' $R/api/v1/options >/dev/null
 code -X POST -d '{"text":"/split"}' $R/api/v1/console >/dev/null; grep -q 'PF_ITEMS' "$W/out" || fail "/split explains itself: $(cat $W/out)"
 code -X POST -d '{"text":"/split range=9-x echo"}' $R/api/v1/console >/dev/null; grep -q 'range' "$W/out" || fail "/split checks its range: $(cat $W/out)"
@@ -369,5 +369,18 @@ tg_wait "risky done"
 pass "2FA turned on in the panel; a risky step allowed from Telegram only with a fresh code"
 inject '{"message":{"chat":{"id":556},"text":"/log 5"}}'
 tg_wait "Журнал"
+
+asks() { grep -c "send the 6-digit code" "$W/tg.log"; }
+inject '{"message":{"chat":{"id":556},"text":"/sh echo pf-safe-line"}}'
+tg_wait "pf-safe-line"
+n=$(asks); inject '{"message":{"chat":{"id":556},"text":"/sh apt install pf-nothing-here"}}'
+for i in $(seq 1 40); do [ "$(asks)" -gt "$n" ] && break; sleep 0.5; done; [ "$(asks)" -gt "$n" ] || fail "a package install from Telegram asks for the code"
+inject '{"message":{"chat":{"id":556},"text":"/2fa off"}}'
+tg_wait "loosened only in the panel"
+inject '{"message":{"chat":{"id":556},"text":"/2fa all"}}'
+tg_wait "2FA code in Telegram: all"
+n=$(asks); inject '{"message":{"chat":{"id":556},"text":"/sh echo pf-all-line"}}'
+for i in $(seq 1 40); do [ "$(asks)" -gt "$n" ] && break; sleep 0.5; done; [ "$(asks)" -gt "$n" ] || fail "with 'all' every command asks for the code"
+pass "2FA in Telegram: by default only for changes (a read runs, an install asks); the chat can tighten it, not loosen it"
 
 echo "ALL SPIDER CHECKS PASSED"

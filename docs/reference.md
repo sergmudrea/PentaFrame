@@ -227,7 +227,7 @@ Connect: Console → Where else to talk → Connect a bot (token from @BotFather
 | `/cancel` | Cancel a step-by-step setup. |
 | plain text / voice | A task for the AI (voice when speech-to-text is connected). |
 
-🔐 Dangerous: only with 2FA on, with a code every time. Allow/Deny buttons for an AI step too.
+🔐 The 2FA code in Telegram (Options → "2FA code in Telegram", `/2fa`): **for changes** (default) — only actions that change disks, packages, the system, access or the farm (`apt install`, `rm -r`, `mount`, `systemctl stop`, writing to `/etc`…), allowing an AI step, removing an app; **always** — every action on computers; **never**. The chat can only tighten it (`/2fa all`); loosening is in the panel. Actions that need the code are refused while 2FA is off.
 
 ---
 
@@ -445,7 +445,7 @@ Everything the panel does: `Authorization: Bearer <admin_token>` (or a session t
 
 | Option | Default | What it does |
 |---|---|---|
-| Autosleep for worker computers | off | A worker with no apps, no jobs and no program windows for N minutes (default 30, 5–1440) is drained and powered off; when work cannot find a place (a pod waits for room), the biggest sleeper is woken by Wake-on-LAN (once every 3 minutes at most). A command to a sleeping computer wakes it too ("asleep, sent Wake-on-LAN, send again"). Never sleep: control computers, Windows/macOS hosts and their VMs, laptops, computers without a wired network card. Wake-on-LAN must be on in the BIOS/UEFI. |
+| Autosleep for worker computers | off | A worker with no apps, no jobs and no program windows for N minutes (default 30, 1–1440) is drained and powered off; when work cannot find a place (a pod waits for room), the biggest sleeper is woken by Wake-on-LAN (once every 3 minutes at most). A command to a sleeping computer wakes it too ("asleep, sent Wake-on-LAN, send again"). Never sleep: control computers, Windows/macOS hosts and their VMs, laptops, computers without a wired network card. Wake-on-LAN must be on in the BIOS/UEFI. |
 | Split computations over every computer | on | A job with no number of parts given is cut into 2 parts per awake computer (at most the number of list items / numbers, 1000 at most). |
 | The AI takes tasks (`ai_tasks`) | on | Plain text in the console, Telegram, chat apps and scheduled tasks go to the AI. Off: only farm commands work. |
 | The farm picks the computer for an app (`auto_place`) | on | Off: every install names its computer (`@pc1 /install files`, Where in Apps). |
@@ -453,11 +453,12 @@ Everything the panel does: `Authorization: Bearer <admin_token>` (or a session t
 | New computers install the system by themselves (`auto_install`) | on | A computer that boots from the network installs the farm system on its disk. Off: it boots from its own disk until Reinstall is pressed for it. |
 | Add -y to package installs (`auto_yes`) | on | `apt install x` from the console runs as `apt install -y x`. Off: the command goes as written. |
 | The AI tops up its translations after updates (`lang_topup`) | on | Off: only with `/translate`. |
+| Look up a device's maker by its MAC (`mac_lookup`) | off | For found devices the farm asks api.maclookup.app who made them (Hikvision, Synology, HP…); only the maker part of the MAC (first 3 bytes) leaves the farm. Off: only with the "Look up the maker" button next to a device. Random (private) MACs of phones and laptops are recognised without asking. |
 | Find new devices on the network | **off** | Turned on only with "this is my network, or I have its owner's permission" (a checkbox in Options, `/discover on mine`, or `{"discover_devices": true, "my_network": true}`); when and how it was turned on is kept. Section 19. |
 | Light install when memory is short | on | An app no computer has memory for installs as a demo with small reservations. Off: the install refuses and says why. |
-| Automatic updates | on | Check for a release at every start and nightly. Off: `/etc/pf/no-auto-update` exists; update with Update now or `/update`. |
+| Automatic updates | on | Check for a release at every start and nightly. Off: no update at start or nightly (`/var/lib/pf-registry/no-auto-update`); update with Update now or `/update`. |
 
-The rest of the Options page shows what is set elsewhere: joining (trusted / checked), 2FA, VPN, email, Telegram, AI, step approval, languages, storage.
+**Everything else is a switch too**: new computers join by themselves, two-factor sign-in (opens Settings, it needs a code), the VPN into the farm (off keeps its keys and devices), the whole farm or Kali/Parrot through an outside VPN, the "farm is online" email and the Telegram bot (off keeps their settings), the AI working, shared storage; the AI's step approval is three buttons (risky / every step / all by itself). The page also lists what is set elsewhere: joining (trusted / checked), 2FA, VPN, email, Telegram, AI, step approval, languages, storage.
 
 **Divide and rule — one big computation over every computer.** The farm's computers are small, so a big job is cut into parts and every computer takes its share at once (a Kubernetes Indexed Job spread over the computers).
 - Each part runs the command with `sh -c` in a container (default `alpine:3.22`; any image: `instrumentisto/nmap`, `python:3-alpine`, `kalilinux/kali-rolling`…) and knows its share:

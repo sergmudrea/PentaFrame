@@ -202,6 +202,11 @@ pub fn fail_word(code: StatusCode) -> &'static str {
 
 /// Where a typed line goes, as the history shows it.
 pub fn dest(text: &str) -> String {
+    // A bare 6-digit code is the answer to the farm's 2FA question, not a task for the AI.
+    let t = text.trim();
+    if t.len() == 6 && t.chars().all(|c| c.is_ascii_digit()) {
+        return "farm".into();
+    }
     match tgcmd::route(text) {
         tgcmd::Route::Farm(_) => "farm".into(),
         tgcmd::Route::Shell { node, .. } | tgcmd::Route::NodeHelp(node) => format!("pc:{node}"),
