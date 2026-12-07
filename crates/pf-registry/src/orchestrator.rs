@@ -113,6 +113,14 @@ pub struct App {
     /// (a starter config the user edits later).
     #[serde(default)]
     pub init_files: std::collections::BTreeMap<String, String>,
+    /// Not a web page (a RustDesk server speaks its own protocol): the panel shows how to
+    /// connect (`connect`, {host} = the farm's address) instead of a link.
+    #[serde(default)]
+    pub no_web: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connect: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connect_ru: Option<String>,
     /// The app serves HTTPS on its port (the panel links with https://).
     #[serde(default)]
     pub tls: bool,

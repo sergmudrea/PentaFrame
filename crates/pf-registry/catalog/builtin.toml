@@ -114,6 +114,9 @@ cpu_millis = 100
 mem_mb = 64
 min_node_ram_gb = 0
 host_network = true
+no_web = true
+connect = "Not a web page. In the RustDesk app on each computer and phone: Settings → Network → ID server: {host}, Relay server: {host}, Key: {key}. Then connect by the RustDesk ID shown in /nodes. Ports: TCP 21115-21119, UDP 21116"
+connect_ru = "Это не веб-страница. В приложении RustDesk на каждом компьютере и телефоне: Настройки → Сеть → ID-сервер: {host}, Relay-сервер: {host}, Ключ: {key}. Потом подключайтесь по RustDesk ID из /nodes. Порты: TCP 21115-21119, UDP 21116"
 [app.env]
 ENCRYPTED_ONLY = "1"
 

@@ -1325,7 +1325,20 @@ function renderNodes(list) {
 }
 
 let maxNodeRam = 0, activeNodes = [], nodeLabel = {}; // GB of the biggest working node: decides whether an app fits or needs the demo mode
+// A server key some apps print in their logs ("Key: …", RustDesk): fetched once per app.
+const appKeys = {};
+async function loadAppKey(a) {
+  if (appKeys[a.name] !== undefined) return;
+  appKeys[a.name] = "";
+  try {
+    const r = await fetch(`/api/v1/apps/${a.name}/logs?lines=300`, { headers: { "Authorization": "Bearer " + token } });
+    const m = (await r.text()).match(/Key: ([A-Za-z0-9+\/=]{20,})/);
+    appKeys[a.name] = m ? m[1] : "";
+    if (m) for (const el of document.querySelectorAll(`[data-connect="${a.name}"]`)) el.textContent = el.textContent.replace("…", m[1]);
+  } catch (e) { delete appKeys[a.name]; }
+}
 function renderApps(apps) {
+  for (const a of apps) if (a.no_web && a.installed && a.ready) loadAppKey(a);
   $("apps").innerHTML = apps.map(a => {
     const url = `${a.tls ? "https" : "http"}://${location.hostname}:${a.node_port}`;
     const state = !a.installed ? '<span class="badge s-off sub">не установлен</span>'
@@ -1354,7 +1367,8 @@ function renderApps(apps) {
       <div class="row">${state}${a.lite_installed ? ` <span class="os">${t("демо")}</span>` : ""}${btn}</div>
       ${why ? `<div class="sub"${a.detail ? ` title="${esc(a.detail)}"` : ""}>${esc(why)}</div>` : ""}${fix}
       ${a.secrets ? Object.entries(a.secrets).map(([k, v]) => `<div class="sub mono">${esc(k.toLowerCase() === "password" ? t("пароль") : k)}: <span class="secret" title="${t("нажмите, чтобы показать")}">${esc(v)}</span></div>`).join("") : ""}
-      ${a.installed && a.ready ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>` : a.installed ? `<span class="sub mono">${esc(url)} — ${t("откроется, когда запустится")}</span>` : ""}
+      ${a.no_web ? (a.installed ? `<p class="sub" data-connect="${esc(a.name)}">${esc((lang === "ru" && a.connect_ru ? a.connect_ru : a.connect || "").replaceAll("{host}", location.hostname).replaceAll("{key}", appKeys[a.name] || "…"))}</p>` : "")
+        : a.installed && a.ready ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>` : a.installed ? `<span class="sub mono">${esc(url)} — ${t("откроется, когда запустится")}</span>` : ""}
     </div>`;
   }).join("");
 }
