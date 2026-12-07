@@ -3360,6 +3360,7 @@ async fn ha_loop(st: Shared) {
     let period = std::time::Duration::from_secs((st.election.lease_secs / 3).max(2));
     let mut tick = tokio::time::interval(period);
     let mut since_save = 0u32;
+    let mut lang_saved = u64::MAX;
     loop {
         tick.tick().await;
         let ls = leader::round(&st.kube, &st.election, now()).await;
@@ -3401,6 +3402,11 @@ async fn ha_loop(st: Shared) {
                     }
                 }
             }
+            match leader::load_langs(&st.kube).await {
+                Ok(l) if !l.is_empty() => lang::restore(l),
+                Ok(_) => {}
+                Err(e) => tracing::warn!("language packs from the cluster: {e:#}"),
+            }
             if let Err(e) = leader::publish_config(&st.kube, &files).await {
                 tracing::error!("publishing registry config failed: {e:#}");
             }
@@ -3419,6 +3425,14 @@ async fn ha_loop(st: Shared) {
                     }
                     Ok(Err(e)) => tracing::error!("serialize: {e}"),
                     Err(e) => tracing::error!("list: {e:#}"),
+                }
+                // Language packs: copied into the cluster when they change.
+                let v = lang::VERSION.load(std::sync::atomic::Ordering::Relaxed);
+                if v != lang_saved {
+                    match leader::save_langs(&st.kube, &lang::snapshot()).await {
+                        Ok(()) => lang_saved = v,
+                        Err(e) => tracing::warn!("language packs into the cluster: {e:#}"),
+                    }
                 }
             }
         }

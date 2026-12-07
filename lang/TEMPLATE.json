@@ -4181,9 +4181,9 @@
       "where": "panel"
     },
     {
-      "en": "Russian and English are built in. Any other language is a translation file: download the template, fill in the \"text\" fields (yourself or with an AI), upload it. The language appears in the panel, in Telegram (/lang code) and in the pf command.",
-      "key": "Русский и английский встроены. Любой другой язык — файл перевода: скачайте шаблон, впишите перевод в поля «text» (сами или попросите ИИ), загрузите. Язык появится в панели, в Telegram (/lang код) и в команде pf.",
-      "ru": "Русский и английский встроены. Любой другой язык — файл перевода: скачайте шаблон, впишите перевод в поля «text» (сами или попросите ИИ), загрузите. Язык появится в панели, в Telegram (/lang код) и в команде pf.",
+      "en": "Russian and English are built in. Any other language: type its code and press Translate with the AI (or /translate es in the console) — the connected AI translates the whole farm in a few minutes. Or by hand: download the template, fill in the \"text\" fields, upload it. The language appears in the panel, in Telegram (/lang code) and in the pf command.",
+      "key": "Русский и английский встроены. Любой другой язык: впишите код и нажмите «Перевести силами ИИ» (или в консоли /translate es) — подключённый ИИ переведёт всю ферму за несколько минут. Или вручную: скачайте шаблон, впишите перевод в поля «text», загрузите. Язык появится в панели, в Telegram (/lang код) и в команде pf.",
+      "ru": "Русский и английский встроены. Любой другой язык: впишите код и нажмите «Перевести силами ИИ» (или в консоли /translate es) — подключённый ИИ переведёт всю ферму за несколько минут. Или вручную: скачайте шаблон, впишите перевод в поля «text», загрузите. Язык появится в панели, в Telegram (/lang код) и в команде pf.",
       "text": "",
       "where": "panel"
     },
@@ -4310,6 +4310,62 @@
       "en": "b) Windows in full mode (any edition, Home too). ⚠️ The farm admin can do anything on this computer: test machines and your own computers only. The installer asks you to type FULL:",
       "key": "б) Windows в полном режиме (любая редакция, и Home тоже). ⚠️ Администратор фермы сможет делать на этом компьютере всё — только для тестовых машин и своих компьютеров. Установщик попросит ввести FULL:",
       "ru": "б) Windows в полном режиме (любая редакция, и Home тоже). ⚠️ Администратор фермы сможет делать на этом компьютере всё — только для тестовых машин и своих компьютеров. Установщик попросит ввести FULL:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "🌐 Translate with the AI",
+      "key": "🌐 Перевести силами ИИ",
+      "ru": "🌐 Перевести силами ИИ",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "code: es, fr, de, zh…",
+      "key": "код: es, fr, de, zh…",
+      "ru": "код: es, fr, de, zh…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "the AI is translating…",
+      "key": "ИИ переводит…",
+      "ru": "ИИ переводит…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The connected AI translates the whole farm and saves the language on the main computer",
+      "key": "Подключённый ИИ переведёт всю ферму и сохранит язык на главном компьютере",
+      "ru": "Подключённый ИИ переведёт всю ферму и сохранит язык на главном компьютере",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The AI fills in the empty texts",
+      "key": "ИИ допереведёт пустые тексты",
+      "ru": "ИИ допереведёт пустые тексты",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "finish with AI",
+      "key": "доперевести ИИ",
+      "ru": "доперевести ИИ",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Type a language code: es, fr, de, zh, pt-br…",
+      "key": "Введите код языка: es, fr, de, zh, pt-br…",
+      "ru": "Введите код языка: es, fr, de, zh, pt-br…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Translation started",
+      "key": "Перевод начат",
+      "ru": "Перевод начат",
       "text": "",
       "where": "panel"
     },
@@ -4925,6 +4981,20 @@
     {
       "en": "name: the language's own name (Español)",
       "key": "name: the language's own name (Español)",
+      "ru": "",
+      "text": "",
+      "where": "lang.rs"
+    },
+    {
+      "en": "language code: 2-8 lowercase letters, not ru/en (es, fr, de, zh, pt-br…)",
+      "key": "language code: 2-8 lowercase letters, not ru/en (es, fr, de, zh, pt-br…)",
+      "ru": "",
+      "text": "",
+      "where": "lang.rs"
+    },
+    {
+      "en": "this language is being translated already",
+      "key": "this language is being translated already",
       "ru": "",
       "text": "",
       "where": "lang.rs"
@@ -5840,6 +5910,13 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "Language: /lang — pick one; /translate es — the AI translates the whole farm into a new language.",
+      "key": "Language: /lang — pick one; /translate es — the AI translates the whole farm into a new language.",
+      "ru": "Язык: /lang — выбрать; /translate es — ИИ переведёт всю ферму на новый язык.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "Programs: /run [@node] command in a window; /run kali: command or /shell kali — inside Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh [@node] command — run once.",
       "key": "Programs: /run [@node] command in a window; /run kali: command or /shell kali — inside Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh [@node] command — run once.",
       "ru": "Программы: /run [@узел] команда — в окне; /run kali: команда или /shell kali — внутри Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh [@узел] команда — выполнить разово.",
@@ -5973,9 +6050,9 @@
       "where": "tgcmd.rs"
     },
     {
-      "en": "No \"{1}\" language on the farm. There are: {2}. Add one: Settings → Languages in the panel — download the template, translate, upload.",
-      "key": "No \"{1}\" language on the farm. There are: {2}. Add one: Settings → Languages in the panel — download the template, translate, upload.",
-      "ru": "Языка «{1}» на ферме нет. Есть: {2}. Добавить: «Настройки → Языки» в панели — скачать шаблон, перевести, загрузить.",
+      "en": "No \"{1}\" language on the farm. There are: {2}. Have the AI translate it: /translate {3}",
+      "key": "No \"{1}\" language on the farm. There are: {2}. Have the AI translate it: /translate {3}",
+      "ru": "Языка «{1}» на ферме нет. Есть: {2}. Перевести силами ИИ: /translate {3}",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -6004,6 +6081,20 @@
       "en": "Example: /shell kali or /shell ubuntu @node. Systems: {1}",
       "key": "Example: /shell kali or /shell ubuntu @node. Systems: {1}",
       "ru": "Пример: /shell kali или /shell ubuntu @узел. Системы: {1}",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "✅ Everything in \"{1}\" is translated already.",
+      "key": "✅ Everything in \"{1}\" is translated already.",
+      "ru": "✅ В языке «{1}» всё уже переведено.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🌐 The AI is translating the interface into \"{1}\": {2} texts, 40 at a time — a few minutes. The share grows in Settings → Languages; I will write when it is done. File: lang/{3}.json on the main computer, a copy in the cluster for the other control computers.",
+      "key": "🌐 The AI is translating the interface into \"{1}\": {2} texts, 40 at a time — a few minutes. The share grows in Settings → Languages; I will write when it is done. File: lang/{3}.json on the main computer, a copy in the cluster for the other control computers.",
+      "ru": "🌐 ИИ переводит интерфейс на «{1}»: {2} текстов, частями по 40 — несколько минут. Процент растёт в «Настройки → Языки»; когда закончит, напишу. Файл: lang/{3}.json на главном компьютере, копия — в кластере для остальных управляющих.",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -6575,9 +6666,9 @@
       "where": "tgcmd.rs"
     },
     {
-      "en": "Language of the bot and the assistant. More languages: the admin adds them in Settings → Languages (the translation template is there).",
-      "key": "Language of the bot and the assistant. More languages: the admin adds them in Settings → Languages (the translation template is there).",
-      "ru": "Язык бота и ассистента. Другие языки добавляет администратор: «Настройки → Языки» (шаблон для перевода там же).",
+      "en": "Language of the bot and the assistant. Need another? /translate es — the AI translates the whole farm (or a translation file: Settings → Languages).",
+      "key": "Language of the bot and the assistant. Need another? /translate es — the AI translates the whole farm (or a translation file: Settings → Languages).",
+      "ru": "Язык бота и ассистента. Нужен другой? /translate es — ИИ переведёт всю ферму (или файл перевода: «Настройки → Языки»).",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -6799,6 +6890,41 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "Connect an AI first (/key or /ai): it does the translating.",
+      "key": "Connect an AI first (/key or /ai): it does the translating.",
+      "ru": "Сначала подключите ИИ (/key или /ai): он и переведёт.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Translate the whole farm into another language with the connected AI:",
+      "key": "Translate the whole farm into another language with the connected AI:",
+      "ru": "Перевести всю ферму на другой язык силами подключённого ИИ:",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/translate es — into Spanish (fr, de, it, pt-br, zh, ja, tr, uk, ro…)",
+      "key": "/translate es — into Spanish (fr, de, it, pt-br, zh, ja, tr, uk, ro…)",
+      "ru": "/translate es — на испанский (fr, de, it, pt-br, zh, ja, tr, uk, ro…)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/translate es Español — with the language's name",
+      "key": "/translate es Español — with the language's name",
+      "ru": "/translate es Español — с названием языка",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "The same command again finishes what was added after an update.",
+      "key": "The same command again finishes what was added after an update.",
+      "ru": "Ещё раз та же команда — доперевести то, что добавилось после обновления.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "A short name for a computer: /name pf-virtualbox-15704f laptop — then @laptop df -h. Remove: /name laptop -",
       "key": "A short name for a computer: /name pf-virtualbox-15704f laptop — then @laptop df -h. Remove: /name laptop -",
       "ru": "Короткое имя компьютеру: /name pf-virtualbox-15704f laptop — дальше @laptop df -h. Убрать: /name laptop -",
@@ -7005,6 +7131,13 @@
       "en": "Log: what was sent and the answers",
       "key": "Log: what was sent and the answers",
       "ru": "Журнал: что отправлено и что ответили",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Translate the farm into another language with the AI: /translate es",
+      "key": "Translate the farm into another language with the AI: /translate es",
+      "ru": "Перевести ферму на другой язык силами ИИ: /translate es",
       "text": "",
       "where": "tgcmd.rs"
     },

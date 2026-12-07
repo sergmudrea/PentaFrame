@@ -406,6 +406,8 @@ Everything the panel does: `Authorization: Bearer <admin_token>` (or a session t
 - Pick: the language list in the panel (also on the sign-in screen), `/lang <code>` in Telegram, `PF_LANG=<code>` for `pf`. The assistant (AI) answers in the chosen language.
 - Untranslated texts show in the `fallback` language (English or Russian). `{1}`, `{2}`… hold names and numbers.
 
+**Translating with the AI:** `/translate es` in the console, Telegram or `pf` (or Settings → Languages → Translate with the AI). The connected AI translates every text 40 at a time (texts that lost a `{1}`… are dropped) and saves `/var/lib/pf-registry/lang/es.json` after each part: the share grows as you watch, and a panel in that language refreshes itself. A copy of the packs is kept in the cluster (`pf-registry-lang`), so any control computer that becomes the leader has them. Running `/translate es` again brings what was added by updates to 100%.
+
 **pf — the farm console in a terminal (SSH).** On the main computer, as root:
 | Command | What it does |
 |---|---|

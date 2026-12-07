@@ -10,6 +10,7 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("nodes", "Компьютеры фермы", "The farm's computers"),
     ("tasks", "Последние задачи", "Recent tasks"),
     ("log", "Журнал: что отправлено и что ответили", "Log: what was sent and the answers"),
+    ("translate", "Перевести ферму на другой язык силами ИИ: /translate es", "Translate the farm into another language with the AI: /translate es"),
     ("name", "Короткое имя компьютеру: /name длинное короткое", "A short name for a computer: /name long short"),
     ("programs", "Программы в окнах на компьютерах фермы", "Programs in windows on the farm's computers"),
     ("run", "Запустить программу в окне: /run команда", "Start a program in a window: /run command"),
@@ -72,6 +73,7 @@ pub fn help(ru: bool) -> String {
              Разговор с ИИ: /new — новый, /stop — остановить.\n\
              Ферма: /status, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.\n\
              Журнал: /log — что отправлено ферме, компьютерам и ИИ и что ответили; /log 50 nmap — 50 строк со словом nmap.\n\
+             Язык: /lang — выбрать; /translate es — ИИ переведёт всю ферму на новый язык.\n\
              Программы: /run [@узел] команда — в окне; /run kali: команда или /shell kali — внутри Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh [@узел] команда — выполнить разово.\n\
              Камеры: /recorder — видеорегистратор (место, режим, камеры).\n\
              🔐 Опасное (команды компьютерам, разрешить шаг, /remove) — в Telegram только с двухфакторным входом: каждый раз спрошу код из приложения.\n\n\
@@ -104,6 +106,7 @@ pub fn help(ru: bool) -> String {
              • plain text — a task for the AI: \"install Nextcloud on /srv/cloud\"\n\n\
              AI conversation: /new, /stop.\nFarm: /status, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.\n\
              Log: /log — what was sent to the farm, computers and the AI, and the answers; /log 50 nmap — 50 lines with nmap.\n\
+             Language: /lang — pick one; /translate es — the AI translates the whole farm into a new language.\n\
              Programs: /run [@node] command in a window; /run kali: command or /shell kali — inside Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh [@node] command — run once.\n\
              Cameras: /recorder — the camera recorder (space, mode, cameras).\n\
              🔐 Dangerous things (commands for computers, allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.\n\n\
@@ -240,8 +243,8 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
                     .collect();
                 return Some(Reply {
                     text: say(
-                        "Язык бота и ассистента. Другие языки добавляет администратор: «Настройки → Языки» (шаблон для перевода там же).",
-                        "Language of the bot and the assistant. More languages: the admin adds them in Settings → Languages (the translation template is there).",
+                        "Язык бота и ассистента. Нужен другой? /translate es — ИИ переведёт всю ферму (или файл перевода: «Настройки → Языки»).",
+                        "Language of the bot and the assistant. Need another? /translate es — the AI translates the whole farm (or a translation file: Settings → Languages).",
                     ),
                     secret: false,
                     keyboard: Some(serde_json::json!({"inline_keyboard": rows.chunks(2).map(|c| c.to_vec()).collect::<Vec<_>>()})),
@@ -252,9 +255,9 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
             if !lang::known(&code) {
                 let have = lang::list().iter().map(|l| l.code.clone()).collect::<Vec<_>>().join(", ");
                 return plain(if ru {
-                    format!("Языка «{code}» на ферме нет. Есть: {have}. Добавить: «Настройки → Языки» в панели — скачать шаблон, перевести, загрузить.")
+                    format!("Языка «{code}» на ферме нет. Есть: {have}. Перевести силами ИИ: /translate {code}")
                 } else {
-                    format!("No \"{code}\" language on the farm. There are: {have}. Add one: Settings → Languages in the panel — download the template, translate, upload.")
+                    format!("No \"{code}\" language on the farm. There are: {have}. Have the AI translate it: /translate {code}")
                 });
             }
             let mut s = st.settings.read().unwrap().clone();
@@ -537,6 +540,33 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
         }
         "recorder" => Some(recorder_cmd(st, &args, ru).await),
         "log" | "history" => plain(history_text(st, &args, ru)),
+        "translate" => plain(match args.split_first() {
+            Some((code, name)) => {
+                let code = code.to_lowercase();
+                let s = brain_settings(st);
+                if s.api_key.is_empty() && !s.local_only {
+                    say("Сначала подключите ИИ (/key или /ai): он и переведёт.", "Connect an AI first (/key or /ai): it does the translating.")
+                } else {
+                    match lang::start_ai(st.clone(), code.clone(), name.join(" ")) {
+                        Ok(0) => if ru {
+                            format!("✅ В языке «{code}» всё уже переведено.")
+                        } else {
+                            format!("✅ Everything in \"{code}\" is translated already.")
+                        },
+                        Ok(n) => if ru {
+                            format!("🌐 ИИ переводит интерфейс на «{code}»: {n} текстов, частями по 40 — несколько минут. Процент растёт в «Настройки → Языки»; когда закончит, напишу. Файл: lang/{code}.json на главном компьютере, копия — в кластере для остальных управляющих.")
+                        } else {
+                            format!("🌐 The AI is translating the interface into \"{code}\": {n} texts, 40 at a time — a few minutes. The share grows in Settings → Languages; I will write when it is done. File: lang/{code}.json on the main computer, a copy in the cluster for the other control computers.")
+                        },
+                        Err(e) => format!("⚠️ {e}"),
+                    }
+                }
+            }
+            None => say(
+                "Перевести всю ферму на другой язык силами подключённого ИИ:\n/translate es — на испанский (fr, de, it, pt-br, zh, ja, tr, uk, ro…)\n/translate es Español — с названием языка\nЕщё раз та же команда — доперевести то, что добавилось после обновления.",
+                "Translate the whole farm into another language with the connected AI:\n/translate es — into Spanish (fr, de, it, pt-br, zh, ja, tr, uk, ro…)\n/translate es Español — with the language's name\nThe same command again finishes what was added after an update.",
+            ),
+        }),
         "name" | "rename" => plain(match args.as_slice() {
             [who, new] => {
                 let rows = st.db.lock().unwrap().list().unwrap_or_default();
@@ -1471,9 +1501,43 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
-    "log", "history", "name", "rename", "help", "commands", "menu", "start", "nodes", "devices", "access", "settings", "key", "ai", "ais", "delai", "mcp",
-    "mcps", "delmcp", "lang", "status", "tasks", "apps", "install", "remove", "update", "programs", "run", "shell", "sh", "logs", "kill", "recorder", "cancel",
-    "new", "stop",
+    "translate",
+    "log",
+    "history",
+    "name",
+    "rename",
+    "help",
+    "commands",
+    "menu",
+    "start",
+    "nodes",
+    "devices",
+    "access",
+    "settings",
+    "key",
+    "ai",
+    "ais",
+    "delai",
+    "mcp",
+    "mcps",
+    "delmcp",
+    "lang",
+    "status",
+    "tasks",
+    "apps",
+    "install",
+    "remove",
+    "update",
+    "programs",
+    "run",
+    "shell",
+    "sh",
+    "logs",
+    "kill",
+    "recorder",
+    "cancel",
+    "new",
+    "stop",
 ];
 
 /// First words that are programs on a computer, not a request to the AI.

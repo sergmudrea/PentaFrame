@@ -330,7 +330,7 @@
       <div class="diskwarn" data-farm></div>
       <div class="routes">
         <div class="route r-farm"><b>Ферме</b><span>начните с <span class="mono">/</span></span>
-          <code data-ins="/help">/help</code><code data-ins="/install files">/install files</code><code data-ins="/apps">/apps</code><code data-ins="/status">/status</code></div>
+          <code data-ins="/help">/help</code><code data-ins="/install files">/install files</code><code data-ins="/apps">/apps</code><code data-ins="/status">/status</code><code data-ins="/translate es">/translate es</code></div>
         <div class="route r-pc"><b>Компьютеру</b><span>команда Linux или Windows; <span class="mono">@имя</span> — на нужном компьютере, без него — на главном</span>
           <code data-ins="df -h">df -h</code><code data-ins="@имя apt install -y htop">@имя apt install -y htop</code><code data-ins="@имя /help">@имя /help</code></div>
         <div class="route r-ai"><b>ИИ</b><span>обычный текст — задача подключённому ИИ</span>
@@ -639,11 +639,13 @@ github https://api.githubcopilot.com/mcp/ bearer=ghp_…"></textarea></label>
         </form>
       </div>
       <div class="block">
-        <div class="block-head"><h2>Языки</h2><p>Русский и английский встроены. Любой другой язык — файл перевода: скачайте шаблон, впишите перевод в поля «text» (сами или попросите ИИ), загрузите. Язык появится в панели, в Telegram (/lang код) и в команде pf.</p></div>
+        <div class="block-head"><h2>Языки</h2><p>Русский и английский встроены. Любой другой язык: впишите код и нажмите «Перевести силами ИИ» (или в консоли /translate es) — подключённый ИИ переведёт всю ферму за несколько минут. Или вручную: скачайте шаблон, впишите перевод в поля «text», загрузите. Язык появится в панели, в Telegram (/lang код) и в команде pf.</p></div>
         <div id="langList"></div>
         <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap;margin-top:10px">
+          <input id="langCode" placeholder="код: es, fr, de, zh…" maxlength="8" style="width:150px" autocomplete="off">
+          <button type="button" class="primary" id="langAi" title="Подключённый ИИ переведёт всю ферму и сохранит язык на главном компьютере">🌐 Перевести силами ИИ</button>
           <a class="btn" id="langTpl" href="/api/v1/lang/template" download>⬇ Скачать шаблон для перевода</a>
-          <button type="button" class="primary" id="langUpload">⬆ Загрузить перевод (.json)</button>
+          <button type="button" id="langUpload">⬆ Загрузить перевод (.json)</button>
           <input type="file" id="langFile" accept=".json,application/json" hidden>
         </div>
       </div>
@@ -913,9 +915,12 @@ const EN = {
   "Шаблон с уже сделанным переводом — дописать недостающее": "The template with the translation so far: fill in what is missing",
   "Язык удалён": "Language removed", "Это не JSON: проверьте файл": "Not JSON: check the file", "В файле не заполнено поле code (например es)": "The file has no code (e.g. es)",
   "Язык «{n}» загружен: переведено {d}%": "Language \"{n}\" loaded: {d}% translated",
-  "Русский и английский встроены. Любой другой язык — файл перевода: скачайте шаблон, впишите перевод в поля «text» (сами или попросите ИИ), загрузите. Язык появится в панели, в Telegram (/lang код) и в команде pf.": "Russian and English are built in. Any other language is a translation file: download the template, fill in the \"text\" fields (yourself or with an AI), upload it. The language appears in the panel, in Telegram (/lang code) and in the pf command.",
+  "Русский и английский встроены. Любой другой язык: впишите код и нажмите «Перевести силами ИИ» (или в консоли /translate es) — подключённый ИИ переведёт всю ферму за несколько минут. Или вручную: скачайте шаблон, впишите перевод в поля «text», загрузите. Язык появится в панели, в Telegram (/lang код) и в команде pf.": "Russian and English are built in. Any other language: type its code and press Translate with the AI (or /translate es in the console) — the connected AI translates the whole farm in a few minutes. Or by hand: download the template, fill in the \"text\" fields, upload it. The language appears in the panel, in Telegram (/lang code) and in the pf command.",
   "⬇ Скачать шаблон для перевода": "⬇ Download the translation template", "⬆ Загрузить перевод (.json)": "⬆ Upload a translation (.json)",
   "открыть": "open", "@имя": "@name", "@имя /help": "@name /help", "@имя apt install -y htop": "@name apt install -y htop", "PENTAFRAME · ферма": "PENTAFRAME · farm", "поставь Nextcloud…": "install Nextcloud…", "почему не запускается cctv?": "why does cctv not start?", "поставь Nextcloud на данные в /srv/cloud": "install Nextcloud with data in /srv/cloud", "/help · df -h · @имя apt install -y htop · или задача для ИИ обычным текстом": "/help · df -h · @name apt install -y htop · or a task for the AI in plain words", "Плагин фермы: компьютер появится в списке. Два способа, можно оба сразу:": "The farm plugin: the computer is listed. Two ways, both at once if you like:", "а)": "a)", "б)": "b)", "ферма поднимет на нём виртуальную машину — роль («Рабочий» или «Главный») выбирается здесь, в панели;": "the farm runs a virtual machine on it; its role (Worker or Control) is picked here, in the panel;", "полный режим": "full mode", "для Windows — сама Windows становится участником фермы: команды PowerShell, программы в фоне и на экране, всё от SYSTEM.": "for Windows: Windows itself becomes a farm member — PowerShell commands, programs in the background and on the screen, all as SYSTEM.", "а) Windows с виртуальной машиной (PowerShell от администратора; нужна Pro и Hyper-V):": "a) Windows with a virtual machine (PowerShell as administrator; needs Pro and Hyper-V):", "б) Windows в полном режиме (любая редакция, и Home тоже). ⚠️ Администратор фермы сможет делать на этом компьютере всё — только для тестовых машин и своих компьютеров. Установщик попросит ввести FULL:": "b) Windows in full mode (any edition, Home too). ⚠️ The farm admin can do anything on this computer: test machines and your own computers only. The installer asks you to type FULL:",
+  "🌐 Перевести силами ИИ": "🌐 Translate with the AI", "код: es, fr, de, zh…": "code: es, fr, de, zh…", "ИИ переводит…": "the AI is translating…",
+  "Подключённый ИИ переведёт всю ферму и сохранит язык на главном компьютере": "The connected AI translates the whole farm and saves the language on the main computer",
+  "ИИ допереведёт пустые тексты": "The AI fills in the empty texts", "доперевести ИИ": "finish with AI", "Введите код языка: es, fr, de, zh, pt-br…": "Type a language code: es, fr, de, zh, pt-br…", "Перевод начат": "Translation started",
   "Обновление": "Updates", "Обновить сейчас": "Update now", "Обновляется…": "Updating…", "Ещё не проверялось": "Not checked yet",
   "Последняя проверка: {w}": "Last check: {w}", "Последняя проверка не удалась: {w}": "Last check failed: {w}", "версия {v}": "version {v}",
   "Журнал последнего обновления": "Log of the last update", "Обновление запущено: программы перезапустятся сами": "Update started: the programs restart by themselves",
@@ -1031,10 +1036,29 @@ async function loadLangs() {
   });
   const box = document.getElementById("langList");
   if (box) box.innerHTML = `<table><thead><tr><th>${esc(t("Язык"))}</th><th>${esc(t("Код"))}</th><th>${esc(t("Переведено"))}</th><th>${esc(t("Автор"))}</th><th></th></tr></thead><tbody>${list.map(l => `<tr>
-      <td>${esc(l.name)}</td><td class="mono">${esc(l.code)}</td><td>${l.builtin ? esc(t("встроен")) : l.done + "%"}</td><td>${esc(l.author || "")}</td>
-      <td>${l.builtin ? "" : `<a class="btn" href="/api/v1/lang/template?from=${encodeURIComponent(l.code)}" download title="${esc(t("Шаблон с уже сделанным переводом — дописать недостающее"))}">⬇ ${esc(t("доперевести"))}</a> <button type="button" class="ghost" data-lang-del="${esc(l.code)}">${esc(t("Удалить"))}</button>`}</td></tr>`).join("")}</tbody></table>`;
+      <td>${esc(l.name)}</td><td class="mono">${esc(l.code)}</td><td>${l.builtin ? esc(t("встроен")) : l.done + "%" + (l.translating ? " · " + esc(t("ИИ переводит…")) : "")}</td><td>${esc(l.author || "")}</td>
+      <td>${l.builtin ? "" : `${l.done < 100 && !l.translating ? `<button type="button" class="ghost" data-lang-ai="${esc(l.code)}" title="${esc(t("ИИ допереведёт пустые тексты"))}">🌐 ${esc(t("доперевести ИИ"))}</button> ` : ""}<a class="btn" href="/api/v1/lang/template?from=${encodeURIComponent(l.code)}" download title="${esc(t("Шаблон с уже сделанным переводом — дописать недостающее"))}">⬇ ${esc(t("доперевести"))}</a> <button type="button" class="ghost" data-lang-del="${esc(l.code)}">${esc(t("Удалить"))}</button>`}</td></tr>`).join("")}</tbody></table>`;
   if (!list.some(l => l.code === lang) && lang !== "ru") setLang("ru");
+  // While the AI translates: watch the share grow, and show the new texts if that language is on.
+  clearTimeout(loadLangs.timer);
+  const busy = list.find(l => l.translating);
+  if (busy) { loadLangs.timer = setTimeout(loadLangs, 5000); if (busy.code === lang) setLang(lang); }
+  else if (loadLangs.wasBusy && list.some(l => l.code === lang && !l.builtin)) setLang(lang);
+  loadLangs.wasBusy = !!busy;
 }
+async function translateAi(code) {
+  code = (code || "").trim().toLowerCase();
+  if (!/^[a-z][a-z-]{1,7}$/.test(code) || code === "ru" || code === "en") { toast(t("Введите код языка: es, fr, de, zh, pt-br…"), true); return; }
+  try {
+    const r = await api("/console", { method: "POST", body: JSON.stringify({ text: "/translate " + code, lang }) });
+    toast(r && r.text ? r.text.split("\n")[0] : t("Перевод начат"));
+  } catch (e) { toast(e.message, true); }
+  loadLangs();
+}
+document.addEventListener("click", (ev) => {
+  if (ev.target.closest("#langAi")) translateAi($("langCode").value);
+  const b = ev.target.closest("[data-lang-ai]"); if (b) translateAi(b.dataset.langAi);
+});
 document.addEventListener("click", async (ev) => {
   if (ev.target.closest("#langUpload")) { $("langFile").click(); return; }
   const d = ev.target.closest("[data-lang-del]");

@@ -37,6 +37,12 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, {"choices": [{"message": {"role": "assistant", "content": text, "reasoning_content": "hm"}}], "usage": {"prompt_tokens": 7, "completion_tokens": 3}})
         def act(calls):
             return self.reply(200, {"choices": [{"message": {"role": "assistant", "content": "", "reasoning_content": "hm", "tool_calls": calls}}], "usage": {"prompt_tokens": 9, "completion_tokens": 4}})
+        # The farm translating itself (/translate): every item gets "ES:" + its English text.
+        if msgs[0]["role"] == "system" and "You translate the interface of PENTAFRAME" in msgs[0]["content"]:
+            items = json.loads(last_user)
+            return answer(json.dumps({str(x["i"]): "ES:" + x["en"] for x in items}))
+        if "language with ISO code" in last_user:
+            return answer("Español")
         if last_user.startswith("### Task:"):
             return answer("Spider title")
         spider = any(x in json.dumps(msgs) for x in ("CHAT:", "FOLLOW:", "RISKY:", "DELEGATE:", "REMEMBER:", "RECALL:", "BROWSE:", "SCHEDULED:", "MCPHTTP:", "FILES:"))

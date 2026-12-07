@@ -304,6 +304,13 @@ code -X POST -d '{"text":"/nosuchthing","lang":"es"}' $R/api/v1/console >/dev/nu
 code -X POST -d '{"text":"echo terminal","lang":"es"}' $R/api/v1/console/text >/dev/null; grep -q '^terminal' "$W/out" || fail "plain-text console for the pf command: $(cat $W/out)"
 code -X DELETE $R/api/v1/lang/es >/dev/null
 pass "language packs: template, upload, panel, console, pf; placeholders kept"
+code -X POST -d '{"text":"/translate es","lang":"ru"}' $R/api/v1/console >/dev/null; grep -q 'переводит' "$W/out" || fail "/translate starts: $(cat $W/out)"
+for i in $(seq 1 120); do curl -sk "$R/api/v1/lang" | grep -q '"code":"es"[^}]*"translating":false' && break; sleep 1; done
+curl -sk "$R/api/v1/lang" | grep -q '"code":"es","name":"Español"[^}]*"done":100' || fail "the AI translated everything: $(curl -sk $R/api/v1/lang)"
+code -X POST -d '{"text":"/cancel","lang":"es"}' $R/api/v1/console >/dev/null; grep -q 'ES:Cancelled' "$W/out" || fail "the AI's translation is used: $(cat $W/out)"
+curl -sk "$R/api/v1/lang/es" | grep -q '"ES:Sign in"' || fail "the panel gets the AI's translation"
+code -X DELETE $R/api/v1/lang/es >/dev/null
+pass "/translate: the connected AI translates the whole farm and saves the language"
 
 echo "== 12. dangerous actions from Telegram: a fresh 2FA code every time"
 totp() { python3 -c "import hmac,hashlib,struct,time,base64,sys;k=base64.b32decode(sys.argv[1]+'='*(-len(sys.argv[1])%8));c=int(time.time()//30)+int(sys.argv[2]);h=hmac.new(k,struct.pack('>Q',c),hashlib.sha1).digest();o=h[19]&15;print('%06d'%((struct.unpack('>I',h[o:o+4])[0]&0x7fffffff)%1000000))" "$1" "$2"; }

@@ -75,6 +75,16 @@
   "where": "lang.rs"
  },
  {
+  "en": "language code: 2-8 lowercase letters, not ru/en (es, fr, de, zh, pt-br…)",
+  "ru": "",
+  "where": "lang.rs"
+ },
+ {
+  "en": "this language is being translated already",
+  "ru": "",
+  "where": "lang.rs"
+ },
+ {
   "en": "no such language pack",
   "ru": "",
   "where": "lang.rs"
@@ -725,6 +735,11 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "Language: /lang — pick one; /translate es — the AI translates the whole farm into a new language.",
+  "ru": "Язык: /lang — выбрать; /translate es — ИИ переведёт всю ферму на новый язык.",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "Programs: /run [@node] command in a window; /run kali: command or /shell kali — inside Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh [@node] command — run once.",
   "ru": "Программы: /run [@узел] команда — в окне; /run kali: команда или /shell kali — внутри Kali, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh [@узел] команда — выполнить разово.",
   "where": "tgcmd.rs"
@@ -820,8 +835,8 @@
   "where": "tgcmd.rs"
  },
  {
-  "en": "No \"{1}\" language on the farm. There are: {2}. Add one: Settings → Languages in the panel — download the template, translate, upload.",
-  "ru": "Языка «{1}» на ферме нет. Есть: {2}. Добавить: «Настройки → Языки» в панели — скачать шаблон, перевести, загрузить.",
+  "en": "No \"{1}\" language on the farm. There are: {2}. Have the AI translate it: /translate {3}",
+  "ru": "Языка «{1}» на ферме нет. Есть: {2}. Перевести силами ИИ: /translate {3}",
   "where": "tgcmd.rs"
  },
  {
@@ -842,6 +857,16 @@
  {
   "en": "Example: /shell kali or /shell ubuntu @node. Systems: {1}",
   "ru": "Пример: /shell kali или /shell ubuntu @узел. Системы: {1}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "✅ Everything in \"{1}\" is translated already.",
+  "ru": "✅ В языке «{1}» всё уже переведено.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🌐 The AI is translating the interface into \"{1}\": {2} texts, 40 at a time — a few minutes. The share grows in Settings → Languages; I will write when it is done. File: lang/{3}.json on the main computer, a copy in the cluster for the other control computers.",
+  "ru": "🌐 ИИ переводит интерфейс на «{1}»: {2} текстов, частями по 40 — несколько минут. Процент растёт в «Настройки → Языки»; когда закончит, напишу. Файл: lang/{3}.json на главном компьютере, копия — в кластере для остальных управляющих.",
   "where": "tgcmd.rs"
  },
  {
@@ -1250,8 +1275,8 @@
   "where": "tgcmd.rs"
  },
  {
-  "en": "Language of the bot and the assistant. More languages: the admin adds them in Settings → Languages (the translation template is there).",
-  "ru": "Язык бота и ассистента. Другие языки добавляет администратор: «Настройки → Языки» (шаблон для перевода там же).",
+  "en": "Language of the bot and the assistant. Need another? /translate es — the AI translates the whole farm (or a translation file: Settings → Languages).",
+  "ru": "Язык бота и ассистента. Нужен другой? /translate es — ИИ переведёт всю ферму (или файл перевода: «Настройки → Языки»).",
   "where": "tgcmd.rs"
  },
  {
@@ -1410,6 +1435,31 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "Connect an AI first (/key or /ai): it does the translating.",
+  "ru": "Сначала подключите ИИ (/key или /ai): он и переведёт.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Translate the whole farm into another language with the connected AI:",
+  "ru": "Перевести всю ферму на другой язык силами подключённого ИИ:",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/translate es — into Spanish (fr, de, it, pt-br, zh, ja, tr, uk, ro…)",
+  "ru": "/translate es — на испанский (fr, de, it, pt-br, zh, ja, tr, uk, ro…)",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/translate es Español — with the language's name",
+  "ru": "/translate es Español — с названием языка",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "The same command again finishes what was added after an update.",
+  "ru": "Ещё раз та же команда — доперевести то, что добавилось после обновления.",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "A short name for a computer: /name pf-virtualbox-15704f laptop — then @laptop df -h. Remove: /name laptop -",
   "ru": "Короткое имя компьютеру: /name pf-virtualbox-15704f laptop — дальше @laptop df -h. Убрать: /name laptop -",
   "where": "tgcmd.rs"
@@ -1557,6 +1607,11 @@
  {
   "en": "Log: what was sent and the answers",
   "ru": "Журнал: что отправлено и что ответили",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Translate the farm into another language with the AI: /translate es",
+  "ru": "Перевести ферму на другой язык силами ИИ: /translate es",
   "where": "tgcmd.rs"
  },
  {

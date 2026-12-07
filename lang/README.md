@@ -2,6 +2,10 @@
 
 **English** — Russian and English are built into PENTAFRAME. Any other language is one JSON file.
 
+**Quickest: let the farm's AI do it.** In the console (panel, Telegram or `pf`): `/translate es` — the connected AI translates every text, 40 at a time, and saves `lang/es.json` on the main computer (a copy goes into the cluster, so every control computer has it). The share grows in Settings → Languages; the bot writes when it is done. Run it again after an update to translate only the new texts. In the panel: Settings → Languages → type the code → *Translate with the AI*.
+
+By hand:
+
 1. Take [`TEMPLATE.json`](TEMPLATE.json) (or, newest for your farm: panel → Settings → Languages → *Download the translation template*).
 2. Fill in `code` (`es`, `fr`, `de`, `zh`, `pt-br`…), `name` (the language's own name: `Español`) and `author`.
 3. For every entry of `strings`, write the translation into `text`. `key`, `ru`, `en` and `where` are for reference — do not change them.
@@ -18,6 +22,10 @@ After a farm update new texts appear in English until translated: *finish* next 
 ---
 
 **Русский** — русский и английский встроены в PENTAFRAME. Любой другой язык — один JSON-файл.
+
+**Быстрее всего — силами ИИ фермы.** В консоли (панель, Telegram или `pf`): `/translate es` — подключённый ИИ переведёт все тексты частями по 40 и сохранит `lang/es.json` на главном компьютере (копия — в кластере, чтобы язык был у всех управляющих компьютеров). Процент растёт в «Настройки → Языки», бот напишет, когда закончит. После обновления та же команда переведёт только новые тексты. В панели: «Настройки → Языки» → код → «Перевести силами ИИ».
+
+Вручную:
 
 1. Возьмите [`TEMPLATE.json`](TEMPLATE.json) (или самый свежий для вашей фермы: панель → Настройки → Языки → «Скачать шаблон для перевода»).
 2. Заполните `code` (`es`, `fr`, `de`, `zh`, `pt-br`…), `name` (название языка на нём самом: `Español`) и `author`.

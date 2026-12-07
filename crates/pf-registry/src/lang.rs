@@ -80,7 +80,41 @@ pub fn init(dir: std::path::PathBuf) {
     reload();
 }
 
+/// Changes with every reload: the leader copies the packs into the cluster when it moves.
+pub static VERSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Every pack, compact (only translated texts), for the cluster copy: (file name, JSON).
+pub fn snapshot() -> Vec<(String, String)> {
+    PACKS
+        .read()
+        .unwrap()
+        .values()
+        .map(|l| {
+            let mut p = l.pack.clone();
+            p.strings.retain(|e| !e.text.trim().is_empty());
+            for e in &mut p.strings {
+                e.ru.clear();
+                e.en.clear();
+            }
+            (format!("{}.json", p.code), serde_json::to_string(&p).unwrap_or_default())
+        })
+        .collect()
+}
+
+/// Packs from the cluster (a new leader): written into the lang folder, then loaded.
+pub fn restore(files: Vec<(String, String)>) {
+    let Some(dir) = DIR.get() else { return };
+    for (name, body) in files {
+        let code = name.trim_end_matches(".json");
+        if valid_code(code) && parse(&body).is_ok() && !dir.join(&name).exists() {
+            let _ = std::fs::write(dir.join(&name), body);
+        }
+    }
+    reload();
+}
+
 pub fn reload() {
+    VERSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let Some(dir) = DIR.get() else { return };
     let mut map = HashMap::new();
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -390,13 +424,15 @@ pub struct Info {
     pub builtin: bool,
     /// Share of texts translated, percent.
     pub done: u32,
+    /// The AI is translating it right now.
+    pub translating: bool,
 }
 
 pub fn list() -> Vec<Info> {
     let total = template(None).len().max(1);
     let mut v = vec![
-        Info { code: "ru".into(), name: "Русский".into(), author: String::new(), builtin: true, done: 100 },
-        Info { code: "en".into(), name: "English".into(), author: String::new(), builtin: true, done: 100 },
+        Info { code: "ru".into(), name: "Русский".into(), author: String::new(), builtin: true, done: 100, translating: false },
+        Info { code: "en".into(), name: "English".into(), author: String::new(), builtin: true, done: 100, translating: false },
     ];
     let packs = PACKS.read().unwrap();
     let mut codes: Vec<&String> = packs.keys().collect();
@@ -404,9 +440,141 @@ pub fn list() -> Vec<Info> {
     for c in codes {
         let l = &packs[c];
         let done = l.pack.strings.iter().filter(|e| !e.text.trim().is_empty()).count();
-        v.push(Info { code: c.clone(), name: l.pack.name.clone(), author: l.pack.author.clone(), builtin: false, done: (done * 100 / total).min(100) as u32 });
+        v.push(Info {
+            code: c.clone(),
+            name: l.pack.name.clone(),
+            author: l.pack.author.clone(),
+            builtin: false,
+            done: (done * 100 / total).min(100) as u32,
+            translating: RUNNING.lock().unwrap().contains(c),
+        });
+    }
+    drop(packs);
+    // A translation that has not saved its first part yet.
+    for c in RUNNING.lock().unwrap().iter() {
+        if !v.iter().any(|i| &i.code == c) {
+            v.push(Info { code: c.clone(), name: c.clone(), author: "AI".into(), builtin: false, done: 0, translating: true });
+        }
     }
     v
+}
+
+// ---------- translating with the connected AI ----------
+
+static RUNNING: std::sync::LazyLock<Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(Default::default);
+
+fn placeholders(s: &str) -> Vec<String> {
+    let (_, mut ph) = split_template(s);
+    ph.sort();
+    ph.into_iter().map(|n| n.to_string()).collect()
+}
+
+/// The answer's text, without ``` fences.
+fn answer_text(msg: &serde_json::Value) -> String {
+    let t = msg["content"].as_str().unwrap_or("").trim();
+    let t = t.trim_start_matches("```json").trim_start_matches("```").trim_end_matches("```").trim();
+    t.to_string()
+}
+
+async fn ask(st: &AppState, system: &str, user: &str) -> Result<String, String> {
+    let models = brain::planner_models(&brain_settings(st), false);
+    let msgs = [serde_json::json!({"role": "system", "content": system}), serde_json::json!({"role": "user", "content": user})];
+    brain::chat_any(&st.web, &models, &msgs, None).await.map(|(m, ..)| answer_text(&m)).map_err(|e| format!("{e:#}"))
+}
+
+fn save(pack: &Pack) -> Result<(), String> {
+    let dir = DIR.get().ok_or("no language folder")?;
+    let body = serde_json::to_string_pretty(&template_json(Some(pack))).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(format!("{}.json", pack.code)), body).map_err(|e| e.to_string())?;
+    reload();
+    Ok(())
+}
+
+/// Starts translating the farm into `code` with the connected AI: only the texts still
+/// empty, in parts of 40, saved after each part (the panel shows the share growing).
+pub fn start_ai(st: Shared, code: String, name: String) -> Result<usize, String> {
+    if !valid_code(&code) || code == "ru" || code == "en" {
+        return Err("language code: 2-8 lowercase letters, not ru/en (es, fr, de, zh, pt-br…)".into());
+    }
+    if !RUNNING.lock().unwrap().insert(code.clone()) {
+        return Err("this language is being translated already".into());
+    }
+    let mut pack = PACKS.read().unwrap().get(&code).map(|l| l.pack.clone()).unwrap_or(Pack {
+        format: FORMAT.into(),
+        code: code.clone(),
+        name: name.clone(),
+        author: "AI".into(),
+        fallback: "en".into(),
+        strings: vec![],
+    });
+    if !name.is_empty() {
+        pack.name = name;
+    }
+    pack.strings = template(Some(&pack));
+    let todo: Vec<usize> = (0..pack.strings.len()).filter(|&i| pack.strings[i].text.trim().is_empty()).collect();
+    let n = todo.len();
+    tokio::spawn(async move {
+        let result = translate_all(&st, pack, todo).await;
+        RUNNING.lock().unwrap().remove(&code);
+        let msg = match result {
+            Ok((name, pct)) => format!("🌐 Перевод интерфейса готов: {name} ({code}) — {pct}%. Выбрать: список языков в панели, /lang {code}.\n🌐 Translation ready: {name} ({code}), {pct}%. Pick it: the panel's language list, /lang {code}."),
+            Err(e) => format!("⚠️ Перевод на {code} остановился / translation into {code} stopped: {e}. Повторить / again: /translate {code}"),
+        };
+        alert(st, msg).await;
+    });
+    Ok(n)
+}
+
+async fn translate_all(st: &Shared, mut pack: Pack, todo: Vec<usize>) -> Result<(String, u32), String> {
+    if pack.name.trim().is_empty() {
+        let n = ask(
+            st,
+            "Answer with the name only, nothing else.",
+            &format!("The name of the language with ISO code \"{}\", written in that language itself (e.g. Español, Français, 中文).", pack.code),
+        )
+        .await?;
+        pack.name = n.lines().next().unwrap_or("").trim().trim_matches(['"', '.', '*']).chars().take(40).collect();
+        if pack.name.is_empty() {
+            pack.name = pack.code.clone();
+        }
+    }
+    let target = format!("{} (ISO code {})", pack.name, pack.code);
+    let system = format!(
+        "You translate the interface of PENTAFRAME, a home compute farm (a web panel, a Telegram bot, a console), into {target}. \
+For every item translate \"en\" (\"ru\" is the Russian original, for meaning). Rules: short, natural interface wording; \
+keep {{1}}, {{2}}… placeholders exactly; keep emoji, /commands, @names, file paths, code, commands, URLs and product names \
+(PENTAFRAME, k3s, RustDesk, Telegram, WireGuard, DeepSeek…) unchanged; keep the same number of lines. \
+Reply with ONLY a JSON object mapping each item's \"i\" to its translation, e.g. {{\"12\": \"…\"}}."
+    );
+    let mut failed = 0;
+    for part in todo.chunks(40) {
+        let items: Vec<serde_json::Value> = part.iter().map(|&i| serde_json::json!({"i": i, "en": pack.strings[i].en, "ru": pack.strings[i].ru})).collect();
+        let answer = match ask(st, &system, &serde_json::to_string(&items).unwrap_or_default()).await {
+            Ok(a) => a,
+            Err(e) => {
+                failed += 1;
+                if failed >= 3 {
+                    save(&pack)?;
+                    return Err(e);
+                }
+                continue;
+            }
+        };
+        let map: HashMap<String, serde_json::Value> = serde_json::from_str(&answer).unwrap_or_default();
+        for &i in part {
+            if let Some(t) = map.get(&i.to_string()).and_then(|v| v.as_str()) {
+                let t = t.trim();
+                // A translation that lost a placeholder would show broken text: skip it.
+                if !t.is_empty() && placeholders(t) == placeholders(&pack.strings[i].en) {
+                    pack.strings[i].text = t.to_string();
+                }
+            }
+        }
+        save(&pack)?;
+    }
+    let total = pack.strings.len().max(1);
+    let done = pack.strings.iter().filter(|e| !e.text.trim().is_empty()).count();
+    Ok((pack.name.clone(), (done * 100 / total) as u32))
 }
 
 // ---------- API ----------

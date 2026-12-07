@@ -240,6 +240,29 @@ pub async fn load_state(kube: &crate::orchestrator::Kube) -> Result<Option<Strin
     get_secret(kube, STATE_SECRET, "nodes.json").await
 }
 
+/// Language packs, so every control node that becomes the leader has them.
+pub const LANG_SECRET: &str = "pf-registry-lang";
+
+pub async fn save_langs(kube: &crate::orchestrator::Kube, packs: &[(String, String)]) -> Result<()> {
+    put_secret(kube, LANG_SECRET, packs).await
+}
+
+pub async fn load_langs(kube: &crate::orchestrator::Kube) -> Result<Vec<(String, String)>> {
+    use base64::Engine;
+    let out = kube.kubectl(&["get", "secret", LANG_SECRET, "-n", SYSTEM_NS, "-o", "json", "--ignore-not-found"], None).await?;
+    if out.trim().is_empty() {
+        return Ok(vec![]);
+    }
+    let v: Value = serde_json::from_str(&out)?;
+    let mut list = vec![];
+    for (k, b) in v["data"].as_object().into_iter().flatten() {
+        if let Some(raw) = b.as_str().and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok()) {
+            list.push((k.clone(), String::from_utf8_lossy(&raw).to_string()));
+        }
+    }
+    Ok(list)
+}
+
 /// What new control nodes start with: registry.toml, and the farm CA when TLS is on.
 pub async fn publish_config(kube: &crate::orchestrator::Kube, files: &[(String, String)]) -> Result<()> {
     let toml = files.iter().find(|(k, _)| k == "registry.toml").map(|(_, v)| v.as_str()).unwrap_or("");
