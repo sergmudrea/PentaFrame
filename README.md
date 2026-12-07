@@ -6,7 +6,7 @@
 
 No weekends lost to Kubernetes, VPNs and certificates, no zoo of tools, subscriptions and logins. Plug it in and it rolls.
 
-[![ci](https://github.com/sergmudrea/PentaFrame/actions/workflows/ci.yml/badge.svg)](https://github.com/sergmudrea/PentaFrame/actions) · Apache-2.0 · written in Rust · 📖 **[Full reference](docs/reference.md)**
+[![ci](https://github.com/sergmudrea/PentaFrame/actions/workflows/ci.yml/badge.svg)](https://github.com/sergmudrea/PentaFrame/actions) · Apache-2.0 · written in Rust · 📖 **[Full reference](docs/reference.md)** · ✅ **[Checklist: done, to do, ideas](CHECKLIST.md)**
 
 ---
 

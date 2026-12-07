@@ -60,6 +60,7 @@
 
 ## Дальше
 
+- **VLESS / Xray против DPI:** выход фермы через ссылки `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://` или JSON Xray (sing-box, обе точки VPN); свой вход VLESS + Reality на 443 рядом с WireGuard, ссылка и QR на каждое устройство (Hiddify, v2rayNG, Streisand); вход по AmneziaWG; сервер-посредник для дома с серым IP. Полный список: [CHECKLIST.md](../../CHECKLIST.md).
 - **Реальное железо:** M600 + 2–3 узла, PXE в настоящей сети, TPM.
 - **Проверки вживую:** плагины с Hyper-V/Lima/bhyve, WireGuard через роутер, Gmail, USB/IP с настоящим устройством, DeepSeek и HexStrike.
 - Другие языки панели (русский и английский уже есть).

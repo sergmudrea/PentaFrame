@@ -60,6 +60,7 @@
 
 ## Next
 
+- **VLESS / Xray against DPI:** the farm going out through `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://` links or Xray JSON (sing-box, both VPN points); its own VLESS + Reality entrance on 443 next to WireGuard, a link and QR per device (Hiddify, v2rayNG, Streisand); an AmneziaWG entrance; a relay server for homes behind a grey IP. Full list: [CHECKLIST.md](../CHECKLIST.md).
 - **Real hardware:** M600 + 2–3 nodes, PXE on a real network, TPM.
 - **Real-world checks:** Hyper-V/Lima/bhyve plugins, WireGuard through a router, Gmail, USB/IP with a real device, DeepSeek and HexStrike.
 - More panel languages (English and Russian are done).

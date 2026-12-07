@@ -6,7 +6,7 @@
 
 Без выходных, убитых на Kubernetes, VPN и сертификаты, без зоопарка программ, подписок и логинов. Воткнул и покатилось.
 
-[![ci](https://github.com/sergmudrea/PentaFrame/actions/workflows/ci.yml/badge.svg)](https://github.com/sergmudrea/PentaFrame/actions) · Apache-2.0 · написано на Rust · 📖 **[Полный справочник](docs/ru/reference.md)**
+[![ci](https://github.com/sergmudrea/PentaFrame/actions/workflows/ci.yml/badge.svg)](https://github.com/sergmudrea/PentaFrame/actions) · Apache-2.0 · написано на Rust · 📖 **[Полный справочник](docs/ru/reference.md)** · ✅ **[Чек-лист: сделано, сделать, идеи](CHECKLIST.md)**
 
 ---
 
