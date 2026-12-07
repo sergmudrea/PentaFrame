@@ -40,13 +40,13 @@ echo "== 1. VPN devices"
 [ "$(code $R/api/v1/remote)" = 200 ] && grep -q '"enabled":true' "$W/out" || fail "remote access should be on"
 [ "$(code -X POST -d '{"name":"phone"}' $R/api/v1/remote/peers)" = 409 ] || fail "no device before the farm address is set"
 [ "$(code -X PUT -d '{"endpoint":"x\nEndpoint = evil:1"}' $R/api/v1/remote/endpoint)" = 400 ] || fail "bad endpoint must be refused"
-[ "$(code -X PUT -d '{"endpoint":"myfarm.duckdns.org:51820"}' $R/api/v1/remote/endpoint)" = 204 ] || fail "set endpoint"
+[ "$(code -X PUT -d '{"endpoint":"myfarm.duckdns.org:51830"}' $R/api/v1/remote/endpoint)" = 204 ] || fail "set endpoint"
 [ "$(code -X POST -d '{"name":"phone"}' $R/api/v1/remote/peers)" = 200 ] || fail "add device"
 python3 - "$W/out" <<'PY' || fail "device config"
 import json,sys
 p=json.load(open(sys.argv[1]))
 c=p["config"]
-assert "Endpoint = myfarm.duckdns.org:51820" in c and "Address = 10.78.0.2/32" in c, c
+assert "Endpoint = myfarm.duckdns.org:51830" in c and "Address = 10.78.0.2/32" in c, c
 assert "AllowedIPs = 10.78.0.0/24, 10.77.0.0/24" in c, c
 assert p["qr_svg"].startswith("<?xml"), "qr"
 PY

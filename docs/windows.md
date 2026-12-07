@@ -41,7 +41,7 @@ What opens on the computer:
 | Mode | Address | Who can reach it |
 |---|---|---|
 | agent | `http://localhost:8443` | only this computer (and you through RustDesk/remote desktop) |
-| farm | `https://<this PC's LAN IP>:7700` (panel), `:8080` (install files), `:6443` (k3s), UDP `:51820` (VPN) | the LAN; the installer adds Windows firewall rules for these ports and lets the LAN into the WSL VM |
+| farm | `https://<this PC's LAN IP>:7700` (panel), `:8080` (install files), `:6443` (k3s), UDP `:51830` (VPN) | the LAN; the installer adds Windows firewall rules for these ports and lets the LAN into the WSL VM |
 
 In farm mode the installer also stops the computer from sleeping on mains power and with the lid closed.
 

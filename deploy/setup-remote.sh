@@ -3,7 +3,7 @@
 # Devices (phone, laptop) are then added in the panel: Remote access -> Add device
 # gives a QR code for the WireGuard app.
 #
-#   sudo sh deploy/setup-remote.sh [FARM_NET="192.168.1.0/24 10.77.0.0/24"] [VPN_NET=10.78.0] [PORT=51820]
+#   sudo sh deploy/setup-remote.sh [FARM_NET="192.168.1.0/24 10.77.0.0/24"] [VPN_NET=10.78.0] [PORT=51830]  (not 51820: the farm's own network uses it)
 #
 # The panel runs it too (Access -> VPN -> Switch on). Without FARM_NET the devices reach the
 # home network this computer is on (and the farm network, if there is one).
@@ -19,7 +19,7 @@ fi
 [ -n "$FARM_NET" ] || FARM_NET=10.77.0.0/24
 NETS=$(echo "$FARM_NET" | tr ' ' ',')
 VPN_NET="${VPN_NET:-10.78.0}"
-PORT="${PORT:-51820}"
+PORT="${PORT:-51830}"
 IF=pf-remote
 D=/etc/wireguard
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
@@ -29,6 +29,10 @@ command -v wg >/dev/null && command -v nft >/dev/null || apt-get -o DPkg::Lock::
 mkdir -p "$D"; chmod 700 "$D"
 [ -s "$D/$IF.key" ] || (umask 077; wg genkey > "$D/$IF.key")
 # Peers are managed by pf-registry in $IF.wg (wg syncconf); start with none.
+# Before: the entrance was on 51820, which the farm's own network (flannel, WireGuard) uses:
+# both on one port break each other ("flannel-wg: Could not create IPv4 socket"). Move it.
+[ -s "$D/$IF.wg" ] && grep -q '^ListenPort = 51820$' "$D/$IF.wg" && sed -i "s/^ListenPort = 51820$/ListenPort = $PORT/" "$D/$IF.wg" \
+  && echo "moved the VPN entrance from UDP 51820 (used by the farm's own network) to $PORT: change the port forward on the router"
 [ -s "$D/$IF.wg" ] || (umask 077; printf '[Interface]\nPrivateKey = %s\nListenPort = %s\n' "$(cat "$D/$IF.key")" "$PORT" > "$D/$IF.wg")
 cat > "$D/$IF.conf" <<CFG
 # PENTAFRAME remote access. Peers: $D/$IF.wg (managed from the panel).

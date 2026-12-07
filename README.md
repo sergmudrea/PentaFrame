@@ -126,7 +126,7 @@ The farm itself is free (Apache-2.0). The AI brain uses the DeepSeek API: cents 
 ## How it works
 
 ```
-                    home router ── internet (VPN in: UDP 51820)
+                    home router ── internet (VPN in: UDP 51830)
                           │
             ┌─────────────┴──────────────┐
             │  control node(s)            │  pf-registry: panel, API, orchestrator, brain,

@@ -134,6 +134,12 @@ phase=$(kubectl -n pf-jobs get pods -l pf/job=ci-too-big -o jsonpath='{.items[0]
 [ "$phase" = Pending ] || fail "expected Pending, got $phase"
 kubectl -n pf-jobs get events --field-selector reason=FailedScheduling -o jsonpath='{.items[0].message}'; echo
 pass "scheduler refuses nodes below min RAM"
+curl -sf -H "$A" https://127.0.0.1:7701/api/v1/jobs/ci-too-big/result | grep -q "not started yet" || fail "a waiting part says why"
+pass "the result of a waiting part says why it has not started"
+st=$(curl -sf -X POST -H "$A" -H "$J" -d '{"text":"/status"}' https://127.0.0.1:7701/api/v1/console/text)
+echo "$st"
+echo "$st" | grep -q "@name /status\|@имя /status" && echo "$st" | grep -q "threads\|потоков" || fail "/status lists every computer"
+pass "/status: the farm and every computer in one screen"
 curl -sf -X DELETE -H "$A" https://127.0.0.1:7701/api/v1/jobs/ci-too-big
 
 echo "== 6. app removal"

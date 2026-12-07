@@ -630,7 +630,7 @@
   "where": "main.rs"
  },
  {
-  "en": "address like home.example.org:51820 or 203.0.113.7:51820",
+  "en": "address like home.example.org:51830 or 203.0.113.7:51830",
   "ru": "",
   "where": "main.rs"
  },
@@ -1167,6 +1167,11 @@
  {
   "en": "⚙️ Threads: {5}, memory: {6} GB",
   "ru": "⚙️ Потоков: {5}, памяти: {6} ГБ",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "⚠️ No computer \"{1}\". List: /nodes",
+  "ru": "⚠️ Нет компьютера «{1}». Список: /nodes",
   "where": "tgcmd.rs"
  },
  {
@@ -2007,6 +2012,91 @@
  {
   "en": "Give a model so it starts working: /ai name key model.",
   "ru": "Укажи модель, чтобы он начал работать: /ai имя ключ модель.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Apps",
+  "ru": "Приложения",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "none (/apps)",
+  "ru": "нет (/apps)",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Computations",
+  "ru": "Вычисления",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Program windows",
+  "ru": "Окна программ",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "farm via outside VPN",
+  "ru": "ферма через внешний VPN",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "pentest point only",
+  "ru": "только пентест-точка",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "device search",
+  "ru": "поиск устройств",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "External devices",
+  "ru": "Внешние устройства",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "One computer in full: @name /status",
+  "ru": "Подробно по компьютеру: @имя /status",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "· personal computer",
+  "ru": "· личный компьютер",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "VM",
+  "ru": "виртуалка",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "GB used",
+  "ru": "ГБ занято",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "apps",
+  "ru": "приложения",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "windows",
+  "ru": "окна",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "disks",
+  "ru": "диски",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Commands:",
+  "ru": "Команды:",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "e.g.",
+  "ru": "например",
   "where": "tgcmd.rs"
  },
  {

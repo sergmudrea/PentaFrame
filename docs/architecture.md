@@ -3,7 +3,7 @@
 **English** · [Русский](ru/architecture.md)
 
 ```
-                    home router ── internet (VPN in: UDP 51820)
+                    home router ── internet (VPN in: UDP 51830)
                           │
             ┌─────────────┴──────────────┐
             │  control node(s)            │  pf-registry: panel, API, orchestrator, brain,

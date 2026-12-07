@@ -2844,7 +2844,7 @@ async fn set_remote_endpoint(State(st): State<Shared>, headers: HeaderMap, Json(
     require_admin(&st, &headers)?;
     let e = r.endpoint.trim();
     if !remote::valid_endpoint(e) {
-        return Err(err(StatusCode::BAD_REQUEST, "address like home.example.org:51820 or 203.0.113.7:51820"));
+        return Err(err(StatusCode::BAD_REQUEST, "address like home.example.org:51830 or 203.0.113.7:51830"));
     }
     let mut s = st.settings.read().unwrap().clone();
     s.remote_endpoint = Some(e.to_string());

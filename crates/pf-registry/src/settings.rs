@@ -166,7 +166,7 @@ pub struct Settings {
     pub storage_device: Option<String>,
     #[serde(default)]
     pub custom_apps: Vec<App>,
-    /// Address of the farm on the internet for VPN devices, "home.example.org:51820".
+    /// Address of the farm on the internet for VPN devices, "home.example.org:51830".
     #[serde(default)]
     pub remote_endpoint: Option<String>,
     #[serde(default)]

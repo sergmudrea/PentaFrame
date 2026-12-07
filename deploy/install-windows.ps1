@@ -82,9 +82,9 @@ if ($Mode -eq 'farm') {
   if (-not $mirrored) { throw 'farm mode needs Windows 11 22H2 or newer (mirrored networking). Use the agent mode, or a Linux computer as the control node.' }
   # Let the LAN in to the WSL VM (the Hyper-V firewall blocks it by default).
   try { Set-NetFirewallHyperVVMSetting -Name '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -DefaultInboundAction Allow } catch { Step "  WARNING: Hyper-V firewall: $_" }
-  foreach ($p in @(7700, 8080, 6443, 51820)) {
+  foreach ($p in @(7700, 8080, 6443, 51820, 51830)) {
     if (-not (Get-NetFirewallRule -DisplayName "PENTAFRAME $p" -ErrorAction SilentlyContinue)) {
-      New-NetFirewallRule -DisplayName "PENTAFRAME $p" -Direction Inbound -LocalPort $p -Protocol $(if ($p -eq 51820) { 'UDP' } else { 'TCP' }) -Action Allow | Out-Null
+      New-NetFirewallRule -DisplayName "PENTAFRAME $p" -Direction Inbound -LocalPort $p -Protocol $(if ($p -ge 51820) { 'UDP' } else { 'TCP' }) -Action Allow | Out-Null
       Step "  firewall: opened $p"
     }
   }

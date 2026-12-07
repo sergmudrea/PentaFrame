@@ -6,7 +6,7 @@ How to reach your home farm from a phone or laptop away from home and work as if
 
 ```
 laptop / phone ──VPN (WireGuard)──► home router ──► control node ──► farm network 10.77.0.0/24
-   │                                 (UDP 51820)      panel :7700      nodes, desktop, RustDesk,
+   │                                 (UDP 51830)      panel :7700      nodes, desktop, RustDesk,
    └─ "farm is online" email ◄────────── mail ◄────── once a day       USB over IP, Windows PCs (RDP)
 ```
 
@@ -22,11 +22,11 @@ sudo sh deploy/setup-remote.sh
 
 Either way WireGuard (`pf-remote`) comes up and VPN devices reach only the home network the control node is on (and the farm network, if there is one); nothing to add to `registry.toml`.
 
-**On the router** forward **UDP 51820** to the control node's home address (the script prints it). If your provider gives you no public IP (CGNAT), ask for one or use a cheap VPS as a relay.
+**On the router** forward **UDP 51830** to the control node's home address (the script prints it). If your provider gives you no public IP (CGNAT), ask for one or use a cheap VPS as a relay.
 
 **In the panel → Remote access:**
 
-1. **The farm's internet address.** A DDNS name is best (e.g. a free `myfarm.duckdns.org:51820`) because a home IP changes.
+1. **The farm's internet address.** A DDNS name is best (e.g. a free `myfarm.duckdns.org:51830`) because a home IP changes.
 2. **Add device to VPN** → a name (`my-phone`) → a **QR code** appears. In the WireGuard app (Android, iOS, Windows, macOS, Linux) tap Add and scan it. For a laptop there is a **Download file** link.
 3. The QR code is shown **once**: the farm does not keep the device's key. Lost the phone? Press **Disconnect** and that key never gets in again.
 

@@ -390,7 +390,10 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
             });
             plain(r.unwrap_or_else(|e| format!("⚠️ {e}")))
         }
-        "status" => plain(status(st, ru)),
+        "status" => {
+            let (node, _) = at_node(&args);
+            plain(if node.is_empty() { status_full(st, ru).await } else { node_status(st, &node, ru).await })
+        }
         "tasks" => {
             let list = st.db.lock().unwrap().brain_list(8).unwrap_or_default();
             if list.is_empty() {
@@ -916,6 +919,185 @@ fn ago(t: Option<u64>, ru: bool) -> String {
         (_, true) => format!("{} ч назад", d / 3600),
         (_, false) => format!("{} h ago", d / 3600),
     }
+}
+
+/// "/status": the farm in one screen — totals, then every computer: state, system,
+/// resources, apps and windows on it. "@pc /status": one computer in full.
+async fn status_full(st: &AppState, ru: bool) -> String {
+    let head = status(st, ru);
+    if st.cfg.standalone {
+        return head;
+    }
+    let say = |r: &str, e: &str| if ru { r.to_string() } else { e.to_string() };
+    let apps = st.all_apps();
+    let statuses = st.kube.app_statuses(&apps).await.unwrap_or_default();
+    let windows = crate::sessions::list(st).await;
+    let jobs = st.kube.job_statuses().await.unwrap_or_default();
+    let set = st.settings.read().unwrap().clone();
+    let rows = st.db.lock().unwrap().list().unwrap_or_default();
+    let mut out = vec![head];
+    // The farm as a whole.
+    let installed: Vec<String> = statuses.iter().filter(|x| x.installed).map(|x| format!("{}{}", x.app.name, if x.ready { "" } else { " ⏳" })).collect();
+    out.push(format!("📦 {}: {}", say("Приложения", "Apps"), if installed.is_empty() { say("нет (/apps)", "none (/apps)") } else { installed.join(", ") }));
+    if !jobs.is_empty() {
+        out.push(format!("🧮 {}: {}", say("Вычисления", "Computations"), jobs.len()));
+    }
+    if !windows.is_empty() {
+        out.push(format!("🪟 {}: {}", say("Окна программ", "Program windows"), windows.len()));
+    }
+    let vpn_farm = set.vpn.farm.is_some();
+    let vpn_pt = set.vpn.pentest.is_some();
+    out.push(format!(
+        "🌐 VPN: {} · {}: {} · {}: {} · Telegram 2FA: {}",
+        if vpn_farm {
+            say("ферма через внешний VPN", "farm via outside VPN")
+        } else if vpn_pt {
+            say("только пентест-точка", "pentest point only")
+        } else {
+            say("выключен", "off")
+        },
+        say("SSH 2FA", "SSH 2FA"),
+        if set.ssh_2fa { "on" } else { "off" },
+        say("поиск устройств", "device search"),
+        if set.options.discover_allowed { "on" } else { "off" },
+        set.tg_2fa
+    ));
+    if !set.devices.is_empty() {
+        out.push(format!(
+            "🔌 {}: {}",
+            say("Внешние устройства", "External devices"),
+            set.devices.iter().map(|d| d.name.clone()).collect::<Vec<_>>().join(", ")
+        ));
+    }
+    // Every computer, short.
+    out.push(String::new());
+    for n in rows.iter().filter(|n| n.status != NodeStatus::Retired) {
+        out.push(node_lines(st, n, &statuses, &windows, ru, false));
+    }
+    out.push(say("\nПодробно по компьютеру: @имя /status", "\nOne computer in full: @name /status"));
+    out.join("\n")
+}
+
+async fn node_status(st: &AppState, name: &str, ru: bool) -> String {
+    let name = if THIS.contains(&name.to_lowercase().as_str()) {
+        let local = std::fs::read_to_string("/etc/hostname").unwrap_or_default().trim().to_string();
+        let rows = st.db.lock().unwrap().list().unwrap_or_default();
+        rows.iter().find(|n| n.name.eq_ignore_ascii_case(&local)).or_else(|| rows.iter().find(|n| n.control_actual)).map(|n| n.name.clone()).unwrap_or(local)
+    } else {
+        resolve_node(st, name)
+    };
+    let rows = st.db.lock().unwrap().list().unwrap_or_default();
+    let Some(n) = rows.iter().find(|n| n.name.eq_ignore_ascii_case(&name) && n.status != NodeStatus::Retired) else {
+        return if ru {
+            format!("⚠️ Нет компьютера «{name}». Список: /nodes")
+        } else {
+            format!("⚠️ No computer \"{name}\". List: /nodes")
+        };
+    };
+    let apps = st.all_apps();
+    let statuses = st.kube.app_statuses(&apps).await.unwrap_or_default();
+    let windows = crate::sessions::list(st).await;
+    node_lines(st, n, &statuses, &windows, ru, true)
+}
+
+/// One computer: state, system, resources, what runs on it; `full` adds disks, network, USB, GPU.
+fn node_lines(
+    st: &AppState,
+    n: &crate::db::NodeRow,
+    statuses: &[crate::orchestrator::AppStatus],
+    windows: &[crate::sessions::Session],
+    ru: bool,
+    full: bool,
+) -> String {
+    let say = |r: &str, e: &str| if ru { r.to_string() } else { e.to_string() };
+    let label = st.settings.read().unwrap().node_labels.get(&n.node_id).cloned();
+    let shown = match &label {
+        Some(l) => format!("@{l} ({})", n.name),
+        None => format!("@{}", n.name),
+    };
+    let (icon, word) = match (n.status, n.asleep) {
+        (_, true) => ("💤", say("спит", "asleep")),
+        (NodeStatus::Active, _) => ("✅", say("работает", "up")),
+        (NodeStatus::Pending, _) => ("⏳", say("ждёт одобрения", "waiting for approval")),
+        (NodeStatus::Approved, _) => ("🔄", say("подключается", "joining")),
+        (NodeStatus::Offline, _) => ("🔴", say("без связи", "offline")),
+        (NodeStatus::Retired, _) => ("⚫", String::new()),
+    };
+    let p = &n.passport;
+    let role = if n.control_actual { say(" · главный", " · control") } else { String::new() };
+    let kind = match (&n.host, &p.vm_backend) {
+        (Some(_), _) => say(" · личный компьютер", " · personal computer"),
+        (_, Some(v)) if !v.is_empty() => format!(" · {} {v}", say("виртуалка", "VM")),
+        _ => String::new(),
+    };
+    let os = format!("{} {}", p.os, p.os_version).trim().to_string();
+    let hw = format!("{} {}", p.vendor, p.model).trim().to_string();
+    let live = st.live.lock().unwrap().get(&n.node_id).copied();
+    let disk = live
+        .and_then(|l| l.0)
+        .map(|d| format!("{} {}/{} {} ({}%)", say("диск", "disk"), (d.total_mb - d.free_mb) / 1024, d.total_mb / 1024, say("ГБ", "GB"), d.used_percent()))
+        .unwrap_or_else(|| format!("{} {} {}", say("диск", "disk"), p.disk_total_gb(), say("ГБ", "GB")));
+    let mem = match n.mem_available_mb {
+        Some(free) => format!("RAM {:.1}/{} {}", (p.ram_mb.saturating_sub(free)) as f64 / 1024.0, p.ram_gb(), say("ГБ занято", "GB used")),
+        None => format!("RAM {} {}", p.ram_gb(), say("ГБ", "GB")),
+    };
+    let load = n.load1.map(|l| format!(" · load {l:.1}")).unwrap_or_default();
+    let temp = n.temp_c.map(|c| format!(" · {c:.0}°C")).unwrap_or_default();
+    let bat = battery_text(st, &n.node_id, ru);
+    let mut out = vec![
+        format!("{icon} {shown} — {word}{role}{kind} · {}", ago(n.last_seen, ru)),
+        format!("   🧠 {} · {} {} · {}", if os.is_empty() { "?".into() } else { os }, p.cpu_threads, say("потоков", "threads"), p.cpu_model.trim()),
+        format!("   📊 {} · {}{load}{temp}{bat}", mem.trim(), disk),
+    ];
+    if full && !hw.is_empty() {
+        out.push(format!("   🏷 {hw}"));
+    }
+    let here: Vec<String> = statuses
+        .iter()
+        .filter(|x| x.installed && x.node.as_deref().is_some_and(|z| z.eq_ignore_ascii_case(&n.name)))
+        .map(|x| format!("{}{}", x.app.name, if x.ready { "" } else { " ⏳" }))
+        .collect();
+    out.push(format!("   📦 {}: {}", say("приложения", "apps"), if here.is_empty() { say("нет", "none") } else { here.join(", ") }));
+    let is_local = n.control_actual;
+    let wins: Vec<String> =
+        windows.iter().filter(|w| w.node.eq_ignore_ascii_case(&n.name) || (w.node.is_empty() && is_local)).map(|w| format!("{} ({})", w.title, w.id)).collect();
+    if !wins.is_empty() {
+        out.push(format!("   🪟 {}: {}", say("окна", "windows"), wins.join(", ")));
+    }
+    if !p.rustdesk_id.is_empty() {
+        out.push(format!("   🖥 RustDesk ID: {}", p.rustdesk_id));
+    }
+    if full {
+        if !p.disks.is_empty() {
+            out.push(format!(
+                "   💽 {}: {}",
+                say("диски", "disks"),
+                p.disks
+                    .iter()
+                    .map(|d| format!("{} {} {}{}", d.name, d.size_gb, say("ГБ", "GB"), if d.rotational { " HDD" } else { " SSD" }))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        let ip = n.last_ip.clone().or_else(|| n.address.clone()).unwrap_or_default();
+        if !ip.is_empty() || !p.nics.is_empty() {
+            out.push(format!("   🌐 {} {ip} · {}", say("адрес", "address"), p.nics.iter().map(|c| c.name.clone()).collect::<Vec<_>>().join(", ")));
+        }
+        if !p.gpus.is_empty() {
+            out.push(format!("   🎮 GPU: {}", p.gpus.join(", ")));
+        }
+        if !p.usb.is_empty() {
+            out.push(format!("   🔌 USB: {}", p.usb.iter().map(|u| u.name.clone()).collect::<Vec<_>>().join(", ")));
+        }
+        out.push(format!(
+            "   {} @{} /help · {} @{} df -h",
+            say("Команды:", "Commands:"),
+            label.as_deref().unwrap_or(&n.name),
+            say("например", "e.g."),
+            label.as_deref().unwrap_or(&n.name)
+        ));
+    }
+    out.join("\n")
 }
 
 fn nodes(st: &AppState, ru: bool) -> String {

@@ -126,7 +126,7 @@ irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm
 ## Как устроено
 
 ```
-                    домашний роутер ── интернет (вход VPN: UDP 51820)
+                    домашний роутер ── интернет (вход VPN: UDP 51830)
                           │
             ┌─────────────┴──────────────┐
             │  главный узел (узлы)        │  pf-registry: панель, API, оркестратор, мозг,

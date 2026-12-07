@@ -12,6 +12,15 @@ REL=${PF_RELEASE:-https://github.com/sergmudrea/PentaFrame/releases/download/lat
 SRC=${PF_SOURCE:-https://github.com/sergmudrea/PentaFrame/archive/refs/heads/main.tar.gz}
 STATE=/var/lib/pf-update
 mkdir -p "$STATE"
+# The VPN entrance used to listen on UDP 51820, the port of the farm's own network (flannel,
+# WireGuard): both broke ("flannel-wg: Could not create IPv4 socket", no app started).
+W=/etc/wireguard/pf-remote.wg
+if [ -f "$W" ] && grep -q '^ListenPort = 51820$' "$W"; then
+  sed -i 's/^ListenPort = 51820$/ListenPort = 51830/' "$W"
+  [ -f /etc/pf/remote.nft ] && sed -i 's/udp dport 51820 accept/udp dport 51830 accept/' /etc/pf/remote.nft
+  systemctl try-restart wg-quick@pf-remote 2>/dev/null || true
+  echo "[$(date -u +%FT%TZ)] VPN entrance moved from UDP 51820 to 51830 (51820 is the farm's own network)"
+fi
 FORCE=no; [ -e /var/lib/pf-registry/update-request ] && FORCE=yes
 rm -f /var/lib/pf-registry/update-request
 if [ "$FORCE" = no ] && [ "${1:-}" != now ] && { [ -e /var/lib/pf-registry/no-auto-update ] || [ -e /etc/pf/no-auto-update ]; }; then

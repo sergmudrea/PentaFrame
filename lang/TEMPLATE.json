@@ -3614,9 +3614,9 @@
       "where": "panel"
     },
     {
-      "en": "Off. Switch it on and the farm sets up the WireGuard entrance; then forward UDP port 51820 on the router.",
-      "key": "Выключен. Включите — ферма сама настроит вход WireGuard; останется пробросить UDP-порт 51820 на роутере.",
-      "ru": "Выключен. Включите — ферма сама настроит вход WireGuard; останется пробросить UDP-порт 51820 на роутере.",
+      "en": "Off. Switch it on and the farm sets up the WireGuard entrance; then forward UDP port 51830 on the router.",
+      "key": "Выключен. Включите — ферма сама настроит вход WireGuard; останется пробросить UDP-порт 51830 на роутере.",
+      "ru": "Выключен. Включите — ферма сама настроит вход WireGuard; останется пробросить UDP-порт 51830 на роутере.",
       "text": "",
       "where": "panel"
     },
@@ -8227,6 +8227,13 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "⚠️ No computer \"{1}\". List: /nodes",
+      "key": "⚠️ No computer \"{1}\". List: /nodes",
+      "ru": "⚠️ Нет компьютера «{1}». Список: /nodes",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "This computer has no farm.",
       "key": "This computer has no farm.",
       "ru": "Это компьютер без фермы.",
@@ -9399,6 +9406,125 @@
       "en": "Give a model so it starts working: /ai name key model.",
       "key": "Give a model so it starts working: /ai name key model.",
       "ru": "Укажи модель, чтобы он начал работать: /ai имя ключ модель.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Apps",
+      "key": "Apps",
+      "ru": "Приложения",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "none (/apps)",
+      "key": "none (/apps)",
+      "ru": "нет (/apps)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Computations",
+      "key": "Computations",
+      "ru": "Вычисления",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Program windows",
+      "key": "Program windows",
+      "ru": "Окна программ",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "farm via outside VPN",
+      "key": "farm via outside VPN",
+      "ru": "ферма через внешний VPN",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "pentest point only",
+      "key": "pentest point only",
+      "ru": "только пентест-точка",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "device search",
+      "key": "device search",
+      "ru": "поиск устройств",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "External devices",
+      "key": "External devices",
+      "ru": "Внешние устройства",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "One computer in full: @name /status",
+      "key": "One computer in full: @name /status",
+      "ru": "Подробно по компьютеру: @имя /status",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "· personal computer",
+      "key": "· personal computer",
+      "ru": "· личный компьютер",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "VM",
+      "key": "VM",
+      "ru": "виртуалка",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "GB used",
+      "key": "GB used",
+      "ru": "ГБ занято",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "apps",
+      "key": "apps",
+      "ru": "приложения",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "windows",
+      "key": "windows",
+      "ru": "окна",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "disks",
+      "key": "disks",
+      "ru": "диски",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Commands:",
+      "key": "Commands:",
+      "ru": "Команды:",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "e.g.",
+      "key": "e.g.",
+      "ru": "например",
       "text": "",
       "where": "tgcmd.rs"
     },

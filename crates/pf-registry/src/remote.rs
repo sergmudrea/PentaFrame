@@ -39,7 +39,7 @@ fn default_prefix() -> String {
     "10.78.0".into()
 }
 fn default_port() -> u16 {
-    51820
+    51830
 }
 fn default_routes() -> Vec<String> {
     vec!["10.77.0.0/24".into()]
@@ -93,7 +93,7 @@ pub fn valid_name(n: &str) -> bool {
     !n.is_empty() && n.len() <= 32 && n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-/// "home.example.org:51820" or "203.0.113.7:51820".
+/// "home.example.org:51830" or "203.0.113.7:51830".
 pub fn valid_endpoint(e: &str) -> bool {
     let Some((host, port)) = e.rsplit_once(':') else {
         return false;
@@ -253,19 +253,19 @@ mod tests {
         let c = cfg();
         let peers = vec![VpnPeer { name: "phone".into(), public_key: "PUB=".into(), ip: "10.78.0.2".into(), created_at: 0 }];
         let s = server_conf(&c, "PRIV=\n", &peers);
-        assert!(s.contains("PrivateKey = PRIV=\nListenPort = 51820"));
+        assert!(s.contains("PrivateKey = PRIV=\nListenPort = 51830"));
         assert!(s.contains("PublicKey = PUB=\nAllowedIPs = 10.78.0.2/32"));
         assert_eq!(next_ip(&c, &peers).as_deref(), Some("10.78.0.3"));
-        let cl = client_conf(&c, "home.example.org:51820", "SRV=", "CLI=", "10.78.0.3");
-        assert!(cl.contains("Endpoint = home.example.org:51820"));
+        let cl = client_conf(&c, "home.example.org:51830", "SRV=", "CLI=", "10.78.0.3");
+        assert!(cl.contains("Endpoint = home.example.org:51830"));
         assert!(cl.contains("AllowedIPs = 10.78.0.0/24, 10.77.0.0/24"));
         assert!(qr_svg(&cl).unwrap().starts_with("<?xml"));
     }
 
     #[test]
     fn validation() {
-        assert!(valid_endpoint("home.example.org:51820"));
-        assert!(valid_endpoint("203.0.113.7:51820"));
+        assert!(valid_endpoint("home.example.org:51830"));
+        assert!(valid_endpoint("203.0.113.7:51830"));
         assert!(!valid_endpoint("evil\nEndpoint = x:1"));
         assert!(!valid_endpoint("host"));
         assert!(valid_email("me@example.org"));
