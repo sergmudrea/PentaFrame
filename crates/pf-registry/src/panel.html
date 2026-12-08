@@ -222,7 +222,7 @@
   .diskwarn input[type=range] { width: min(100%, 360px); vertical-align: middle; }
   .feed .in { align-self: flex-end; background: var(--act-soft); border-radius: 10px; padding: 6px 10px; font-family: var(--mono); font-size: 12.5px; max-width: 85%; white-space: pre-wrap; }
   .feed .out { background: #0f1418; color: #d6e2ea; border-radius: 8px; padding: 8px 12px; font: 12.5px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; max-width: 100%; }
-  .feed .out.live { border-left: 3px solid var(--act); max-height: 420px; overflow-y: auto; }
+  .feed .out.live { border-left: 3px solid var(--act); max-height: 420px; overflow-y: auto; flex-shrink: 0; }
   .feed .out.live .lh { display: block; font-weight: 600; margin-bottom: 6px; color: #fff; }
   .feed .out.ai { background: var(--surface); color: var(--ink); font-family: inherit; font-size: 14px; border: 1px solid var(--line); }
   .feed .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

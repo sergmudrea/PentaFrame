@@ -144,7 +144,9 @@ run() {
     want=$(awk -v a="$asset" '$2==a || $2=="*"a {print $1}' "$T/SUMS")
     [ -n "$want" ] || { echo "$asset: not in the release"; continue; }
     if [ "$(sha256sum "$dest" | cut -d' ' -f1)" = "$want" ]; then echo "$prog: up to date"; continue; fi
+    echo "$asset: downloading…"; t0=$(date +%s)
     curl -fsSL --connect-timeout 10 --retry 2 --max-time 600 -o "$T/$asset" "$REL/$asset" || { echo "$asset: download failed"; return 1; }
+    echo "$asset: $(( $(stat -c %s "$T/$asset") / 1048576 )) MB in $(( $(date +%s) - t0 )) s"
     [ "$(sha256sum "$T/$asset" | cut -d' ' -f1)" = "$want" ] || { echo "$asset: checksum mismatch, NOT installed"; return 1; }
     cp -p "$dest" "$dest.prev"
     install -m 755 "$T/$asset" "$dest.new" && mv -f "$dest.new" "$dest"
