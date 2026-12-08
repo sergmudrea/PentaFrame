@@ -13,7 +13,7 @@ Found a hole? Write to the author privately (GitHub: open a *private* security a
 | Panel (`https://…:7700`) | the owner (admin token + 2FA code), accounts (password + 2FA), company accounts (SSO) — all but the owner only with an invitation token | TLS from the farm's own CA or Let's Encrypt; 5 wrong sign-ins → 60 s pause; each 2FA code works once; sessions expire |
 | Roles | admin / operator (optionally some computers only) / viewer | one gate in front of every call (`accounts::guard`); owner-only: 2FA settings, the hidden log, the backup key |
 | Telegram bot | the owner's paired chats, members invited with a token, family profiles | 8-digit pairing code; 5 wrong codes lock a chat for an hour, 20 from anywhere change the code and pause pairing; dangerous actions need a fresh 2FA code |
-| Other farms | a farm holding a token this farm made, at the level in it | pinned CA fingerprint; the level checked here on every call; another farm never hops on to this farm's own links |
+| Other farms | a farm holding a token this farm made, at the level in it | pinned CA fingerprint; the level checked here on every call; another farm goes on to this farm's own links only if the owner allows it (admin-level farms: none / look only / full), never more than 3 farms in a row |
 | Passwords (vault) | each person their own | encrypted in the browser (PBKDF2 600k → AES-256-GCM); the farm holds ciphertext only; showing needs a fresh 2FA code |
 | SSH on farm computers | the owner's key | plus the farm's 2FA code |
 | Updates | the release signed with the project key | `SHA256SUMS` signed (Ed25519); nothing unsigned once a signed release was seen; a version that does not come up is rolled back |

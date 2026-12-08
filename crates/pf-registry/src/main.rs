@@ -1542,6 +1542,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/update", get(get_update).post(post_update))
         .route("/api/v1/history", get(audit::api))
         .route("/api/v1/forensic", get(forensic::api))
+        .route("/api/v1/farm-guests/{name}/onward", axum::routing::put(farms::set_onward))
         .route("/api/v1/backup", get(backup::get).put(backup::set))
         .route("/api/v1/backup/run", post(backup::run_now))
         .route("/api/v1/backup/snapshots", get(backup::snapshots))

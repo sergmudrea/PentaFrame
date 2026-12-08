@@ -1444,6 +1444,41 @@
       "where": "panel"
     },
     {
+      "en": "May this farm go on, to the farms this one is connected to",
+      "key": "Может ли эта ферма идти дальше — к фермам, подключённым к этой",
+      "ru": "Может ли эта ферма идти дальше — к фермам, подключённым к этой",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Access to other farms",
+      "key": "Доступ к другим фермам",
+      "ru": "Доступ к другим фермам",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "no access to other farms",
+      "key": "без доступа к другим фермам",
+      "ru": "без доступа к другим фермам",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "limited: look only",
+      "key": "ограниченный: только смотреть",
+      "ru": "ограниченный: только смотреть",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "full access to other farms",
+      "key": "полный доступ к другим фермам",
+      "ru": "полный доступ к другим фермам",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Backups",
       "key": "Резервные копии",
       "ru": "Резервные копии",
@@ -8794,6 +8829,27 @@
       "where": "panel-message"
     },
     {
+      "en": "another farm cannot go on to the farms this one is connected to (only an admin-level farm, if the owner allows it)",
+      "key": "another farm cannot go on to the farms this one is connected to (only an admin-level farm, if the owner allows it)",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "another farm may only look at the farms this one is connected to (the owner's setting: limited)",
+      "key": "another farm may only look at the farms this one is connected to (the owner's setting: limited)",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "another farm cannot go on to the farms this one is connected to (the owner's setting: no access)",
+      "key": "another farm cannot go on to the farms this one is connected to (the owner's setting: no access)",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
       "en": "only the owner",
       "key": "only the owner",
       "ru": "",
@@ -8887,13 +8943,6 @@
     {
       "en": "the session ended: sign in again",
       "key": "the session ended: sign in again",
-      "ru": "",
-      "text": "",
-      "where": "accounts.rs"
-    },
-    {
-      "en": "another farm cannot go on to the farms this one is connected to",
-      "key": "another farm cannot go on to the farms this one is connected to",
       "ru": "",
       "text": "",
       "where": "accounts.rs"
@@ -9830,6 +9879,13 @@
       "where": "farms.rs"
     },
     {
+      "en": "too many farms in a row",
+      "key": "too many farms in a row",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
       "en": "too large",
       "key": "too large",
       "ru": "",
@@ -9839,6 +9895,27 @@
     {
       "en": "{1} does not answer: {2}",
       "key": "{1} does not answer: {2}",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "none, limited or full",
+      "key": "none, limited or full",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "no such farm here",
+      "key": "no such farm here",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "only a farm with the admin level can be let further",
+      "key": "only a farm with the admin level can be let further",
       "ru": "",
       "text": "",
       "where": "farms.rs"

@@ -36,12 +36,33 @@ pub struct Account {
     /// invitation and their own password), "sso" (the company's accounts, no password here).
     #[serde(default)]
     pub kind: String,
+    /// Another farm with the admin level: may it go on from here to the farms this one is
+    /// connected to? "" none (default), "limited" look only, "full" as this farm's owner may.
+    /// Set by the owner only.
+    #[serde(default)]
+    pub onward: String,
+}
+
+pub const ONWARD: &[&str] = &["", "limited", "full"];
+
+/// What another farm may do on with this farm's own links: the owner's setting, and only
+/// for a farm at the admin level. (allowed, reason)
+pub fn onward_allowed(acct: &Account, method: &str) -> Result<(), &'static str> {
+    if acct.role != "admin" {
+        return Err("another farm cannot go on to the farms this one is connected to (only an admin-level farm, if the owner allows it)");
+    }
+    match acct.onward.as_str() {
+        "full" => Ok(()),
+        "limited" if method == "GET" || method == "HEAD" => Ok(()),
+        "limited" => Err("another farm may only look at the farms this one is connected to (the owner's setting: limited)"),
+        _ => Err("another farm cannot go on to the farms this one is connected to (the owner's setting: no access)"),
+    }
 }
 
 pub const ROLES: &[&str] = &["admin", "operator", "viewer"];
 
 /// Only the owner (the admin token): their own 2FA.
-const OWNER_ONLY: &[&str] = &["/api/v1/auth/2fa", "/api/v1/forensic", "/api/v1/backup/key"];
+const OWNER_ONLY: &[&str] = &["/api/v1/auth/2fa", "/api/v1/forensic", "/api/v1/backup/key", "/api/v1/farm-guests"];
 /// Access and settings of the farm: the owner and admins.
 const ADMIN_ONLY: &[&str] = &[
     "/api/v1/accounts",
@@ -364,9 +385,12 @@ pub async fn guard(axum::extract::State(st): axum::extract::State<Shared>, req: 
     };
     // Another farm, whatever its level, works on this farm only: it never reaches the farms this
     // one is connected to (with this farm's keys) and never connects new ones.
+    // The owner decides per admin-level farm: no access, look only, or full (onward_allowed).
     if acct.kind == "farm" && (path.starts_with("/api/v1/peer/") || path.starts_with("/api/v1/farms")) {
-        tracing::warn!(user = %acct.name, %path, "refused: another farm cannot go on to further farms");
-        return AppError(StatusCode::FORBIDDEN, "another farm cannot go on to the farms this one is connected to".into()).into_response();
+        if let Err(why) = onward_allowed(&acct, &method) {
+            tracing::warn!(user = %acct.name, %path, "refused: {why}");
+            return AppError(StatusCode::FORBIDDEN, why.into()).into_response();
+        }
     }
     if let Err(why) = allowed(&acct.role, &acct.nodes, &method, &path, &bytes, &node_ok) {
         tracing::warn!(user = %acct.name, %method, %path, "refused: {why}");

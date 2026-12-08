@@ -19,9 +19,13 @@ pub struct Req {
     /// Who asks (set here, not by the caller): "panel" or "panel:<account>".
     #[serde(skip)]
     origin: String,
-    /// The caller may act on other farms (owner or an admin account).
+    /// How far the caller may go to other farms: "full" (the owner, admin people, an admin-level
+    /// farm the owner let through), "limited" (look only), "" (not at all).
     #[serde(skip)]
-    admin: bool,
+    onward: String,
+    /// Farms this line has already passed through.
+    #[serde(skip)]
+    hops: u32,
 }
 
 #[derive(serde::Serialize, Default)]
@@ -80,13 +84,44 @@ fn chat_command(st: &AppState, origin: &str, text: &str, ru: bool) -> Option<Out
 }
 
 /// "@office@pc1 df -h", "@office покажи диски" or a button of that farm: its console answers.
-async fn to_farm(st: &AppState, l: &farms::FarmLink, text: &str, button: &str, lang: &str, admin: bool) -> Out {
-    if !admin {
-        return Out { text: "⛔ other farms: only the owner or an admin".into(), ..Default::default() };
-    }
+async fn to_farm(st: &AppState, l: &farms::FarmLink, text: &str, button: &str, lang: &str, onward: &str, hops: u32) -> Out {
     let line = if text.is_empty() && button.is_empty() { "/status" } else { text };
-    let a = farms::send(st, l, line, button, lang, false).await;
+    match onward {
+        "full" => {}
+        "limited" if look_only(line, button) => {}
+        "limited" => return Out { text: "⛔ other farms: look only (the owner's setting for this farm)".into(), ..Default::default() },
+        _ => return Out { text: "⛔ other farms: only the owner or an admin".into(), ..Default::default() },
+    }
+    let a = farms::send(st, l, line, button, lang, false, hops).await;
     Out { text: a.text, keyboard: a.keyboard, task: a.task, open: None, farm: Some(serde_json::json!({"name": l.name, "role": l.role})) }
+}
+
+/// A line that only shows something: a computer's help, /status, /apps…; no programs, no AI.
+fn look_only(line: &str, button: &str) -> bool {
+    if !button.is_empty() {
+        return button.strip_prefix("m:").is_some_and(|c| crate::invites::VIEW_CMDS.contains(&c));
+    }
+    match tgcmd::route(line) {
+        tgcmd::Route::NodeHelp(_) => true,
+        tgcmd::Route::Farm(c) => {
+            let w = c.trim_start_matches('/').split_whitespace().next().unwrap_or("").to_lowercase();
+            crate::invites::VIEW_CMDS.contains(&w.as_str())
+        }
+        _ => false,
+    }
+}
+
+/// How far this caller may go on to other farms (see `Req::onward`).
+fn onward_of(st: &AppState, headers: &HeaderMap) -> String {
+    match accounts::who(st, headers) {
+        Some((n, _)) if n.starts_with("farm:") => bearer(headers)
+            .and_then(|t| accounts::session_user(st, t))
+            .filter(|a| accounts::onward_allowed(a, "POST").is_ok() || accounts::onward_allowed(a, "GET").is_ok())
+            .map(|a| a.onward)
+            .unwrap_or_default(),
+        Some((_, role)) if role == "admin" => "full".into(),
+        _ => String::new(),
+    }
 }
 
 /// Every line and every answer goes to the admin's history.
@@ -104,7 +139,8 @@ pub async fn run(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<Req
     let mut r = r;
     r.origin = chats::origin_of(&st, &headers);
     // Other farms: the owner and admin people, never another farm (no hops through this one).
-    r.admin = accounts::is_admin(&st, &headers) && !matches!(accounts::who(&st, &headers), Some((n, _)) if n.starts_with("farm:"));
+    r.onward = onward_of(&st, &headers);
+    r.hops = farms::hops_of(&headers);
     let mut res = run_inner(st.clone(), r).await;
     // Another language (a pack): the farm answered in English; translate the answer.
     if let Ok(Json(o)) = &mut res {
@@ -128,7 +164,7 @@ async fn run_inner(st: Shared, r: Req) -> ApiResult<Out> {
     if let Some((farm, b)) = farms::button_of(&r.button) {
         let l = st.settings.read().unwrap().links.iter().find(|l| l.name == farm).cloned();
         return Ok(Json(match l {
-            Some(l) => to_farm(&st, &l, "", b, &r.lang, r.admin).await,
+            Some(l) => to_farm(&st, &l, "", b, &r.lang, &r.onward, r.hops).await,
             None => Out { text: format!("⚠️ no farm {farm}"), ..Default::default() },
         }));
     }
@@ -163,7 +199,7 @@ async fn run_inner(st: Shared, r: Req) -> ApiResult<Out> {
     }
     // "@office@pc1 df -h": a computer of another farm; "@office …": that farm decides.
     if let Some((l, line)) = farms::addressed(&st, text) {
-        return Ok(Json(to_farm(&st, &l, &line, "", &r.lang, r.admin).await));
+        return Ok(Json(to_farm(&st, &l, &line, "", &r.lang, &r.onward, r.hops).await));
     }
     // A step-by-step setup takes the next line as its answer.
     if !text.starts_with('/') {

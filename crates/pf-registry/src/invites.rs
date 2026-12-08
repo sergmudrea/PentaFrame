@@ -390,6 +390,7 @@ pub async fn confirm(State(st): State<Shared>, Json(r): Json<ConfirmReq>) -> Api
         since: now(),
         last_login: now(),
         kind: "password".into(),
+        onward: String::new(),
     });
     st.save_settings(s)?;
     let (session, expires_at) = accounts::open_session(&email);

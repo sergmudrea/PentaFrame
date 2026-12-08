@@ -277,7 +277,7 @@ pub async fn list(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<ser
         .accounts
         .iter()
         .filter(|a| a.kind == "farm")
-        .map(|a| serde_json::json!({ "name": a.name, "role": a.role, "last_login": a.last_login }))
+        .map(|a| serde_json::json!({ "name": a.name, "role": a.role, "last_login": a.last_login, "onward": a.onward }))
         .collect();
     Ok(Json(serde_json::json!({ "farms": out, "guests": guests, "me": own_name(&st), "ca": ca_fingerprint(&st) })))
 }
@@ -348,15 +348,20 @@ pub async fn rename_self(State(st): State<Shared>, headers: HeaderMap, Json(r): 
 pub async fn proxy(State(st): State<Shared>, Path((name, rest)): Path<(String, String)>, headers: HeaderMap, req: Request) -> Result<Response, AppError> {
     require_admin(&st, &headers)?;
     let l = st.settings.read().unwrap().links.iter().find(|l| l.name == name).cloned().ok_or_else(|| err(StatusCode::NOT_FOUND, "no such farm"))?;
-    if rest.starts_with("peer/") || rest.starts_with("farms") || rest.contains("..") {
+    if rest.contains("..") {
         return Err(err(StatusCode::BAD_REQUEST, "not through another farm"));
+    }
+    // Through farm after farm (where each owner allows it): never in a circle, at most 3 hops.
+    let hops = hops_of(&headers);
+    if hops >= MAX_HOPS {
+        return Err(err(StatusCode::LOOP_DETECTED, "too many farms in a row"));
     }
     let q = req.uri().query().map(|q| format!("?{q}")).unwrap_or_default();
     let method = req.method().clone();
     let ctype = req.headers().get(axum::http::header::CONTENT_TYPE).cloned();
     let body = axum::body::to_bytes(req.into_body(), 8 << 20).await.map_err(|_| err(StatusCode::PAYLOAD_TOO_LARGE, "too large"))?;
     let c = client(&l.ca_pem).map_err(|e| AppError(StatusCode::BAD_GATEWAY, e.to_string()))?;
-    let mut rq = c.request(method, format!("{}/api/v1/{rest}{q}", l.url)).bearer_auth(&l.key).body(body);
+    let mut rq = c.request(method, format!("{}/api/v1/{rest}{q}", l.url)).bearer_auth(&l.key).header(HOPS, (hops + 1).to_string()).body(body);
     if let Some(ct) = ctype {
         rq = rq.header(axum::http::header::CONTENT_TYPE, ct);
     }
@@ -375,6 +380,36 @@ pub async fn proxy(State(st): State<Shared>, Path((name, rest)): Path<(String, S
         resp = resp.header(axum::http::header::CONTENT_DISPOSITION, cd);
     }
     Ok(resp.body(axum::body::Body::from(bytes)).unwrap_or_default())
+}
+
+/// How many farms a call has already passed through.
+pub const HOPS: &str = "x-pf-hops";
+const MAX_HOPS: u32 = 3;
+
+pub fn hops_of(headers: &HeaderMap) -> u32 {
+    headers.get(HOPS).and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0)
+}
+
+#[derive(Deserialize)]
+pub struct OnwardReq {
+    onward: String,
+}
+
+/// PUT /api/v1/farm-guests/{name}/onward: the owner sets how far an admin-level farm may go on.
+pub async fn set_onward(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap, Json(r): Json<OnwardReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let v = if r.onward == "none" { String::new() } else { r.onward };
+    if !accounts::ONWARD.contains(&v.as_str()) {
+        return Err(err(StatusCode::BAD_REQUEST, "none, limited or full"));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    let a = s.accounts.iter_mut().find(|a| a.name == name && a.kind == "farm").ok_or_else(|| err(StatusCode::NOT_FOUND, "no such farm here"))?;
+    if a.role != "admin" && !v.is_empty() {
+        return Err(err(StatusCode::CONFLICT, "only a farm with the admin level can be let further"));
+    }
+    a.onward = v;
+    st.save_settings(s).map_err(|e| AppError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// The AI's farm_task can use connected farms too.
@@ -460,7 +495,10 @@ fn header(l: &FarmLink) -> String {
 }
 
 /// A line or a pressed button for that farm's chat; it answers as its own console does.
-pub async fn send(st: &AppState, l: &FarmLink, text: &str, button: &str, lang: &str, telegram: bool) -> Answer {
+pub async fn send(st: &AppState, l: &FarmLink, text: &str, button: &str, lang: &str, telegram: bool, hops: u32) -> Answer {
+    if hops >= MAX_HOPS {
+        return Answer { text: format!("{}\n⚠️ too many farms in a row", header(l)), ..Default::default() };
+    }
     let wait = st.cfg.brain.command_timeout_secs + 90;
     let r = async {
         let c = client(&l.ca_pem).map_err(|e| e.to_string())?;
@@ -468,6 +506,7 @@ pub async fn send(st: &AppState, l: &FarmLink, text: &str, button: &str, lang: &
             .post(format!("{}/api/v1/console", l.url))
             .timeout(std::time::Duration::from_secs(wait))
             .bearer_auth(&l.key)
+            .header(HOPS, (hops + 1).to_string())
             .json(&serde_json::json!({ "text": text, "button": button, "lang": lang }))
             .send()
             .await

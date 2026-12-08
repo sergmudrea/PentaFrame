@@ -2082,7 +2082,7 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
         Danger::Peer { farm, text, button } => {
             let l = st.settings.read().unwrap().links.iter().find(|l| l.name == farm).cloned();
             match l {
-                Some(l) => crate::farms::send(st, &l, &text, &button, if ru { "ru" } else { "en" }, true).await.text,
+                Some(l) => crate::farms::send(st, &l, &text, &button, if ru { "ru" } else { "en" }, true, 0).await.text,
                 None => format!("⚠️ no farm {farm}"),
             }
         }

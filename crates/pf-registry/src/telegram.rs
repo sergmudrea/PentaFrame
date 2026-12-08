@@ -512,7 +512,7 @@ async fn to_farm(st: &Shared, t: &settings::Telegram, chat: i64, ru: bool, l: cr
     }
     let (st, t) = (st.clone(), t.clone());
     tokio::spawn(async move {
-        let a = crate::farms::send(&st, &l, &line, &button, if ru { "ru" } else { "en" }, true).await;
+        let a = crate::farms::send(&st, &l, &line, &button, if ru { "ru" } else { "en" }, true, 0).await;
         send_kb(&st, &t, chat, &a.text, a.keyboard).await;
         if let Some(id) = a.task {
             let a = crate::farms::wait_task(&st, &l, &id, ru, true).await;

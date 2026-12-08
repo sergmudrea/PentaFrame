@@ -1,5 +1,20 @@
 [
  {
+  "en": "another farm cannot go on to the farms this one is connected to (only an admin-level farm, if the owner allows it)",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "another farm may only look at the farms this one is connected to (the owner's setting: limited)",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "another farm cannot go on to the farms this one is connected to (the owner's setting: no access)",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
   "en": "only the owner",
   "ru": "",
   "where": "accounts.rs"
@@ -66,11 +81,6 @@
  },
  {
   "en": "the session ended: sign in again",
-  "ru": "",
-  "where": "accounts.rs"
- },
- {
-  "en": "another farm cannot go on to the farms this one is connected to",
   "ru": "",
   "where": "accounts.rs"
  },
@@ -740,12 +750,32 @@
   "where": "farms.rs"
  },
  {
+  "en": "too many farms in a row",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
   "en": "too large",
   "ru": "",
   "where": "farms.rs"
  },
  {
   "en": "{1} does not answer: {2}",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "none, limited or full",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "no such farm here",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "only a farm with the admin level can be let further",
   "ru": "",
   "where": "farms.rs"
  },
