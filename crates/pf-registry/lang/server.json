@@ -1605,6 +1605,21 @@
   "where": "shares.rs"
  },
  {
+  "en": "could not start the link on {1}: {2}",
+  "ru": "",
+  "where": "shares.rs"
+ },
+ {
+  "en": "the tunnel on that computer did not come up (does it reach the internet?)",
+  "ru": "",
+  "where": "shares.rs"
+ },
+ {
+  "en": "this file is on another computer or the NAS: its link goes through the internet only",
+  "ru": "",
+  "where": "shares.rs"
+ },
+ {
   "en": "no such link",
   "ru": "",
   "where": "shares.rs"

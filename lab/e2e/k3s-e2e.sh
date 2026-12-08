@@ -44,7 +44,7 @@ login() { # port -> session, with token + TOTP (second factor)
   curl -s -X POST -H "$J" -d "{\"token\":\"$TOKEN\",\"code\":\"$(python3 lab/e2e/totp.py $SEC $2)\"}" \
     https://127.0.0.1:$1/api/v1/login | python3 -c 'import sys,json;print(json.load(sys.stdin)["session"])'
 }
-$B/pf-registry -c "$W/a.toml" --id reg-a --advertise-url https://127.0.0.1:7701 > "$W/a.log" 2>&1 & echo $! > "$W/a.pid"
+PF_SHARE_VIA_POD=1 $B/pf-registry -c "$W/a.toml" --id reg-a --advertise-url https://127.0.0.1:7701 > "$W/a.log" 2>&1 & echo $! > "$W/a.pid"
 sleep 4
 $B/pf-registry -c "$W/b.toml" --id reg-b --advertise-url https://127.0.0.1:7702 > "$W/b.log" 2>&1 & echo $! > "$W/b.pid"
 sleep 6
@@ -109,6 +109,27 @@ curl -sf -X POST -H "$A" https://127.0.0.1:7701/api/v1/apps/monitor/update | gre
 kubectl -n pf-apps get deploy monitor -o jsonpath='{.spec.template.spec.containers[0].imagePullPolicy}' | grep -q Always || fail "the update pulls the image again"
 kubectl -n pf-apps rollout status deploy/monitor --timeout=240s
 pass "app updated (a fresh pull, a restart, the data stays)"
+
+echo "== 3b. a download link served from the computer that has the data (a share pod with its own tunnel)"
+sudo sh -c "echo 'from the node' > $W/data/monitor/share-test.txt"
+R=$(curl -s -X POST -H "$A" -H "$J" -d '{"path":"monitor/share-test.txt","minutes":5}' https://127.0.0.1:7701/api/v1/shares)
+if echo "$R" | grep -q '"url"'; then
+  URL=$(echo "$R" | python3 -c 'import sys,json;print(json.load(sys.stdin)["url"])'); SID=$(echo "$R" | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
+  echo "  $URL"
+  case "$URL" in https://*.trycloudflare.com/s/*) ;; *) fail "a public tunnel address: $URL";; esac
+  kubectl -n pf-apps get pod "pf-share-$SID" -o jsonpath='{.spec.nodeName} {.spec.activeDeadlineSeconds}' | grep -q ' 360' || fail "the pod ends by itself at the deadline"
+  got=""; for i in $(seq 1 40); do got=$(command curl -s --max-time 10 "$URL" || true); [ "$got" = "from the node" ] && break; sleep 3; done
+  [ "$got" = "from the node" ] || fail "the file through the tunnel, straight from its computer: '$got'"
+  [ "$(command curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$URL")" = 410 ] || fail "once only"
+  for i in $(seq 1 20); do kubectl -n pf-apps get pod "pf-share-$SID" >/dev/null 2>&1 || break; sleep 3; done
+  kubectl -n pf-apps get pod "pf-share-$SID" >/dev/null 2>&1 && fail "the share pod is removed after its last use"
+  curl -s -H "$A" "https://127.0.0.1:7701/api/v1/history?limit=50" >/dev/null
+  pass "a file on a farm computer goes out through its own tunnel, once, and the pod goes"
+elif echo "$R" | grep -q 'did not come up'; then
+  echo "WARN  the Cloudflare quick tunnel did not come up from CI: $R"
+else
+  fail "share from another computer: $R"
+fi
 
 echo "== 4. distributed job"
 curl -sf -X POST -H "$A" -H "$J" -d '{"name":"ci-render","image":"busybox:1.36","command":["sh","-c","echo part $JOB_COMPLETION_INDEX on $(hostname)"],"completions":6,"parallelism":3,"cpu_millis":50,"mem_mb":32}' https://127.0.0.1:7701/api/v1/jobs

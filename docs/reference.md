@@ -676,4 +676,5 @@ Access → **Send a file by link** (or `/share files/report.pdf 10`; from Telegr
 
 - The link reaches only a small server of its own that gives files by link, never the panel. From the internet it goes through a temporary Cloudflare quick tunnel (no account, a random `*.trycloudflare.com` name; the farm installs `cloudflared` the first time); the tunnel closes by itself when the last link runs out or is revoked. Untick "through the internet" for a link that works only in the farm's network.
 - Each download is in the hidden log with the address it came from and is told to you in Telegram and mail; a used or expired link answers "expired".
-- Links live in memory: a restart of the farm ends them all.
+- **A file on another farm computer or on the NAS** is not copied to the main one: the link is served right where the data is. The farm starts a small pod on that computer (for NAS storage, any computer that mounts it) with the app's data mounted read-only, a one-shot web server and its own Cloudflare tunnel; Kubernetes ends the pod at the deadline at the latest, and the farm removes it after the last use. Such a link always goes through the internet.
+- Links live in memory: a restart of the farm ends them all (pods of links on other computers end at their deadline anyway).

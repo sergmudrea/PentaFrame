@@ -269,6 +269,47 @@ pub fn brain_exec_manifests() -> Vec<Value> {
     ]
 }
 
+/// The one-shot download server in a share pod: /s/<token> (checked by its SHA-256) gives the
+/// file, or the folder as .tar.gz, USES times until SECS pass, then the program ends. Prints
+/// "DOWNLOAD <address> <left>" and "REFUSED <address>" for the farm's log.
+pub const SHARE_SERVER: &str = r#"
+import hashlib, http.server, os, shutil, tarfile, threading, time, urllib.parse
+H = os.environ["TH"]; P = os.environ["FP"]; END = time.time() + int(os.environ["SECS"]); left = [int(os.environ["USES"])]
+lock = threading.Lock()
+def bye(): time.sleep(3); os._exit(0)
+class S(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def no(self, ip):
+        print("REFUSED", ip, flush=True)
+        self.send_response(410); self.send_header("content-type", "text/plain; charset=utf-8"); self.end_headers()
+        self.wfile.write("This link has expired or was already used. / Ссылка истекла или уже использована.".encode())
+    def do_GET(self):
+        ip = self.headers.get("cf-connecting-ip") or self.client_address[0]
+        tok = self.path.split("?")[0].rsplit("/", 1)[-1]
+        with lock:
+            ok = self.path.startswith("/s/") and hashlib.sha256(tok.encode()).hexdigest() == H and left[0] > 0 and time.time() < END and os.path.exists(P)
+            if ok: left[0] -= 1
+        if not ok: return self.no(ip)
+        print("DOWNLOAD", ip, left[0], flush=True)
+        name = os.path.basename(P.rstrip("/")) or "data"
+        d = os.path.isdir(P)
+        fn = name + (".tar.gz" if d else "")
+        self.send_response(200)
+        self.send_header("content-type", "application/gzip" if d else "application/octet-stream")
+        self.send_header("content-disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(fn))
+        if not d: self.send_header("content-length", str(os.path.getsize(P)))
+        self.end_headers()
+        try:
+            if d:
+                with tarfile.open(fileobj=self.wfile, mode="w|gz") as t: t.add(P, arcname=name)
+            else:
+                with open(P, "rb") as f: shutil.copyfileobj(f, self.wfile, 1 << 20)
+        finally:
+            if left[0] <= 0: threading.Thread(target=bye).start()
+threading.Thread(target=lambda: (time.sleep(max(1, END - time.time())), os._exit(0)), daemon=True).start()
+http.server.ThreadingHTTPServer(("127.0.0.1", 8080), S).serve_forever()
+"#;
+
 /// From `kubectl get pods -o json`: apps in a crash loop, or restarted 5+ times.
 pub fn crashing_from(pods: &Value) -> Vec<(String, u64, String)> {
     let mut out = vec![];
@@ -853,6 +894,89 @@ impl Kube {
         let Ok(out) = self.kubectl(&["get", "pods", "-n", APPS_NS, "-o", "json"], None).await else { return vec![] };
         let v: Value = serde_json::from_str(&out).unwrap_or_default();
         crashing_from(&v)
+    }
+
+    /// A download link served from where the data is (another computer, a NAS share): a pod
+    /// on that computer with the data mounted, a one-shot web server and a Cloudflare quick
+    /// tunnel beside it. Kubernetes ends it at the deadline at the latest.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn share_pod(&self, id: &str, node: Option<&str>, app: &str, storage: &Storage, sub: &str, token_hash: &str, secs: u64, uses: u32) -> Result<()> {
+        let volume = match storage {
+            Storage::Local => json!({ "name": "data", "hostPath": { "path": format!("{}/{app}", self.cfg.data_root), "type": "Directory" } }),
+            Storage::Nfs { server, path } => json!({ "name": "data", "nfs": { "server": server, "path": path, "readOnly": true } }),
+        };
+        let mount = match storage {
+            Storage::Local => json!({ "name": "data", "mountPath": "/data", "readOnly": true }),
+            Storage::Nfs { .. } => json!({ "name": "data", "mountPath": "/data", "readOnly": true, "subPath": app }),
+        };
+        let mut spec = json!({
+            "restartPolicy": "Never",
+            "activeDeadlineSeconds": secs + 60,
+            "terminationGracePeriodSeconds": 1,
+            "containers": [
+                {
+                    "name": "serve", "image": "python:3.12-alpine",
+                    "command": ["python3", "-c", SHARE_SERVER],
+                    "env": [
+                        {"name": "TH", "value": token_hash},
+                        {"name": "FP", "value": format!("/data/{sub}")},
+                        {"name": "USES", "value": uses.to_string()},
+                        {"name": "SECS", "value": secs.to_string()}
+                    ],
+                    "volumeMounts": [mount],
+                    "resources": { "requests": { "cpu": "20m", "memory": "32Mi" }, "limits": { "memory": "256Mi" } }
+                },
+                {
+                    "name": "tunnel", "image": "cloudflare/cloudflared:latest",
+                    "args": ["tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:8080"],
+                    "resources": { "requests": { "cpu": "20m", "memory": "32Mi" }, "limits": { "memory": "256Mi" } }
+                }
+            ],
+            "volumes": [volume]
+        });
+        if let Some(n) = node {
+            spec["nodeName"] = json!(n);
+        }
+        let pod = json!({
+            "apiVersion": "v1", "kind": "Pod",
+            "metadata": { "name": format!("pf-share-{id}"), "namespace": APPS_NS, "labels": { "pf/share": id } },
+            "spec": spec
+        });
+        self.apply("share", id, vec![pod]).await
+    }
+
+    /// The share pod's output: the tunnel's address, the downloads.
+    pub async fn share_logs(&self, id: &str, container: &str) -> String {
+        self.kubectl(&["logs", "-n", APPS_NS, &format!("pf-share-{id}"), "-c", container], None).await.unwrap_or_default()
+    }
+
+    /// Has the one-shot server ended (every use taken, or the time is up)?
+    pub async fn share_done(&self, id: &str) -> bool {
+        let out = self
+            .kubectl(
+                &[
+                    "get",
+                    "pod",
+                    "-n",
+                    APPS_NS,
+                    &format!("pf-share-{id}"),
+                    "-o",
+                    "jsonpath={.status.phase} {.status.containerStatuses[?(@.name==\"serve\")].state.terminated.reason}",
+                ],
+                None,
+            )
+            .await;
+        match out {
+            Ok(o) => {
+                let o = o.trim();
+                o.is_empty() || o.starts_with("Succeeded") || o.starts_with("Failed") || o.contains("Completed") || o.contains("Error")
+            }
+            Err(_) => true,
+        }
+    }
+
+    pub async fn delete_share(&self, id: &str) {
+        let _ = self.kubectl(&["delete", "pod", "-n", APPS_NS, &format!("pf-share-{id}"), "--ignore-not-found", "--wait=false"], None).await;
     }
 
     /// Where apps keep their data on a computer's disk ("/var/lib/pf-data").

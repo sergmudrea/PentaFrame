@@ -25,6 +25,8 @@ pub struct Share {
     pub uses_left: u32,
     pub downloads: u32,
     pub by: String,
+    /// Served from the computer that has the data (a share pod there), not from this one.
+    pub remote: Option<String>,
 }
 
 #[derive(Default)]
@@ -179,12 +181,95 @@ pub struct Made {
     pub warning: String,
 }
 
+/// "files/holiday/1.jpg" -> ("files", "holiday/1.jpg"), each part safe.
+pub fn app_and_sub(p: &str) -> Option<(String, String)> {
+    let p = p.trim().trim_matches('/');
+    let (app, sub) = p.split_once('/').unwrap_or((p, ""));
+    let ok_app = !app.is_empty() && app.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    let ok_sub = sub.split('/').all(|x| x != ".." && x != "." && !x.chars().any(|c| c.is_control()));
+    (ok_app && ok_sub).then(|| (app.to_string(), sub.trim_matches('/').to_string()))
+}
+
+/// Is this app's data somewhere else (another computer, a NAS share)? Then the link is served there.
+async fn data_elsewhere(st: &AppState, app: &str) -> Option<(Option<String>, orchestrator::Storage)> {
+    let statuses = st.kube.app_statuses(st.kube.catalog()).await.ok()?;
+    let a = statuses.into_iter().find(|a| a.app.name == app && a.installed)?;
+    let storage = st.storage();
+    let here = crate::backup::this_host();
+    let elsewhere = std::env::var("PF_SHARE_VIA_POD").is_ok_and(|v| v == "1")
+        || matches!(storage, orchestrator::Storage::Nfs { .. })
+        || a.node.as_deref().is_some_and(|n| !n.eq_ignore_ascii_case(&here));
+    elsewhere.then_some((a.node, storage))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn make_remote(
+    st: &Shared,
+    app: &str,
+    sub: &str,
+    node: Option<String>,
+    storage: orchestrator::Storage,
+    minutes: u64,
+    uses: u32,
+    by: &str,
+) -> Result<Made, AppError> {
+    let mut b = [0u8; 24];
+    rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut b);
+    let token = data_encoding::BASE64URL_NOPAD.encode(&b);
+    let id = random_hex(4);
+    let node_for_pod = if matches!(storage, orchestrator::Storage::Local) { node.clone() } else { None };
+    st.kube
+        .share_pod(&id, node_for_pod.as_deref(), app, &storage, sub, &sha256_hex(&token), minutes * 60, uses)
+        .await
+        .map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("could not start the link on {}: {e:#}", node.as_deref().unwrap_or("the farm"))))?;
+    // Its tunnel's address appears in its output once the pod is up (images download the first time).
+    let mut base = String::new();
+    for _ in 0..90 {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        let logs = st.kube.share_logs(&id, "tunnel").await;
+        if let Some(u) = logs.split_whitespace().find(|w| w.starts_with("https://") && w.contains(".trycloudflare.com")) {
+            base = u.trim_end_matches('|').to_string();
+            break;
+        }
+    }
+    if base.is_empty() {
+        st.kube.delete_share(&id).await;
+        return Err(err(StatusCode::GATEWAY_TIMEOUT, "the tunnel on that computer did not come up (does it reach the internet?)"));
+    }
+    let name = sub.rsplit('/').next().filter(|x| !x.is_empty()).unwrap_or(app).to_string();
+    let share = Share {
+        id: id.clone(),
+        path: std::path::PathBuf::from(format!("{app}/{sub}")),
+        name: name.clone(),
+        dir: false,
+        size: 0,
+        expires: now() + minutes * 60,
+        uses_left: uses,
+        downloads: 0,
+        by: by.to_string(),
+        remote: Some(node.clone().unwrap_or_else(|| "NAS".into())),
+    };
+    state().lock().await.shares.insert(sha256_hex(&token), share.clone());
+    forensic::write(st, "system", by, "share made", &format!("{app}/{sub} on {} ({minutes} min, {uses}×)", share.remote.as_deref().unwrap_or("")), None);
+    Ok(Made { url: format!("{base}/s/{token}"), lan_url: String::new(), name, size: 0, dir: false, expires: share.expires, uses, id, warning: String::new() })
+}
+
 pub async fn make(st: &Shared, path: &str, minutes: u64, uses: u32, public: bool, by: &str) -> Result<Made, AppError> {
+    let minutes = minutes.clamp(1, 24 * 60);
+    let uses = uses.clamp(1, 50);
+    if !path.trim().starts_with('/') {
+        if let Some((app, sub)) = app_and_sub(path) {
+            if let Some((node, storage)) = data_elsewhere(st, &app).await {
+                if !public {
+                    return Err(err(StatusCode::BAD_REQUEST, "this file is on another computer or the NAS: its link goes through the internet only"));
+                }
+                return make_remote(st, &app, &sub, node, storage, minutes, uses, by).await;
+            }
+        }
+    }
     let real = resolve(st, path).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
     let dir = real.is_dir();
     let name = real.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
-    let minutes = minutes.clamp(1, 24 * 60);
-    let uses = uses.clamp(1, 50);
     let mut b = [0u8; 24];
     rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut b);
     let token = data_encoding::BASE64URL_NOPAD.encode(&b);
@@ -198,6 +283,7 @@ pub async fn make(st: &Shared, path: &str, minutes: u64, uses: u32, public: bool
         uses_left: uses,
         downloads: 0,
         by: by.to_string(),
+        remote: None,
     };
     let mut s = state().lock().await;
     ensure_server(st, &mut s).await.map_err(|e| AppError(StatusCode::INTERNAL_SERVER_ERROR, e))?;
@@ -229,7 +315,7 @@ pub async fn list(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<ser
         .shares
         .values()
         .filter(|x| x.expires > n && x.uses_left > 0)
-        .map(|x| serde_json::json!({ "id": x.id, "name": x.name, "dir": x.dir, "size": x.size, "expires": x.expires, "uses_left": x.uses_left, "downloads": x.downloads, "by": x.by }))
+        .map(|x| serde_json::json!({ "id": x.id, "name": x.name, "dir": x.dir, "size": x.size, "expires": x.expires, "uses_left": x.uses_left, "downloads": x.downloads, "by": x.by, "on": x.remote }))
         .collect();
     Ok(Json(serde_json::json!({ "shares": v, "tunnel": s.public })))
 }
@@ -237,10 +323,13 @@ pub async fn list(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<ser
 pub async fn revoke(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
     let mut s = state().lock().await;
-    let before = s.shares.len();
-    s.shares.retain(|_, x| x.id != id);
-    if s.shares.len() == before {
+    let gone: Vec<Share> = s.shares.values().filter(|x| x.id == id).cloned().collect();
+    if gone.is_empty() {
         return Err(err(StatusCode::NOT_FOUND, "no such link"));
+    }
+    s.shares.retain(|_, x| x.id != id);
+    if gone.iter().any(|x| x.remote.is_some()) {
+        st.kube.delete_share(&id).await;
     }
     close_if_idle(&mut s).await;
     Ok(StatusCode::NO_CONTENT)
@@ -248,8 +337,9 @@ pub async fn revoke(State(st): State<Shared>, Path(id): Path<String>, headers: H
 
 async fn close_if_idle(s: &mut Store) {
     let n = now();
-    s.shares.retain(|_, x| x.expires > n && x.uses_left > 0);
-    if s.shares.is_empty() {
+    // Links served elsewhere are followed by the sweeper; only local ones end here.
+    s.shares.retain(|_, x| x.remote.is_some() || (x.expires > n && x.uses_left > 0));
+    if !s.shares.values().any(|x| x.remote.is_none()) {
         if let Some(mut c) = s.tunnel.take() {
             let _ = c.kill().await;
         }
@@ -257,10 +347,39 @@ async fn close_if_idle(s: &mut Store) {
     }
 }
 
-/// Every 30 s: links that ran out go, and the tunnel with the last of them.
-pub async fn sweeper() {
+/// Every 10 s: links that ran out go (and the tunnel with the last of them); downloads from
+/// links served on other computers are read from their output, logged and told to the owner.
+pub async fn sweeper(st: Shared) {
     loop {
-        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+        tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+        let remote: Vec<(String, Share)> =
+            state().lock().await.shares.iter().filter(|(_, x)| x.remote.is_some()).map(|(k, x)| (k.clone(), x.clone())).collect();
+        for (key, sh) in remote {
+            let logs = st.kube.share_logs(&sh.id, "serve").await;
+            let got: Vec<&str> = logs.lines().filter(|l| l.starts_with("DOWNLOAD ")).collect();
+            for l in got.iter().skip(sh.downloads as usize) {
+                let ip = l.split_whitespace().nth(1).unwrap_or("?").to_string();
+                forensic::write(
+                    &st,
+                    &ip,
+                    "anonymous",
+                    "share download",
+                    &format!("{} on {}", sh.path.display(), sh.remote.as_deref().unwrap_or("")),
+                    Some(200),
+                );
+                tokio::spawn(alert(st.clone(), format!("📤 PENTAFRAME: «{}» downloaded by the link from {ip} / скачано по ссылке с {ip}", sh.name)));
+            }
+            let done = now() > sh.expires || st.kube.share_done(&sh.id).await;
+            let mut s = state().lock().await;
+            if done {
+                s.shares.remove(&key);
+                drop(s);
+                st.kube.delete_share(&sh.id).await;
+            } else if let Some(x) = s.shares.get_mut(&key) {
+                x.downloads = got.len() as u32;
+                x.uses_left = sh.uses_left.saturating_sub(got.len() as u32 - sh.downloads.min(got.len() as u32));
+            }
+        }
         let mut s = state().lock().await;
         close_if_idle(&mut s).await;
     }
@@ -345,6 +464,14 @@ fn urlencode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_paths() {
+        assert_eq!(app_and_sub("files/holiday/1.jpg"), Some(("files".into(), "holiday/1.jpg".into())));
+        assert_eq!(app_and_sub("files"), Some(("files".into(), String::new())));
+        assert_eq!(app_and_sub("files/../etc"), None);
+        assert_eq!(app_and_sub("Files/x"), None);
+    }
 
     #[test]
     fn names_in_headers() {

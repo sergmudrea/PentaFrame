@@ -241,7 +241,7 @@ fn computers(st: &AppState) -> Vec<String> {
         .collect()
 }
 
-fn this_host() -> String {
+pub(crate) fn this_host() -> String {
     std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_string()).ok().filter(|h| !h.is_empty()).unwrap_or_else(|| "main".into())
 }
 
