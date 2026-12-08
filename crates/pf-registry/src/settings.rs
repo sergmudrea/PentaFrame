@@ -63,6 +63,9 @@ pub struct FarmOptions {
     /// Virtual machines on farm computers (/vm).
     #[serde(default = "yes")]
     pub vms: bool,
+    /// TCP/IP tuned for the farm's own network on every Linux computer (BBR, fq, bigger buffers).
+    #[serde(default = "yes")]
+    pub net_tune: bool,
 }
 
 /// Every automatic action with its switch: (key, Russian, English).
@@ -78,6 +81,7 @@ pub const AUTOMATIONS: &[(&str, &str, &str)] = &[
     ("lang_topup", "ИИ доводит свои переводы после обновлений", "The AI tops up its translations after updates"),
     ("mac_lookup", "Узнавать производителя устройства по MAC (maclookup.app)", "Look up a device's maker by its MAC (maclookup.app)"),
     ("vms", "Виртуальные машины на компьютерах фермы (/vm)", "Virtual machines on farm computers (/vm)"),
+    ("net_tune", "Быстрая сеть между компьютерами фермы (TCP: BBR, большие буферы)", "Fast network between farm computers (TCP: BBR, bigger buffers)"),
 ];
 
 impl FarmOptions {
@@ -94,6 +98,7 @@ impl FarmOptions {
             "lang_topup" => self.lang_topup,
             "mac_lookup" => self.mac_lookup,
             "vms" => self.vms,
+            "net_tune" => self.net_tune,
             _ => return None,
         })
     }
@@ -111,6 +116,7 @@ impl FarmOptions {
             "lang_topup" => &mut self.lang_topup,
             "mac_lookup" => &mut self.mac_lookup,
             "vms" => &mut self.vms,
+            "net_tune" => &mut self.net_tune,
             _ => return false,
         };
         *f = v;
@@ -146,6 +152,7 @@ impl Default for FarmOptions {
             lang_topup: true,
             mac_lookup: false,
             vms: true,
+            net_tune: true,
         }
     }
 }

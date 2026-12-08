@@ -418,6 +418,9 @@ pub struct HeartbeatReply {
     /// Commands to run now (hosts that accept commands).
     #[serde(default)]
     pub exec: Vec<ExecRequest>,
+    /// TCP/IP tuned for the farm (Options → net_tune). None: an old registry, leave it alone.
+    #[serde(default)]
+    pub net_tune: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

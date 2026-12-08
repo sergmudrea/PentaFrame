@@ -10,6 +10,7 @@
 
 mod apply;
 mod host;
+mod net;
 mod passport;
 mod platform;
 mod power;
@@ -529,6 +530,9 @@ async fn main() -> Result<()> {
                 Ok((s, reply)) if s.is_success() => {
                     if let Some(reply) = reply {
                         agent.update_bases(&reply.registries);
+                        if let (Some(on), true, true) = (reply.net_tune, agent.host.is_none(), cfg!(target_os = "linux")) {
+                            net::apply(&agent.sys, on).await;
+                        }
                         if let (Some(want), true) = (&reply.usb_share, agent.host.is_none()) {
                             if let Err(e) = usb::reconcile(&agent.sys, want, &usb::list()).await {
                                 tracing::warn!("USB sharing: {e:#}");
