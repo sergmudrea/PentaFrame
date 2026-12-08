@@ -12,7 +12,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # What changed decides what is checked: a docs edit checks nothing, a panel fix does not
+  # rebuild the node image or the Windows/macOS/FreeBSD plugins (the release keeps the last ones).
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.f.outputs.code == 'true' || steps.f.outputs.ci == 'true' || github.event_name == 'workflow_dispatch' }}
+      agent: ${{ steps.f.outputs.agent == 'true' || steps.f.outputs.ci == 'true' || github.event_name == 'workflow_dispatch' }}
+      image: ${{ steps.f.outputs.image == 'true' || steps.f.outputs.ci == 'true' || github.event_name == 'workflow_dispatch' }}
+      e2e: ${{ steps.f.outputs.code == 'true' || steps.f.outputs.e2e == 'true' || steps.f.outputs.ci == 'true' || github.event_name == 'workflow_dispatch' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dorny/paths-filter@v3
+        id: f
+        with:
+          filters: |
+            code:
+              - 'crates/**'
+              - 'Cargo.*'
+              - 'lang/**'
+              - 'orchestrator/**'
+            agent:
+              - 'crates/pf-agent/**'
+              - 'crates/pf-proto/**'
+              - 'Cargo.lock'
+            image:
+              - 'pxe/**'
+              - 'deploy/**'
+            e2e:
+              - 'lab/**'
+            ci:
+              - '.github/**'
+
   test:
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -32,13 +66,14 @@ jobs:
           diff -q /tmp/tpl.json lang/TEMPLATE.json || { echo "lang/TEMPLATE.json is out of date, run: cargo run -p pf-registry -- --lang-template > lang/TEMPLATE.json"; exit 1; }
       - name: Hardware check script
         run: sh pxe/check-hardware.sh
-      - run: cargo build --release --workspace
+      # The e2e suites run the debug build: it is already compiled by the tests above (minutes saved).
+      - run: cargo build --workspace
       - name: Windows/macOS/FreeBSD hosts (fake hypervisor)
-        run: B=target/release bash lab/e2e/host-e2e.sh
+        run: B=target/debug bash lab/e2e/host-e2e.sh
       - name: Farm brain (AI tasks with a scripted fake AI)
-        run: B=target/release bash lab/e2e/brain-e2e.sh
+        run: B=target/debug bash lab/e2e/brain-e2e.sh
       - name: Remote access (VPN devices, email, app passwords)
-        run: B=target/release bash lab/e2e/remote-e2e.sh
+        run: B=target/debug bash lab/e2e/remote-e2e.sh
       - name: Browser for the brain (Playwright + Chromium)
         run: |
           python3 -m pip install --quiet --break-system-packages playwright
@@ -46,22 +81,23 @@ jobs:
       - name: Spider mode (providers, chat API, Telegram, voice, schedules, memory, browser, standalone agent)
         run: |
           sudo apt-get install -y -qq restic >/dev/null
-          B=target/release bash lab/e2e/spider-e2e.sh
+          B=target/debug bash lab/e2e/spider-e2e.sh
       - name: Devices found on the farm network (cameras, printers, NAS)
-        run: B=target/release bash lab/e2e/discovery-e2e.sh
+        run: B=target/debug bash lab/e2e/discovery-e2e.sh
       - name: Outside VPN for real (a fake provider, the pentest namespace, the farm point)
-        run: B=target/release bash lab/e2e/vpn-e2e.sh
+        run: B=target/debug bash lab/e2e/vpn-e2e.sh
       - name: VLESS configs pass sing-box check
-        run: B=target/release bash lab/e2e/vless-check.sh
+        run: B=target/debug bash lab/e2e/vless-check.sh
       - name: VLESS entrance for real (phone → entry → farm bridge, latest Xray)
-        run: B=target/release bash lab/e2e/entry-e2e.sh
+        run: B=target/debug bash lab/e2e/entry-e2e.sh
       - name: Virtual machines for real (QEMU/KVM, CirrOS)
-        run: B=target/release bash lab/e2e/vm-e2e.sh
+        run: B=target/debug bash lab/e2e/vm-e2e.sh
 
   e2e-k3s:
     # Real single-node k3s: orchestrator, scheduling rules and leader election on a real Lease.
     runs-on: ubuntu-latest
-    needs: test
+    needs: [changes, test]
+    if: needs.changes.outputs.code == 'true'
     timeout-minutes: 25
     env:
       # The runner ships its own kubectl; point it at k3s.
@@ -101,7 +137,8 @@ jobs:
   release-build:
     # Static binaries (run on any Linux, including old Debian on old Tiny PCs) and .deb packages.
     runs-on: ubuntu-latest
-    needs: test
+    needs: changes
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.image == 'true'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -126,7 +163,8 @@ jobs:
   vps-install:
     # deploy/install-vps.sh on a fresh Ubuntu machine, like a rented VPS: firewall first, then the farm.
     runs-on: ubuntu-24.04
-    needs: release-build
+    needs: [changes, release-build]
+    if: needs.changes.outputs.image == 'true'
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -166,7 +204,8 @@ jobs:
   node-image:
     # Builds the Debian 13 node image and boots it in QEMU over PXE -> iPXE -> HTTP.
     runs-on: ubuntu-latest
-    needs: release-build
+    needs: [changes, release-build]
+    if: needs.changes.outputs.image == 'true'
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
@@ -227,7 +266,8 @@ jobs:
 
   plugin-windows:
     runs-on: windows-latest
-    needs: test
+    needs: changes
+    if: needs.changes.outputs.agent == 'true'
     env:
       # No Visual C++ runtime needed on the user's PC.
       RUSTFLAGS: -C target-feature=+crt-static
@@ -262,7 +302,8 @@ jobs:
 
   plugin-macos:
     runs-on: macos-latest
-    needs: test
+    needs: changes
+    if: needs.changes.outputs.agent == 'true'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -286,7 +327,8 @@ jobs:
 
   plugin-freebsd:
     runs-on: ubuntu-latest
-    needs: test
+    needs: changes
+    if: needs.changes.outputs.agent == 'true'
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
@@ -327,7 +369,8 @@ jobs:
   plugin-linux-arm64:
     # The farm VM on an Apple Silicon Mac is arm64 Linux.
     runs-on: ubuntu-24.04-arm
-    needs: test
+    needs: changes
+    if: needs.changes.outputs.agent == 'true'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -356,7 +399,8 @@ jobs:
     # One download with every plugin: unpack it into /usr/local/share/pentaframe/plugins
     # on the control node, then run pxe/setup-pxe.sh.
     runs-on: ubuntu-latest
-    needs: [plugin-windows, plugin-macos, plugin-freebsd, plugin-linux-arm64]
+    needs: [changes, plugin-windows, plugin-macos, plugin-freebsd, plugin-linux-arm64]
+    if: needs.changes.outputs.agent == 'true'
     steps:
       - uses: actions/upload-artifact/merge@v4
         with:
@@ -366,7 +410,8 @@ jobs:
   wsl-rootfs:
     # Debian 13 with systemd for WSL2: the base of the farm on Windows (Home too).
     runs-on: ubuntu-latest
-    needs: test
+    needs: changes
+    if: needs.changes.outputs.image == 'true'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -387,9 +432,13 @@ jobs:
   publish:
     # Every green build on main becomes the "latest" release: installers
     # (Windows, a personal computer) download ready programs from it.
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    # Whatever was skipped (nothing changed there) keeps its file from the release before.
+    if: >-
+      always() && !cancelled() && !contains(needs.*.result, 'failure')
+      && needs.release-build.result == 'success'
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    needs: [release-build, plugins, wsl-rootfs, e2e-k3s, node-image, vps-install]
+    needs: [changes, test, release-build, plugins, wsl-rootfs, e2e-k3s, node-image, vps-install]
     permissions:
       contents: write
     steps:
@@ -400,15 +449,23 @@ jobs:
         with:
           path: dl
       - name: Collect
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p out
           cp dl/pentaframe-binaries/pf-registry out/pf-registry-linux-x86_64
           cp dl/pentaframe-binaries/pf-agent out/pf-agent-linux-x86_64
           cp dl/pentaframe-binaries/*.deb out/ 2>/dev/null || true
-          cp dl/pentaframe-plugins/pf-* out/
-          cp dl/wsl-rootfs/pentaframe-wsl-x86_64.tar.gz out/
+          cp dl/pentaframe-plugins/pf-* out/ 2>/dev/null || true
+          cp dl/wsl-rootfs/pentaframe-wsl-x86_64.tar.gz out/ 2>/dev/null || true
           cp deploy/install-windows.ps1 deploy/install-vm.ps1 deploy/install-vm.sh deploy/install-vps.sh out/
-          cp dl/vm-appliance/pentaframe-vm.zip out/
+          cp dl/vm-appliance/pentaframe-vm.zip out/ 2>/dev/null || true
+          # Not rebuilt this time (nothing changed there): the ones already in the release,
+          # so the list of checksums still covers every file.
+          for f in pf-agent-windows-x86_64.exe pf-agent-macos-aarch64 pf-agent-macos-x86_64 pf-agent-freebsd-x86_64 pf-agent-freebsd.src \
+                   pf-agent-linux-aarch64 pf-registry-linux-aarch64 pentaframe-wsl-x86_64.tar.gz pentaframe-vm.zip; do
+            [ -e "out/$f" ] || gh release download latest -p "$f" -D out --clobber 2>/dev/null || echo "::warning::$f is not in the release"
+          done
           # The version of this build ("1.0.0-rc.3 abc1234"): farms compare it with theirs (/version).
           chmod +x out/pf-registry-linux-x86_64
           out/pf-registry-linux-x86_64 --version | awk '{print $2, $3}' | tr -d '()' > out/VERSION

@@ -11,7 +11,9 @@ cargo test --workspace
 B=target/debug bash lab/e2e/spider-e2e.sh     # the main end-to-end test, no root needed
 ```
 
-The other `lab/e2e/*.sh` scripts need root, k3s or KVM; CI runs all of them on every push.
+Before every push: `sh lab/quick-check.sh` (about a minute: formatting, lint, unit tests, the panel's scripts, language lists).
+
+The other `lab/e2e/*.sh` scripts need root, k3s or KVM. CI runs only what a change touches: Rust code → tests and e2e; `pxe/`, `deploy/` → the node image, the VM, the VPS install; the agent → the Windows/macOS/FreeBSD plugins; docs → nothing. The release keeps the files that were not rebuilt.
 
 ## Before a pull request
 
