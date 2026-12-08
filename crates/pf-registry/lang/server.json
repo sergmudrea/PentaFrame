@@ -130,6 +130,111 @@
   "where": "entry.rs"
  },
  {
+  "en": "🆕 New conversation.",
+  "ru": "🆕 Новый разговор.",
+  "where": "family.rs"
+ },
+ {
+  "en": "No apps yet: the farm's owner adds them.",
+  "ru": "Приложений пока нет — их добавляет хозяин фермы.",
+  "where": "family.rs"
+ },
+ {
+  "en": "Here it is only a chat with the AI: /new, /apps.",
+  "ru": "Здесь только разговор с ИИ: /new, /apps.",
+  "where": "family.rs"
+ },
+ {
+  "en": "choose your profile and enter the PIN",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
+  "en": "the session ended: enter the PIN again",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
+  "en": "this profile was removed",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
+  "en": "the AI chat is off for this profile",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
+  "en": "write something",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
+  "en": "the home's AI is not connected yet: ask the owner (panel → Assistant)",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
+  "en": "the family AI model is not set up: ask the owner (panel → Family)",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
+  "en": "the AI did not answer: {1}",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
+  "en": "the model: empty (the farm's AI), local, or provider/model",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
+  "en": "name the person",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
+  "en": "role: member or child",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
+  "en": "the PIN: 4 to 8 digits",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
+  "en": "no such profile",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
+  "en": "give the new profile a PIN (4 to 8 digits)",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
+  "en": "16 profiles at most",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
+  "en": "too many wrong PINs: wait {1} s",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
+  "en": "wrong PIN",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
+  "en": "no such chat",
+  "ru": "",
+  "where": "family.rs"
+ },
+ {
   "en": "bad file path: letters, digits, . - _ and /",
   "ru": "",
   "where": "files.rs"
@@ -957,11 +1062,6 @@
  {
   "en": "Example: df -h · @node apt install -y htop",
   "ru": "Пример: df -h · @узел apt install -y htop",
-  "where": "telegram.rs"
- },
- {
-  "en": "🆕 New conversation.",
-  "ru": "🆕 Новый разговор.",
   "where": "telegram.rs"
  },
  {

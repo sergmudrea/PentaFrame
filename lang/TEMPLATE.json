@@ -1444,6 +1444,349 @@
       "where": "panel"
     },
     {
+      "en": "Family",
+      "key": "Семья",
+      "ru": "Семья",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Each person gets a page /me with a PIN: an AI chat (talk only: no commands, no access to the farm), the apps they need (NAS, cameras, media), their own VLESS way in and Telegram. Switching people is a tap.",
+      "key": "У каждого своя страница /me с PIN-кодом: ИИ-чат (только разговор — без команд и доступа к ферме), нужные приложения (NAS, камеры, медиа), свой вход по VLESS и Telegram. Переключение между людьми — одним касанием.",
+      "ru": "У каждого своя страница /me с PIN-кодом: ИИ-чат (только разговор — без команд и доступа к ферме), нужные приложения (NAS, камеры, медиа), свой вход по VLESS и Telegram. Переключение между людьми — одним касанием.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The family page",
+      "key": "Страница семьи",
+      "ru": "Страница семьи",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Open it on your partner's phone or the children's tablet and add it to the home screen. Apps still ask for their own passwords: the list on /me is a door, not a lock.",
+      "key": "Откройте её на телефоне жены или планшете детей и добавьте на главный экран. Приложения спрашивают свои пароли сами: список на /me — это дверь, а не замок.",
+      "ru": "Откройте её на телефоне жены или планшете детей и добавьте на главный экран. Приложения спрашивают свои пароли сами: список на /me — это дверь, а не замок.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Add a person",
+      "key": "Добавить человека",
+      "ru": "Добавить человека",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Picture",
+      "key": "Значок",
+      "ru": "Значок",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Who",
+      "key": "Кто",
+      "ru": "Кто",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "adult",
+      "key": "взрослый",
+      "ru": "взрослый",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "child (safe AI)",
+      "key": "ребёнок (безопасный ИИ)",
+      "ru": "ребёнок (безопасный ИИ)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "PIN (4–8 digits)",
+      "key": "PIN (4–8 цифр)",
+      "ru": "PIN (4–8 цифр)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "AI chat",
+      "key": "ИИ-чат",
+      "ru": "ИИ-чат",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Apps on their page:",
+      "key": "Приложения на его странице:",
+      "ru": "Приложения на его странице:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The family's AI",
+      "key": "ИИ для семьи",
+      "ru": "ИИ для семьи",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A cheap model or your own local one (nothing leaves the home). With children the AI keeps to what suits a child and helps with homework by hints, not ready answers.",
+      "key": "Дешёвая модель или своя локальная (ничего не уходит из дома). У детей ИИ отвечает только то, что подходит ребёнку, и с домашкой помогает подсказками, а не готовым ответом.",
+      "ru": "Дешёвая модель или своя локальная (ничего не уходит из дома). У детей ИИ отвечает только то, что подходит ребёнку, и с домашкой помогает подсказками, а не готовым ответом.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Model",
+      "key": "Модель",
+      "ru": "Модель",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "empty: as the farm's assistant; local: your own local model",
+      "key": "пусто — как у ассистента фермы; local — своя локальная",
+      "ru": "пусто — как у ассистента фермы; local — своя локальная",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "child",
+      "key": "ребёнок",
+      "ru": "ребёнок",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "no apps",
+      "key": "без приложений",
+      "ru": "без приложений",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "+ VLESS",
+      "key": "+ VLESS",
+      "ru": "+ VLESS",
+      "text": "",
+      "where": "panel-message"
+    },
+    {
+      "en": "Nobody yet. Add your partner, the children: each gets their own PIN.",
+      "key": "Пока никого. Добавьте жену, детей — у каждого будет свой PIN.",
+      "ru": "Пока никого. Добавьте жену, детей — у каждого будет свой PIN.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "4–8 digits",
+      "key": "4–8 цифр",
+      "ru": "4–8 цифр",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Change: {n}",
+      "key": "Изменить: {n}",
+      "ru": "Изменить: {n}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Delete?",
+      "key": "Удалить?",
+      "ru": "Удалить?",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Deleted",
+      "key": "Удалено",
+      "ru": "Удалено",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Giving a way in…",
+      "key": "Выдаю вход…",
+      "ru": "Выдаю вход…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Done: the QR is on their /me page",
+      "key": "Готово: QR — на его странице /me",
+      "ru": "Готово: QR — на его странице /me",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Way into the farm over VLESS",
+      "key": "Вход в ферму через VLESS",
+      "ru": "Вход в ферму через VLESS",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "For networks where ordinary VPNs and Tailscale are cut: your VPS becomes the entry and the farm keeps its own connection to it (no public IP at home). A phone with v2rayNG, Hiddify, Streisand or v2RayTun connects with a link and sees the farm at 10.77.77.77: the panel, SSH (with the farm's 2FA code), the apps. Other traffic goes to the internet through the VPS, like ordinary VLESS.",
+      "key": "Для сетей, где обычный VPN и Tailscale режут: ваш VPS становится входом, ферма сама держит к нему соединение (белый IP дома не нужен). Телефон с v2rayNG, Hiddify, Streisand или v2RayTun подключается по ссылке и видит ферму по адресу 10.77.77.77 — панель, SSH (с кодом 2FA фермы), приложения. Остальной трафик идёт в интернет через VPS, как обычный VLESS.",
+      "ru": "Для сетей, где обычный VPN и Tailscale режут: ваш VPS становится входом, ферма сама держит к нему соединение (белый IP дома не нужен). Телефон с v2rayNG, Hiddify, Streisand или v2RayTun подключается по ссылке и видит ферму по адресу 10.77.77.77 — панель, SSH (с кодом 2FA фермы), приложения. Остальной трафик идёт в интернет через VPS, как обычный VLESS.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Set up the entrance",
+      "key": "Настроить вход",
+      "ru": "Настроить вход",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Any VPS with Debian/Ubuntu. The farm signs in over SSH once with the password, installs Xray and its own key; after that the password is not needed and not kept.",
+      "key": "Любой VPS с Debian/Ubuntu. Ферма один раз зайдёт по SSH с паролем, поставит Xray и свой ключ — дальше пароль не нужен и нигде не хранится.",
+      "ru": "Любой VPS с Debian/Ubuntu. Ферма один раз зайдёт по SSH с паролем, поставит Xray и свой ключ — дальше пароль не нужен и нигде не хранится.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "VPS address (entry)",
+      "key": "Адрес VPS (вход)",
+      "ru": "Адрес VPS (вход)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A chain of two servers (for whitelists): the entry is a VPS in Russia at an allowed provider, the exit a VPS abroad",
+      "key": "Цепочка из двух серверов (для белых списков): вход — VPS в России у разрешённого хостера, выход — VPS за границей",
+      "ru": "Цепочка из двух серверов (для белых списков): вход — VPS в России у разрешённого хостера, выход — VPS за границей",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The exit (abroad): the phone's internet goes on through it. Take the entry's site from the Russian list: those are whitelisted.",
+      "key": "Выход (за границей): интернет телефона пойдёт дальше через него. Сайт для маскировки входа лучше взять из российского списка — он есть в белых списках.",
+      "ru": "Выход (за границей): интернет телефона пойдёт дальше через него. Сайт для маскировки входа лучше взять из российского списка — он есть в белых списках.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Exit address",
+      "key": "Адрес выхода",
+      "ru": "Адрес выхода",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Exit SSH password",
+      "key": "Пароль SSH выхода",
+      "ru": "Пароль SSH выхода",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Exit site",
+      "key": "Сайт для выхода",
+      "ru": "Сайт для выхода",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "abroad",
+      "key": "за границей",
+      "ru": "за границей",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "whitelisted in Russia",
+      "key": "в белых списках РФ",
+      "ru": "в белых списках РФ",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The entrance is not set up.",
+      "key": "Вход не настроен.",
+      "ru": "Вход не настроен.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Copy the link",
+      "key": "Скопировать ссылку",
+      "ru": "Скопировать ссылку",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Remove the device",
+      "key": "Убрать устройство",
+      "ru": "Убрать устройство",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "exit abroad",
+      "key": "выход за границей",
+      "ru": "выход за границей",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "From the phone once connected: panel https://{a}:7700 · SSH: ssh root@{a} · apps: http://{a}:port",
+      "key": "С телефона после подключения: панель https://{a}:7700 · SSH: ssh root@{a} · приложения: http://{a}:порт",
+      "ru": "С телефона после подключения: панель https://{a}:7700 · SSH: ssh root@{a} · приложения: http://{a}:порт",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "partner's phone",
+      "key": "телефон жены",
+      "ru": "телефон жены",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Add a device",
+      "key": "Добавить устройство",
+      "ru": "Добавить устройство",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Setting up the entrance… 2-5 minutes",
+      "key": "Настраиваю вход… 2–5 минут",
+      "ru": "Настраиваю вход… 2–5 минут",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The entrance is ready: scan the QR in a VLESS app",
+      "key": "Вход готов: отсканируйте QR в приложении VLESS",
+      "ru": "Вход готов: отсканируйте QR в приложении VLESS",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Device added",
+      "key": "Устройство добавлено",
+      "ru": "Устройство добавлено",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The entrance is off",
+      "key": "Вход выключен",
+      "ru": "Вход выключен",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "from any network (Tailscale): server {ip}",
       "key": "из любой сети (Tailscale): сервер {ip}",
       "ru": "из любой сети (Tailscale): сервер {ip}",
@@ -7044,6 +7387,153 @@
       "where": "entry.rs"
     },
     {
+      "en": "🆕 New conversation.",
+      "key": "🆕 New conversation.",
+      "ru": "🆕 Новый разговор.",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "No apps yet: the farm's owner adds them.",
+      "key": "No apps yet: the farm's owner adds them.",
+      "ru": "Приложений пока нет — их добавляет хозяин фермы.",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "Here it is only a chat with the AI: /new, /apps.",
+      "key": "Here it is only a chat with the AI: /new, /apps.",
+      "ru": "Здесь только разговор с ИИ: /new, /apps.",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "choose your profile and enter the PIN",
+      "key": "choose your profile and enter the PIN",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "the session ended: enter the PIN again",
+      "key": "the session ended: enter the PIN again",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "this profile was removed",
+      "key": "this profile was removed",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "the AI chat is off for this profile",
+      "key": "the AI chat is off for this profile",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "write something",
+      "key": "write something",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "the home's AI is not connected yet: ask the owner (panel → Assistant)",
+      "key": "the home's AI is not connected yet: ask the owner (panel → Assistant)",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "the family AI model is not set up: ask the owner (panel → Family)",
+      "key": "the family AI model is not set up: ask the owner (panel → Family)",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "the AI did not answer: {1}",
+      "key": "the AI did not answer: {1}",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "the model: empty (the farm's AI), local, or provider/model",
+      "key": "the model: empty (the farm's AI), local, or provider/model",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "name the person",
+      "key": "name the person",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "role: member or child",
+      "key": "role: member or child",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "the PIN: 4 to 8 digits",
+      "key": "the PIN: 4 to 8 digits",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "no such profile",
+      "key": "no such profile",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "give the new profile a PIN (4 to 8 digits)",
+      "key": "give the new profile a PIN (4 to 8 digits)",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "16 profiles at most",
+      "key": "16 profiles at most",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "too many wrong PINs: wait {1} s",
+      "key": "too many wrong PINs: wait {1} s",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "wrong PIN",
+      "key": "wrong PIN",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
+      "en": "no such chat",
+      "key": "no such chat",
+      "ru": "",
+      "text": "",
+      "where": "family.rs"
+    },
+    {
       "en": "bad file path: letters, digits, . - _ and /",
       "key": "bad file path: letters, digits, . - _ and /",
       "ru": "",
@@ -8202,13 +8692,6 @@
       "en": "Example: df -h · @node apt install -y htop",
       "key": "Example: df -h · @node apt install -y htop",
       "ru": "Пример: df -h · @узел apt install -y htop",
-      "text": "",
-      "where": "telegram.rs"
-    },
-    {
-      "en": "🆕 New conversation.",
-      "key": "🆕 New conversation.",
-      "ru": "🆕 Новый разговор.",
       "text": "",
       "where": "telegram.rs"
     },

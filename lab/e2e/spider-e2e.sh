@@ -267,6 +267,46 @@ pass "tunnel and VLESS: off by default, wrong input refused with a reason"
 [ "$(code -X POST -d '{"name":"phone"}' $R/api/v1/entry/devices)" = 409 ] || fail "devices need the entrance first"
 pass "VLESS entrance: off by default, presets, wrong input refused"
 
+echo "== family profiles (/me): PIN, chat-only AI, apps"
+[ "$(code -X POST -d '{"name":"Anna","role":"member","pin":"12"}' $R/api/v1/family/members)" = 400 ] || fail "a short PIN is refused"
+[ "$(code -X POST -d '{"name":"Anna","role":"member"}' $R/api/v1/family/members)" = 400 ] || fail "a new profile needs a PIN"
+[ "$(code -X POST -d '{"name":"Anna","emoji":"🌷","role":"member","pin":"2468","apps":["files","nope"]}' $R/api/v1/family/members)" = 200 ] || fail "add Anna: $(cat $W/out)"
+grep -q '"apps":\["files"\]' "$W/out" && ! grep -q pin_hash "$W/out" || fail "unknown apps dropped, no PIN hash shown: $(cat $W/out)"
+[ "$(code -X POST -d '{"name":"Tim","role":"child","pin":"1357","apps":[]}' $R/api/v1/family/members)" = 200 ] || fail "add Tim"
+curl -s $R/api/v1/me/profiles > "$W/out"; grep -q '"anna"' "$W/out" && grep -q '"child"' "$W/out" && ! grep -q 2468 "$W/out" || fail "profiles: names only: $(cat $W/out)"
+curl -s $R/me | grep -q "Кто вы?" || fail "the /me page is served"
+m() { curl -s -o "$W/out" -w "%{http_code}" -H "$J" "$@"; }
+[ "$(m -X POST -d '{"id":"anna","pin":"1111"}' $R/api/v1/me/login)" = 401 ] || fail "a wrong PIN is refused"
+[ "$(m -X POST -d '{"id":"anna","pin":"2468"}' $R/api/v1/me/login)" = 200 ] || fail "Anna signs in: $(cat $W/out)"
+MA="Authorization: Bearer $(jget 'd["session"]')"
+[ "$(m -X POST -d '{"id":"tim","pin":"1357"}' $R/api/v1/me/login)" = 200 ] || fail "Tim signs in"
+MT="Authorization: Bearer $(jget 'd["session"]')"
+[ "$(m -H "$MA" $R/api/v1/me)" = 200 ] && grep -q '"name":"Anna"' "$W/out" && grep -q '"files"' "$W/out" || fail "Anna's page: $(cat $W/out)"
+[ "$(m -H "$MA" $R/api/v1/settings)" = 401 ] && [ "$(m -H "$MA" $R/api/v1/family)" = 401 ] && [ "$(m -H "$MA" -X POST -d '{"goal":"ls"}' $R/api/v1/brain/tasks)" = 401 ] || fail "a profile gets nothing of the panel"
+[ "$(m -H "$A" $R/api/v1/me)" = 401 ] || fail "the admin token is not a profile"
+[ "$(m -H "$MA" -X POST -d '{"text":"hello"}' $R/api/v1/me/say)" = 200 ] && grep -q 'FAMILY adult turn 2: hello' "$W/out" || fail "Anna's chat: $(cat $W/out)"
+CH=$(jget 'd["chat"]')
+[ "$(m -H "$MA" -X POST -d "{\"chat\":\"$CH\",\"text\":\"again\"}" $R/api/v1/me/say)" = 200 ] && grep -q 'turn 4: again' "$W/out" || fail "the chat keeps its history: $(cat $W/out)"
+[ "$(m -H "$MT" -X POST -d '{"text":"hi"}' $R/api/v1/me/say)" = 200 ] && grep -q 'FAMILY child' "$W/out" || fail "Tim's chat is a child's: $(cat $W/out)"
+[ "$(m -H "$MT" $R/api/v1/me/chats/$CH)" = 404 ] || fail "Tim cannot read Anna's chat"
+[ "$(m -H "$MA" $R/api/v1/me/chats/$CH)" = 200 ] && grep -q '"again"' "$W/out" || fail "Anna reads her chat"
+[ "$(m -H "$MA" -X DELETE $R/api/v1/me/chats/$CH)" = 204 ] || fail "Anna deletes her chat"
+[ "$(m -H "$MA" -X POST $R/api/v1/me/telegram)" = 200 ] && grep -q '"code":"[0-9]\{8\}"' "$W/out" || fail "a Telegram code: $(cat $W/out)"
+TGC=$(jget 'd["code"]')
+inject "{\"message\":{\"chat\":{\"id\":777},\"text\":\"/start $TGC\"}}"
+tg_wait '"chat_id": 777, "text": "✅ Anna: Telegram linked'
+inject '{"message":{"chat":{"id":777},"text":"what is a fern"}}'
+tg_wait '"chat_id": 777, "text": "FAMILY adult turn 2: what is a fern'
+inject '{"message":{"chat":{"id":777},"text":"/status"}}'
+tg_wait '"chat_id": 777, "text": "Here it is only a chat with the AI'
+inject '{"message":{"chat":{"id":777},"text":"@pc rm -rf /tmp/x"}}'
+tg_wait '"chat_id": 777, "text": "FAMILY adult turn 4: @pc rm -rf /tmp/x'
+for p in 1 2 3 4 5; do m -X POST -d '{"id":"tim","pin":"0000"}' $R/api/v1/me/login >/dev/null; done
+[ "$(m -X POST -d '{"id":"tim","pin":"1357"}' $R/api/v1/me/login)" = 429 ] || fail "five wrong PINs: the profile waits"
+[ "$(code -X DELETE $R/api/v1/family/members/anna)" = 200 ] || fail "remove Anna"
+[ "$(m -H "$MA" $R/api/v1/me)" = 401 ] || fail "a removed profile's session ends"
+pass "family: PIN profiles, names only before sign-in, chat-only AI (child rules), own chats, lockout, nothing of the panel"
+
 if [ -n "${BROWSER_CMD:-}" ]; then
 echo "== 10. the brain's browser"
 [ "$(code -X POST -d '{"goal":"BROWSE: http://127.0.0.1:7808/form.html"}' $R/api/v1/brain/tasks)" = 200 ] || fail "browse task"

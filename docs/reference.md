@@ -555,3 +555,13 @@ The panel runs on HTTPS with the farm's own certificate authority (made once, `/
 - *Chain for whitelists*: the entry is a VPS at a whitelisted (Russian) provider looking like a whitelisted site (presets: ya.ru, vk.com, ozon.ru…); its internet traffic goes on to an *exit* VPS abroad. The farm sets up both.
 - The farm signs in to the VPS once with the password, then uses its own SSH key (`/etc/pf/vpn/vps_key`); passwords are not kept. The farm's side restarts by itself if it stops or the farm's address changes.
 - `/entry` — state and device links; `/entry add <name>` — a new device (with the 2FA code). CI runs the whole path with the latest Xray: phone → entry → farm → a page on the farm.
+
+## 23. Family: a page for each person at home
+
+The panel's **Family** section: add your partner, the children — a name, a picture (emoji), adult or child, a PIN of 4–8 digits, which apps they see and whether they get the AI chat. Each of them opens **`https://<farm>:7700/me`** (or `/me` through the tunnel or the VLESS entrance), taps their face and enters the PIN; "Remember on this device" keeps a phone signed in, "Switch" goes back to the faces.
+
+- **AI chat, chat only**: no commands, no tools, no access to the farm — the family AI only talks. Its model is set once for the family (empty: the assistant's chain; `local`: the farm's own model, nothing leaves the home; or a cheap `provider/model`). For a child the AI keeps to what suits a child and helps with homework by hints. Each person's chats are their own (history, new, delete; `/new` and `/clear` in the input).
+- **Apps**: the chosen apps as tiles with a link (NAS, media, cameras, chat…), running or not. The apps still ask for their own passwords: the list is a door, not a lock.
+- **VLESS**: "+ VLESS" next to a person gives their phone its own way in; the QR shows on their page.
+- **Telegram**: "Link Telegram" on their page gives an 8-digit code for the farm's bot; their chat then only talks with the family AI (`/new`, `/apps`), never commands.
+- A profile never gets the panel, the console or the farm's AI with tools. Five wrong PINs: that profile waits 5 minutes; 20 over all profiles in 10 minutes: all wait. Removing a person ends their sessions and removes their chats, Telegram link and VLESS devices.

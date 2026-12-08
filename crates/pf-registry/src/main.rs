@@ -13,6 +13,7 @@ mod console;
 mod db;
 mod discovery;
 mod entry;
+mod family;
 mod files;
 mod lang;
 mod leader;
@@ -4843,6 +4844,7 @@ async fn health() -> &'static str {
 fn app(state: Shared) -> Router {
     Router::new()
         .route("/", get(panel))
+        .route("/me", get(family::me_page))
         .route("/healthz", get(health))
         .route("/ca.crt", get(ca_pem))
         .route("/ca.cer", get(ca_der))
@@ -4916,6 +4918,17 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/vpn/xray-server", post(xray_server))
         .route("/api/v1/tunnel", get(get_tunnel).post(set_tunnel).delete(stop_tunnel))
         .route("/api/v1/entry", get(get_entry).post(set_entry).delete(stop_entry))
+        .route("/api/v1/family", get(family::get_family).post(family::set_family))
+        .route("/api/v1/family/members", post(family::set_member))
+        .route("/api/v1/family/members/{id}", axum::routing::delete(family::del_member))
+        .route("/api/v1/family/members/{id}/vless", post(family::member_vless))
+        .route("/api/v1/me/profiles", get(family::profiles))
+        .route("/api/v1/me/login", post(family::me_login))
+        .route("/api/v1/me/logout", post(family::me_logout))
+        .route("/api/v1/me", get(family::me))
+        .route("/api/v1/me/say", post(family::me_say))
+        .route("/api/v1/me/telegram", post(family::me_telegram))
+        .route("/api/v1/me/chats/{cid}", get(family::me_chat_get).delete(family::me_chat_del))
         .route("/api/v1/entry/devices", post(add_entry_device))
         .route("/api/v1/entry/devices/{uuid}", axum::routing::delete(del_entry_device))
         .route("/api/v1/vpn/{scope}", axum::routing::put(set_vpn).delete(stop_vpn))

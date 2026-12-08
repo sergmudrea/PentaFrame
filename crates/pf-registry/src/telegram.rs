@@ -202,6 +202,19 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
     if t.chats.contains(&chat) {
         audit::log(st, &format!("telegram:{chat}"), "in", &audit::dest(text), text, None, None);
     }
+    // A family member's chat: only their AI chat and their apps.
+    if !t.chats.contains(&chat) {
+        if let Some(m) = crate::family::member_chat(st, chat) {
+            let _ = call(st, t, "sendChatAction", serde_json::json!({"chat_id": chat, "action": "typing"})).await;
+            let reply = crate::family::telegram_text(st, &m, chat, text, ui_ru).await;
+            send(st, t, chat, &reply, None).await;
+            return;
+        }
+        if let Some(name) = crate::family::link_telegram(st, chat, text) {
+            send(st, t, chat, &format!("✅ {name}: Telegram linked. Write a question; /new — a new conversation, /apps — your apps.\n✅ {name}: Telegram подключён. Пишите вопрос; /new — новый разговор, /apps — ваши приложения."), None).await;
+            return;
+        }
+    }
     if !t.chats.contains(&chat) {
         let code = text.trim_start_matches("/start").trim();
         if !t.pair_code.is_empty() && secret_eq(code, &t.pair_code) {

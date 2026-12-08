@@ -157,6 +157,9 @@ pub struct Settings {
     /// The way in over VLESS through the owner's VPS (and the devices that may use it).
     #[serde(default)]
     pub entry: crate::entry::EntrySettings,
+    /// The people of the home: profiles with a PIN, their apps and AI chat (/me).
+    #[serde(default)]
+    pub family: crate::family::FamilySettings,
     /// SSH on farm computers asks for the 2FA code; which computers have it and for which secret.
     #[serde(default)]
     pub ssh_2fa: bool,

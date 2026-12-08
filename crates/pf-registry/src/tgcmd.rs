@@ -2902,6 +2902,10 @@ fn tunnel_host(st: &AppState) -> Option<(String, String)> {
     t.nodes.values().find(|n| !n.ip.is_empty()).map(|n| (if n.name.is_empty() { n.ip.clone() } else { n.name.clone() }, n.ip.clone()))
 }
 
+pub fn farm_host_pub(st: &AppState) -> Option<String> {
+    farm_host(st)
+}
+
 /// The farm's address for links: the advertised one, else the control computer's.
 fn farm_host(st: &AppState) -> Option<String> {
     if let Some(u) = &st.election.url {

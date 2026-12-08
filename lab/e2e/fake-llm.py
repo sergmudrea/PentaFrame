@@ -41,6 +41,11 @@ class H(BaseHTTPRequestHandler):
         if msgs[0]["role"] == "system" and "You translate the interface of PENTAFRAME" in msgs[0]["content"]:
             items = json.loads(last_user)
             return answer(json.dumps({str(x["i"]): "ES:" + x["en"] for x in items}))
+        # The family chat: chat only, never tools; a child gets the child's rules.
+        if msgs[0]["role"] == "system" and "home assistant of the" in msgs[0]["content"]:
+            assert "tools" not in body, "the family chat must not get tools"
+            kid = "is a child" in msgs[0]["content"]
+            return answer(f"FAMILY {'child' if kid else 'adult'} turn {len(msgs)}: {last_user}")
         if "language with ISO code" in last_user:
             return answer("Español")
         if last_user.startswith("### Task:"):

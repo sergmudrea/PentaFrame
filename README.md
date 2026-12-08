@@ -47,6 +47,7 @@ Office mini PCs, laptops (lid closed, battery as a UPS), gaming desktops with GP
 - **A tunnel out** (Tailscale by default, your own Headscale, or Cloudflare Tunnel): the panel, SSH and RustDesk by name from any network — a hotel, mobile data — with no public IP and no forwarded ports.
 - An outside VPN (NordVPN, Proton, Mullvad, your own server; AmneziaWG or **VLESS with Reality** for networks with DPI, and a button that sets up your own Xray server on a VPS) for the whole farm, or a separate point that Kali and Parrot can only go out through.
 - A way into the farm over VLESS through your own VPS (no public IP at home; a two-server chain for whitelisted networks): a link and QR per phone, the farm at 10.77.77.77.
+- Family mode: a page `/me` for each person at home with a PIN — a chat-only AI (cheap or local, safe for children), their apps (NAS, cameras, media), their VLESS way in and Telegram; switching people is a tap.
 - Every line anyone sends and every answer goes into the log (TXT/CSV/PDF), with keys masked. Two-factor sign-in; dangerous commands from Telegram need a fresh 2FA code each time.
 
 **And an AI admin over all of it:** DeepSeek, OpenAI, Anthropic, Gemini and 16 other cloud services, or a fully local AI (Ollama) on your own hardware. One AI works, a second one checks the result.

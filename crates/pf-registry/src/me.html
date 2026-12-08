@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f5d46">
+<title>Дом</title>
+<style>
+  :root {
+    --bg: #e9efe8; --ink: #1d2a22; --soft: #5b6b61; --line: #cfd9d0;
+    --card: #fbfcfa; --moss: #2f5d46; --moss-2: #3f7a5c; --sun: #f2b632; --rose: #c2453b;
+    --r-big: 28px; --r: 16px;
+    font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141b17; --ink: #e6ede7; --soft: #9fb0a5; --line: #2b3830; --card: #1c2620; --moss: #6fae8b; --moss-2: #85c3a0; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); min-height: 100%; }
+  body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, input:focus-visible, a:focus-visible, textarea:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+  main { max-width: 760px; margin: 0 auto; padding: 20px 18px 40px; }
+  .hidden { display: none !important; }
+  h1 { font-size: 30px; line-height: 1.15; margin: 28px 0 22px; font-weight: 800; letter-spacing: -0.01em; }
+  h2 { font-size: 19px; margin: 30px 0 12px; font-weight: 750; }
+  p { line-height: 1.5; }
+  .sub { color: var(--soft); font-size: 15px; }
+
+  /* Who are you: the faces of the home */
+  .faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 22px 14px; }
+  .face { background: none; border: 0; display: grid; justify-items: center; gap: 10px; padding: 6px; border-radius: var(--r); }
+  .face .av { width: 104px; height: 104px; border-radius: 50%; display: grid; place-items: center; font-size: 50px;
+    background: var(--card); box-shadow: inset 0 0 0 3px var(--line); transition: transform .15s ease, box-shadow .15s ease; }
+  .face.child .av { box-shadow: inset 0 0 0 3px var(--sun); }
+  .face:hover .av, .face:focus-visible .av { transform: scale(1.04); box-shadow: inset 0 0 0 4px var(--moss); }
+  .face b { font-size: 17px; font-weight: 700; }
+  .face small { color: var(--soft); font-size: 13px; margin-top: -6px; }
+
+  /* PIN */
+  .pin { display: grid; justify-items: center; gap: 14px; margin-top: 24px; }
+  .pin .av { width: 88px; height: 88px; border-radius: 50%; display: grid; place-items: center; font-size: 44px; background: var(--card); box-shadow: inset 0 0 0 3px var(--line); }
+  .dots { display: flex; gap: 12px; height: 18px; margin: 6px 0 4px; }
+  .dots i { width: 14px; height: 14px; border-radius: 50%; background: var(--line); transition: background .1s; }
+  .dots i.on { background: var(--moss); }
+  .dots.bad i { background: var(--rose); animation: shake .3s; }
+  @keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+  .keys { display: grid; grid-template-columns: repeat(3, 76px); gap: 14px; margin-top: 8px; }
+  .keys button { height: 76px; border-radius: 50%; border: 0; background: var(--card); font-size: 28px; font-weight: 650; box-shadow: 0 1px 0 var(--line); }
+  .keys button:active { background: var(--line); }
+  .keys .ghost { background: none; box-shadow: none; font-size: 15px; color: var(--soft); }
+  .remember { display: flex; gap: 8px; align-items: center; color: var(--soft); font-size: 14px; }
+  .err { color: var(--rose); min-height: 22px; font-size: 15px; text-align: center; }
+
+  /* Home */
+  .top { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+  .top .av { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; background: var(--card); box-shadow: inset 0 0 0 2px var(--line); }
+  .top .who { flex: 1; }
+  .top .who b { display: block; font-size: 20px; }
+  .switch { border: 0; background: var(--card); border-radius: 999px; padding: 10px 16px; font-weight: 650; box-shadow: inset 0 0 0 1px var(--line); }
+  .ask { display: block; width: 100%; text-align: left; border: 0; margin-top: 22px; padding: 22px; border-radius: var(--r-big);
+    background: var(--moss); color: #f4f8f5; }
+  .ask b { display: block; font-size: 22px; margin-bottom: 4px; }
+  .ask span { opacity: .85; }
+  .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .app { background: var(--card); border-radius: var(--r); padding: 16px; display: grid; gap: 6px; box-shadow: inset 0 0 0 1px var(--line); text-decoration: none; color: inherit; }
+  .app b { font-size: 17px; }
+  .app p { margin: 0; font-size: 14px; color: var(--soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .app .state { font-size: 13px; font-weight: 650; color: var(--moss); }
+  .app.off { opacity: .6; }
+  .app.off .state { color: var(--soft); }
+  .app .how { font-size: 13px; white-space: pre-wrap; color: var(--ink); }
+  details.box { background: var(--card); border-radius: var(--r); padding: 14px 16px; box-shadow: inset 0 0 0 1px var(--line); margin-top: 10px; }
+  details.box summary { font-weight: 700; cursor: pointer; }
+  .qr { background: #fff; padding: 10px; border-radius: 12px; max-width: 230px; margin: 12px 0; }
+  .qr svg { width: 100%; height: auto; display: block; }
+  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; word-break: break-all; }
+  .pill { border: 0; background: var(--bg); border-radius: 999px; padding: 9px 14px; font-weight: 650; box-shadow: inset 0 0 0 1px var(--line); }
+
+  /* Chat */
+  .chat { display: flex; flex-direction: column; height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-width: 760px; margin: 0 auto; }
+  .chat header { display: flex; gap: 8px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .chat header b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log { flex: 1; overflow-y: auto; padding: 16px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 86%; padding: 11px 14px; border-radius: 18px; line-height: 1.45; font-size: 16px; overflow-wrap: anywhere; }
+  .msg.user { align-self: flex-end; background: var(--moss); color: #f4f8f5; border-bottom-right-radius: 6px; }
+  .msg.assistant { align-self: flex-start; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); border-bottom-left-radius: 6px; }
+  .msg pre { background: rgba(0,0,0,.06); padding: 8px; border-radius: 8px; overflow-x: auto; font-size: 13px; }
+  .msg code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; }
+  .msg.wait { color: var(--soft); }
+  .msg.wait::after { content: "…"; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .compose { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
+  .compose textarea { flex: 1; resize: none; border: 0; border-radius: 22px; padding: 12px 16px; font: inherit; font-size: 16px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); max-height: 140px; }
+  .compose button { border: 0; border-radius: 50%; width: 48px; height: 48px; background: var(--moss); color: #fff; font-size: 20px; flex: none; }
+  .past { list-style: none; padding: 0; margin: 0; }
+  .past li { display: flex; gap: 6px; align-items: center; border-bottom: 1px solid var(--line); }
+  .past li button.open { flex: 1; text-align: left; background: none; border: 0; padding: 12px 4px; }
+  .past li button.del { background: none; border: 0; color: var(--soft); padding: 10px; }
+  .empty { color: var(--soft); text-align: center; margin: auto; padding: 30px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main id="whoView">
+  <h1 id="whoTitle">Кто вы?</h1>
+  <div class="faces" id="faces"></div>
+  <p class="sub" id="noFaces" hidden></p>
+</main>
+
+<main id="pinView" class="hidden">
+  <div class="pin">
+    <div class="av" id="pinAv"></div>
+    <b id="pinName" style="font-size:20px"></b>
+    <div class="dots" id="dots"></div>
+    <div class="err" id="pinErr" role="alert"></div>
+    <div class="keys" id="keys"></div>
+    <label class="remember"><input type="checkbox" id="remember" checked> <span id="rememberText">Запомнить на этом устройстве</span></label>
+  </div>
+</main>
+
+<main id="homeView" class="hidden">
+  <div class="top">
+    <div class="av" id="meAv"></div>
+    <div class="who"><b id="meName"></b><span class="sub" id="meRole"></span></div>
+    <button class="switch" id="switchBtn">Сменить</button>
+  </div>
+  <button class="ask" id="askBtn"><b id="askTitle">Спросить ИИ</b><span id="askSub">Вопрос, перевод, домашка, рецепт — спросите как человека</span></button>
+  <h2 id="appsTitle">Ваше в доме</h2>
+  <div class="apps" id="apps"></div>
+  <p class="sub" id="noApps" hidden></p>
+  <div id="extra"></div>
+</main>
+
+<div id="chatView" class="chat hidden">
+  <header>
+    <button class="pill" id="backBtn" aria-label="back">←</button>
+    <b id="chatTitle"></b>
+    <button class="pill" id="pastBtn">История</button>
+    <button class="pill" id="newBtn">Новый</button>
+  </header>
+  <div class="log" id="log"></div>
+  <form class="compose" id="compose">
+    <textarea id="text" rows="1" placeholder="Напишите…" enterkeyhint="send"></textarea>
+    <button type="submit" aria-label="send">↑</button>
+  </form>
+</div>
+
+<script>
+const RU = (navigator.language || "ru").toLowerCase().startsWith("ru");
+const EN = {
+  "Кто вы?": "Who is it?", "Запомнить на этом устройстве": "Remember on this device", "Сменить": "Switch",
+  "Спросить ИИ": "Ask the AI", "Вопрос, перевод, домашка, рецепт — спросите как человека": "A question, a translation, homework, a recipe: ask like you would a person",
+  "Ваше в доме": "Yours at home", "История": "History", "Новый": "New", "Напишите…": "Write…",
+  "Неверный PIN": "Wrong PIN", "Открыть": "Open", "работает": "running", "не запущено": "not running",
+  "ребёнок": "child", "в семье": "family", "Профилей пока нет. Хозяин фермы добавляет их в панели: Семья.": "No profiles yet. The farm's owner adds them in the panel: Family.",
+  "Приложений пока нет — их добавляет хозяин фермы.": "No apps yet: the farm's owner adds them.",
+  "Вход с телефона из любой сети (VLESS)": "Your phone from any network (VLESS)",
+  "Приложение v2rayNG, Hiddify или Streisand → «+» → сканировать QR или вставить ссылку. Потом эта страница: http://{a}/me": "In v2rayNG, Hiddify or Streisand: + → scan the QR or paste the link. Then this page: http://{a}/me",
+  "Скопировать ссылку": "Copy the link", "скопировано": "copied", "Telegram": "Telegram",
+  "Подключить Telegram": "Link Telegram", "Telegram подключён: пишите боту фермы.": "Telegram is linked: write to the farm's bot.",
+  "Отправьте боту фермы этот код (действует 10 минут):": "Send this code to the farm's bot (valid 10 minutes):",
+  "Разговоров ещё нет.": "No conversations yet.", "Спросите что-нибудь.": "Ask something.", "Новый разговор": "New conversation",
+  "ИИ пока не подключён — попросите хозяина фермы.": "The AI is not connected yet: ask the farm's owner.",
+  "Удалить": "Delete", "Вход": "Sign in", "Дом": "Home",
+};
+const t = (s, v) => { let r = RU ? s : (EN[s] || s); for (const k in (v || {})) r = r.replaceAll("{" + k + "}", v[k]); return r; };
+document.documentElement.lang = RU ? "ru" : "en";
+document.title = t("Дом");
+document.querySelectorAll("#whoTitle,#rememberText,#switchBtn,#askTitle,#askSub,#appsTitle,#pastBtn,#newBtn").forEach(e => e.textContent = t(e.textContent));
+document.getElementById("text").placeholder = t("Напишите…");
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+let tokens = store.get("pf-me-tokens") || {};
+let session = sessionStorage.getItem("pf-me") || "";
+let profile = null, me = null, chatId = "";
+
+async function api(path, opt = {}) {
+  const r = await fetch("/api/v1" + path, { ...opt, headers: { "content-type": "application/json", ...(session ? { authorization: "Bearer " + session } : {}) } });
+  if (r.status === 204) return null;
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || j.message || r.statusText); e.status = r.status; throw e; }
+  return j;
+}
+function show(id) { for (const v of ["whoView", "pinView", "homeView", "chatView"]) $(v).classList.toggle("hidden", v !== id); window.scrollTo(0, 0); }
+const face = (p) => p.emoji || (p.role === "child" ? "🧒" : "🙂");
+
+async function who() {
+  session = ""; sessionStorage.removeItem("pf-me");
+  const { profiles } = await api("/me/profiles");
+  $("faces").innerHTML = profiles.map(p => `<button class="face ${p.role === "child" ? "child" : ""}" data-id="${esc(p.id)}"><span class="av">${esc(face(p))}</span><b>${esc(p.name)}</b><small>${esc(t(p.role === "child" ? "ребёнок" : "в семье"))}</small></button>`).join("");
+  $("noFaces").hidden = profiles.length > 0; $("noFaces").textContent = t("Профилей пока нет. Хозяин фермы добавляет их в панели: Семья.");
+  $("faces").onclick = (ev) => { const b = ev.target.closest(".face"); if (b) pick(profiles.find(p => p.id === b.dataset.id)); };
+  show("whoView");
+}
+
+async function pick(p) {
+  profile = p;
+  if (tokens[p.id]) { session = tokens[p.id]; try { await home(); return; } catch (e) { delete tokens[p.id]; store.set("pf-me-tokens", tokens); session = ""; } }
+  $("pinAv").textContent = face(p); $("pinName").textContent = p.name; $("pinErr").textContent = "";
+  pin = ""; drawDots(); show("pinView");
+}
+let pin = "";
+function drawDots(bad) { const n = Math.max(4, pin.length); $("dots").innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < pin.length ? "on" : ""}"></i>`).join(""); $("dots").classList.toggle("bad", !!bad); }
+$("keys").innerHTML = ["1","2","3","4","5","6","7","8","9","←","0","✓"].map(k => `<button type="button" data-k="${k}" class="${k === "←" || k === "✓" ? "ghost" : ""}" aria-label="${k}">${k === "←" ? "⌫" : k === "✓" ? t("Вход") : k}</button>`).join("");
+$("keys").onclick = (ev) => { const k = ev.target.closest("button")?.dataset.k; if (k) key(k); };
+document.addEventListener("keydown", (ev) => { if ($("pinView").classList.contains("hidden")) return; if (/^\d$/.test(ev.key)) key(ev.key); else if (ev.key === "Backspace") key("←"); else if (ev.key === "Enter") key("✓"); else if (ev.key === "Escape") who(); });
+async function key(k) {
+  if (k === "←") { pin = pin.slice(0, -1); drawDots(); return; }
+  if (k !== "✓") { if (pin.length < 8) pin += k; drawDots(); return; }
+  if (pin.length < 4) return;
+  try {
+    const r = await api("/me/login", { method: "POST", body: JSON.stringify({ id: profile.id, pin }) });
+    session = r.session;
+    if ($("remember").checked) { tokens[profile.id] = session; store.set("pf-me-tokens", tokens); }
+    await home();
+  } catch (e) { pin = ""; drawDots(true); $("pinErr").textContent = e.status === 401 ? t("Неверный PIN") : e.message; }
+}
+
+async function home() {
+  me = await api("/me");
+  sessionStorage.setItem("pf-me", session);
+  $("meAv").textContent = face(me); $("meName").textContent = me.name; $("meRole").textContent = t(me.role === "child" ? "ребёнок" : "в семье");
+  $("askBtn").classList.toggle("hidden", !me.ai);
+  const host = location.hostname;
+  $("apps").innerHTML = me.apps.map(a => {
+    const url = `${a.tls ? "https" : "http"}://${host}:${a.port}/`;
+    const state = `<span class="state">${esc(t(a.ready ? "работает" : "не запущено"))}</span>`;
+    if (!a.web) return `<div class="app ${a.ready ? "" : "off"}"><b>${esc(a.title)}</b><p>${esc(a.about)}</p>${state}${a.connect ? `<div class="how">${esc(a.connect.replaceAll("{host}", host).replaceAll("{key}", ""))}</div>` : ""}</div>`;
+    return a.ready ? `<a class="app" href="${esc(url)}" target="_blank" rel="noopener"><b>${esc(a.title)}</b><p>${esc(a.about)}</p>${state}</a>`
+                   : `<div class="app off"><b>${esc(a.title)}</b><p>${esc(a.about)}</p>${state}</div>`;
+  }).join("");
+  $("noApps").hidden = me.apps.length > 0; $("noApps").textContent = t("Приложений пока нет — их добавляет хозяин фермы.");
+  let extra = "";
+  for (const v of me.vless) {
+    extra += `<details class="box"><summary>🔐 ${esc(t("Вход с телефона из любой сети (VLESS)"))} · ${esc(v.name)}</summary>
+      <p class="sub">${esc(t("Приложение v2rayNG, Hiddify или Streisand → «+» → сканировать QR или вставить ссылку. Потом эта страница: http://{a}/me", { a: me.farm_addr + ":7700" }))}</p>
+      <div class="qr">${v.qr}</div><p class="mono">${esc(v.link)}</p><button class="pill" data-copy="${esc(v.link)}">${esc(t("Скопировать ссылку"))}</button></details>`;
+  }
+  if (me.bot) {
+    extra += `<details class="box"><summary>✈️ ${esc(t("Telegram"))}</summary>${me.telegram ? `<p class="sub">${esc(t("Telegram подключён: пишите боту фермы."))}</p>` : `<p><button class="pill" id="tgBtn">${esc(t("Подключить Telegram"))}</button></p><p id="tgCode"></p>`}</details>`;
+  }
+  $("extra").innerHTML = extra;
+  show("homeView");
+}
+document.addEventListener("click", async (ev) => {
+  const cp = ev.target.dataset?.copy;
+  if (cp) { try { await navigator.clipboard.writeText(cp); ev.target.textContent = t("скопировано") + " ✓"; } catch (e) {} }
+  if (ev.target.id === "tgBtn") {
+    try { const r = await api("/me/telegram", { method: "POST" }); $("tgCode").innerHTML = `${esc(t("Отправьте боту фермы этот код (действует 10 минут):"))} <b class="mono" style="font-size:20px">${esc(r.code)}</b>`; } catch (e) { $("tgCode").textContent = e.message; }
+  }
+});
+$("switchBtn").onclick = async () => { if (!$("remember").checked && session) { try { await api("/me/logout", { method: "POST" }); } catch (e) {} delete tokens[me?.id]; store.set("pf-me-tokens", tokens); } who(); };
+
+// ---------- chat ----------
+function md(s) {
+  let h = esc(s);
+  h = h.replace(/```[a-z]*\n?([\s\S]*?)```/g, (_, c) => `<pre><code>${c}</code></pre>`);
+  h = h.replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+  return h.replace(/\n/g, "<br>");
+}
+function bubble(role, text) { const d = document.createElement("div"); d.className = "msg " + role; d.innerHTML = role === "assistant" ? md(text) : esc(text); $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight; return d; }
+async function openChat(id) {
+  chatId = id || ""; $("log").innerHTML = "";
+  if (!me.ai) { $("log").innerHTML = `<p class="empty">${esc(t("ИИ пока не подключён — попросите хозяина фермы."))}</p>`; }
+  else if (chatId) { const c = await api("/me/chats/" + encodeURIComponent(chatId)); $("chatTitle").textContent = c.title; c.messages.forEach(m => bubble(m.role, m.content)); }
+  else { $("chatTitle").textContent = t("Новый разговор"); $("log").innerHTML = `<p class="empty">${esc(t("Спросите что-нибудь."))}</p>`; }
+  show("chatView"); $("text").focus();
+}
+$("askBtn").onclick = () => openChat(me.chats[0]?.id && (Date.now() / 1000 - me.chats[0].updated < 3600) ? me.chats[0].id : "");
+$("backBtn").onclick = () => home();
+$("newBtn").onclick = () => openChat("");
+$("pastBtn").onclick = async () => {
+  me = await api("/me");
+  $("chatTitle").textContent = t("История");
+  $("log").innerHTML = me.chats.length ? `<ul class="past">${me.chats.map(c => `<li><button class="open" data-chat="${esc(c.id)}">${esc(c.title)}<br><span class="sub">${new Date(c.updated * 1000).toLocaleString()}</span></button><button class="del" data-del="${esc(c.id)}" aria-label="${esc(t("Удалить"))}">✕</button></li>`).join("")}</ul>` : `<p class="empty">${esc(t("Разговоров ещё нет."))}</p>`;
+};
+$("log").onclick = async (ev) => {
+  const o = ev.target.closest("[data-chat]")?.dataset.chat, d = ev.target.closest("[data-del]")?.dataset.del;
+  if (o) openChat(o);
+  if (d) { await api("/me/chats/" + encodeURIComponent(d), { method: "DELETE" }); ev.target.closest("li").remove(); }
+};
+$("text").addEventListener("input", (e) => { e.target.style.height = "auto"; e.target.style.height = Math.min(140, e.target.scrollHeight) + "px"; });
+$("text").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && window.matchMedia("(pointer: fine)").matches) { e.preventDefault(); $("compose").requestSubmit(); } });
+$("compose").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const text = $("text").value.trim(); if (!text) return;
+  $("text").value = ""; $("text").style.height = "auto";
+  if (text === "/new") { openChat(""); return; }
+  if (text === "/clear") { $("log").innerHTML = ""; return; }
+  if (!me.ai) return;
+  $("log").querySelector(".empty")?.remove();
+  bubble("user", text);
+  const w = bubble("assistant wait", "");
+  try {
+    const r = await api("/me/say", { method: "POST", body: JSON.stringify({ chat: chatId, text }) });
+    if (!chatId) $("chatTitle").textContent = text.slice(0, 48);
+    chatId = r.chat; w.className = "msg assistant"; w.innerHTML = md(r.reply);
+  } catch (e) { w.className = "msg assistant"; w.textContent = "⚠️ " + e.message; if (e.status === 401) setTimeout(who, 1500); }
+  $("log").scrollTop = $("log").scrollHeight;
+};
+
+(async () => {
+  try { if (session) { await home(); return; } } catch (e) { session = ""; }
+  try { await who(); } catch (e) { $("noFaces").hidden = false; $("noFaces").textContent = e.message; }
+})();
+</script>
+</body>
+</html>
