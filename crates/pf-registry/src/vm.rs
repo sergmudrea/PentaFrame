@@ -138,11 +138,19 @@ pub const VM_UP: &str = r#"
 set -e
 export DEBIAN_FRONTEND=noninteractive
 B=/var/lib/pf-vm; D=$B/$NAME; mkdir -p $B/images $D; chmod 700 $D
-apt_i() { apt-get -o DPkg::Lock::Timeout=180 install -y -qq "$@" >/dev/null 2>&1 || { apt-get update -qq >/dev/null 2>&1; apt-get -o DPkg::Lock::Timeout=180 install -y -qq "$@" >/dev/null 2>&1; } || { echo "NOPKG $*"; exit 7; }; }
-command -v qemu-system-x86_64 >/dev/null || apt_i qemu-system-x86 qemu-utils
-command -v cloud-localds >/dev/null || apt_i cloud-image-utils
-command -v websockify >/dev/null && [ -d /usr/share/novnc ] || apt_i novnc websockify
-command -v socat >/dev/null || apt_i socat
+# What VMs need, installed by a unit of its own (no time limit, a slow line gets there in the end).
+NEED=""
+command -v qemu-system-x86_64 >/dev/null || NEED="$NEED qemu-system-x86 qemu-utils"
+command -v cloud-localds >/dev/null || NEED="$NEED cloud-image-utils"
+command -v websockify >/dev/null && [ -d /usr/share/novnc ] || NEED="$NEED novnc websockify"
+command -v socat >/dev/null || NEED="$NEED socat"
+if [ -n "$NEED" ]; then
+  if systemctl is-failed --quiet pf-vm-deps 2>/dev/null; then systemctl reset-failed pf-vm-deps; echo "NOPKG$NEED"; exit 7; fi
+  systemctl is-active --quiet pf-vm-deps 2>/dev/null || systemd-run --quiet --unit pf-vm-deps --setenv DEBIAN_FRONTEND=noninteractive sh -c "apt-get -o DPkg::Lock::Timeout=600 install -y -qq $NEED || { apt-get update -qq; apt-get -o DPkg::Lock::Timeout=600 install -y -qq $NEED; }"
+  for i in $(seq 1 60); do systemctl is-active --quiet pf-vm-deps || break; sleep 3; done
+  if systemctl is-active --quiet pf-vm-deps; then echo "INSTALLING$NEED"; exit 8; fi
+  command -v qemu-system-x86_64 >/dev/null || { echo "NOPKG$NEED"; exit 7; }
+fi
 AV=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
 [ "$MEM" -gt 0 ] || { MEM=$((AV / 2)); [ $MEM -gt 4096 ] && MEM=4096; [ $MEM -lt 512 ] && MEM=512; }
 [ "$CPUS" -gt 0 ] || { CPUS=$(( $(nproc) / 2 )); [ $CPUS -lt 1 ] && CPUS=1; }
@@ -303,6 +311,14 @@ async fn run(st: &AppState, vm: &Vm, script: &str, extra: &str) -> Result<String
         let why = out
             .lines()
             .find_map(|l| l.strip_prefix("NOMEM ").map(String::from))
+            .or_else(|| {
+                out.lines().find_map(|l| l.strip_prefix("INSTALLING ")).map(|p| {
+                    format!(
+                        "installing what virtual machines need ({p}): it goes on in the background, try again in a few minutes: /vm start {n} / ставлю нужное для виртуальных машин ({p}) в фоне — повторите через несколько минут: /vm start {n}",
+                        n = vm.name
+                    )
+                })
+            })
             .or_else(|| {
                 out.lines().find_map(|l| l.strip_prefix("NOPKG ")).map(|p| {
                     format!(
