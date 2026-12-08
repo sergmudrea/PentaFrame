@@ -754,6 +754,7 @@ Progress: /jobs · everything together: /result name",
                         _ => "save",
                     };
                     plain(match crate::vm::act(st, &name, what, &label).await {
+                        Err(AppError(StatusCode::ACCEPTED, e)) => e,
                         Ok(out) => format!("✅ {name}: {what}\n{}", brain::tail(&out, 500)),
                         Err(AppError(_, e)) => format!("⚠️ {e}"),
                     })
@@ -769,6 +770,7 @@ Progress: /jobs · everything together: /result name",
                                 let note = out.lines().find_map(|l| l.strip_prefix("NOTE ")).map(|n| format!("\n⚠️ {n}")).unwrap_or_default();
                                 format!("🖥 {} {}{}\n{}", v.name, if ru { "запущена" } else { "is running" }, note, vm_access_text(st, &v, ru))
                             }
+                            Err(AppError(StatusCode::ACCEPTED, e)) => e,
                             Err(AppError(_, e)) => format!("⚠️ {e}"),
                         };
                         Some(Reply { text: msg, secret: true, keyboard: None, danger: None, open: None })
@@ -2160,6 +2162,7 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
             }
         }
         Danger::Vm(name, what, label) => match crate::vm::act(st, &name, &what, &label).await {
+            Err(AppError(StatusCode::ACCEPTED, e)) => e,
             Ok(out) => format!("✅ {name}: {what}\n{}", brain::tail(&out, 600)),
             Err(AppError(_, e)) => format!("⚠️ {e}"),
         },

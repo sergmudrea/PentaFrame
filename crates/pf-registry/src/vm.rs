@@ -328,6 +328,10 @@ async fn run(st: &AppState, vm: &Vm, script: &str, extra: &str) -> Result<String
                 })
             })
             .unwrap_or_else(|| if out.trim().is_empty() { format!("no output (a time limit? try again: /vm start {})", vm.name) } else { brain::tail(&out, 900) });
+        // Still installing what VMs need: not a failure, a wait.
+        if out.lines().any(|l| l.starts_with("INSTALLING ")) {
+            return Err(AppError(StatusCode::ACCEPTED, format!("⏳ {why}")));
+        }
         return Err(AppError(StatusCode::BAD_GATEWAY, format!("the machine did not start (exit {code}): {why}")));
     }
     Ok(out)
