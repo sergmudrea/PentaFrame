@@ -74,6 +74,35 @@ pub fn live_script(cfg: &PxeConfig, install: bool) -> String {
     )
 }
 
+/// Other systems a farm computer can be reinstalled with over the network: (key, name for people).
+/// Their installers ask their own questions on the computer's screen: someone is at it.
+pub const OTHER_SYSTEMS: &[(&str, &str)] = &[
+    ("debian", "Debian 13 (its own installer)"),
+    ("kali", "Kali Linux (its own installer)"),
+    ("netboot", "netboot.xyz: a menu of dozens of systems (Ubuntu, Fedora, Arch, Rocky, …)"),
+];
+
+/// iPXE for another system's network installer, once.
+pub fn other_system_script(system: &str) -> Option<String> {
+    let (what, body) = match system {
+        "debian" => (
+            "Debian 13 installer",
+            "kernel http://deb.debian.org/debian/dists/trixie/main/installer-amd64/current/images/netboot/debian-installer/amd64/linux || goto failed\n\
+             initrd http://deb.debian.org/debian/dists/trixie/main/installer-amd64/current/images/netboot/debian-installer/amd64/initrd.gz || goto failed\nboot",
+        ),
+        "kali" => (
+            "Kali Linux installer",
+            "kernel http://http.kali.org/kali/dists/kali-rolling/main/installer-amd64/current/images/netboot/debian-installer/amd64/linux || goto failed\n\
+             initrd http://http.kali.org/kali/dists/kali-rolling/main/installer-amd64/current/images/netboot/debian-installer/amd64/initrd.gz || goto failed\nboot",
+        ),
+        "netboot" => ("netboot.xyz menu", "chain --autofree https://boot.netboot.xyz || chain --autofree http://boot.netboot.xyz || goto failed"),
+        _ => return None,
+    };
+    Some(format!(
+        "#!ipxe\necho PENTAFRAME: this computer leaves the farm: {what} (from the internet)\n{body}\n:failed\necho Could not load the installer (no internet?), booting from the local disk in 10 s\nsleep 10\niseq ${{platform}} efi && exit 0 ||\nsanboot --no-describe --drive 0x80 || exit 0\n"
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,6 +113,16 @@ mod tests {
         assert_eq!(normalize_mac("52:54:00:ab:cd:01").as_deref(), Some("52:54:00:ab:cd:01"));
         assert!(normalize_mac("not-a-mac").is_none());
         assert!(normalize_mac("52-54-00-ab-cd").is_none());
+    }
+
+    #[test]
+    fn other_systems() {
+        for (k, _) in OTHER_SYSTEMS {
+            let s = other_system_script(k).unwrap();
+            assert!(s.starts_with("#!ipxe") && s.contains("leaves the farm") && s.contains("sanboot"), "{k}");
+        }
+        assert!(other_system_script("debian").unwrap().contains("trixie/main/installer-amd64"));
+        assert!(other_system_script("windows").is_none());
     }
 
     #[test]

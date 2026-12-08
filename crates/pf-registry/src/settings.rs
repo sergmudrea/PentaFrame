@@ -212,6 +212,9 @@ pub struct Settings {
     pub approval: Option<ApprovalMode>,
     #[serde(default)]
     pub devices: Vec<ExternalDevice>,
+    /// Computers to reinstall with another system on their next network boot: node id → system.
+    #[serde(default)]
+    pub other_system: std::collections::BTreeMap<String, String>,
     /// Apps pinned to one graphics card of their computer: app → card number.
     #[serde(default)]
     pub gpu_cards: std::collections::BTreeMap<String, u32>,

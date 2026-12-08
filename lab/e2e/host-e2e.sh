@@ -125,4 +125,27 @@ pass "VM node is a control node"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$A" $R/api/v1/nodes/$HOST/retire)" = 409 ] || fail "retiring a host with a control VM must be refused"
 pass "guards: last control node kept, host with a control VM not retired"
 
+echo "== 6. reinstall a farm computer with another system over the network"
+SPARE_MAC=52:54:00:aa:bb:cc
+$B/pf-agent --registry $R --os linux --machine-id spare-1 --extra-mac $SPARE_MAC --state-dir "$W/spare" --dry-run > "$W/spare.log" 2>&1 &
+wait_for "any('$SPARE_MAC' in [i['mac'] for i in x['passport']['nics']] and x['status']=='active' for x in n)" "spare node should join"
+SPARE=$(q "print([x for x in n if '$SPARE_MAC' in [i['mac'] for i in x['passport']['nics']]][0]['node_id'])")
+SNAME=$(q "print([x for x in n if x['node_id']=='$SPARE'][0]['name'])")
+ri() { curl -s -o /dev/null -w '%{http_code}' -X POST -H "$A" -H "$J" -d "$1" $R/api/v1/nodes/$SPARE/reinstall; }
+[ "$(ri '{"system":"debian"}')" = 412 ] || fail "another system needs the name typed"
+[ "$(ri '{"system":"debian","confirm":"some-other-pc"}')" = 412 ] || fail "a wrong name must be refused"
+[ "$(ri '{"system":"windows","confirm":"'$SNAME'"}')" = 400 ] || fail "an unknown system must be refused"
+curl -sf -X POST http://127.0.0.1:7791/pxe/installed/52-54-00-aa-bb-cc >/dev/null || fail "mark the spare as installed (as its installer does)"
+BOOT=$(curl -sf http://127.0.0.1:7791/pxe/boot/52-54-00-aa-bb-cc)
+echo "$BOOT" | grep -q sanboot || fail "before the request the computer boots its own disk: $BOOT"
+[ "$(ri '{"system":"debian","confirm":"'$SNAME'"}')" = 204 ] || fail "reinstall with Debian"
+BOOT=$(curl -sf http://127.0.0.1:7791/pxe/boot/52-54-00-aa-bb-cc)
+echo "$BOOT" | grep -q "trixie/main/installer-amd64" || fail "the computer should get the Debian installer: $BOOT"
+wait_for "[x for x in n if x['node_id']=='$SPARE'][0]['status']=='retired'" "the computer should leave the farm"
+BOOT=$(curl -sf http://127.0.0.1:7791/pxe/boot/52-54-00-aa-bb-cc)
+echo "$BOOT" | grep -q "trixie" && fail "the installer must be given once only"
+echo "$BOOT" | grep -q "pf.install" && fail "the farm must not install itself over the new system"
+grep -q "left the farm" "$W/reg.log" || fail "the owner should be told"
+pass "name typed to confirm; Debian installer given once; the computer left the farm and boots its own disk after"
+
 echo "ALL HOST CHECKS PASSED"

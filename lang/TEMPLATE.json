@@ -4566,6 +4566,97 @@
       "where": "panel"
     },
     {
+      "en": "Reinstall {n}",
+      "key": "Переустановить {n}",
+      "ru": "Переустановить {n}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "What to install",
+      "key": "Что поставить",
+      "ru": "Что поставить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The farm system again (the computer stays in the farm)",
+      "key": "Систему фермы заново (компьютер останется в ферме)",
+      "ru": "Систему фермы заново (компьютер останется в ферме)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Debian 13, a plain install: the computer leaves the farm",
+      "key": "Debian 13 — обычная установка, компьютер уходит из фермы",
+      "ru": "Debian 13 — обычная установка, компьютер уходит из фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Kali Linux: the computer leaves the farm",
+      "key": "Kali Linux — компьютер уходит из фермы",
+      "ru": "Kali Linux — компьютер уходит из фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "netboot.xyz, a menu of dozens of systems: the computer leaves the farm",
+      "key": "netboot.xyz — меню из десятков систем, компьютер уходит из фермы",
+      "ru": "netboot.xyz — меню из десятков систем, компьютер уходит из фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "⚠️ This computer's whole disk is erased. Its data cannot be brought back.",
+      "key": "⚠️ Весь диск этого компьютера будет стёрт. Вернуть данные будет нельзя.",
+      "ru": "⚠️ Весь диск этого компьютера будет стёрт. Вернуть данные будет нельзя.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "To confirm, type the computer's name (",
+      "key": "Чтобы подтвердить, впишите имя компьютера (",
+      "ru": "Чтобы подтвердить, впишите имя компьютера (",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The other system's installer asks its own questions on the computer's screen: someone has to be at it. The farm no longer manages it.",
+      "key": "Установщик другой системы задаёт свои вопросы на экране компьютера: нужен человек рядом с ним. Ферма больше не будет им управлять.",
+      "ru": "Установщик другой системы задаёт свои вопросы на экране компьютера: нужен человек рядом с ним. Ферма больше не будет им управлять.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Erase the disk and reinstall",
+      "key": "Стереть диск и переустановить",
+      "ru": "Стереть диск и переустановить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Erase the disk of {n} and install the farm system again?",
+      "key": "Стереть диск {n} и поставить систему фермы заново?",
+      "ru": "Стереть диск {n} и поставить систему фермы заново?",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The computer reboots into the chosen system's installer and leaves the farm",
+      "key": "Компьютер перезагрузится в установщик выбранной системы и уйдёт из фермы",
+      "ru": "Компьютер перезагрузится в установщик выбранной системы и уйдёт из фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Erase the disk and install over the network the farm system again, or another system",
+      "key": "Стереть диск и поставить по сети систему фермы заново или другую систему",
+      "ru": "Стереть диск и поставить по сети систему фермы заново или другую систему",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Work moved to other nodes, the node is powering off",
       "key": "Работа переехала на другие узлы, узел выключается",
       "ru": "Работа переехала на другие узлы, узел выключается",
@@ -10693,6 +10784,13 @@
     {
       "en": "unknown node",
       "key": "unknown node",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "network boot is not set up on this farm (pxe/setup-pxe.sh)",
+      "key": "network boot is not set up on this farm (pxe/setup-pxe.sh)",
       "ru": "",
       "text": "",
       "where": "main.rs"

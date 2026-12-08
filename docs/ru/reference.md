@@ -178,7 +178,7 @@ curl -sfL http://<главный>:8080/install-node.sh | sudo sh
 | Сделать главным / Step down | Добавить компьютер в управляющие (до 3; ферма переживает выключение одного) / вернуть в рабочие. |
 | Retire (вывести) | Убрать из фермы: приложения переезжают, k3s на нём удаляется. |
 | Усыпить / Разбудить | Выключить простаивающий компьютер / включить по сети (Wake-on-LAN). |
-| Переустановить | Компьютер загрузится по сети и поставит систему заново. |
+| Переустановить | Стирает диск и ставит по сети систему фермы заново или другую систему (Debian 13, Kali Linux или меню netboot.xyz из десятков систем). Для другой системы нужно вписать имя компьютера: он уходит из фермы, один раз загружает установщик (его проходят у экрана компьютера) и дальше грузится со своего диска. Нужна загрузка по сети (`pxe/setup-pxe.sh`). |
 | Роль | Для Windows/macOS: «Нет» / «Рабочий» / «Главный» (ВМ на нём). |
 
 ---
@@ -406,7 +406,7 @@ curl -sfL http://<главный>:8080/install-node.sh | sudo sh
 
 | Метод и путь | Что делает |
 |---|---|
-| `GET /api/v1/nodes` | Компьютеры. `POST …/{id}/approve\|retire\|promote\|demote\|sleep\|wake\|reinstall\|role\|usb`, `PUT …/{id}/label` |
+| `GET /api/v1/nodes` | Компьютеры. `POST …/{id}/approve\|retire\|promote\|demote\|sleep\|wake\|reinstall\|role\|usb`, `PUT …/{id}/label`. `reinstall` принимает `{"system":"farm\|debian\|kali\|netboot","confirm":"<имя компьютера>"}` |
 | `GET /api/v1/apps` | Приложения. `POST /api/v1/apps/{имя}/install?lite=true&node=pc1`, `…/remove`, `GET …/logs` |
 | `POST /api/v1/console` | Строка консоли `{text}` → ответ (правила раздела 4). `GET` — слова маршрутизатора. |
 | `GET /api/v1/sessions` | Окна программ. `POST` — запустить `{node, distro, command, title}`; `GET/DELETE /api/v1/sessions/{node}/{id}`; `POST …/input` |

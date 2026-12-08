@@ -156,7 +156,7 @@ What the farm does by itself and what is on, in one place (section 18): switches
 | Make control / Step down | Add it to the controlling computers (up to 3; the farm survives one going off) / back to a worker. |
 | Retire | Remove from the farm: apps move away, k3s is removed from it. |
 | Sleep / Wake | Power off an idle computer / power it on over the network (Wake-on-LAN). |
-| Reinstall | Boots over the network and installs the system again. |
+| Reinstall | Erases the disk and installs over the network: the farm system again, or another system (Debian 13, Kali Linux, or a netboot.xyz menu of dozens). Another system needs the computer's name typed to confirm; the computer then leaves the farm, boots that installer once (someone finishes it at its screen) and from then on boots its own disk. Needs network boot (`pxe/setup-pxe.sh`). |
 | Role | Windows/macOS: None / Worker / Control (a VM on it). |
 
 ---
@@ -368,7 +368,7 @@ Everything the panel does: `Authorization: Bearer <admin_token>` (or a session t
 
 | Method and path | What it does |
 |---|---|
-| `GET /api/v1/nodes` | Computers. `POST …/{id}/approve\|retire\|promote\|demote\|sleep\|wake\|reinstall\|role\|usb`, `PUT …/{id}/label` |
+| `GET /api/v1/nodes` | Computers. `POST …/{id}/approve\|retire\|promote\|demote\|sleep\|wake\|reinstall\|role\|usb`, `PUT …/{id}/label`. `reinstall` takes `{"system":"farm\|debian\|kali\|netboot","confirm":"<computer name>"}` |
 | `GET /api/v1/apps` | Apps. `POST /api/v1/apps/{name}/install?lite=true&node=pc1`, `…/remove`, `GET …/logs` |
 | `POST /api/v1/console` | A console line `{text}` → the answer (section 4). `GET`: the router's words. |
 | `GET /api/v1/sessions` | Program windows. `POST` starts `{node, distro, command, title}`; `GET/DELETE /api/v1/sessions/{node}/{id}`; `POST …/input` |

@@ -519,6 +519,20 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
           </tr></thead>
           <tbody id="nodes"></tbody>
         </table></div>
+        <div id="reinstallBox" class="add" hidden style="margin-top:12px">
+          <h3 id="riTitle"></h3>
+          <label>Что поставить <select id="riSystem">
+            <option value="farm">Систему фермы заново (компьютер останется в ферме)</option>
+            <option value="debian">Debian 13 — обычная установка, компьютер уходит из фермы</option>
+            <option value="kali">Kali Linux — компьютер уходит из фермы</option>
+            <option value="netboot">netboot.xyz — меню из десятков систем, компьютер уходит из фермы</option>
+          </select></label>
+          <p style="color:var(--bad,#c33);font-weight:600">⚠️ Весь диск этого компьютера будет стёрт. Вернуть данные будет нельзя.</p>
+          <label id="riNameRow" hidden>Чтобы подтвердить, впишите имя компьютера (<b id="riName"></b>) <input id="riConfirm" autocomplete="off"></label>
+          <p id="riOtherHint" class="hint" hidden>Установщик другой системы задаёт свои вопросы на экране компьютера: нужен человек рядом с ним. Ферма больше не будет им управлять.</p>
+          <button class="danger" data-act="reinstallgo">Стереть диск и переустановить</button>
+          <button data-act="reinstallcancel">Отмена</button>
+        </div>
         <details class="add" style="margin-top:12px"><summary>Что делают кнопки</summary>
           <dl class="legend">
             <dt>Сделать главным</dt><dd>Узел хранит копию управления фермой: если главный выключится, ферма продолжит работать. Нужно 1, 3 или 5 главных.</dd>
@@ -1215,6 +1229,7 @@ const EN = {
   "Устройство раздаётся — подключите его командой из таблицы": "The device is shared — attach it with the command in the table", "Устройство больше не раздаётся": "The device is no longer shared",
   "Адрес фермы сохранён": "Farm address saved", "Устройство отключено от VPN": "Device disconnected from the VPN", "Письмо отправлено — проверьте почту": "Email sent — check your inbox",
   "Устройство отключено": "Device disconnected", "Приложение убрано из каталога": "App removed from the catalog", "Узел перезагрузится и установит систему заново": "The node reboots and installs again",
+  "Переустановить {n}": "Reinstall {n}", "Что поставить": "What to install", "Систему фермы заново (компьютер останется в ферме)": "The farm system again (the computer stays in the farm)", "Debian 13 — обычная установка, компьютер уходит из фермы": "Debian 13, a plain install: the computer leaves the farm", "Kali Linux — компьютер уходит из фермы": "Kali Linux: the computer leaves the farm", "netboot.xyz — меню из десятков систем, компьютер уходит из фермы": "netboot.xyz, a menu of dozens of systems: the computer leaves the farm", "⚠️ Весь диск этого компьютера будет стёрт. Вернуть данные будет нельзя.": "⚠️ This computer's whole disk is erased. Its data cannot be brought back.", "Чтобы подтвердить, впишите имя компьютера (": "To confirm, type the computer's name (", "Установщик другой системы задаёт свои вопросы на экране компьютера: нужен человек рядом с ним. Ферма больше не будет им управлять.": "The other system's installer asks its own questions on the computer's screen: someone has to be at it. The farm no longer manages it.", "Стереть диск и переустановить": "Erase the disk and reinstall", "Стереть диск {n} и поставить систему фермы заново?": "Erase the disk of {n} and install the farm system again?", "Компьютер перезагрузится в установщик выбранной системы и уйдёт из фермы": "The computer reboots into the chosen system's installer and leaves the farm", "Стереть диск и поставить по сети систему фермы заново или другую систему": "Erase the disk and install over the network the farm system again, or another system",
   "Работа переехала на другие узлы, узел выключается": "Work moved to other nodes, the node is powering off", "Отправлен сигнал Wake-on-LAN": "Wake-on-LAN sent",
   "Логи: {a}": "Logs: {a}", "Ошибка: {e}": "Error: {e}",
   "Виртуальная машина останавливается: компьютер снова только ваш": "The VM is stopping: the computer is all yours again",
@@ -1613,6 +1628,12 @@ function hostLine(n) {
   return `<div class="sub">${st}${h.vm_node ? t(" → узел {n}", { n: esc(h.vm_node) }) : ""}${small}</div>`;
 }
 
+function riSync() {
+  const other = $("riSystem").value !== "farm";
+  $("riNameRow").hidden = !other; $("riOtherHint").hidden = !other;
+}
+document.addEventListener("change", e => { if (e.target && e.target.id === "riSystem") riSync(); });
+
 function renderNodes(list) {
   const act = list.filter(n => n.status === "active" && !n.host);
   maxNodeRam = Math.max(0, ...act.map(n => Math.round((n.passport.ram_mb || 0) / 1024)));
@@ -1643,7 +1664,7 @@ function renderNodes(list) {
     else if (n.status === "active" && n.control === "none")
       act += `<button data-act="promote" data-id="${esc(n.node_id)}" title="Узел будет хранить копию управления фермой: если главный выключится, ферма продолжит работать. Нужно 1, 3 или 5 главных">Сделать главным</button> <button data-act="sleep" data-id="${esc(n.node_id)}" title="Перенести работу на другие узлы и выключить этот компьютер (экономит электричество). Разбудить — кнопкой «Разбудить»">Усыпить</button>`;
     if (!h && n.passport.installed && n.control === "none" && n.status !== "pending")
-      act += ` <button class="danger" data-act="reinstall" data-id="${esc(n.node_id)}" title="Стереть диск и поставить Debian заново по сети">Переустановить</button>`;
+      act += ` <button class="danger" data-act="reinstall" data-id="${esc(n.node_id)}" data-name="${esc(n.name)}" title="Стереть диск и поставить по сети систему фермы заново или другую систему">Переустановить</button>`;
     if (n.status === "offline" || n.asleep)
       act += `<button data-act="wake" data-id="${esc(n.node_id)}" title="Включить компьютер по сети (Wake-on-LAN) и вернуть его в работу">Разбудить</button>`;
     if (!n.parent && (n.control === "control" || n.control === "promoting"))
@@ -2400,7 +2421,19 @@ document.addEventListener("click", async (ev) => {
     if (act === "testmail") { await api("/remote/notify/test", { method: "POST" }); toast("Письмо отправлено — проверьте почту"); }
     if (act === "deldev") { await api(`/devices/${b.dataset.dev}`, { method: "DELETE" }); toast("Устройство отключено"); }
     if (act === "delapp") { await api(`/custom-apps/${b.dataset.app}`, { method: "DELETE" }); toast("Приложение убрано из каталога"); }
-    if (act === "reinstall") { await api(`/nodes/${b.dataset.id}/reinstall`, { method: "POST" }); toast("Узел перезагрузится и установит систему заново"); }
+    if (act === "reinstall") {
+      const box = $("reinstallBox"); box.hidden = false; box.dataset.id = b.dataset.id; box.dataset.name = b.dataset.name || "";
+      $("riTitle").textContent = t("Переустановить {n}", { n: b.dataset.name || "" }); $("riName").textContent = b.dataset.name || "";
+      $("riSystem").value = "farm"; $("riConfirm").value = ""; riSync(); box.scrollIntoView({ block: "nearest" });
+    }
+    if (act === "reinstallcancel") $("reinstallBox").hidden = true;
+    if (act === "reinstallgo") {
+      const box = $("reinstallBox"), system = $("riSystem").value;
+      if (system === "farm" && !confirm(t("Стереть диск {n} и поставить систему фермы заново?", { n: box.dataset.name }))) return;
+      await api(`/nodes/${box.dataset.id}/reinstall`, { method: "POST", body: JSON.stringify({ system, confirm: $("riConfirm").value.trim() }) });
+      box.hidden = true;
+      toast(system === "farm" ? "Узел перезагрузится и установит систему заново" : "Компьютер перезагрузится в установщик выбранной системы и уйдёт из фермы");
+    }
     if (act === "sleep") { await api(`/nodes/${b.dataset.id}/sleep`, { method: "POST" }); toast("Работа переехала на другие узлы, узел выключается"); }
     if (act === "wake")  { await api(`/nodes/${b.dataset.id}/wake`, { method: "POST" }); toast("Отправлен сигнал Wake-on-LAN"); }
     if (act === "logs") {

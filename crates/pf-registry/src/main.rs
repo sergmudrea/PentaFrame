@@ -775,6 +775,39 @@ async fn pxe_boot(State(st): State<Shared>, Path(mac): Path<String>) -> (StatusC
         }
         Ok(!installed || reinstall)
     })();
+    // A computer leaving for another system: its installer, once. From then on its MACs are
+    // "installed" (it boots its own disk: the farm must not install itself over the new system).
+    let other = {
+        let db = st.db.lock().unwrap();
+        db.list().ok().and_then(|l| {
+            l.into_iter().find(|n| n.status != NodeStatus::Retired && n.reinstall_requested && n.passport.nics.iter().any(|x| x.mac.eq_ignore_ascii_case(&mac)))
+        })
+    }
+    .and_then(|n| st.settings.read().unwrap().other_system.get(&n.node_id).cloned().map(|s| (n, s)));
+    if let Some((n, system)) = other {
+        if let Some(script) = pxe::other_system_script(&system) {
+            let macs: Vec<String> = n.passport.nics.iter().filter_map(|x| pxe::normalize_mac(&x.mac)).collect();
+            {
+                let db = st.db.lock().unwrap();
+                for m in &macs {
+                    let _ = db.mark_installed(m, now());
+                }
+                let _ = db.set_reinstall(&n.node_id, false);
+                let _ = db.set_status(&n.node_id, NodeStatus::Retired);
+            }
+            let mut s = st.settings.read().unwrap().clone();
+            s.other_system.remove(&n.node_id);
+            let _ = st.save_settings(s);
+            let _ = st.kube.delete_node(&n.name).await;
+            let text = format!(
+                "🔁 PENTAFRAME: {} left the farm: it boots the {system} installer now (finish it on its screen). / {} ушёл из фермы: ставится {system}",
+                n.name, n.name
+            );
+            tracing::warn!("{text}");
+            tokio::spawn(alert(st.clone(), text));
+            return (StatusCode::OK, script);
+        }
+    }
     match decision {
         Ok(true) => {
             tracing::info!(%mac, "network boot: installing Debian to disk");
@@ -802,9 +835,39 @@ async fn pxe_installed(State(st): State<Shared>, Path(mac): Path<String>) -> Res
 }
 
 /// Wipe and install the node again: forget it is installed, then reboot it.
-async fn reinstall_node(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+#[derive(Deserialize, Default)]
+struct ReinstallReq {
+    /// "" or "farm": the farm system again; else one of pxe::OTHER_SYSTEMS.
+    #[serde(default)]
+    system: String,
+    /// Another system needs the computer's name typed: its disk is erased and it leaves the farm.
+    #[serde(default)]
+    confirm: String,
+}
+
+async fn reinstall_node(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap, body: axum::body::Bytes) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
+    let r: ReinstallReq =
+        if body.is_empty() { ReinstallReq::default() } else { serde_json::from_slice(&body).map_err(|e| err(StatusCode::BAD_REQUEST, &format!("{e}")))? };
     let node = st.db.lock().unwrap().by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
+    let system = r.system.trim().to_lowercase();
+    let other = !(system.is_empty() || system == "farm");
+    if other {
+        if !pxe::OTHER_SYSTEMS.iter().any(|(k, _)| *k == system) {
+            return Err(err(StatusCode::BAD_REQUEST, &format!("systems: farm, {}", pxe::OTHER_SYSTEMS.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(", "))));
+        }
+        let label = st.settings.read().unwrap().node_labels.get(&id).cloned().unwrap_or_default();
+        let typed = r.confirm.trim().trim_start_matches('@');
+        if typed.is_empty() || !(typed.eq_ignore_ascii_case(&node.name) || (!label.is_empty() && typed.eq_ignore_ascii_case(&label))) {
+            return Err(err(
+                StatusCode::PRECONDITION_FAILED,
+                &format!("type the computer's name ({}) to confirm: its disk is erased and it leaves the farm", node.name),
+            ));
+        }
+        if st.cfg.pxe.is_none() {
+            return Err(err(StatusCode::CONFLICT, "network boot is not set up on this farm (pxe/setup-pxe.sh)"));
+        }
+    }
     if node.control_desired || node.control_actual {
         return Err(err(StatusCode::CONFLICT, "demote this control node before reinstalling it"));
     }
@@ -815,10 +878,23 @@ async fn reinstall_node(State(st): State<Shared>, Path(id): Path<String>, header
         st.kube.drain(&node.name).await.map_err(kube_error)?;
     }
     let macs: Vec<String> = node.passport.nics.iter().filter_map(|n| pxe::normalize_mac(&n.mac)).collect();
+    {
+        let mut s = st.settings.read().unwrap().clone();
+        if other {
+            s.other_system.insert(id.clone(), system.clone());
+        } else {
+            s.other_system.remove(&id);
+        }
+        st.save_settings(s)?;
+    }
     let db = st.db.lock().unwrap();
     db.forget_installed(&macs)?;
     db.set_reinstall(&id, true)?;
-    tracing::warn!(node = %node.name, "reinstall requested: the node reboots and installs again");
+    if other {
+        tracing::warn!(node = %node.name, %system, "reinstall with another system requested: the node reboots into that installer and leaves the farm");
+    } else {
+        tracing::warn!(node = %node.name, "reinstall requested: the node reboots and installs again");
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

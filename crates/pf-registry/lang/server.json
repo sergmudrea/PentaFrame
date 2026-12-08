@@ -1150,6 +1150,11 @@
   "where": "main.rs"
  },
  {
+  "en": "network boot is not set up on this farm (pxe/setup-pxe.sh)",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
   "en": "demote this control node before reinstalling it",
   "ru": "",
   "where": "main.rs"
