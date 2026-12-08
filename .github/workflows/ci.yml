@@ -96,7 +96,7 @@ jobs:
   e2e-k3s:
     # Real single-node k3s: orchestrator, scheduling rules and leader election on a real Lease.
     runs-on: ubuntu-latest
-    needs: [changes, test]
+    needs: changes
     if: needs.changes.outputs.code == 'true'
     timeout-minutes: 25
     env:
