@@ -876,6 +876,26 @@ impl Kube {
         Ok(())
     }
 
+    /// Gets the newest image of an installed app: the catalog's tag if it moved on, and a fresh
+    /// pull of the same tag (latest) — the data stays. Returns the image now running.
+    pub async fn update_app(&self, app: &App) -> Result<String> {
+        if self.dry_file("app", &app.name).is_some() {
+            return Ok(app.image.clone());
+        }
+        let dep = format!("deployment/{}", app.name);
+        let cur = self.kubectl(&["get", "-n", APPS_NS, &dep, "-o", "jsonpath={.spec.template.spec.containers[0].image}"], None).await?;
+        let repo = |i: &str| i.rsplit_once(':').filter(|(_, t)| !t.contains('/')).map(|(r, _)| r.to_string()).unwrap_or_else(|| i.to_string());
+        let mut image = cur.trim().to_string();
+        if repo(&image) == repo(&app.image) && image != app.image {
+            self.kubectl(&["set", "image", "-n", APPS_NS, &dep, &format!("{}={}", app.name, app.image)], None).await?;
+            image = app.image.clone();
+        }
+        let patch = r#"[{"op":"replace","path":"/spec/template/spec/containers/0/imagePullPolicy","value":"Always"}]"#;
+        self.kubectl(&["patch", "-n", APPS_NS, &dep, "--type=json", "-p", patch], None).await?;
+        self.kubectl(&["rollout", "restart", "-n", APPS_NS, &dep], None).await?;
+        Ok(image)
+    }
+
     pub async fn run_job(&self, j: &JobRequest) -> Result<()> {
         self.apply("job", &j.name, job_manifests(j)).await
     }

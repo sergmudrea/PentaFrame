@@ -5,6 +5,7 @@
 //! (hostname, address, role, labels, k3s join data).
 
 mod accounts;
+mod acme;
 mod audit;
 mod auth;
 mod brain;
@@ -1481,6 +1482,15 @@ async fn install_app_named(st: &Shared, name: &str, lite: bool, node: &str) -> R
     st.kube.install_app(&app, &st.storage()).await.map_err(kube_error)?;
     tracing::info!(app = %app.name, gpu = %app.gpu, "app installed");
     Ok(())
+}
+
+/// The newest version of an installed app (the data stays).
+async fn update_app(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let app = st.find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
+    let image = st.kube.update_app(&app).await.map_err(kube_error)?;
+    tracing::warn!(app = %app.name, %image, "app updated");
+    Ok(Json(serde_json::json!({ "image": image })))
 }
 
 async fn remove_app(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
@@ -3410,11 +3420,33 @@ async fn alert(st: Shared, text: String) {
 static TLS_NAMES: std::sync::LazyLock<Mutex<Vec<String>>> = std::sync::LazyLock::new(Default::default);
 static TLS_CA: std::sync::LazyLock<Mutex<(String, String)>> = std::sync::LazyLock::new(Default::default);
 
-/// Reissues the panel's certificate when this computer's addresses change.
-async fn tls_watch(rcfg: axum_server::tls_rustls::RustlsConfig) {
+/// Picks the farm's own or the public (Let's Encrypt) certificate by name.
+static TLS_RESOLVER: std::sync::OnceLock<std::sync::Arc<tls::SniResolver>> = std::sync::OnceLock::new();
+
+/// Reissues the panel's certificate when this computer's addresses change, and takes up the
+/// public certificate (Let's Encrypt) when it appears or is renewed.
+async fn tls_watch() {
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));
+    let mut public_seen: Option<std::time::SystemTime> = None;
     loop {
         tick.tick().await;
+        if let Some(res) = TLS_RESOLVER.get() {
+            let m = std::fs::metadata(acme::CERT).and_then(|m| m.modified()).ok();
+            if m != public_seen {
+                public_seen = m;
+                let names = acme::names_from_disk();
+                match (std::fs::read_to_string(acme::CERT), std::fs::read_to_string(acme::KEY)) {
+                    (Ok(c), Ok(k)) if !names.is_empty() => match tls::certified_key(&c, &k) {
+                        Ok(key) => {
+                            *res.public.write().unwrap() = Some((names.clone(), key));
+                            tracing::info!(?names, "public certificate (Let's Encrypt) in use");
+                        }
+                        Err(e) => tracing::warn!("the public certificate does not load: {e:#}"),
+                    },
+                    _ => *res.public.write().unwrap() = None,
+                }
+            }
+        }
         let ips = tls::local_ipv4s();
         let mut names = TLS_NAMES.lock().unwrap().clone();
         let missing: Vec<String> = ips.into_iter().filter(|ip| !names.contains(ip)).collect();
@@ -3426,12 +3458,14 @@ async fn tls_watch(rcfg: axum_server::tls_rustls::RustlsConfig) {
         names.dedup();
         let (ca, key) = TLS_CA.lock().unwrap().clone();
         match tls::server_cert(&ca, &key, &names) {
-            Ok(t) => match rcfg.reload_from_pem(t.chain_pem.into_bytes(), t.key_pem.into_bytes()).await {
-                Ok(()) => {
+            Ok(t) => match (tls::certified_key(&t.chain_pem, &t.key_pem), TLS_RESOLVER.get()) {
+                (Ok(k), Some(res)) => {
+                    *res.farm.write().unwrap() = k;
                     tracing::info!(?missing, "new address: the panel's certificate reissued");
                     *TLS_NAMES.lock().unwrap() = names;
                 }
-                Err(e) => tracing::warn!("reloading the certificate failed: {e:#}"),
+                (Err(e), _) => tracing::warn!("reloading the certificate failed: {e:#}"),
+                _ => {}
             },
             Err(e) => tracing::warn!("reissuing the certificate failed: {e:#}"),
         }
@@ -4919,6 +4953,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/apps", get(list_apps))
         .route("/api/v1/apps/{name}/install", post(install_app))
         .route("/api/v1/apps/{name}/remove", post(remove_app))
+        .route("/api/v1/apps/{name}/update", post(update_app))
         .route("/api/v1/apps/{name}/logs", get(app_logs))
         .route("/api/v1/jobs", get(list_jobs).post(create_job))
         .route("/api/v1/jobs/{name}", axum::routing::delete(delete_job))
@@ -4987,6 +5022,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/accounts", get(accounts::list).post(accounts::save))
         .route("/api/v1/accounts/{name}", axum::routing::delete(accounts::remove))
         .route("/api/v1/whoami", get(accounts::whoami))
+        .route("/api/v1/acme", get(acme::get).post(acme::issue).delete(acme::remove))
         .route("/api/v1/chats", get(chats::list))
         .route("/api/v1/vms", get(vm::list).post(vm::new))
         .route("/api/v1/vms/{name}", post(vm::action))
@@ -5262,8 +5298,13 @@ async fn main() -> anyhow::Result<()> {
     let make = app(state).into_make_service_with_connect_info::<SocketAddr>();
     match server_tls {
         Some((t, _)) => {
-            let rcfg = axum_server::tls_rustls::RustlsConfig::from_pem(t.chain_pem.into_bytes(), t.key_pem.into_bytes()).await?;
-            tokio::spawn(tls_watch(rcfg.clone()));
+            let resolver = std::sync::Arc::new(tls::SniResolver {
+                farm: std::sync::RwLock::new(tls::certified_key(&t.chain_pem, &t.key_pem)?),
+                public: std::sync::RwLock::new(None),
+            });
+            let _ = TLS_RESOLVER.set(resolver.clone());
+            let rcfg = axum_server::tls_rustls::RustlsConfig::from_config(std::sync::Arc::new(tls::server_config(resolver)));
+            tokio::spawn(tls_watch());
             let addr: SocketAddr = listen.parse().context("listen must be ip:port")?;
             let handle = axum_server::Handle::new();
             let h = handle.clone();

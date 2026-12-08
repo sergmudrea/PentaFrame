@@ -613,3 +613,9 @@ The outside VPN's config is kept with the farm's settings (never shown back), so
 - Without VT-x/AMD-V the machine runs, slowly (software emulation) — the farm says so.
 - The image stays clean: each machine's disk is a layer over it. Snapshots: `/vm snap name [label]` (with the machine running, of its memory too), `/vm restore name label`, listed in `/vm list` and the panel.
 - `/vm list`, `/vm screen name`, `/vm stop|start name`, `/vm delete name` (deleting and rolling back ask for the 2FA code in Telegram). Off: Options → Virtual machines.
+
+## 28. Your own domain with a Let's Encrypt certificate
+
+Access → "Your own domain with a Let's Encrypt certificate": the domain, the DNS provider (Cloudflare, DuckDNS, REG.RU, Hetzner, DigitalOcean, Route 53, GoDaddy, Namecheap, Selectel, Yandex Cloud) and its key. The farm gets the certificate by DNS-01 through acme.sh — no port open to the internet; the domain's A record may point at a home address. The panel then answers `https://farm.example.org:7700` with the public certificate and everything else (addresses, `.local`, tunnel names) with the farm's own. acme.sh renews it; the panel takes the new one up within half a minute. The provider's key is passed once (acme.sh keeps it for renewals in `/root/.acme.sh`).
+
+**Apps: Update** — downloads the app's new image (a newer tag from the catalog, or a fresh pull of the same tag) and restarts it; the data stays.

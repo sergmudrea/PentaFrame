@@ -1444,6 +1444,118 @@
       "where": "panel"
     },
     {
+      "en": "Your own domain with a Let's Encrypt certificate",
+      "key": "Свой домен с сертификатом Let's Encrypt",
+      "ru": "Свой домен с сертификатом Let's Encrypt",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "If you have a domain: the panel opens by name (https://farm.example.org:7700) with a real certificate, nothing to install on phones and laptops. No port to the internet needed: the check goes through DNS, the farm adds the record itself with the DNS provider's key. Point the domain (A record) at the farm's address, a home 192.168.x.x is fine. It renews by itself.",
+      "key": "Если у вас есть домен: панель открывается по имени (https://farm.example.org:7700) с настоящим сертификатом — ничего не нужно ставить на телефоны и ноутбуки. Порты в интернет открывать не нужно: проверка идёт через DNS, ферма сама добавляет запись по ключу DNS-провайдера. Домен (A-запись) укажите на адрес фермы — можно домашний 192.168.x.x. Продлевается сам.",
+      "ru": "Если у вас есть домен: панель открывается по имени (https://farm.example.org:7700) с настоящим сертификатом — ничего не нужно ставить на телефоны и ноутбуки. Порты в интернет открывать не нужно: проверка идёт через DNS, ферма сама добавляет запись по ключу DNS-провайдера. Домен (A-запись) укажите на адрес фермы — можно домашний 192.168.x.x. Продлевается сам.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Get the certificate",
+      "key": "Получить сертификат",
+      "ru": "Получить сертификат",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Domain",
+      "key": "Домен",
+      "ru": "Домен",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "DNS provider",
+      "key": "DNS-провайдер",
+      "ru": "DNS-провайдер",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The provider's keys (KEY=value, one per line; used once)",
+      "key": "Ключи провайдера (KEY=значение, по одному в строке; используются один раз)",
+      "ru": "Ключи провайдера (KEY=значение, по одному в строке; используются один раз)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "E-mail for Let's Encrypt (optional)",
+      "key": "E-mail для Let's Encrypt (необязательно)",
+      "ru": "E-mail для Let's Encrypt (необязательно)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "And every subdomain (*.domain)",
+      "key": "И все поддомены (*.домен)",
+      "ru": "И все поддомены (*.домен)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Get",
+      "key": "Получить",
+      "ru": "Получить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "until {d}",
+      "key": "до {d}",
+      "ru": "до {d}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "the certificate file is not found",
+      "key": "файл сертификата не найден",
+      "ru": "файл сертификата не найден",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Not set up: the panel uses the farm's own certificate.",
+      "key": "Не настроено: панель работает со своим сертификатом фермы.",
+      "ru": "Не настроено: панель работает со своим сертификатом фермы.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Getting the certificate… 2-4 minutes (waiting for the DNS record to spread)",
+      "key": "Получаю сертификат… 2–4 минуты (ждём, пока DNS-запись разойдётся)",
+      "ru": "Получаю сертификат… 2–4 минуты (ждём, пока DNS-запись разойдётся)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Done: https://{d}:7700 in half a minute",
+      "key": "Готово: https://{d}:7700 — через полминуты",
+      "ru": "Готово: https://{d}:7700 — через полминуты",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Download the image's new version and restart; the data stays",
+      "key": "Скачать новую версию образа и перезапустить; данные остаются",
+      "ru": "Скачать новую версию образа и перезапустить; данные остаются",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Updating {a}: {i}",
+      "key": "Обновляю {a}: {i}",
+      "ru": "Обновляю {a}: {i}",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Virtual machines on farm computers",
       "key": "Виртуальные машины на компьютерах фермы",
       "ru": "Виртуальные машины на компьютерах фермы",
@@ -8155,6 +8267,62 @@
       "ru": "",
       "text": "",
       "where": "accounts.rs"
+    },
+    {
+      "en": "a strange key name: {1}",
+      "key": "a strange key name: {1}",
+      "ru": "",
+      "text": "",
+      "where": "acme.rs"
+    },
+    {
+      "en": "{1} cannot be set",
+      "key": "{1} cannot be set",
+      "ru": "",
+      "text": "",
+      "where": "acme.rs"
+    },
+    {
+      "en": "{1}: a strange value",
+      "key": "{1}: a strange value",
+      "ru": "",
+      "text": "",
+      "where": "acme.rs"
+    },
+    {
+      "en": "the DNS provider's keys are needed (KEY=value, one per line)",
+      "key": "the DNS provider's keys are needed (KEY=value, one per line)",
+      "ru": "",
+      "text": "",
+      "where": "acme.rs"
+    },
+    {
+      "en": "a real domain, like farm.example.org (not .local)",
+      "key": "a real domain, like farm.example.org (not .local)",
+      "ru": "",
+      "text": "",
+      "where": "acme.rs"
+    },
+    {
+      "en": "pick the DNS provider from the list",
+      "key": "pick the DNS provider from the list",
+      "ru": "",
+      "text": "",
+      "where": "acme.rs"
+    },
+    {
+      "en": "the e-mail for Let's Encrypt looks wrong",
+      "key": "the e-mail for Let's Encrypt looks wrong",
+      "ru": "",
+      "text": "",
+      "where": "acme.rs"
+    },
+    {
+      "en": "Let's Encrypt did not issue the certificate (exit {1}): {2}",
+      "key": "Let's Encrypt did not issue the certificate (exit {1}): {2}",
+      "ru": "",
+      "text": "",
+      "where": "acme.rs"
     },
     {
       "en": "key name: letters, digits, - and _, up to 40",

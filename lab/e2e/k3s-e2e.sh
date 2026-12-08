@@ -105,6 +105,10 @@ done
 pass "Uptime Kuma deployed and answering on :30301"
 curl -s -H "$A" https://127.0.0.1:7701/api/v1/apps | python3 -c 'import sys,json;a={x["name"]:x for x in json.load(sys.stdin)};m=a["monitor"];assert m["installed"] and m["ready"] and m["node"],m;print("  monitor runs on",m["node"])'
 pass "panel API reports app ready and its node"
+curl -sf -X POST -H "$A" https://127.0.0.1:7701/api/v1/apps/monitor/update | grep -q '"image":"louislam/uptime-kuma' || fail "app update"
+kubectl -n pf-apps get deploy monitor -o jsonpath='{.spec.template.spec.containers[0].imagePullPolicy}' | grep -q Always || fail "the update pulls the image again"
+kubectl -n pf-apps rollout status deploy/monitor --timeout=240s
+pass "app updated (a fresh pull, a restart, the data stays)"
 
 echo "== 4. distributed job"
 curl -sf -X POST -H "$A" -H "$J" -d '{"name":"ci-render","image":"busybox:1.36","command":["sh","-c","echo part $JOB_COMPLETION_INDEX on $(hostname)"],"completions":6,"parallelism":3,"cpu_millis":50,"mem_mb":32}' https://127.0.0.1:7701/api/v1/jobs

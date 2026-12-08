@@ -100,6 +100,46 @@
   "where": "accounts.rs"
  },
  {
+  "en": "a strange key name: {1}",
+  "ru": "",
+  "where": "acme.rs"
+ },
+ {
+  "en": "{1} cannot be set",
+  "ru": "",
+  "where": "acme.rs"
+ },
+ {
+  "en": "{1}: a strange value",
+  "ru": "",
+  "where": "acme.rs"
+ },
+ {
+  "en": "the DNS provider's keys are needed (KEY=value, one per line)",
+  "ru": "",
+  "where": "acme.rs"
+ },
+ {
+  "en": "a real domain, like farm.example.org (not .local)",
+  "ru": "",
+  "where": "acme.rs"
+ },
+ {
+  "en": "pick the DNS provider from the list",
+  "ru": "",
+  "where": "acme.rs"
+ },
+ {
+  "en": "the e-mail for Let's Encrypt looks wrong",
+  "ru": "",
+  "where": "acme.rs"
+ },
+ {
+  "en": "Let's Encrypt did not issue the certificate (exit {1}): {2}",
+  "ru": "",
+  "where": "acme.rs"
+ },
+ {
   "en": "key name: letters, digits, - and _, up to 40",
   "ru": "",
   "where": "chat.rs"

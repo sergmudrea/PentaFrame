@@ -182,6 +182,9 @@ pub struct Settings {
     /// Virtual machines on farm computers.
     #[serde(default)]
     pub vms: Vec<crate::vm::Vm>,
+    /// A public certificate for the owner's domain (Let's Encrypt).
+    #[serde(default)]
+    pub acme: crate::acme::AcmeSettings,
     /// SSH on farm computers asks for the 2FA code; which computers have it and for which secret.
     #[serde(default)]
     pub ssh_2fa: bool,

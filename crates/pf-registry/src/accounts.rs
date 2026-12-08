@@ -47,6 +47,7 @@ const ADMIN_ONLY: &[&str] = &[
     "/api/v1/accounts",
     "/api/v1/sso-config",
     "/api/v1/invites",
+    "/api/v1/acme",
     "/api/v1/settings/",
     "/api/v1/brain/settings",
     "/api/v1/brain/pull",
