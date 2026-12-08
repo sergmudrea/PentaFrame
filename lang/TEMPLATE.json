@@ -5168,9 +5168,9 @@
       "where": "panel"
     },
     {
-      "en": "Enter runs, Shift+Enter adds a line",
-      "key": "Enter — выполнить, Shift+Enter — новая строка",
-      "ru": "Enter — выполнить, Shift+Enter — новая строка",
+      "en": "Enter runs, Shift+Enter adds a line, -v at the end shows the full log as it runs",
+      "key": "Enter — выполнить, Shift+Enter — новая строка, -v в конце — полный лог по ходу",
+      "ru": "Enter — выполнить, Shift+Enter — новая строка, -v в конце — полный лог по ходу",
       "text": "",
       "where": "panel"
     },
@@ -6186,6 +6186,13 @@
       "en": "in progress",
       "key": "в процессе",
       "ru": "в процессе",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "log: {w}, running",
+      "key": "лог: {w} — идёт",
+      "ru": "лог: {w} — идёт",
       "text": "",
       "where": "panel"
     },
@@ -11517,6 +11524,13 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "The full log as it runs: -v at the end of a farm command (/update -v, /install files -v), --log for a computer's command (@pc1 apt upgrade --log).",
+      "key": "The full log as it runs: -v at the end of a farm command (/update -v, /install files -v), --log for a computer's command (@pc1 apt upgrade --log).",
+      "ru": "Полный лог по ходу: -v в конце команды фермы (/update -v, /install files -v), --log — у команды компьютеру (@pc1 apt upgrade --log).",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "AI conversation: /new, /stop, /chats (the list, go back to one), /chat number.",
       "key": "AI conversation: /new, /stop, /chats (the list, go back to one), /chat number.",
       "ru": "Разговор с ИИ: /new — новый, /stop — остановить, /chats — список чатов и возврат к любому, /chat номер.",
@@ -12444,6 +12458,27 @@
       "en": "📜 Log, times in UTC (newest last; all of it in the panel, the Log button):",
       "key": "📜 Log, times in UTC (newest last; all of it in the panel, the Log button):",
       "ru": "📜 Журнал, время UTC (новое внизу; весь — в панели, кнопка «Журнал»):",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "→ AI",
+      "key": "→ AI",
+      "ru": "→ ИИ",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "→ farm",
+      "key": "→ farm",
+      "ru": "→ ферма",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "→ button",
+      "key": "→ button",
+      "ru": "→ кнопка",
       "text": "",
       "where": "tgcmd.rs"
     },

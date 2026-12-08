@@ -25,6 +25,7 @@ mod forensic;
 mod invites;
 mod lang;
 mod leader;
+mod live;
 mod mailoauth;
 mod mcp;
 mod nodes;
@@ -468,7 +469,7 @@ async fn brain_pull(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<
 
 // ---------- updates in place (pf-update on the machine) ----------
 
-const UPDATE_DIR: &str = "/var/lib/pf-update";
+pub(crate) const UPDATE_DIR: &str = "/var/lib/pf-update";
 
 /// What the last update did, and whether one is asked for.
 fn update_state(st: &AppState) -> serde_json::Value {
@@ -1642,6 +1643,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/lang/{code}", get(lang::api_get).put(lang::api_put).delete(lang::api_delete))
         .route("/api/v1/console/text", post(console::run_text))
         .route("/api/v1/console", post(console::run).get(console::words))
+        .route("/api/v1/console/live", get(live::api))
         .route("/api/v1/sessions", get(sessions::api_list).post(sessions::api_start))
         .route("/api/v1/sessions/{node}/{id}", get(sessions::api_read).delete(sessions::api_stop))
         .route("/api/v1/sessions/{node}/{id}/input", post(sessions::api_input))

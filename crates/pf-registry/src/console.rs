@@ -36,6 +36,12 @@ pub struct Out {
     /// A program window to open: [node, id].
     #[serde(skip_serializing_if = "Option::is_none")]
     open: Option<(String, String)>,
+    /// The full log to follow while the command runs ("-v" at its end): live::snapshot names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    live: Option<String>,
+    /// When it was asked (unix seconds), for the log.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    since: Option<u64>,
     /// An AI task to show.
     #[serde(skip_serializing_if = "Option::is_none")]
     task: Option<String>,
@@ -45,7 +51,7 @@ pub struct Out {
 }
 
 fn from(r: tgcmd::Reply) -> Out {
-    Out { text: r.text, keyboard: r.keyboard, open: r.open, task: None, farm: None }
+    Out { text: r.text, keyboard: r.keyboard, open: r.open, task: None, farm: None, live: None, since: None }
 }
 
 /// "/chats [words]", "/chat 3", "/new": which conversation the console's AI lines go to.
@@ -93,7 +99,15 @@ async fn to_farm(st: &AppState, l: &farms::FarmLink, text: &str, button: &str, l
         _ => return Out { text: "⛔ other farms: only the owner or an admin".into(), ..Default::default() },
     }
     let a = farms::send(st, l, line, button, lang, false, hops).await;
-    Out { text: a.text, keyboard: a.keyboard, task: a.task, open: None, farm: Some(serde_json::json!({"name": l.name, "role": l.role})) }
+    Out {
+        live: None,
+        since: None,
+        text: a.text,
+        keyboard: a.keyboard,
+        task: a.task,
+        open: None,
+        farm: Some(serde_json::json!({"name": l.name, "role": l.role})),
+    }
 }
 
 /// A line that only shows something: a computer's help, /status, /apps…; no programs, no AI.
@@ -185,7 +199,9 @@ async fn run_inner(st: Shared, r: Req) -> ApiResult<Out> {
             _ => Out::default(),
         }));
     }
-    let text = r.text.trim();
+    // "-v" / "--log" at the end: the command's full log while it runs.
+    let (plain_text, live) = live::strip(&r.text);
+    let text = plain_text.trim();
     if text.is_empty() {
         return Ok(Json(Out::default()));
     }
@@ -219,6 +235,17 @@ async fn run_inner(st: Shared, r: Req) -> ApiResult<Out> {
                 ..Default::default()
             }))
         }
+        // With the log: in a program window, the output shows as it comes, like a terminal.
+        tgcmd::Route::Shell { node, command } if live => {
+            return Ok(Json(match sessions::start_in(&st, &node, "", &command, "").await {
+                Ok(x) => Out {
+                    text: format!("▶ {} · {} · {}", x.title, if x.node.is_empty() { "-" } else { &x.node }, x.id),
+                    open: Some((if x.node.is_empty() { "-".into() } else { x.node.clone() }, x.id)),
+                    ..Default::default()
+                },
+                Err(e) => Out { text: format!("⚠️ {e}"), ..Default::default() },
+            }));
+        }
         tgcmd::Route::Shell { node, command } => {
             return Ok(Json(Out { text: tgcmd::do_danger(&st, tgcmd::Danger::Shell { node, command }, ru).await, ..Default::default() }))
         }
@@ -239,10 +266,12 @@ async fn run_inner(st: Shared, r: Req) -> ApiResult<Out> {
                     Err(e) => Out { text: format!("⚠️ {e}"), ..Default::default() },
                 }));
             }
+            let follow = if live { live::kind_of(text) } else { None };
+            let since = follow.as_ref().map(|_| now().saturating_sub(5));
             if let Some(d) = r.danger {
-                return Ok(Json(Out { text: tgcmd::do_danger(&st, d, ru).await, ..Default::default() }));
+                return Ok(Json(Out { text: tgcmd::do_danger(&st, d, ru).await, live: follow, since, ..Default::default() }));
             }
-            return Ok(Json(from(r)));
+            return Ok(Json(Out { live: follow, since, ..from(r) }));
         }
         if matches!(text, "/start" | "/stop") {
             return Ok(Json(Out { text: tgcmd::welcome(&st, ru), keyboard: Some(tgcmd::menu_keyboard(ru)), ..Default::default() }));

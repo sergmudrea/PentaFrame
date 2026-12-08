@@ -1845,6 +1845,11 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "The full log as it runs: -v at the end of a farm command (/update -v, /install files -v), --log for a computer's command (@pc1 apt upgrade --log).",
+  "ru": "Полный лог по ходу: -v в конце команды фермы (/update -v, /install files -v), --log — у команды компьютеру (@pc1 apt upgrade --log).",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "AI conversation: /new, /stop, /chats (the list, go back to one), /chat number.",
   "ru": "Разговор с ИИ: /new — новый, /stop — остановить, /chats — список чатов и возврат к любому, /chat номер.",
   "where": "tgcmd.rs"
@@ -2507,6 +2512,21 @@
  {
   "en": "📜 Log, times in UTC (newest last; all of it in the panel, the Log button):",
   "ru": "📜 Журнал, время UTC (новое внизу; весь — в панели, кнопка «Журнал»):",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "→ AI",
+  "ru": "→ ИИ",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "→ farm",
+  "ru": "→ ферма",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "→ button",
+  "ru": "→ кнопка",
   "where": "tgcmd.rs"
  },
  {

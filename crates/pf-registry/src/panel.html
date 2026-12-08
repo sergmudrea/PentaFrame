@@ -222,6 +222,8 @@
   .diskwarn input[type=range] { width: min(100%, 360px); vertical-align: middle; }
   .feed .in { align-self: flex-end; background: var(--act-soft); border-radius: 10px; padding: 6px 10px; font-family: var(--mono); font-size: 12.5px; max-width: 85%; white-space: pre-wrap; }
   .feed .out { background: #0f1418; color: #d6e2ea; border-radius: 8px; padding: 8px 12px; font: 12.5px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; max-width: 100%; }
+  .feed .out.live { border-left: 3px solid var(--act); max-height: 420px; overflow-y: auto; }
+  .feed .out.live .lh { display: block; font-weight: 600; margin-bottom: 6px; color: #fff; }
   .feed .out.ai { background: var(--surface); color: var(--ink); font-family: inherit; font-size: 14px; border: 1px solid var(--line); }
   .feed .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   select.where { width: auto; max-width: 150px; padding: 5px 6px; font-size: 12.5px; }
@@ -424,7 +426,7 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
             <div class="tools">
               <button type="button" class="ghost" data-attach="taskFiles" title="Приложить файлы">📎 Приложить файлы</button>
               <span class="dest" id="dest"></span>
-              <span class="sub grow">Enter — выполнить, Shift+Enter — новая строка</span>
+              <span class="sub grow">Enter — выполнить, Shift+Enter — новая строка, -v в конце — полный лог по ходу</span>
               <button class="primary" type="submit">Выполнить</button>
             </div>
           </div>
@@ -1239,7 +1241,7 @@ const EN = {
   "Включить компьютер по сети (Wake-on-LAN) и вернуть его в работу": "Power the computer on over the network (Wake-on-LAN) and bring it back",
   "Узел перестанет хранить копию управления фермой и останется обычным рабочим. Работающие приложения не трогаются": "The node stops keeping a copy of the farm's management and stays an ordinary worker. Running apps are not touched",
   "Убрать компьютер из фермы навсегда: работа переедет на другие узлы, он больше не подключится. Данные на его диске остаются": "Remove the computer from the farm for good: work moves to other nodes and it never joins again. Data on its disk stays",
-  "Консоль фермы": "Farm console", "Консоль": "Console", "подробно": "details", "Enter — выполнить, Shift+Enter — новая строка": "Enter runs, Shift+Enter adds a line",
+  "Консоль фермы": "Farm console", "Консоль": "Console", "подробно": "details", "Enter — выполнить, Shift+Enter — новая строка, -v в конце — полный лог по ходу": "Enter runs, Shift+Enter adds a line, -v at the end shows the full log as it runs",
   "✋ Нужно ваше разрешение: {r}": "✋ Your permission is needed: {r}", "✅ Разрешить": "✅ Allow", "⛔ Запретить": "⛔ Deny",
   "Программы в окнах": "Programs in windows", "Запустить из списка": "Start from a list",
   "Каждая работает на своём компьютере фермы и не останавливается, когда вы уходите. Нажмите на окно — увидите вывод и сможете вводить.": "Each runs on its own farm computer and keeps going when you leave. Click a window to see its output and type into it.",
@@ -1279,7 +1281,7 @@ const EN = {
   "Одна строка для всего. Куда уйдёт строка, видно под полем ввода ещё до Enter.": "One line for everything. Where a line goes shows under the input before you press Enter.", "Ферме": "Farm", "начните с": "start with", "Компьютеру": "Computer", "команда Linux или Windows;": "a Linux or Windows command;", "— на нужном компьютере, без него — на главном": "for that computer, without it the main one", "ИИ": "AI", "обычный текст — задача подключённому ИИ": "plain text: a task for the connected AI", "компьютеру {n}": "computer {n}", "главному компьютеру": "the main computer", "→ справка о компьютере {n}": "→ about computer {n}", "→ ферме, на компьютер {n}": "→ farm, on computer {n}", "→ ферме": "→ farm", "→ ИИ": "→ AI", "Компьютеры:": "Computers:", "Нажмите — строка пойдёт этому компьютеру": "Click: the line goes to this computer", "Это виртуальная машина — её диск можно увеличить за пару минут. Выберите размер:": "This is a virtual machine: its disk grows in a couple of minutes. Pick a size:", "Выполните на компьютере, где стоит виртуальная машина (PowerShell, обычным пользователем). Ферма остановится, диск увеличится, ферма запустится и сама займёт новое место; данные останутся. Место на том компьютере расходуется только по мере заполнения.": "Run this on the computer the VM is on (PowerShell, as your normal user). The farm stops, the disk grows, the farm starts and takes the new space; data stays. Space on that computer is used only as the farm fills it.", "Linux или macOS:": "Linux or macOS:", "VMware вручную: выключить ВМ → Настройки → Жёсткий диск → Expand, затем включить.": "VMware by hand: shut the VM down → Settings → Hard Disk → Expand, then start it.", "Или вручную в VirtualBox: выключить ВМ, Файл → Менеджер носителей → диск → размер, затем включить (для .vmdk сначала «Копировать» в формат VDI).": "Or by hand in VirtualBox: shut the VM down, File → Media Manager → the disk → size, then start it (a .vmdk first needs Copy to VDI).", "Это физический компьютер: поставьте диск побольше или удалите ненужные приложения.": "This is a physical computer: put in a bigger disk or remove apps you do not need.", "Диск «{n}» заполнен на {p}%": "Disk of \"{n}\" is {p}% full", "Свободно {f} из {t} ГБ. Когда места мало, приложения не ставятся и не запускаются (даже как демо).": "{f} of {t} GB free. With little space apps neither install nor start (not even as a demo).", "Удаляет образы программ, которые сейчас не используются": "Deletes program images nothing uses now", "Освободить место сейчас": "Free space now", "На компьютере кончилось место на диске — поэтому не запускается (и демо тоже). Увеличьте диск — подсказка вверху страницы.": "The computer is out of disk space, so it does not start (nor does the demo). Grow the disk: see the note at the top.", "Ни один компьютер сейчас не подходит: {d}": "No computer fits right now: {d}", "Не удалось скачать программу: {d}. Проверьте интернет у фермы и место на диске.": "Could not download the program: {d}. Check the farm's internet and disk space.", "Скачивается программа — на медленной сети это несколько минут.": "Downloading the program: a few minutes on a slow network.", "откроется, когда запустится": "opens once it runs", "Выключен. Включите — ферма сама настроит вход WireGuard; останется пробросить UDP-порт 51830 на роутере.": "Off. Switch it on and the farm sets up the WireGuard entrance; then forward UDP port 51830 on the router.", "Включить VPN": "Switch VPN on", "Настраиваю…": "Setting up…", "VPN включён: укажите адрес фермы и добавьте устройство": "VPN is on: set the farm's address and add a device", "быстрая": "fast", "умная": "smart", "для кода": "for code", "рассуждает": "reasons", "ищет в интернете": "searches the web", "дешёвая": "cheap", "нужно {k} ОЗУ": "needs {k} RAM", "например {m}": "e.g. {m}", "имя модели": "model name", "Моделей в сервисе: {n} — начните вводить имя": "{n} models in the service: start typing a name", "Список не загрузился (ключ сохранён?): {e}": "The list did not load (is the key saved?): {e}", "Скачиваю {m} в ферму — это может занять несколько минут": "Downloading {m} into the farm: may take a few minutes", "выберите или впишите": "pick or type", "↻ все модели": "↻ all models", "⬇ скачать в ферму": "⬇ download into the farm", "Загрузить полный список моделей из сервиса": "Load the service's full model list", "Скачать эту модель в «Локальную нейросеть» фермы": "Download this model into the farm's Local AI", "Модели Ollama и Hugging Face (hf.co/…): рядом с именем — сколько памяти нужно компьютеру. Сначала установите приложение «Локальная нейросеть», потом «скачать в ферму».": "Ollama and Hugging Face (hf.co/…) models: next to the name, the memory a computer needs. Install the Local AI app first, then \"download into the farm\".",
   "Подключены": "Connected", "Подключить облачный ИИ (нужен ключ)": "Connect a cloud AI (needs a key)", "Подключить ИИ на своём компьютере": "Connect an AI on your own computer",
   "Впишите адрес компьютера с {n} и нажмите «Сохранить»": "Type the address of the computer with {n} and press Save", "Вставьте ключ {n} ({k}) и нажмите «Сохранить»": "Paste the {n} key ({k}) and press Save",
-  "Журнал": "Log", "📜 Журнал": "📜 Log", "панель": "panel", "→ кнопка": "→ button", "задача ИИ": "AI task", "ошибка": "failed", "выполнено": "done", "в процессе": "in progress", "Итог задачи:": "Task result:",
+  "Журнал": "Log", "📜 Журнал": "📜 Log", "панель": "panel", "→ кнопка": "→ button", "задача ИИ": "AI task", "ошибка": "failed", "выполнено": "done", "в процессе": "in progress", "лог: {w} — идёт": "log: {w}, running", "идёт": "running", "Итог задачи:": "Task result:",
   "Пока пусто: всё, что вы напишете в консоли или боту, появится здесь.": "Empty so far: everything you write in the console or to the bot shows up here.",
   "Всё, что отправлено ферме, компьютерам и ИИ — из панели и из Telegram, — и что ответили. Ключи, токены и коды 2FA скрыты.": "Everything sent to the farm, computers and the AI, from the panel and Telegram, and the answers. Keys, tokens and 2FA codes are hidden.",
   "все каналы": "all channels", "всё": "everything", "ферме": "farm", "компьютерам": "computers", "только ошибки": "errors only", "Обновить": "Refresh", "поиск: nmap, pc1, install…": "search: nmap, pc1, install…",
@@ -1855,6 +1857,7 @@ function saveFeed() { feed = feed.slice(-60); try { sessionStorage.setItem("pf_f
 function drawFeed() {
   const el = $("feed");
   el.innerHTML = feed.map((f, i) => f.in != null ? `<div class="in">${esc(f.in)}</div>`
+    : f.live ? `<div class="out live" data-live="${i}"><span class="lh">${esc(f.head || "⏳")}</span>${esc(f.out || "…")}</div>`
     : `<div class="out ${f.ai ? "ai" : ""}">${esc(f.out)}${f.kb ? `<div class="btns">${f.kb.flat().map(b => `<button type="button" data-btn="${esc(b.callback_data)}">${esc(b.text)}</button>`).join("")}</div>` : ""}${f.task ? ` <button type="button" class="ghost" data-act="task" data-task="${esc(f.task)}"${f.farm ? ` data-farm="${esc(f.farm.name)}" data-frole="${esc(f.farm.role)}"` : ""}>${esc(t("подробно"))}</button>` : ""}</div>`).join("");
   el.scrollTop = el.scrollHeight;
 }
@@ -1863,6 +1866,25 @@ function addOut(r) {
   saveFeed(); drawFeed();
   if (r.open) { renderPrograms().then(() => openWin(r.open[1], r.open[0])); }
   if (r.task && !r.ai) followTask(r.task, r.farm);
+  if (r.live) followLive(r.live, r.since);
+}
+/** "-v" at the end of a command: its full log, refreshed every two seconds until it is done.
+ *  It outlives the farm restarting (an update): the panel keeps asking. */
+async function followLive(what, since) {
+  const f = { live: what, head: "⏳ " + t("лог: {w} — идёт", { w: what }), out: "…" };
+  feed.push(f); saveFeed(); drawFeed();
+  const q = `/console/live?what=${encodeURIComponent(what)}&since=${since || Math.floor(Date.now() / 1000)}`;
+  for (let i = 0; i < 600; i++) {
+    let s = null; try { s = await api(q); } catch (e) {}
+    if (s) {
+      f.out = s.text || "…";
+      f.head = (s.done ? (s.ok === false ? "❌ " : s.ok ? "✅ " : "⏹ ") : "⏳ ") + s.title + (s.done ? "" : " — " + t("идёт"));
+      const el = document.querySelector(`#feed [data-live="${feed.indexOf(f)}"]`);
+      if (el) { el.innerHTML = `<span class="lh">${esc(f.head)}</span>${esc(f.out)}`; el.scrollTop = el.scrollHeight; } else drawFeed();
+      if (s.done) { saveFeed(); refresh(); return; }
+    }
+    await new Promise(res => setTimeout(res, 2000));
+  }
 }
 /** Waits for an AI task (here, or on another farm: "@office …") and puts its answer (or its question) into the console. */
 async function followTask(id, farm) {

@@ -100,9 +100,11 @@ async fn ask_code(st: &Shared, t: &settings::Telegram, chat: i64, ru: bool, d: t
             tgcmd::Danger::Approve(id) => Some(id.clone()),
             _ => None,
         };
+        let follow = danger_log(&d);
         let msg = tgcmd::do_danger(st, d, ru).await;
         let ok = !msg.starts_with('⚠');
         send(st, t, chat, &msg, None).await;
+        after_danger(st, chat, ru, follow, &msg, ok);
         if let (Some(id), true) = (approve_id, ok) {
             answer_later(st.clone(), chat, id);
         }
@@ -168,13 +170,36 @@ async fn try_code(st: &Shared, t: &settings::Telegram, chat: i64, ru: bool, text
         tgcmd::Danger::Approve(id) => Some(id.clone()),
         _ => None,
     };
+    let follow = danger_log(&d);
     let msg = tgcmd::do_danger(st, d, ru).await;
     let ok = !msg.starts_with('⚠');
     send(st, t, chat, &msg, None).await;
+    after_danger(st, chat, ru, follow, &msg, ok);
     if let (Some(id), true) = (approve_id, ok) {
         answer_later(st.clone(), chat, id);
     }
     true
+}
+
+/// What an action's log is ("" for a program window: its id comes in the answer).
+fn danger_log(d: &tgcmd::Danger) -> Option<String> {
+    match d {
+        tgcmd::Danger::RemoveApp(a) => Some(format!("app-:{a}")),
+        tgcmd::Danger::Run { .. } => Some(String::new()),
+        _ => None,
+    }
+}
+
+/// The log of an action confirmed (or allowed without a code), when the line asked for it.
+fn after_danger(st: &Shared, chat: i64, ru: bool, follow: Option<String>, msg: &str, ok: bool) {
+    let Some(k) = follow else { return };
+    if !ok || !crate::live::wanted(chat) {
+        return;
+    }
+    let k = if k.is_empty() { crate::live::kind_of_window(msg) } else { Some(k) };
+    if let Some(k) = k {
+        crate::live::follow_in_telegram(st.clone(), chat, k, ru);
+    }
 }
 
 #[derive(Default)]
@@ -375,6 +400,10 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
             _ => {}
         }
     }
+    // "-v" / "--log" at the end: one message that shows the command's log as it runs.
+    let (plain_text, live_log) = crate::live::strip(text);
+    let text = plain_text.as_str();
+    crate::live::want(chat, live_log);
     // "@office@pc1 df -h" or "@office покажи диски": another farm's chat answers.
     if step.is_none() {
         if let Some((l, line)) = crate::farms::addressed(st, text) {
@@ -390,6 +419,11 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
         }
         tgcmd::Route::Shell { command, .. } if command.is_empty() => {
             send(st, t, chat, if ui_ru { "Пример: df -h · @узел apt install -y htop" } else { "Example: df -h · @node apt install -y htop" }, None).await;
+            return;
+        }
+        // With the log: in a program window, followed until it ends.
+        tgcmd::Route::Shell { node, command } if live_log => {
+            ask_code(st, t, chat, ui_ru, tgcmd::Danger::Run { node, distro: String::new(), command }).await;
             return;
         }
         tgcmd::Route::Shell { node, command } => {
@@ -413,6 +447,9 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
             ask_code(st, t, chat, ui_ru, d).await;
         } else {
             send_kb(st, t, chat, &r.text, r.keyboard).await;
+            if let Some(k) = crate::live::kind_of(text).filter(|_| crate::live::wanted(chat)) {
+                crate::live::follow_in_telegram(st.clone(), chat, k, ui_ru);
+            }
         }
         return;
     }

@@ -80,7 +80,8 @@ pub fn help(ru: bool) -> String {
              • @ферма@имя команда — компьютер другой подключённой фермы: @офис@pc1 df -h; @ферма команда или вопрос — её оркестратор сам решит, куда: @офис /status, @офис поставь nextcloud\n\
              • /команда — ферме; если нужен компьютер — главному, а если он занят, самому свободному по памяти и нагрузке: /status, /install files, /sh df -h\n\
              • обычные слова — ИИ: сам поймёт, что нужно, и отправит на подходящий компьютер: «поставь Nextcloud на /srv/cloud»\n\
-             Компьютер всегда впереди: @pc1 /install files, а не /install files @pc1.\n\n\
+             Компьютер всегда впереди: @pc1 /install files, а не /install files @pc1.\n\
+             Полный лог по ходу: -v в конце команды фермы (/update -v, /install files -v), --log — у команды компьютеру (@pc1 apt upgrade --log).\n\n\
              Разговор с ИИ: /new — новый, /stop — остановить, /chats — список чатов и возврат к любому, /chat номер.\n\
              Ферма: /status, /version, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update, /backup, /share.\n\
              Журнал: /log — что отправлено ферме, компьютерам и ИИ и что ответили; /log 50 nmap — 50 строк со словом nmap.\n\
@@ -113,7 +114,8 @@ pub fn help(ru: bool) -> String {
              • @farm@name command — a computer of another connected farm: @office@pc1 df -h; @farm command or question — its orchestrator decides where: @office /status, @office install nextcloud\n\
              • /command — the farm; when it needs a computer, the main one, or the freest by memory and load when it is busy: /status, /install files, /sh df -h\n\
              • plain words — the AI: it works out what you want and sends it to a fitting computer: \"install Nextcloud on /srv/cloud\"\n\
-             The computer always goes first: @pc1 /install files, not /install files @pc1.\n\n\
+             The computer always goes first: @pc1 /install files, not /install files @pc1.\n\
+             The full log as it runs: -v at the end of a farm command (/update -v, /install files -v), --log for a computer's command (@pc1 apt upgrade --log).\n\n\
              AI conversation: /new, /stop, /chats (the list, go back to one), /chat number.\nFarm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update, /backup, /share.\n\
              Log: /log — what was sent to the farm, computers and the AI, and the answers; /log 50 nmap — 50 lines with nmap.\n\
              Language: /lang — pick one; /translate es — the AI translates the whole farm into a new language.\n\
@@ -2832,9 +2834,9 @@ fn history_text(st: &AppState, args: &[&str], ru: bool) -> String {
         let more = if text.lines().count() > 1 { " …" } else { "" };
         if e["dir"] == "in" {
             let to = match to {
-                "ai" => "→ ИИ".to_string(),
-                "farm" => "→ ферма".to_string(),
-                "button" => "→ кнопка".to_string(),
+                "ai" => (if ru { "→ ИИ" } else { "→ AI" }).to_string(),
+                "farm" => (if ru { "→ ферма" } else { "→ farm" }).to_string(),
+                "button" => (if ru { "→ кнопка" } else { "→ button" }).to_string(),
                 x if x.starts_with("pc:") => format!(
                     "→ {}",
                     if x.len() > 3 {

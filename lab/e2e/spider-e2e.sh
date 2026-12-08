@@ -257,6 +257,11 @@ pass "remote MCP over HTTP: token kept and hidden, tools listed and called"
 code -X POST -d '{"text":"/mcps check"}' $R/api/v1/console/text >/dev/null
 grep -q "cloudtools: .*make_image" "$W/out" || fail "/mcps check lists the tools: $(cat $W/out)"
 pass "/mcps check: each tool server answers with its tools"
+# "-v" at the end: the answer names the log to follow, and the log answers.
+[ "$(code -X POST -d '{"text":"/install files -v"}' $R/api/v1/console)" = 200 ] && grep -q '"live":"app+:files"' "$W/out" || fail "-v names the log: $(cat $W/out)"
+[ "$(code "$R/api/v1/console/live?what=app%2B%3Afiles&since=0")" = 200 ] && grep -q '"title":"install files"' "$W/out" || fail "the live log answers: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/status"}' $R/api/v1/console)" = 200 ] && ! grep -q '"live"' "$W/out" || fail "no log without -v"
+pass "-v: a command's live log"
 [ "$(code $R/api/v1/tunnel?cached=true)" = 200 ] && grep -q '"kind":""' "$W/out" || fail "tunnel off by default: $(cat $W/out)"
 [ "$(code -X POST -d '{"kind":"ngrok"}' $R/api/v1/tunnel)" = 400 ] || fail "unknown tunnel kinds are refused"
 [ "$(code -X POST -d '{"kind":"headscale","login_server":"x"}' $R/api/v1/tunnel)" = 400 ] || fail "headscale needs its address"
