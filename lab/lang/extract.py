@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SRC = os.path.join(ROOT, "crates", "pf-registry", "src")
 OUT = os.path.join(ROOT, "crates", "pf-registry", "lang", "server.json")
 
-LIT = re.compile(r'"((?:[^"\\]|\\.|\\\n)*)"', re.S)
+LIT = re.compile(r'"((?:[^"\\]|\\.)*)"', re.S)  # "\\." covers an escaped line end too (no second branch: it backtracks forever)
 
 
 def unescape(s, fmt):
@@ -45,7 +45,7 @@ def unescape(s, fmt):
 
 def lit_at(text, pos, span=60):
     """The string literal starting within `span` chars after pos (skipping format!( etc.)."""
-    m = LIT.search(text, pos, pos + span + 4000)
+    m = LIT.search(text, pos, pos + span + 20000)
     if not m or m.start() - pos > span:
         return None
     between = text[pos:m.start()]

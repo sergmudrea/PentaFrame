@@ -27,6 +27,7 @@ mod invites;
 mod ipmi;
 mod lang;
 mod leader;
+mod links;
 mod live;
 mod mailoauth;
 mod mcp;
@@ -1745,6 +1746,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/console", post(console::run).get(console::words))
         .route("/api/v1/console/live", get(live::api))
         .route("/api/v1/serial", get(serial::api))
+        .route("/api/v1/links", get(links::api_list).post(links::api_set))
         .route("/api/v1/micro/hello", post(micro::api_hello))
         .route("/api/v1/micro/poll", post(micro::api_poll))
         .route("/api/v1/micro", get(micro::api_list))

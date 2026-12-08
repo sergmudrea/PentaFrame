@@ -343,7 +343,7 @@ echo "== family profiles (/me): PIN, chat-only AI, apps"
 grep -q '"apps":\["files"\]' "$W/out" && ! grep -q pin_hash "$W/out" || fail "unknown apps dropped, no PIN hash shown: $(cat $W/out)"
 [ "$(code -X POST -d '{"name":"Tim","role":"child","pin":"1357","apps":[]}' $R/api/v1/family/members)" = 200 ] || fail "add Tim"
 curl -s $R/api/v1/me/profiles > "$W/out"; grep -q '"anna"' "$W/out" && grep -q '"child"' "$W/out" && ! grep -q 2468 "$W/out" || fail "profiles: names only: $(cat $W/out)"
-curl -s $R/me | grep -q "Кто вы?" || fail "the /me page is served"
+curl -s $R/me > "$W/me.html"; grep -q "Кто вы?" "$W/me.html" || fail "the /me page is served: $(head -c 200 $W/me.html)"
 m() { curl -s -o "$W/out" -w "%{http_code}" -H "$J" "$@"; }
 [ "$(m -X POST -d '{"id":"anna","pin":"1111"}' $R/api/v1/me/login)" = 401 ] || fail "a wrong PIN is refused"
 [ "$(m -X POST -d '{"id":"anna","pin":"2468"}' $R/api/v1/me/login)" = 200 ] || fail "Anna signs in: $(cat $W/out)"

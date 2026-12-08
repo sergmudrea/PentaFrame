@@ -995,6 +995,131 @@
   "where": "lang.rs"
  },
  {
+  "en": "🔌 No device links. Plug a board over USB (as a network card), a USB-serial adapter, a USB-CAN, an ST-Link/J-Link probe or a Bluetooth adapter into a farm computer and it shows here.",
+  "ru": "🔌 Каналов для устройств нет. Подключите к компьютеру фермы плату по USB (режим сетевой карты), USB-serial адаптер, USB-CAN, отладчик ST-Link/J-Link или Bluetooth-адаптер — появятся здесь.",
+  "where": "links.rs"
+ },
+ {
+  "en": "🔌 Device links",
+  "ru": "🔌 Каналы для устройств",
+  "where": "links.rs"
+ },
+ {
+  "en": "gateway",
+  "ru": "шлюз",
+  "where": "links.rs"
+ },
+ {
+  "en": ", with internet",
+  "ru": ", с интернетом",
+  "where": "links.rs"
+ },
+ {
+  "en": ", farm only",
+  "ru": ", только ферма",
+  "where": "links.rs"
+ },
+ {
+  "en": "on",
+  "ru": "включено",
+  "where": "links.rs"
+ },
+ {
+  "en": "Make it a gateway: /link @computer usb0 on [internet] · serial: speed 115200 · can: speed 500000 · jtag: target stm32f1x · stop: off",
+  "ru": "Сделать шлюзом: /link @компьютер usb0 on [internet] · serial: speed 115200 · can: speed 500000 · jtag: target stm32f1x · выключить: off",
+  "where": "links.rs"
+ },
+ {
+  "en": "Usage: /link @computer LINK on|off [internet] [speed N] [target CHIP]",
+  "ru": "Как: /link @компьютер КАНАЛ on|off [internet] [speed N] [target ЧИП]",
+  "where": "links.rs"
+ },
+ {
+  "en": "on or off",
+  "ru": "on или off",
+  "where": "links.rs"
+ },
+ {
+  "en": "Internet allowed.",
+  "ru": "Интернет разрешён.",
+  "where": "links.rs"
+ },
+ {
+  "en": "Farm networks only (internet: add internet).",
+  "ru": "Только сети фермы (интернет: добавьте internet).",
+  "where": "links.rs"
+ },
+ {
+  "en": "✅ @{1} is the gateway of {2}: the device gets {3}, the computer {4}. {5}",
+  "ru": "✅ @{1} — шлюз для {2}: устройство получит {3}, компьютер {4}. {5}",
+  "where": "links.rs"
+ },
+ {
+  "en": "✅ @{1} {2}: on ({3})",
+  "ru": "✅ @{1} {2}: включено ({3})",
+  "where": "links.rs"
+ },
+ {
+  "en": "⏹ @{1} {2}: gateway off",
+  "ru": "⏹ @{1} {2}: шлюз выключен",
+  "where": "links.rs"
+ },
+ {
+  "en": "A second computer on a Thunderbolt / USB4 cable takes its address by itself (DHCP).",
+  "ru": "Второй компьютер по кабелю Thunderbolt / USB4 получает адрес сам (DHCP).",
+  "where": "links.rs"
+ },
+ {
+  "en": "The adapter serves a network over Bluetooth (PAN, needs bluez-tools): on the phone or board: join the network over Bluetooth.",
+  "ru": "Адаптер раздаёт сеть по Bluetooth (PAN, нужен bluez-tools): на телефоне или плате — «Подключиться к сети через Bluetooth».",
+  "where": "links.rs"
+ },
+ {
+  "en": "PPP over a UART / RS-232 / RS-485 line: on the device pppd /dev/ttyS0 SPEED noauth defaultroute nodetach (ESP32: lwIP PPPoS; Windows: a modem on a COM port).",
+  "ru": "PPP по проводу UART / RS-232 / RS-485: на устройстве pppd /dev/ttyS0 СКОРОСТЬ noauth defaultroute nodetach (ESP32: lwIP PPPoS; Windows: «модем на COM-порту»).",
+  "where": "links.rs"
+ },
+ {
+  "en": "The CAN bus comes up at the bitrate given; other farm computers use it over the network through socketcand (TCP 29536), if installed.",
+  "ru": "Шина CAN поднимается с заданной скоростью; другие компьютеры фермы работают с ней по сети через socketcand (TCP 29536), если он установлен.",
+  "where": "links.rs"
+ },
+ {
+  "en": "OpenOCD serves the probe to the farm: gdb → ADDRESS:3333, telnet → ADDRESS:4444. Needs the target chip (stm32f1x, rp2040, esp32…).",
+  "ru": "OpenOCD раздаёт отладчик фермы: gdb → АДРЕС:3333, telnet → АДРЕС:4444. Нужен целевой чип (stm32f1x, rp2040, esp32…).",
+  "where": "links.rs"
+ },
+ {
+  "en": "A card inside the computer: the farm sees it and counts it as compute; no gateway is needed.",
+  "ru": "Карта внутри компьютера: ферма видит её и учитывает как вычислительный ресурс; шлюз не нужен.",
+  "where": "links.rs"
+ },
+ {
+  "en": "bad link name",
+  "ru": "",
+  "where": "links.rs"
+ },
+ {
+  "en": "{1} is not a gateway on {2}",
+  "ru": "",
+  "where": "links.rs"
+ },
+ {
+  "en": "a card inside the computer needs no gateway",
+  "ru": "",
+  "where": "links.rs"
+ },
+ {
+  "en": "speed {1} does not fit a {2} link",
+  "ru": "",
+  "where": "links.rs"
+ },
+ {
+  "en": "JTAG needs the target chip as OpenOCD names it: stm32f1x, stm32f4x, rp2040, esp32, nrf52…",
+  "ru": "",
+  "where": "links.rs"
+ },
+ {
   "en": "Microsoft or Yandex",
   "ru": "",
   "where": "mailoauth.rs"
@@ -2125,6 +2250,11 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "Device links (USB as a network card, UART/PPP, CAN, JTAG/SWD, Bluetooth, Thunderbolt): /links lists them; /link @computer usb0 on makes the computer the device's gateway.",
+  "ru": "Каналы для устройств (USB как сетевая карта, UART/PPP, CAN, JTAG/SWD, Bluetooth, Thunderbolt): /links — список; /link @компьютер usb0 on — компьютер станет шлюзом устройства.",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "Micro devices (ESP32, router, Pi Zero, phone): /micro lists them with readings; /micro code — a join code; /micro do relay kitchen {\"on\":true} — the farm picks the device by its passport.",
   "ru": "Микро-устройства (ESP32, роутер, Pi Zero, телефон): /micro — список и показания; /micro code — код подключения; /micro do relay kitchen {\"on\":true} — ферма сама выберет устройство по паспорту.",
   "where": "tgcmd.rs"
@@ -2497,11 +2627,6 @@
  {
   "en": "none",
   "ru": "нет",
-  "where": "tgcmd.rs"
- },
- {
-  "en": "on",
-  "ru": "включён",
   "where": "tgcmd.rs"
  },
  {

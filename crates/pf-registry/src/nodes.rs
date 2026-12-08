@@ -263,6 +263,14 @@ pub(crate) async fn heartbeat(
             db.update_passport(&node_id, &p)?;
         }
     }
+    if let Some(links) = &hb.links {
+        let ok = links.len() <= 64 && links.iter().all(|l| pf_proto::valid_link_id(&l.id) && l.kind.len() <= 16 && l.name.len() <= 128 && l.driver.len() <= 32);
+        if ok && *links != node.passport.links {
+            let mut p = node.passport.clone();
+            p.links = links.clone();
+            db.update_passport(&node_id, &p)?;
+        }
+    }
     if let Some(ready) = &hb.gpus_ready {
         if ready.len() <= 3 && ready.iter().all(|g| ["nvidia", "amd", "intel"].contains(&g.as_str())) && *ready != node.passport.gpus_ready {
             let mut p = node.passport.clone();
@@ -377,7 +385,9 @@ pub(crate) async fn heartbeat(
     });
     let exec = if hb.accepts_commands { st.exec_queue.lock().unwrap().remove(&node_id).unwrap_or_default() } else { vec![] };
     let net_tune = Some(st.settings.read().unwrap().options.net_tune);
-    Ok(Json(HeartbeatReply { directive, registries, usb_share, exec, net_tune, usb_attach, gateways: None }))
+    // Linux computers: the links they are the gateway of (an empty list lets them all go).
+    let gateways = node.host.is_none().then(|| crate::links::for_node(&st, &node_id));
+    Ok(Json(HeartbeatReply { directive, registries, usb_share, exec, net_tune, usb_attach, gateways }))
 }
 
 /// This computer's address in its network: a private IPv4 that is not the cluster's own
@@ -387,7 +397,7 @@ fn lan_ip() -> Option<String> {
     let usable = |ip: &&String| {
         let Ok(a) = ip.parse::<std::net::Ipv4Addr>() else { return false };
         let o = a.octets();
-        !a.is_loopback() && !(o[0] == 10 && matches!(o[1], 42 | 43 | 77 | 78)) && !(o[0] == 100 && (64..128).contains(&o[1])) && a.is_private()
+        !a.is_loopback() && !(o[0] == 10 && matches!(o[1], 42 | 43 | 77 | 78 | 79)) && !(o[0] == 100 && (64..128).contains(&o[1])) && a.is_private()
     };
     ips.iter().find(usable).cloned()
 }

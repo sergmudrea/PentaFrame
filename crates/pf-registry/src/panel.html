@@ -661,6 +661,11 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
           </form>
         </details>
       </div>
+      <div class="block" id="linksBlock">
+        <div class="block-head"><h2>Каналы для устройств</h2>
+          <p>Устройство без своей сетевой карты подключается к компьютеру фермы по USB (как сетевая карта), Thunderbolt, Bluetooth, последовательному порту (UART / RS-232 / RS-485, PPP), шине CAN или через отладчик JTAG/SWD — и этот компьютер становится его шлюзом. По умолчанию устройство видит только сети фермы; интернет — отдельной галочкой.</p></div>
+        <div id="linksList" class="sub">…</div>
+      </div>
       <div class="block" id="microBlock">
         <div class="block-head"><h2>Микро-устройства</h2>
           <p>ESP32, роутер, Raspberry Pi Zero, старый телефон, умная розетка по MQTT: слишком малы для фермы, но каждое сообщает, что умеет (паспорт), и ферма сама выбирает, кому отдать задачу. Программы для них — в папке agents/micro.</p></div>
@@ -1245,6 +1250,7 @@ const EN = {
   "Устройство раздаётся — подключите его командой из таблицы": "The device is shared — attach it with the command in the table", "Устройство больше не раздаётся": "The device is no longer shared",
   "Адрес фермы сохранён": "Farm address saved", "Устройство отключено от VPN": "Device disconnected from the VPN", "Письмо отправлено — проверьте почту": "Email sent — check your inbox",
   "Устройство отключено": "Device disconnected", "Приложение убрано из каталога": "App removed from the catalog", "Узел перезагрузится и установит систему заново": "The node reboots and installs again",
+  "Каналы для устройств": "Device links", "Устройство без своей сетевой карты подключается к компьютеру фермы по USB (как сетевая карта), Thunderbolt, Bluetooth, последовательному порту (UART / RS-232 / RS-485, PPP), шине CAN или через отладчик JTAG/SWD — и этот компьютер становится его шлюзом. По умолчанию устройство видит только сети фермы; интернет — отдельной галочкой.": "A device without its own network card connects to a farm computer over USB (as a network card), Thunderbolt, Bluetooth, a serial port (UART / RS-232 / RS-485, PPP), a CAN bus or through a JTAG/SWD probe, and that computer becomes its gateway. By default the device sees only the farm's networks; the internet is a separate tick.", "Каналов нет. Подключите к компьютеру фермы плату по USB, USB-serial или USB-CAN адаптер, отладчик ST-Link / J-Link или Bluetooth-адаптер — они появятся здесь.": "No links. Plug a board over USB, a USB-serial or USB-CAN adapter, an ST-Link / J-Link probe or a Bluetooth adapter into a farm computer and they show here.", "шлюз": "gateway", "с интернетом": "with internet", "только ферма": "farm only", "интернет": "internet", "Сделать шлюзом": "Make it the gateway", "Готово: компьютер настраивает канал (до минуты)": "Done: the computer sets the link up (up to a minute)", "Канал выключен": "Link turned off", "USB как сетевая карта": "USB as a network card", "Bluetooth-адаптер": "Bluetooth adapter", "Последовательный порт": "Serial port", "Шина CAN": "CAN bus", "Отладчик JTAG/SWD": "JTAG/SWD probe", "Карта PCIe / M.2": "PCIe / M.2 card",
   "Выбрать…": "Choose…", "↑ Выше": "↑ Up", "Выбрать эту папку": "Choose this folder", "Данные фермы": "The farm's data", "Пусто.": "Empty.", "Файлы ИИ": "AI files", "на компьютере {n}": "on the computer {n}", "Показаны первые 1000.": "The first 1000 are shown.",
   "Микро-устройства": "Micro devices", "ESP32, роутер, Raspberry Pi Zero, старый телефон, умная розетка по MQTT: слишком малы для фермы, но каждое сообщает, что умеет (паспорт), и ферма сама выбирает, кому отдать задачу. Программы для них — в папке agents/micro.": "An ESP32, a router, a Raspberry Pi Zero, an old phone, a smart plug over MQTT: too small for the farm, but each says what it can do (its passport) and the farm picks who gets a task. Their programs are in agents/micro.", "Код подключения": "Join code", "место (kitchen)": "place (kitchen)", "Отдать задачу": "Give a task", "Устройств пока нет. Нажмите «Код подключения» и запустите на устройстве micro_agent.py (Linux) или agents/micro/esp32 (ESP32).": "No devices yet. Press Join code and run micro_agent.py (Linux) or agents/micro/esp32 (ESP32) on the device.", "{c} — на час, один раз": "{c}: for an hour, once", "Отключить {n}? Его ключ перестанет действовать.": "Remove {n}? Its key stops working.", "Аргументы — JSON, например {\"on\":true}": "Arguments are JSON, e.g. {\"on\":true}", "Задача отдана устройству {d}…": "Task given to {d}…",
   "Переустановить {n}": "Reinstall {n}", "Что поставить": "What to install", "Систему фермы заново (компьютер останется в ферме)": "The farm system again (the computer stays in the farm)", "Debian 13 — обычная установка, компьютер уходит из фермы": "Debian 13, a plain install: the computer leaves the farm", "Kali Linux — компьютер уходит из фермы": "Kali Linux: the computer leaves the farm", "netboot.xyz — меню из десятков систем, компьютер уходит из фермы": "netboot.xyz, a menu of dozens of systems: the computer leaves the farm", "⚠️ Весь диск этого компьютера будет стёрт. Вернуть данные будет нельзя.": "⚠️ This computer's whole disk is erased. Its data cannot be brought back.", "Чтобы подтвердить, впишите имя компьютера (": "To confirm, type the computer's name (", "Установщик другой системы задаёт свои вопросы на экране компьютера: нужен человек рядом с ним. Ферма больше не будет им управлять.": "The other system's installer asks its own questions on the computer's screen: someone has to be at it. The farm no longer manages it.", "Стереть диск и переустановить": "Erase the disk and reinstall", "Стереть диск {n} и поставить систему фермы заново?": "Erase the disk of {n} and install the farm system again?", "Компьютер перезагрузится в установщик выбранной системы и уйдёт из фермы": "The computer reboots into the chosen system's installer and leaves the farm", "Стереть диск и поставить по сети систему фермы заново или другую систему": "Erase the disk and install over the network the farm system again, or another system",
@@ -2556,6 +2562,42 @@ $("ipmiForm")?.addEventListener("submit", async (ev) => {
   try { await api("/ipmi", { method: "POST", body: JSON.stringify(f) }); ev.target.reset(); toast(t("Сервер добавлен")); renderIpmi(); } catch (e) { toast(e.message, true); }
 });
 /** USB-serial adapters on the farm's computers, each with a button that opens its console. */
+const LINK_KIND = { "usb-net": "USB как сетевая карта", "thunderbolt": "Thunderbolt / USB4", "bluetooth-pan": "Bluetooth PAN", "bluetooth": "Bluetooth-адаптер", "serial": "Последовательный порт", "can": "Шина CAN", "jtag": "Отладчик JTAG/SWD", "pcie": "Карта PCIe / M.2" };
+async function renderLinks() {
+  const box = $("linksList"); if (!box) return;
+  let list = []; try { list = await api("/links?lang=" + (lang === "ru" ? "ru" : "en")); } catch (e) { box.textContent = e.message; return; }
+  if (!list.length) { box.innerHTML = `<p class="sub">${esc(t("Каналов нет. Подключите к компьютеру фермы плату по USB, USB-serial или USB-CAN адаптер, отладчик ST-Link / J-Link или Bluetooth-адаптер — они появятся здесь."))}</p>`; return; }
+  box.innerHTML = list.map(n => `<h3 style="margin:10px 0 4px">@${esc(n.node)} <span class="sub">${esc(n.address)}</span></h3>` + n.links.map(l => {
+    const g = l.gateway, net = ["usb-net", "thunderbolt", "bluetooth-pan", "bluetooth", "serial"].includes(l.kind);
+    const key = esc(n.node) + "|" + esc(l.id);
+    let state = "", ctl = "";
+    if (g) {
+      state = g.subnet ? `${esc(t("шлюз"))} <span class="mono">${esc(g.subnet)}</span> · ${esc(t("устройство"))} <span class="mono">${esc(g.subnet.replace(".0/29", ".2"))}</span> · ${esc(g.internet ? t("с интернетом") : t("только ферма"))}`
+        : l.kind === "jtag" ? `OpenOCD <span class="mono">${esc(n.address)}:3333</span> (${esc(g.target)})` : `${esc(t("включено"))}${g.speed ? " · " + g.speed : ""}`;
+      ctl = `<button class="ghost" data-act="linkoff" data-k="${key}">${esc(t("Выключить"))}</button>`;
+    } else if (l.kind !== "pcie") {
+      ctl = (net ? `<label class="sub" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" data-inet="${key}"> ${esc(t("интернет"))}</label> ` : "")
+        + (l.kind === "serial" ? `<select data-speed="${key}">${[9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600].map(v => `<option${v === 115200 ? " selected" : ""}>${v}</option>`).join("")}</select> ` : "")
+        + (l.kind === "can" ? `<select data-speed="${key}">${[125000, 250000, 500000, 1000000].map(v => `<option${v === 500000 ? " selected" : ""}>${v}</option>`).join("")}</select> ` : "")
+        + (l.kind === "jtag" ? `<input data-target="${key}" placeholder="stm32f1x" size="10"> ` : "")
+        + `<button data-act="linkon" data-k="${key}">${esc(net ? t("Сделать шлюзом") : t("Включить"))}</button>`;
+    }
+    return `<div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap;padding:4px 0"><span class="mono">${esc(l.id)}</span><b>${esc(t(LINK_KIND[l.kind] || l.kind))}</b><span class="sub">${esc(l.name)}</span><span style="flex:1"></span>${state ? `<span>${state}</span>` : ""}${ctl}
+      <div class="sub" style="flex-basis:100%">${esc(l.how)}</div></div>`;
+  }).join("")).join("");
+}
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button[data-act='linkon'],button[data-act='linkoff']"); if (!b) return;
+  const [node, id] = b.dataset.k.split("|"), k = b.dataset.k;
+  const q = (a) => document.querySelector(`[${a}="${CSS.escape(k)}"]`);
+  const body = { node, id, on: b.dataset.act === "linkon", internet: !!(q("data-inet") || {}).checked };
+  if (q("data-speed")) body.speed = +q("data-speed").value;
+  if (q("data-target")) body.target = q("data-target").value.trim();
+  b.disabled = true;
+  try { await api("/links", { method: "POST", body: JSON.stringify(body) }); toast(body.on ? t("Готово: компьютер настраивает канал (до минуты)") : t("Канал выключен")); renderLinks(); }
+  catch (e) { toast(e.message, true); }
+  b.disabled = false;
+});
 async function renderMicro() {
   const box = $("microList"); if (!box) return;
   let list = []; try { list = await api("/micro?lang=" + (lang === "ru" ? "ru" : "en")); } catch (e) { box.textContent = e.message; return; }
@@ -4022,7 +4064,7 @@ function go(v) {
   if (v === "access" && token) { renderVpn(); renderCa(); renderTunnel(); renderEntry(); }
   if (v === "family" && token) renderFamily();
   if (v === "access" && token) { renderAccounts(); renderSso(); renderAcme(); renderBackup(); renderShares(); }
-  if (v === "devices" && token) { renderFound(); renderMicro(); renderSerial(); renderIpmi(); }
+  if (v === "devices" && token) { renderFound(); renderLinks(); renderMicro(); renderSerial(); renderIpmi(); }
   if (v === "farm" && token && lastNodes) api("/sessions").then(r => { lastSess = (r && r.sessions) || []; renderUnits(lastNodes, lastApps, lastSess); }).catch(() => renderUnits(lastNodes, lastApps, []));
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
   window.scrollTo(0, 0);

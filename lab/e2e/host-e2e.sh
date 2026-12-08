@@ -148,4 +148,31 @@ echo "$BOOT" | grep -q "pf.install" && fail "the farm must not install itself ov
 grep -q "left the farm" "$W/reg.log" || fail "the owner should be told"
 pass "name typed to confirm; Debian installer given once; the computer left the farm and boots its own disk after"
 
+echo "== 7. device links: a farm computer becomes the gateway of a device on USB, serial, CAN, JTAG"
+S="$W/sys"; mkdir -p "$S/drivers/cdc_ether" "$S/drivers/gs_usb" "$S/class/net/usb0/device" "$S/class/net/can0/device" "$S/class/tty/ttyUSB0/device" "$S/bus/usb/devices/1-1.3"
+ln -s "$S/drivers/cdc_ether" "$S/class/net/usb0/device/driver"; ln -s "$S/drivers/gs_usb" "$S/class/net/can0/device/driver"
+echo 1 > "$S/class/net/usb0/type"; echo 280 > "$S/class/net/can0/type"
+echo 0483 > "$S/bus/usb/devices/1-1.3/idVendor"; echo 3748 > "$S/bus/usb/devices/1-1.3/idProduct"
+PF_SYSFS="$S" $B/pf-agent --registry $R --os linux --machine-id gw-1 --extra-mac 52:54:00:aa:bb:dd --state-dir "$W/gw" --dry-run > "$W/gw.log" 2>&1 &
+wait_for "any('52:54:00:aa:bb:dd' in [i['mac'] for i in x['passport']['nics']] and len(x['passport'].get('links',[]))==4 for x in n)" "the computer reports its 4 links"
+GW=$(q "print([x for x in n if '52:54:00:aa:bb:dd' in [i['mac'] for i in x['passport']['nics']]][0]['name'])")
+lk() { curl -s -o "$W/lk" -w '%{http_code}' -X POST -H "$A" -H "$J" -d "$1" $R/api/v1/links; }
+[ "$(lk '{"node":"'$GW'","id":"usb0","on":true}')" = 200 ] && grep -q '"subnet":"10.79.1.0/29"' "$W/lk" && grep -q '"internet":false' "$W/lk" || fail "usb0 gateway: $(cat $W/lk)"
+[ "$(lk '{"node":"'$GW'","id":"ttyUSB0","on":true,"speed":57600,"internet":true}')" = 200 ] && grep -q '"subnet":"10.79.2.0/29"' "$W/lk" || fail "serial gateway: $(cat $W/lk)"
+[ "$(lk '{"node":"'$GW'","id":"ttyUSB0","on":true,"speed":12345}')" = 400 ] || fail "an odd serial speed is refused"
+[ "$(lk '{"node":"'$GW'","id":"can0","on":true,"speed":250000}')" = 200 ] || fail "CAN: $(cat $W/lk)"
+[ "$(lk '{"node":"'$GW'","id":"1-1.3","on":true}')" = 400 ] || fail "JTAG needs a target chip"
+[ "$(lk '{"node":"'$GW'","id":"1-1.3","on":true,"target":"stm32f1x"}')" = 200 ] || fail "JTAG: $(cat $W/lk)"
+[ "$(lk '{"node":"'$GW'","id":"eth9","on":true}')" = 400 ] || fail "an unknown link is refused"
+for want in "ip addr replace 10.79.1.1/29 dev usb0" "dnsmasq -k" "pppd /dev/ttyUSB0 57600 10.79.2.1:10.79.2.2" "type can bitrate 250000" "openocd -f interface/stlink.cfg -f target/stm32f1x.cfg" "net.ipv4.ip_forward=1" "nft -f"; do
+  for i in $(seq 1 30); do grep -q "$want" "$W/gw.log" && break; sleep 0.5; done
+  grep -q "$want" "$W/gw.log" || fail "the computer should run: $want ($(grep -c 'would run' $W/gw.log) commands so far)"
+done
+NFT=$(find "$W/gw" -name pf_gw.nft | head -1); grep -q "ip saddr 10.79.1.0/29 ip daddr != { 10.0.0.0/8" "$NFT" && ! grep -q "ip saddr 10.79.2.0/29 ip daddr" "$NFT" || fail "usb0 reaches only the farm, the serial device the internet too: $(cat $NFT)"
+[ "$(lk '{"node":"'$GW'","id":"usb0","on":false}')" = 200 ] || fail "usb0 off"
+for i in $(seq 1 30); do grep -q "no longer the gateway of this link link=usb0\|no longer the gateway of this link.*usb0" "$W/gw.log" && break; sleep 0.5; done
+grep -q "no longer the gateway.*usb0" "$W/gw.log" || fail "the computer lets usb0 go"
+curl -s -H "$A" -H "$J" -d '{"text":"/links"}' $R/api/v1/console > "$W/lk"; grep -q "ttyUSB0" "$W/lk" && grep -q "10.79.2.0/29" "$W/lk" || fail "/links shows them: $(cat $W/lk)"
+pass "links found; usb0, serial PPP, CAN and a JTAG probe served; farm-only unless internet is allowed; a gateway taken back"
+
 echo "ALL HOST CHECKS PASSED"

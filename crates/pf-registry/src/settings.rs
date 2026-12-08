@@ -218,6 +218,9 @@ pub struct Settings {
     /// Apps pinned to one graphics card of their computer: app → card number.
     #[serde(default)]
     pub gpu_cards: std::collections::BTreeMap<String, u32>,
+    /// Farm computers as gateways of devices on their links (USB network, serial PPP, CAN, JTAG…).
+    #[serde(default)]
+    pub gateways: Vec<crate::links::GatewayWant>,
     /// Micro-agents: small devices with a capability passport.
     #[serde(default)]
     pub micro: Vec<crate::micro::MicroDevice>,

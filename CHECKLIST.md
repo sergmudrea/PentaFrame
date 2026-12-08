@@ -98,6 +98,8 @@
 - [~] Микро-агенты (`/micro`, `agents/micro`): Linux и MQTT проверены в CI (с настоящим брокером mosquitto); нужна плата ESP32 или розетка с Tasmota
 - [~] Центр сертификации ограничен именами `.local`, `.lan`, `.ts.net` и частными адресами: только для новых ферм (центр создаётся при установке). На тестовой ферме он создан раньше, поэтому остаётся без ограничения; ферма на VPS тоже без него, у неё публичный домен. В тесте поддельный сертификат для чужого домена отклоняется
 
+- [~] Каналы для устройств (`/links`, Устройства → Каналы): USB как сетевая карта, Thunderbolt, Bluetooth PAN, UART/RS-232/RS-485 через PPP, CAN, JTAG/SWD через OpenOCD, карты PCIe; компьютер фермы — шлюз устройства. Проверено в CI (обнаружение и команды); нужно железо: Pi Zero по USB, USB-serial, USB-CAN, ST-Link
+
 ### Вручную на GitHub
 - [ ] Описание репозитория: `Plug in any old computer — it becomes your home lab. Pentest machine, team access and an AI admin included. Rust, k3s.`
 - [ ] Темы: `homelab self-hosted pentest penetration-testing kali-linux red-team cluster k3s distributed-computing ai-agent telegram-bot rust`
@@ -118,8 +120,6 @@
 - [ ] Слабые устройства — в отдельной сети и с ограниченными правами; OT — только с явного согласия
 
 ### Любой канал, который передаёт сигналы
-- [ ] Устройство без живой сетевой карты подключается через USB (режим сетевой карты), UART/RS-232/RS-485 (PPP), PCIe и M.2, Thunderbolt/USB4, IPMI, JTAG, SWD, CAN, Bluetooth
-- [ ] Любой канал заканчивается на компьютере фермы, тот становится шлюзом устройства
 
 ### Железо
 - [ ] Док на 3/6/9 узлов: лотки, кабели, питание 48 В, две сети; плата слотов в KiCad
