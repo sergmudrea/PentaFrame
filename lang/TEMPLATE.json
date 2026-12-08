@@ -1444,6 +1444,62 @@
       "where": "panel"
     },
     {
+      "en": "No app password: sign in with Microsoft (Outlook, Hotmail) or Yandex",
+      "key": "Без пароля приложения: войти через Microsoft (Outlook, Hotmail) или Яндекс",
+      "ru": "Без пароля приложения: войти через Microsoft (Outlook, Hotmail) или Яндекс",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Sign in once with a code from any device, then the farm sends with OAuth. For Outlook.com this is the only way: it no longer takes passwords over SMTP. You need your own app registration: Microsoft: portal.azure.com → App registrations → New (personal accounts), \"Allow public client flows\" = Yes; Yandex: oauth.yandex.ru → a new app with \"Sending mail (mail:smtp)\". Gmail cannot do this: there it is an app password.",
+      "key": "Один раз войдите кодом с любого устройства — дальше ферма шлёт письма по OAuth. Для Outlook.com это единственный способ: пароли по SMTP он больше не принимает. Нужна своя регистрация приложения: Microsoft — portal.azure.com → App registrations → New (личные аккаунты), «Allow public client flows» = Yes; Яндекс — oauth.yandex.ru → создать приложение с доступом «Отправка писем (mail:smtp)». Gmail так не умеет — там пароль приложения.",
+      "ru": "Один раз войдите кодом с любого устройства — дальше ферма шлёт письма по OAuth. Для Outlook.com это единственный способ: пароли по SMTP он больше не принимает. Нужна своя регистрация приложения: Microsoft — portal.azure.com → App registrations → New (личные аккаунты), «Allow public client flows» = Yes; Яндекс — oauth.yandex.ru → создать приложение с доступом «Отправка писем (mail:smtp)». Gmail так не умеет — там пароль приложения.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The app's client ID",
+      "key": "Client ID приложения",
+      "ru": "Client ID приложения",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Client secret (Yandex)",
+      "key": "Client secret (Яндекс)",
+      "ru": "Client secret (Яндекс)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Sender mailbox",
+      "key": "Ящик-отправитель",
+      "ru": "Ящик-отправитель",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Where to write (empty: the same)",
+      "key": "Куда писать (пусто — туда же)",
+      "ru": "Куда писать (пусто — туда же)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Open {u} on any device and enter the code:",
+      "key": "Откройте {u} на любом устройстве и введите код:",
+      "ru": "Откройте {u} на любом устройстве и введите код:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Done: mail goes through OAuth. Press \"Send a test\".",
+      "key": "Готово: письма идут через OAuth. Нажмите «Отправить проверочное».",
+      "ru": "Готово: письма идут через OAuth. Нажмите «Отправить проверочное».",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Your own domain with a Let's Encrypt certificate",
       "key": "Свой домен с сертификатом Let's Encrypt",
       "ru": "Свой домен с сертификатом Let's Encrypt",
@@ -8841,6 +8897,55 @@
       "ru": "",
       "text": "",
       "where": "lang.rs"
+    },
+    {
+      "en": "Microsoft or Yandex",
+      "key": "Microsoft or Yandex",
+      "ru": "",
+      "text": "",
+      "where": "mailoauth.rs"
+    },
+    {
+      "en": "the mailbox address looks wrong",
+      "key": "the mailbox address looks wrong",
+      "ru": "",
+      "text": "",
+      "where": "mailoauth.rs"
+    },
+    {
+      "en": "the client ID of your app registration",
+      "key": "the client ID of your app registration",
+      "ru": "",
+      "text": "",
+      "where": "mailoauth.rs"
+    },
+    {
+      "en": "Yandex needs the app's client secret too",
+      "key": "Yandex needs the app's client secret too",
+      "ru": "",
+      "text": "",
+      "where": "mailoauth.rs"
+    },
+    {
+      "en": "the mail provider did not answer: {1}",
+      "key": "the mail provider did not answer: {1}",
+      "ru": "",
+      "text": "",
+      "where": "mailoauth.rs"
+    },
+    {
+      "en": "the mail provider's answer is not JSON",
+      "key": "the mail provider's answer is not JSON",
+      "ru": "",
+      "text": "",
+      "where": "mailoauth.rs"
+    },
+    {
+      "en": "the provider refused: {1}",
+      "key": "the provider refused: {1}",
+      "ru": "",
+      "text": "",
+      "where": "mailoauth.rs"
     },
     {
       "en": "⚠️ It did not work out:",

@@ -510,6 +510,41 @@
   "where": "lang.rs"
  },
  {
+  "en": "Microsoft or Yandex",
+  "ru": "",
+  "where": "mailoauth.rs"
+ },
+ {
+  "en": "the mailbox address looks wrong",
+  "ru": "",
+  "where": "mailoauth.rs"
+ },
+ {
+  "en": "the client ID of your app registration",
+  "ru": "",
+  "where": "mailoauth.rs"
+ },
+ {
+  "en": "Yandex needs the app's client secret too",
+  "ru": "",
+  "where": "mailoauth.rs"
+ },
+ {
+  "en": "the mail provider did not answer: {1}",
+  "ru": "",
+  "where": "mailoauth.rs"
+ },
+ {
+  "en": "the mail provider's answer is not JSON",
+  "ru": "",
+  "where": "mailoauth.rs"
+ },
+ {
+  "en": "the provider refused: {1}",
+  "ru": "",
+  "where": "mailoauth.rs"
+ },
+ {
   "en": "⚠️ It did not work out:",
   "ru": "⚠️ Не получилось:",
   "where": "main.rs"

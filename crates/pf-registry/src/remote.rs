@@ -80,6 +80,12 @@ pub struct Notify {
     /// Switched off in Options: no emails, the settings are kept.
     #[serde(default)]
     pub off: bool,
+    /// Signed in with Microsoft / Yandex instead of an app password (never shown).
+    #[serde(default)]
+    pub oauth: Option<crate::mailoauth::MailOAuth>,
+    /// A fresh OAuth access token for this one sending (never saved).
+    #[serde(skip)]
+    pub access_token: String,
 }
 
 fn default_smtp_port() -> u16 {
@@ -201,7 +207,7 @@ pub async fn send_mail(n: &Notify, subject: &str, body: &str) -> Result<()> {
     use lettre::message::header::ContentType;
     use lettre::transport::smtp::authentication::Credentials;
     use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
-    if n.smtp_password.is_empty() {
+    if n.smtp_password.is_empty() && n.access_token.is_empty() {
         anyhow::bail!("no mailbox password saved: enter the app password (not your normal password) and save the mail settings");
     }
     let from = if n.smtp_from.is_empty() { &n.smtp_user } else { &n.smtp_from };
@@ -216,11 +222,14 @@ pub async fn send_mail(n: &Notify, subject: &str, body: &str) -> Result<()> {
     } else {
         AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&n.smtp_host)?
     };
-    let mailer = builder
-        .port(n.smtp_port)
-        .credentials(Credentials::new(n.smtp_user.clone(), n.smtp_password.clone()))
-        .timeout(Some(std::time::Duration::from_secs(30)))
-        .build();
+    let builder = if n.access_token.is_empty() {
+        builder.credentials(Credentials::new(n.smtp_user.clone(), n.smtp_password.clone()))
+    } else {
+        builder
+            .credentials(Credentials::new(n.smtp_user.clone(), n.access_token.clone()))
+            .authentication(vec![lettre::transport::smtp::authentication::Mechanism::Xoauth2])
+    };
+    let mailer = builder.port(n.smtp_port).timeout(Some(std::time::Duration::from_secs(30))).build();
     if let Err(e) = mailer.send(msg).await {
         let m = format!("{e:#}");
         // Gmail, Yandex, Mail.ru and others refuse the normal password over SMTP.

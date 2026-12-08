@@ -66,6 +66,9 @@ code $R/api/v1/remote >/dev/null
 grep -q '"password_set":true' "$W/out" || fail "password should be set"
 grep -q "s3cret-pw" "$W/out" && fail "the SMTP password must never be returned"
 [ "$(code -X POST $R/api/v1/remote/notify/test)" = 502 ] || fail "test mail to a dead server should report the error"
+[ "$(code -X POST -d '{"provider":"gmail","client_id":"x","email":"a@b.org"}' $R/api/v1/remote/notify/oauth)" = 400 ] || fail "mail OAuth: Microsoft or Yandex only"
+[ "$(code -X POST -d '{"provider":"yandex","client_id":"abc","email":"a@b.org"}' $R/api/v1/remote/notify/oauth)" = 400 ] || fail "mail OAuth: Yandex needs its secret"
+[ "$(code $R/api/v1/remote/notify/oauth)" = 200 ] || fail "mail OAuth state"
 pass "email saved, password hidden, send errors reported"
 
 echo "== 3. desktop app gets a generated password"

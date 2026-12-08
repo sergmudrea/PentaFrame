@@ -21,6 +21,7 @@ mod files;
 mod invites;
 mod lang;
 mod leader;
+mod mailoauth;
 mod mcp;
 mod orchestrator;
 mod presets;
@@ -2869,6 +2870,8 @@ struct NotifyView {
     smtp_from: String,
     /// The password itself never leaves the registry.
     password_set: bool,
+    /// "microsoft" / "yandex" when signed in with OAuth.
+    oauth: String,
     daily: bool,
 }
 
@@ -2883,7 +2886,8 @@ async fn get_remote(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<R
         listen_port: rc.as_ref().map(|c| c.listen_port),
         peers: s.vpn_peers.iter().map(|p| RemotePeerView { name: p.name.clone(), ip: p.ip.clone(), created_at: p.created_at }).collect(),
         notify: s.notify.map(|n| NotifyView {
-            password_set: !n.smtp_password.is_empty(),
+            password_set: !n.smtp_password.is_empty() || n.oauth.is_some(),
+            oauth: n.oauth.as_ref().map(|o| o.provider.clone()).unwrap_or_default(),
             email: n.email,
             smtp_host: n.smtp_host,
             smtp_port: n.smtp_port,
@@ -3101,7 +3105,9 @@ async fn set_notify(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<
     if !remote::valid_email(r.email.trim()) || !remote::valid_host(r.smtp_host.trim()) || !from_ok || r.smtp_user.trim().is_empty() {
         return Err(err(StatusCode::BAD_REQUEST, "check the email, SMTP server and login"));
     }
-    let password = if r.smtp_password.is_empty() { s.notify.as_ref().map(|n| n.smtp_password.clone()).unwrap_or_default() } else { r.smtp_password };
+    let password = if r.smtp_password.is_empty() { s.notify.as_ref().map(|n| n.smtp_password.clone()).unwrap_or_default() } else { r.smtp_password.clone() };
+    // A new password replaces the OAuth sign-in; without one the sign-in stays.
+    let oauth = if r.smtp_password.is_empty() { s.notify.as_ref().and_then(|n| n.oauth.clone()) } else { None };
     s.notify = Some(remote::Notify {
         email: r.email.trim().into(),
         smtp_host: r.smtp_host.trim().into(),
@@ -3112,6 +3118,8 @@ async fn set_notify(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<
         daily: r.daily,
         include_ip: r.include_ip,
         off: false,
+        oauth,
+        access_token: String::new(),
     });
     st.save_settings(s)?;
     Ok(StatusCode::NO_CONTENT)
@@ -3121,7 +3129,7 @@ async fn test_notify(State(st): State<Shared>, headers: HeaderMap) -> Result<Sta
     require_admin(&st, &headers)?;
     let n = st.settings.read().unwrap().notify.clone().ok_or_else(|| err(StatusCode::CONFLICT, "set the email first"))?;
     let (subject, body) = status_mail(&st, ("test email", "проверочное письмо")).await;
-    remote::send_mail(&n, &subject, &body).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    mailoauth::send(&st, &n, &subject, &body).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -3408,7 +3416,7 @@ async fn alert(st: Shared, text: String) {
         telegram::broadcast(&st, &t, &text).await;
     }
     if let Some(n) = mail {
-        if let Err(e) = remote::send_mail(&n, &text, &format!("{text}\n\n{}", now())).await {
+        if let Err(e) = mailoauth::send(&st, &n, &text, &format!("{text}\n\n{}", now())).await {
             tracing::warn!("alert email failed: {e:#}");
         }
     }
@@ -4787,7 +4795,7 @@ async fn notify_loop(st: Shared) {
             _ => continue,
         };
         let (subject, body) = status_mail(&st, reason).await;
-        match remote::send_mail(&n, &subject, &body).await {
+        match mailoauth::send(&st, &n, &subject, &body).await {
             Ok(()) => {
                 *st.last_notify.lock().unwrap() = Some(now());
                 tracing::info!(to = %n.email, "status email sent");
@@ -4993,6 +5001,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/remote/peers/{name}", axum::routing::delete(remove_vpn_peer))
         .route("/api/v1/remote/notify", axum::routing::put(set_notify))
         .route("/api/v1/remote/notify/test", post(test_notify))
+        .route("/api/v1/remote/notify/oauth", get(mailoauth::state).post(mailoauth::start))
         .route("/api/v1/nodes/{id}/sleep", post(sleep_node))
         .route("/api/v1/nodes/{id}/wake", post(wake_node))
         .route("/api/v1/nodes/{id}/reinstall", post(reinstall_node))
