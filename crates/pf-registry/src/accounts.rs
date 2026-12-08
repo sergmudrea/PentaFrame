@@ -312,6 +312,21 @@ pub fn login(st: &AppState, user: &str, password: &str, code: &str) -> Result<(S
     }
 }
 
+/// The open sessions (hashes) and last code steps, for the file that outlives a restart.
+pub fn saved() -> String {
+    let g = state().lock().unwrap();
+    serde_json::to_string(&crate::persist::Kept { sessions: g.sessions.clone(), last_step: g.last_step.clone() }).unwrap_or_default()
+}
+
+pub fn restore(k: crate::persist::Kept, now: u64) {
+    let mut g = state().lock().unwrap();
+    g.sessions.extend(k.sessions.into_iter().filter(|(_, (_, e))| *e > now));
+    for (u, s) in k.last_step {
+        let e = g.last_step.entry(u).or_insert(0);
+        *e = (*e).max(s);
+    }
+}
+
 fn drop_sessions(name: &str) {
     state().lock().unwrap().sessions.retain(|_, (u, _)| u != name);
 }

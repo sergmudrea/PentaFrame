@@ -120,6 +120,16 @@ struct Locks {
     all_locked_until: u64,
 }
 
+/// The open sessions (hashes), for the file that outlives a restart.
+pub fn saved() -> String {
+    let g = locks().lock().unwrap();
+    serde_json::to_string(&crate::persist::Kept { sessions: g.sessions.clone(), last_step: Default::default() }).unwrap_or_default()
+}
+
+pub fn restore(k: crate::persist::Kept, now: u64) {
+    locks().lock().unwrap().sessions.extend(k.sessions.into_iter().filter(|(_, (_, e))| *e > now));
+}
+
 fn locks() -> &'static Mutex<Locks> {
     static L: OnceLock<Mutex<Locks>> = OnceLock::new();
     L.get_or_init(Default::default)

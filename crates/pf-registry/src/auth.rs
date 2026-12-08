@@ -121,6 +121,22 @@ impl Sessions {
     pub fn logout(&self, session: &str) {
         self.inner.lock().unwrap().sessions.remove(&hash(session));
     }
+
+    /// The open sessions (hashes) and the last code step, for the file that outlives a restart.
+    pub fn saved(&self) -> String {
+        let g = self.inner.lock().unwrap();
+        let k = crate::persist::Kept {
+            sessions: g.sessions.iter().map(|(h, e)| (h.clone(), ("owner".to_string(), *e))).collect(),
+            last_step: [("owner".to_string(), g.last_step)].into_iter().collect(),
+        };
+        serde_json::to_string(&k).unwrap_or_default()
+    }
+
+    pub fn restore(&self, k: crate::persist::Kept, now: u64) {
+        let mut g = self.inner.lock().unwrap();
+        g.sessions.extend(k.sessions.into_iter().filter(|(_, (_, e))| *e > now).map(|(h, (_, e))| (h, e)));
+        g.last_step = g.last_step.max(k.last_step.get("owner").copied().unwrap_or(0));
+    }
 }
 
 #[cfg(test)]
@@ -149,6 +165,21 @@ mod tests {
             let _ = s.login(key, "000000", true, now);
         }
         assert!(matches!(s.login(key, &totp(key, now + 30), true, now), Err(LoginError::Locked(_))));
+    }
+
+    #[test]
+    fn sessions_and_used_codes_survive_a_restart() {
+        let key = b"12345678901234567890";
+        let now = 1_800_000_000;
+        let a = Sessions::default();
+        let code = hotp(key, now / STEP);
+        let Ok((session, _)) = a.login(key, &code, true, now) else { panic!("login") };
+        let kept: crate::persist::Kept = serde_json::from_str(&a.saved()).unwrap();
+        assert!(!a.saved().contains(&session), "the token itself is never saved");
+        let b = Sessions::default();
+        b.restore(kept, now + 5);
+        assert!(b.valid(&session, now + 5), "the session is back after a restart");
+        assert!(b.login(key, &code, true, now + 5).is_err(), "a used code stays used");
     }
 
     #[test]

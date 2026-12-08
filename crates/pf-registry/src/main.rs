@@ -32,6 +32,7 @@ mod nodes;
 mod options;
 mod orchestrator;
 mod outside;
+mod persist;
 mod presets;
 mod pxe;
 mod remote;
@@ -1804,6 +1805,11 @@ async fn main() -> anyhow::Result<()> {
         exec_done: Mutex::new(Default::default()),
         found: Mutex::new(vec![]),
     });
+    // Sign-ins outlive a restart (an update): the saved session hashes come back.
+    persist::init(&state.cfg.db_path);
+    state.sessions.restore(persist::load("sessions-owner"), now());
+    accounts::restore(persist::load("sessions-accounts"), now());
+    family::restore(persist::load("sessions-family"), now());
     // Tasks cut off by a restart are not resumed blindly: the owner restarts them.
     {
         let db = state.db.lock().unwrap();
@@ -1822,6 +1828,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(watch::watch_loop(state.clone()));
     tokio::spawn(shares::sweeper(state.clone()));
     tokio::spawn(update_reporter(state.clone()));
+    tokio::spawn(persist::keeper(state.clone()));
     forensic::write(&state, "system", "system", "start", &format!("pf-registry {} on {}", env!("CARGO_PKG_VERSION"), state.election.id), None);
     tokio::spawn(schedule_loop(state.clone()));
     tokio::spawn(recorder_watch(state.clone()));
