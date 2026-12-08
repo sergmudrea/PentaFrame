@@ -1506,6 +1506,9 @@ async function api(path, opts = {}) {
     // The browser could not reach the farm at all ("Failed to fetch").
     throw new Error(t("Ферма не отвечает: её компьютер выключен, перезагружается или пропала сеть. Панель сама продолжит, когда он вернётся."));
   }
+  // The farm was updated while this page was open: load the new panel (only this farm's answers).
+  const ver = r.headers.get("x-pf-version");
+  if (ver && !peer) { if (!window.pfVersion) window.pfVersion = ver; else if (ver !== window.pfVersion && !window.pfReloading) { window.pfReloading = true; setTimeout(() => location.reload(), 300); } }
   if (r.status === 401) { logout(); throw new Error(t("неверный токен")); }
   if (!r.ok) {
     let m = r.status + ""; try { m = (await r.json()).error || m; } catch (e) {}

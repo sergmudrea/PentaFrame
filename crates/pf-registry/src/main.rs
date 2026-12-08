@@ -1659,6 +1659,7 @@ fn app(state: Shared) -> Router {
         .layer(axum::middleware::from_fn_with_state(state.clone(), audit_actions))
         .layer(axum::middleware::from_fn_with_state(state.clone(), follow_leader))
         .layer(axum::middleware::from_fn_with_state(state.clone(), forensic::layer))
+        .layer(axum::middleware::map_response(version_header))
         .with_state(state)
 }
 

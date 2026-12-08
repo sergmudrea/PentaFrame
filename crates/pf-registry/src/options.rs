@@ -326,8 +326,16 @@ pub(crate) async fn follow_leader(State(st): State<Shared>, ConnectInfo(peer): C
     }
 }
 
-pub(crate) async fn panel() -> axum::response::Html<&'static str> {
-    axum::response::Html(include_str!("panel.html"))
+/// The panel page: never from a browser's cache, so an update shows at once.
+pub(crate) async fn panel() -> axum::response::Response {
+    use axum::response::IntoResponse;
+    ([(axum::http::header::CACHE_CONTROL, "no-cache, must-revalidate")], axum::response::Html(include_str!("panel.html"))).into_response()
+}
+
+/// Every answer says which version answers: an open panel reloads itself after an update.
+pub(crate) async fn version_header(mut res: axum::response::Response) -> axum::response::Response {
+    res.headers_mut().insert("x-pf-version", axum::http::HeaderValue::from_static(env!("PF_VERSION")));
+    res
 }
 
 pub(crate) async fn health() -> &'static str {
