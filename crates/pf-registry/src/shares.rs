@@ -105,6 +105,31 @@ echo "still downloading the tunnel program: $(du -m $P 2>/dev/null | cut -f1) of
 exit 4"#;
 
 /// A temporary public address (Cloudflare quick tunnel) to the links server.
+/// A new tunnel's name takes some seconds to appear in DNS: the link is handed out once the
+/// world can find it (asked through public DNS, so the farm's own resolver does not remember a
+/// "no such name" meanwhile). 45 seconds at most.
+async fn wait_for_name(st: &AppState, url: &str) {
+    let Some(host) = url.strip_prefix("https://").map(|h| h.split('/').next().unwrap_or("").to_string()) else { return };
+    for _ in 0..15 {
+        let r = st
+            .web
+            .get("https://cloudflare-dns.com/dns-query")
+            .query(&[("name", host.as_str()), ("type", "A")])
+            .header("accept", "application/dns-json")
+            .timeout(std::time::Duration::from_secs(5))
+            .send()
+            .await;
+        if let Ok(r) = r {
+            if let Ok(v) = r.json::<serde_json::Value>().await {
+                if v["Status"] == 0 && v["Answer"].as_array().is_some_and(|a| !a.is_empty()) {
+                    return;
+                }
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    }
+}
+
 async fn ensure_tunnel(st: &AppState, s: &mut Store) -> Result<String, String> {
     if let Some(c) = s.tunnel.as_mut() {
         if c.try_wait().ok().flatten().is_none() && !s.public.is_empty() {
@@ -147,6 +172,7 @@ async fn ensure_tunnel(st: &AppState, s: &mut Store) -> Result<String, String> {
         let _ = child.kill().await;
         return Err("the tunnel did not come up (is the internet reachable from the farm?)".into());
     };
+    wait_for_name(st, &url).await;
     // Keep reading its output so it never blocks on a full pipe.
     tokio::spawn(async move {
         use tokio::io::AsyncBufReadExt;
@@ -244,6 +270,7 @@ async fn make_remote(
         st.kube.delete_share(&id).await;
         return Err(err(StatusCode::GATEWAY_TIMEOUT, "the tunnel on that computer did not come up (does it reach the internet?)"));
     }
+    wait_for_name(st, &base).await;
     let name = sub.rsplit('/').next().filter(|x| !x.is_empty()).unwrap_or(app).to_string();
     let share = Share {
         id: id.clone(),
