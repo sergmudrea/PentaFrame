@@ -67,6 +67,7 @@ const OWNER_ONLY: &[&str] = &["/api/v1/auth/2fa", "/api/v1/forensic", "/api/v1/b
 const ADMIN_ONLY: &[&str] = &[
     "/api/v1/accounts",
     "/api/v1/backup",
+    "/api/v1/shares",
     "/api/v1/sso-config",
     "/api/v1/invites",
     "/api/v1/acme",
@@ -113,6 +114,7 @@ const ADMIN_CMDS: &[&str] = &[
     "translate",
     "backup",
     "backups",
+    "share",
 ];
 /// What an operator limited to some computers may ask without naming one.
 const SCOPED_CMDS: &[&str] =

@@ -576,6 +576,25 @@ if command -v restic >/dev/null; then
   code -X POST -d '{"text":"/backup","lang":"en"}' $R/api/v1/console >/dev/null; grep -q 'every night at 03:30' "$W/out" && grep -q "✅ $H" "$W/out" || fail "/backup: $(cat $W/out)"
   pass "backups: encrypted (restic), the farm's state and the apps' data, an app restored with its old data kept beside; the recovery key opens them with plain restic"
 else echo "SKIP  backups (no restic here)"; fi
+
+echo "== one-time download links"
+mkdir -p "$W/data/files/album"; echo "for a friend" > "$W/data/files/doc.txt"; echo "photo" > "$W/data/files/album/1.jpg"
+[ "$(code -X POST -d '{"path":"../reg.toml","public":false}' $R/api/v1/shares)" = 400 ] || fail "nothing outside the farm's data folders"
+[ "$(code -X POST -d "{\"path\":\"$W/reg.toml\",\"public\":false}" $R/api/v1/shares)" = 400 ] || fail "nor by a full path"
+[ "$(code -X POST -d '{"path":"files/doc.txt","public":false,"minutes":10}' $R/api/v1/shares)" = 200 ] || fail "a link: $(cat $W/out)"
+SU=$(jget 'd["url"]'); TOK=${SU##*/}
+[ "$(curl -s -o "$W/dl" -w '%{http_code}' $R/s/$TOK)" = 200 ] && grep -qx "for a friend" "$W/dl" || fail "the link gives the file"
+[ "$(curl -s -o /dev/null -w '%{http_code}' $R/s/$TOK)" = 410 ] || fail "once only"
+[ "$(curl -s -o /dev/null -w '%{http_code}' $R/s/nonsense)" = 410 ] || fail "a made-up link"
+[ "$(code -X POST -d '{"path":"files/album","public":false,"uses":2}' $R/api/v1/shares)" = 200 ] || fail "a folder link"
+TOK=$(jget 'd["url"]'); TOK=${TOK##*/}; SID=$(jget 'd["id"]')
+curl -s $R/s/$TOK | tar -tzf - | grep -q 'album/1.jpg' || fail "a folder comes as .tar.gz"
+[ "$(code $R/api/v1/shares)" = 200 ] && grep -q '"uses_left":1' "$W/out" && ! grep -q "$TOK" "$W/out" || fail "the list, without the token: $(cat $W/out)"
+[ "$(code -X DELETE $R/api/v1/shares/$SID)" = 204 ] && [ "$(curl -s -o /dev/null -w '%{http_code}' $R/s/$TOK)" = 410 ] || fail "a revoked link stops"
+case "$(m -H "$OA" -X POST -d '{"path":"files/doc.txt","public":false}' $R/api/v1/shares)" in 401|403) ;; *) fail "operators make no links";; esac
+code -X POST -d '{"text":"/share","lang":"en"}' $R/api/v1/console >/dev/null; grep -q 'one-time download link' "$W/out" || fail "/share explains itself"
+code -X POST -d '{"text":"/share files/doc.txt 5","lang":"en"}' $R/api/v1/console >/dev/null; grep -q '/s/' "$W/out" || fail "/share in the console: $(cat $W/out)"
+pass "one-time links: a file or a folder, N times, then gone; only the farm's data; revoke; /share"
 code -X POST -d '{"text":"/ai e2emask https://example.invalid/v1 sk-e2esecret0123456789abcdef m1"}' $R/api/v1/console >/dev/null
 code -X POST -d '{"text":"/delai e2emask"}' $R/api/v1/console >/dev/null
 code "$R/api/v1/history?limit=400" >/dev/null

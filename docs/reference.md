@@ -669,3 +669,11 @@ Besides the ordinary **Log** there is a second one, for working out afterwards w
 - It is never trimmed by size and is kept for a year in `forensic/<year>-<month>.jsonl` next to the database, readable by root only.
 - Each record carries the hash of the one before (a chain): a removed or changed line shows, and where. The newest link is copied every hour into the settings that all control computers hold, so cutting off the end shows too.
 - Reading it is recorded in it. The code used for it is the same one-use record as for signing in: a code seen once opens nothing else. Search by words or by who; download as JSON lines to keep elsewhere.
+
+## 33. One-time download links
+
+Access → **Send a file by link** (or `/share files/report.pdf 10`; from Telegram after a 2FA code). A file or a folder from the farm's data (the apps' data — `files/…` is the Files app — or the AI's files) for someone outside: the link works for a few minutes (10 by default, 5 to 24 h) and a set number of times (once by default); a folder comes as `.tar.gz`.
+
+- The link reaches only a small server of its own that gives files by link, never the panel. From the internet it goes through a temporary Cloudflare quick tunnel (no account, a random `*.trycloudflare.com` name; the farm installs `cloudflared` the first time); the tunnel closes by itself when the last link runs out or is revoked. Untick "through the internet" for a link that works only in the farm's network.
+- Each download is in the hidden log with the address it came from and is told to you in Telegram and mail; a used or expired link answers "expired".
+- Links live in memory: a restart of the farm ends them all.

@@ -1444,6 +1444,111 @@
       "where": "panel"
     },
     {
+      "en": "Send a file by link",
+      "key": "Передать файл по ссылке",
+      "ru": "Передать файл по ссылке",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A one-time link to a file or a folder on the farm for someone outside: it works for a few minutes and a set number of times (a folder comes as an archive). The link opens only that file, never the panel: a temporary Cloudflare tunnel without an account that closes by itself when the last link runs out. Each download is in the hidden log with the address and told to you.",
+      "key": "Одноразовая ссылка на файл или папку с фермы для кого-то снаружи: работает несколько минут и заданное число раз (папка придёт архивом). Ссылка открывает только этот файл, не панель: временный туннель Cloudflare без аккаунта, который сам закрывается, когда последняя ссылка кончилась. Каждое скачивание — в скрытом журнале с адресом и сообщением вам.",
+      "ru": "Одноразовая ссылка на файл или папку с фермы для кого-то снаружи: работает несколько минут и заданное число раз (папка придёт архивом). Ссылка открывает только этот файл, не панель: временный туннель Cloudflare без аккаунта, который сам закрывается, когда последняя ссылка кончилась. Каждое скачивание — в скрытом журнале с адресом и сообщением вам.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "File or folder",
+      "key": "Файл или папка",
+      "ru": "Файл или папка",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "files/report.pdf · files/holiday-photos · a full path in the farm's data",
+      "key": "files/отчёт.pdf · files/фото-отпуск · полный путь в данных фермы",
+      "ru": "files/отчёт.pdf · files/фото-отпуск · полный путь в данных фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Minutes",
+      "key": "Минут",
+      "ru": "Минут",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "24 h",
+      "key": "24 ч",
+      "ru": "24 ч",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Times",
+      "key": "Раз",
+      "ru": "Раз",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Through the internet (else only in the farm's network)",
+      "key": "Через интернет (иначе — только в сети фермы)",
+      "ru": "Через интернет (иначе — только в сети фермы)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Make the link",
+      "key": "Сделать ссылку",
+      "ru": "Сделать ссылку",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Active links:",
+      "key": "Действующие ссылки:",
+      "ru": "Действующие ссылки:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "{m} min, {u} times left, downloaded {d}",
+      "key": "ещё {m} мин, {u} раз, скачано {d}",
+      "ru": "ещё {m} мин, {u} раз, скачано {d}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Revoke",
+      "key": "Отозвать",
+      "ru": "Отозвать",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Making the link… (the first time the farm installs cloudflared: up to a minute)",
+      "key": "Делаю ссылку… (первый раз ферма ставит cloudflared — до минуты)",
+      "ru": "Делаю ссылку… (первый раз ферма ставит cloudflared — до минуты)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Folder \"{n}\" (.tar.gz)",
+      "key": "Папка «{n}» (.tar.gz)",
+      "ru": "Папка «{n}» (.tar.gz)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "File \"{n}\"",
+      "key": "Файл «{n}»",
+      "ru": "Файл «{n}»",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "May this farm go on, to the farms this one is connected to",
       "key": "Может ли эта ферма идти дальше — к фермам, подключённым к этой",
       "ru": "Может ли эта ферма идти дальше — к фермам, подключённым к этой",
@@ -4009,13 +4114,6 @@
       "en": "No keys yet.",
       "key": "Ключей пока нет.",
       "ru": "Ключей пока нет.",
-      "text": "",
-      "where": "panel"
-    },
-    {
-      "en": "Revoke",
-      "key": "Отозвать",
-      "ru": "Отозвать",
       "text": "",
       "where": "panel"
     },
@@ -11048,6 +11146,41 @@
       "where": "settings.rs"
     },
     {
+      "en": "which file or folder",
+      "key": "which file or folder",
+      "ru": "",
+      "text": "",
+      "where": "shares.rs"
+    },
+    {
+      "en": "only files from the farm's data folders (apps' data, the AI's files) can be shared",
+      "key": "only files from the farm's data folders (apps' data, the AI's files) can be shared",
+      "ru": "",
+      "text": "",
+      "where": "shares.rs"
+    },
+    {
+      "en": "cloudflared is not available: {1}",
+      "key": "cloudflared is not available: {1}",
+      "ru": "",
+      "text": "",
+      "where": "shares.rs"
+    },
+    {
+      "en": "the tunnel did not come up (is the internet reachable from the farm?)",
+      "key": "the tunnel did not come up (is the internet reachable from the farm?)",
+      "ru": "",
+      "text": "",
+      "where": "shares.rs"
+    },
+    {
+      "en": "no such link",
+      "key": "no such link",
+      "ru": "",
+      "text": "",
+      "where": "shares.rs"
+    },
+    {
       "en": "the sign-in provider did not answer ({1}): {2}",
       "key": "the sign-in provider did not answer ({1}): {2}",
       "ru": "",
@@ -11363,9 +11496,9 @@
       "where": "tgcmd.rs"
     },
     {
-      "en": "Farm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update, /backup.",
-      "key": "Farm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update, /backup.",
-      "ru": "Ферма: /status, /version, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update, /backup.",
+      "en": "Farm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update, /backup, /share.",
+      "key": "Farm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update, /backup, /share.",
+      "ru": "Ферма: /status, /version, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update, /backup, /share.",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -13004,6 +13137,13 @@
       "en": "Progress: /jobs · everything together: /result name",
       "key": "Progress: /jobs · everything together: /result name",
       "ru": "Ход: /jobs · всё вместе: /result имя",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "A one-time download link for someone outside: /share files/report.pdf [minutes, 10 by default]. The path is in the apps' data (files/… is the Files app) or full. A folder comes as an archive. The link works once.",
+      "key": "A one-time download link for someone outside: /share files/report.pdf [minutes, 10 by default]. The path is in the apps' data (files/… is the Files app) or full. A folder comes as an archive. The link works once.",
+      "ru": "Одноразовая ссылка на скачивание для кого-то снаружи: /share files/отчёт.pdf [минут, по умолчанию 10]. Путь — в данных приложений (files/… — приложение «Файлы») или полный. Папка придёт архивом. Ссылка работает один раз.",
       "text": "",
       "where": "tgcmd.rs"
     },

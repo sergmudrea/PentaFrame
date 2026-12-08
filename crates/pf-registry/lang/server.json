@@ -1585,6 +1585,31 @@
   "where": "settings.rs"
  },
  {
+  "en": "which file or folder",
+  "ru": "",
+  "where": "shares.rs"
+ },
+ {
+  "en": "only files from the farm's data folders (apps' data, the AI's files) can be shared",
+  "ru": "",
+  "where": "shares.rs"
+ },
+ {
+  "en": "cloudflared is not available: {1}",
+  "ru": "",
+  "where": "shares.rs"
+ },
+ {
+  "en": "the tunnel did not come up (is the internet reachable from the farm?)",
+  "ru": "",
+  "where": "shares.rs"
+ },
+ {
+  "en": "no such link",
+  "ru": "",
+  "where": "shares.rs"
+ },
+ {
   "en": "the sign-in provider did not answer ({1}): {2}",
   "ru": "",
   "where": "sso.rs"
@@ -1810,8 +1835,8 @@
   "where": "tgcmd.rs"
  },
  {
-  "en": "Farm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update, /backup.",
-  "ru": "Ферма: /status, /version, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update, /backup.",
+  "en": "Farm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update, /backup, /share.",
+  "ru": "Ферма: /status, /version, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update, /backup, /share.",
   "where": "tgcmd.rs"
  },
  {
@@ -2982,6 +3007,11 @@
  {
   "en": "Progress: /jobs · everything together: /result name",
   "ru": "Ход: /jobs · всё вместе: /result имя",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "A one-time download link for someone outside: /share files/report.pdf [minutes, 10 by default]. The path is in the apps' data (files/… is the Files app) or full. A folder comes as an archive. The link works once.",
+  "ru": "Одноразовая ссылка на скачивание для кого-то снаружи: /share files/отчёт.pdf [минут, по умолчанию 10]. Путь — в данных приложений (files/… — приложение «Файлы») или полный. Папка придёт архивом. Ссылка работает один раз.",
   "where": "tgcmd.rs"
  },
  {

@@ -82,7 +82,7 @@ pub fn help(ru: bool) -> String {
              • обычные слова — ИИ: сам поймёт, что нужно, и отправит на подходящий компьютер: «поставь Nextcloud на /srv/cloud»\n\
              Компьютер всегда впереди: @pc1 /install files, а не /install files @pc1.\n\n\
              Разговор с ИИ: /new — новый, /stop — остановить, /chats — список чатов и возврат к любому, /chat номер.\n\
-             Ферма: /status, /version, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update, /backup.\n\
+             Ферма: /status, /version, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update, /backup, /share.\n\
              Журнал: /log — что отправлено ферме, компьютерам и ИИ и что ответили; /log 50 nmap — 50 строк со словом nmap.\n\
              Язык: /lang — выбрать; /translate es — ИИ переведёт всю ферму на новый язык.\n\
              Программы: /run команда — в окне; /run kali: команда или /shell kali — внутри Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh команда — выполнить разово. На другом компьютере: @pc1 /run htop.\n\
@@ -114,7 +114,7 @@ pub fn help(ru: bool) -> String {
              • /command — the farm; when it needs a computer, the main one, or the freest by memory and load when it is busy: /status, /install files, /sh df -h\n\
              • plain words — the AI: it works out what you want and sends it to a fitting computer: \"install Nextcloud on /srv/cloud\"\n\
              The computer always goes first: @pc1 /install files, not /install files @pc1.\n\n\
-             AI conversation: /new, /stop, /chats (the list, go back to one), /chat number.\nFarm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update, /backup.\n\
+             AI conversation: /new, /stop, /chats (the list, go back to one), /chat number.\nFarm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update, /backup, /share.\n\
              Log: /log — what was sent to the farm, computers and the AI, and the answers; /log 50 nmap — 50 lines with nmap.\n\
              Language: /lang — pick one; /translate es — the AI translates the whole farm into a new language.\n\
              Programs: /run command in a window; /run kali: command or /shell kali — inside Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh command — run once. On another computer: @pc1 /run htop.\n\
@@ -212,6 +212,8 @@ pub enum Danger {
     Vm(String, String, String),
     /// A line or a button for another farm ("@office@pc1 apt upgrade"), sent after the code.
     Peer { farm: String, text: String, button: String },
+    /// A one-time download link for someone outside: (path, minutes).
+    Share(String, u64),
 }
 
 impl Danger {
@@ -245,6 +247,8 @@ impl Danger {
             (Danger::Peer { farm, button, .. }, false) if button.starts_with("y:") => format!("allow the risky step on the farm {farm}"),
             (Danger::Peer { farm, text, .. }, true) => format!("на ферме {farm}: «{text}»"),
             (Danger::Peer { farm, text, .. }, false) => format!("on the farm {farm}: \"{text}\""),
+            (Danger::Share(p, m), true) => format!("дать ссылку на скачивание «{p}» на {m} мин"),
+            (Danger::Share(p, m), false) => format!("give a download link to \"{p}\" for {m} min"),
         }
     }
 }
@@ -679,6 +683,22 @@ Progress: /jobs · everything together: /result name",
         "options" => Some(options_reply(st, ru)),
         "version" | "v" => plain(version_text(st, ru).await),
         "backup" | "backups" => plain(backup_text(st, &args, ru).await),
+        "share" => {
+            let raw = text.trim_start().split_once(char::is_whitespace).map(|x| x.1).unwrap_or("").trim();
+            // "/share files/report.pdf 10": the last word is the minutes when it is a number.
+            let (path, minutes) = match raw.rsplit_once(char::is_whitespace) {
+                Some((p, m)) if m.parse::<u64>().is_ok() => (p.trim().to_string(), m.parse::<u64>().unwrap_or(10)),
+                _ => (raw.to_string(), 10),
+            };
+            if path.is_empty() {
+                plain(say(
+                    "Одноразовая ссылка на скачивание для кого-то снаружи: /share files/отчёт.pdf [минут, по умолчанию 10]. Путь — в данных приложений (files/… — приложение «Файлы») или полный. Папка придёт архивом. Ссылка работает один раз.",
+                    "A one-time download link for someone outside: /share files/report.pdf [minutes, 10 by default]. The path is in the apps' data (files/… is the Files app) or full. A folder comes as an archive. The link works once.",
+                ))
+            } else {
+                Some(Reply { text: String::new(), secret: false, keyboard: None, danger: Some(Danger::Share(path, minutes.clamp(1, 1440))), open: None })
+            }
+        }
         "tunnel" if matches!(args.first().map(|x| x.to_lowercase()).as_deref(), Some("on") | Some("tailscale")) => Some(Reply {
             text: String::new(),
             secret: false,
@@ -1953,6 +1973,7 @@ pub fn needs_code(d: &Danger, mode: &str) -> bool {
             Danger::Split(j) => changes_system(&j.shell),
             Danger::Approve(_) | Danger::RemoveApp(_) | Danger::Ssh2faOff | Danger::TunnelOn(_) | Danger::EntryDevice(_) | Danger::Vm(..) => true,
             Danger::Peer { text, button, .. } => peer_needs_code(text, button),
+            Danger::Share(..) => true,
         },
     }
 }
@@ -2079,6 +2100,21 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
             }
         }
         Danger::TunnelOn(all) => tunnel_on_text(st, all, ru).await,
+        Danger::Share(path, minutes) => match crate::shares::make(st, &path, minutes, 1, true, "owner").await {
+            Ok(m) => {
+                let mb = m.size.div_ceil(1_000_000);
+                let mut t = if ru {
+                    format!("📤 Ссылка на «{}»{} ({mb} МБ), один раз, {minutes} мин:\n{}", m.name, if m.dir { " (папка, .tar.gz)" } else { "" }, m.url)
+                } else {
+                    format!("📤 A link to \"{}\"{} ({mb} MB), once, {minutes} min:\n{}", m.name, if m.dir { " (folder, .tar.gz)" } else { "" }, m.url)
+                };
+                if !m.warning.is_empty() {
+                    t.push_str(&format!("\n⚠️ {}", m.warning));
+                }
+                t
+            }
+            Err(AppError(_, e)) => format!("⚠️ {e}"),
+        },
         Danger::Peer { farm, text, button } => {
             let l = st.settings.read().unwrap().links.iter().find(|l| l.name == farm).cloned();
             match l {
@@ -2282,6 +2318,7 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
     "backup",
+    "share",
     "chats",
     "chat",
     "vm",
