@@ -1880,6 +1880,11 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "Flash drives: /usb lists them; /usb mount sdb1 mounts one (for backups and files); /usb eject sdb1 lets it go.",
+  "ru": "Флешки: /usb — список; /usb mount sdb1 — подключить (для копий и файлов); /usb eject sdb1 — отключить.",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "🔐 Dangerous things (commands for computers, allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.",
   "ru": "🔐 Опасное (команды компьютерам, разрешить шаг, /remove) — в Telegram только с двухфакторным входом: каждый раз спрошу код из приложения.",
   "where": "tgcmd.rs"
@@ -3045,6 +3050,11 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "Flash drives and USB disks: /usb lists them; /usb mount sdb1 mounts one; /usb eject sdb1 lets it go. On another computer: @pc1 /usb.",
+  "ru": "Флешки и USB-диски: /usb — список; /usb mount sdb1 — подключить; /usb eject sdb1 — отключить. На другом компьютере: @pc1 /usb.",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "A one-time download link for someone outside: /share files/report.pdf [minutes, 10 by default]. The path is in the apps' data (files/… is the Files app) or full. A folder comes as an archive. The link works once.",
   "ru": "Одноразовая ссылка на скачивание для кого-то снаружи: /share files/отчёт.pdf [минут, по умолчанию 10]. Путь — в данных приложений (files/… — приложение «Файлы») или полный. Папка придёт архивом. Ссылка работает один раз.",
   "where": "tgcmd.rs"
@@ -3450,6 +3460,11 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "Flash drives and USB disks: mount, let go",
+  "ru": "Флешки и USB-диски: подключить, отключить",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "Apps: installed and available",
   "ru": "Приложения: что стоит, что можно поставить",
   "where": "tgcmd.rs"
@@ -3723,6 +3738,71 @@
   "en": "give the command each part runs",
   "ru": "",
   "where": "tgcmd.rs"
+ },
+ {
+  "en": "💾 No USB disks{1}. Plug a flash drive in (in a virtual machine: Devices → USB → pick it).",
+  "ru": "💾 USB-дисков{1} нет. Вставьте флешку (в виртуальной машине: Устройства → USB → выбрать её).",
+  "where": "usbdisk.rs"
+ },
+ {
+  "en": "💾 USB disks{1}:",
+  "ru": "💾 USB-диски{1}:",
+  "where": "usbdisk.rs"
+ },
+ {
+  "en": "not mounted — /usb{1} mount {2}",
+  "ru": "не подключён — /usb{1} mount {2}",
+  "where": "usbdisk.rs"
+ },
+ {
+  "en": "mounted: {1} — let go: /usb{2} eject {3}",
+  "ru": "подключён: {1} — отключить: /usb{2} eject {3}",
+  "where": "usbdisk.rs"
+ },
+ {
+  "en": "For backups: Access → Backups → folder /mnt/usb/<name>/pentaframe. Nothing is formatted.",
+  "ru": "Для резервных копий: Доступ → Резервные копии → папка /mnt/usb/<имя>/pentaframe. Ничего не форматируется.",
+  "where": "usbdisk.rs"
+ },
+ {
+  "en": "⚠️ Name a partition from /usb, e.g. sdb1",
+  "ru": "⚠️ Укажите раздел из списка /usb, например sdb1",
+  "where": "usbdisk.rs"
+ },
+ {
+  "en": "💾 {1} is mounted: {2} ({3} free).",
+  "ru": "💾 {1} подключён: {2} (свободно {3}).",
+  "where": "usbdisk.rs"
+ },
+ {
+  "en": "Backups to it: Access → Backups → Where: folder {4}/pentaframe. Before you pull it out: /usb eject {5}",
+  "ru": "Копии на неё: Доступ → Резервные копии → Куда: папка {4}/pentaframe. Перед тем как вынуть: /usb eject {5}",
+  "where": "usbdisk.rs"
+ },
+ {
+  "en": "⚠️ {1} is not a USB disk: only flash drives and USB disks are mounted here",
+  "ru": "⚠️ {1} — не USB-диск: здесь подключаются только флешки и USB-диски",
+  "where": "usbdisk.rs"
+ },
+ {
+  "en": "⚠️ {1} has no file system. Format it on your own computer (exFAT works everywhere): the farm never formats disks.",
+  "ru": "⚠️ На {1} нет файловой системы. Отформатируйте её на своём компьютере (exFAT подходит везде) — ферма диски не форматирует.",
+  "where": "usbdisk.rs"
+ },
+ {
+  "en": "✅ {1} is let go: you can pull it out.",
+  "ru": "✅ {1} отключён: можно вынимать.",
+  "where": "usbdisk.rs"
+ },
+ {
+  "en": "⚠️ {1} was not mounted by the farm ({2}): left alone",
+  "ru": "⚠️ {1} подключён не фермой ({2}): его не трогаю",
+  "where": "usbdisk.rs"
+ },
+ {
+  "en": "⚠️ Could not let go (busy? a backup running?): {1}",
+  "ru": "⚠️ Не отключился (диск занят? копия идёт?): {1}",
+  "where": "usbdisk.rs"
  },
  {
   "en": "another farm has no password vault here",

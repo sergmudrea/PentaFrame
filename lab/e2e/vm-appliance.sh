@@ -23,7 +23,7 @@ qemu-img create -f qcow2 -b "$W/disk.qcow2" -F qcow2 "$W/test.qcow2" >/dev/null
 TOKEN=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
 qemu-system-x86_64 -machine q35,accel=$ACCEL -m 4096 -smp 2 -display none -serial file:"$W/console.log" \
   -smbios type=1,serial=pftoken-$TOKEN \
-  -netdev user,id=n0,hostfwd=tcp::17700-:7700,hostfwd=tcp::18080-:8080 -device e1000,netdev=n0,romfile= \
+  -netdev user,id=n0,hostfwd=tcp::17700-:7700,hostfwd=tcp::18080-:8080,hostfwd=tcp::12222-:22 -device e1000,netdev=n0,romfile= \
   -drive file="$W/test.qcow2",if=virtio &
 QEMU=$!
 for i in $(seq 1 240); do
@@ -38,6 +38,10 @@ for i in $(seq 1 60); do curl -sf http://127.0.0.1:18080/install-node.sh -o /dev
 INST=$(curl -sf http://127.0.0.1:18080/install-node.sh || true)
 echo "$INST" | grep -q "PENTAFRAME" || fail "install-node.sh not served"
 grep -q "pf-firstboot: ready" "$W/console.log" || fail "first boot did not finish"
+# SSH answers: the image has no host keys, they are made on the first start.
+B=""; for i in $(seq 1 30); do B=$(timeout 5 bash -c 'exec 3<>/dev/tcp/127.0.0.1/12222; head -c 7 <&3' 2>/dev/null || true); [ "$B" = "SSH-2.0" ] && break; sleep 2; done
+[ "$B" = "SSH-2.0" ] || fail "SSH does not answer on the ready VM"
+echo "PASS  SSH answers on the ready VM"
 grep -q "admin token:" "$W/console.log" && fail "a given token must not be shown on the screen"
 U=$(curl -sk -H "Authorization: Bearer $TOKEN" https://127.0.0.1:17700/api/v1/update || true)
 echo "$U" | grep -q '"available":true' || fail "pf-update installed (updates in place)"

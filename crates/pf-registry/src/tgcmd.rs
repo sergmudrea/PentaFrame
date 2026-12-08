@@ -28,6 +28,7 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("logs", "Логи приложения или окна: /logs имя", "Logs of an app or window: /logs name"),
     ("shell", "Консоль Kali, Ubuntu, Fedora…: /shell kali", "A Kali, Ubuntu, Fedora… console: /shell kali"),
     ("recorder", "Видеорегистратор: камеры, место, режим", "Camera recorder: cameras, space, mode"),
+    ("usb", "Флешки и USB-диски: подключить, отключить", "Flash drives and USB disks: mount, let go"),
     ("apps", "Приложения: что стоит, что можно поставить", "Apps: installed and available"),
     ("ais", "Подключённые ИИ", "Connected AIs"),
     ("mcps", "Инструменты MCP", "MCP tools"),
@@ -88,6 +89,7 @@ pub fn help(ru: bool) -> String {
              Язык: /lang — выбрать; /translate es — ИИ переведёт всю ферму на новый язык.\n\
              Программы: /run команда — в окне; /run kali: команда или /shell kali — внутри Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh команда — выполнить разово. На другом компьютере: @pc1 /run htop.\n\
              Камеры: /recorder — видеорегистратор (место, режим, камеры).\n\
+             Флешки: /usb — список; /usb mount sdb1 — подключить (для копий и файлов); /usb eject sdb1 — отключить.\n\
              🔐 Опасное (команды компьютерам, разрешить шаг, /remove) — в Telegram только с двухфакторным входом: каждый раз спрошу код из приложения.\n\n\
              🤖 ИИ — проще всего по шагам: /ai без параметров (я спрошу сервис, ключ и модель; сообщение с ключом сотру).\n\
              Или одной строкой:\n\
@@ -121,6 +123,7 @@ pub fn help(ru: bool) -> String {
              Language: /lang — pick one; /translate es — the AI translates the whole farm into a new language.\n\
              Programs: /run command in a window; /run kali: command or /shell kali — inside Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh command — run once. On another computer: @pc1 /run htop.\n\
              Cameras: /recorder — the camera recorder (space, mode, cameras).\n\
+             Flash drives: /usb lists them; /usb mount sdb1 mounts one (for backups and files); /usb eject sdb1 lets it go.\n\
              🔐 Dangerous things (commands for computers, allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.\n\n\
              🤖 AI — easiest step by step: /ai alone (I ask for the service, key and model; I delete the key message).\n\
              Or in one line:\n\
@@ -216,6 +219,8 @@ pub enum Danger {
     Peer { farm: String, text: String, button: String },
     /// A one-time download link for someone outside: (path, minutes).
     Share(String, u64),
+    /// A USB disk: mount or eject a partition on a computer.
+    Usb { node: String, action: String, dev: String },
 }
 
 impl Danger {
@@ -249,6 +254,8 @@ impl Danger {
             (Danger::Peer { farm, button, .. }, false) if button.starts_with("y:") => format!("allow the risky step on the farm {farm}"),
             (Danger::Peer { farm, text, .. }, true) => format!("на ферме {farm}: «{text}»"),
             (Danger::Peer { farm, text, .. }, false) => format!("on the farm {farm}: \"{text}\""),
+            (Danger::Usb { action, dev, .. }, true) => format!("{} USB-диск {dev}", if action == "mount" { "подключить" } else { "отключить" }),
+            (Danger::Usb { action, dev, .. }, false) => format!("{} the USB disk {dev}", if action == "mount" { "mount" } else { "eject" }),
             (Danger::Share(p, m), true) => format!("дать ссылку на скачивание «{p}» на {m} мин"),
             (Danger::Share(p, m), false) => format!("give a download link to \"{p}\" for {m} min"),
         }
@@ -685,6 +692,22 @@ Progress: /jobs · everything together: /result name",
         "options" => Some(options_reply(st, ru)),
         "version" | "v" => plain(version_text(st, ru).await),
         "backup" | "backups" => plain(backup_text(st, &args, ru).await),
+        "usb" => {
+            let (node, rest) = at_node(&args);
+            let node = if node.is_empty() { String::new() } else { resolve_node(st, &node) };
+            let w: Vec<&str> = rest.split_whitespace().collect();
+            match w.as_slice() {
+                [] | ["list"] => plain(crate::usbdisk::list(st, &node, ru).await),
+                [a @ ("mount" | "eject" | "umount" | "unmount"), dev] => {
+                    let action = if *a == "mount" { "mount" } else { "eject" }.to_string();
+                    Some(Reply { text: String::new(), secret: false, keyboard: None, danger: Some(Danger::Usb { node, action, dev: dev.to_string() }), open: None })
+                }
+                _ => plain(say(
+                    "Флешки и USB-диски: /usb — список; /usb mount sdb1 — подключить; /usb eject sdb1 — отключить. На другом компьютере: @pc1 /usb.",
+                    "Flash drives and USB disks: /usb lists them; /usb mount sdb1 mounts one; /usb eject sdb1 lets it go. On another computer: @pc1 /usb.",
+                )),
+            }
+        }
         "share" => {
             let raw = text.trim_start().split_once(char::is_whitespace).map(|x| x.1).unwrap_or("").trim();
             // "/share files/report.pdf 10": the last word is the minutes when it is a number.
@@ -1979,7 +2002,7 @@ pub fn needs_code(d: &Danger, mode: &str) -> bool {
             Danger::Split(j) => changes_system(&j.shell),
             Danger::Approve(_) | Danger::RemoveApp(_) | Danger::Ssh2faOff | Danger::TunnelOn(_) | Danger::EntryDevice(_) | Danger::Vm(..) => true,
             Danger::Peer { text, button, .. } => peer_needs_code(text, button),
-            Danger::Share(..) => true,
+            Danger::Share(..) | Danger::Usb { .. } => true,
         },
     }
 }
@@ -2103,6 +2126,14 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
                 (Ok(()), true) => format!("🗑 {name} удалено, данные на диске сохранены."),
                 (Ok(()), false) => format!("🗑 {name} removed; its data stays on disk."),
                 (Err(e), _) => format!("⚠️ {e}"),
+            }
+        }
+        Danger::Usb { node, action, dev } => {
+            let node = if node.is_empty() { String::new() } else { resolve_node(st, &node) };
+            if action == "mount" {
+                crate::usbdisk::mount(st, &node, &dev, ru).await
+            } else {
+                crate::usbdisk::eject(st, &node, &dev, ru).await
             }
         }
         Danger::TunnelOn(all) => tunnel_on_text(st, all, ru).await,
@@ -2323,6 +2354,7 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
+    "usb",
     "backup",
     "share",
     "chats",

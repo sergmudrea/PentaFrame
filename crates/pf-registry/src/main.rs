@@ -45,6 +45,7 @@ mod telegram;
 mod tgcmd;
 mod tls;
 mod tunnel;
+mod usbdisk;
 mod vault;
 mod vm;
 mod vpn;

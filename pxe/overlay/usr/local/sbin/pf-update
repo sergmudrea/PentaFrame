@@ -57,6 +57,14 @@ if [ -f "$B" ] && grep -q '^Environment=PF_REGISTRY=https://' "$B" && ! grep -q 
   systemctl try-restart pf-agent 2>/dev/null || true
   echo "[$(date -u +%FT%TZ)] the agent now reaches this computer's registry at 127.0.0.1 too (works on any network)"
 fi
+# SSH on computers installed before the host keys were made at start: keys, the drop-in, sshd up.
+if [ -x /usr/sbin/sshd ] && [ ! -f /etc/systemd/system/ssh.service.d/10-pf-hostkeys.conf ]; then
+  mkdir -p /etc/systemd/system/ssh.service.d
+  printf '[Service]\nExecStartPre=\nExecStartPre=-/usr/bin/ssh-keygen -A\nExecStartPre=/usr/sbin/sshd -t\n' > /etc/systemd/system/ssh.service.d/10-pf-hostkeys.conf
+  ssh-keygen -A >/dev/null 2>&1 || true
+  systemctl daemon-reload 2>/dev/null || true
+  systemctl is-active --quiet ssh || { systemctl reset-failed ssh 2>/dev/null; systemctl restart ssh 2>/dev/null; } || true
+fi
 # Quiet screen: kernel notices of container network ports flooded the VM's console.
 if [ ! -f /etc/sysctl.d/90-pf-quiet-console.conf ]; then
   printf '# Warnings and errors on the screen, not every container port; all in journalctl -k.\nkernel.printk = 5 4 1 7\n' > /etc/sysctl.d/90-pf-quiet-console.conf

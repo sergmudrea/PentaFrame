@@ -94,6 +94,7 @@ const ADMIN_WRITE: &[&str] = &["/api/v1/update", "/api/v1/options"];
 const NODE_ADMIN: &[&str] = &["approve", "retire", "promote", "demote", "role", "2fa", "reinstall"];
 /// Console and Telegram commands that change access or settings.
 const ADMIN_CMDS: &[&str] = &[
+    "usb",
     "tunnel",
     "entry",
     "options",
