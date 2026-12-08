@@ -346,7 +346,7 @@ pub async fn reconcile(sys: &System, want: &[Gateway], present: &[Link]) {
     let _ = keep_units;
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;

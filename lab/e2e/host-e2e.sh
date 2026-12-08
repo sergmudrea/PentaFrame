@@ -148,6 +148,7 @@ echo "$BOOT" | grep -q "pf.install" && fail "the farm must not install itself ov
 grep -q "left the farm" "$W/reg.log" || fail "the owner should be told"
 pass "name typed to confirm; Debian installer given once; the computer left the farm and boots its own disk after"
 
+if [ "$(uname)" = Linux ]; then
 echo "== 7. device links: a farm computer becomes the gateway of a device on USB, serial, CAN, JTAG"
 S="$W/sys"; mkdir -p "$S/drivers/cdc_ether" "$S/drivers/gs_usb" "$S/class/net/usb0/device" "$S/class/net/can0/device" "$S/class/tty/ttyUSB0/device" "$S/bus/usb/devices/1-1.3"
 ln -s "$S/drivers/cdc_ether" "$S/class/net/usb0/device/driver"; ln -s "$S/drivers/gs_usb" "$S/class/net/can0/device/driver"
@@ -190,5 +191,9 @@ import json; s=json.load(open('$W/pj'))
 assert s['result']==5050 and s['failed']==0, s
 assert any(w.startswith('🖥') for w in s['workers']), s['workers']" || fail "farm computers compute the pool job: $(head -c 600 $W/pj)"
 pass "common pool on the farm computers: chunks as commands at the lowest priority, 1..100 = 5050"
+
+else
+  echo "SKIP  device links and the pool on computers (Linux only)"
+fi
 
 echo "ALL HOST CHECKS PASSED"
