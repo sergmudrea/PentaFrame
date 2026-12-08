@@ -470,14 +470,14 @@ Everything the panel does: `Authorization: Bearer <admin_token>` (or a session t
 - Each part runs the command with `sh -c` in a container (default `alpine:3.22`; any image: `instrumentisto/nmap`, `python:3-alpine`, `kalilinux/kali-rolling`…) and knows its share:
   - `PF_PART` (0…) and `PF_PARTS` — always;
   - a **list** (hosts, files, URLs; up to 100 000 lines): `$PF_ITEMS` is a file with this part's lines (contiguous chunks);
-  - a **range** of numbers: `$PF_FROM` … `$PF_TO` (not included).
+  - a **range** of numbers: `$PF_FROM` … `$PF_TO`, both included (`seq $PF_FROM $PF_TO`).
 - What a part prints goes into the joint result: Compute → **Result**, `/result name`, `GET /api/v1/jobs/{name}/result` — the parts in order, each under `===== part N · computer · state =====`.
 - Ways in: the Compute form; `/split` in the console, Telegram (🔐 2FA code) and `pf`; the assistant splits big work itself (`split_job`, then `job_result`).
 
 Examples:
 ```
 /split items=192.168.1.1,192.168.1.2,192.168.1.3,192.168.1.4 image=instrumentisto/nmap nmap -sV -T4 $(cat $PF_ITEMS)
-/split range=1-1000001 image=python:3-alpine python3 -c "import os; print(sum(range(int(os.environ['PF_FROM']), int(os.environ['PF_TO']))))"
+/split range=1-1000000 image=python:3-alpine python3 -c "import os; print(sum(range(int(os.environ['PF_FROM']), int(os.environ['PF_TO']) + 1)))"
 /split 8 echo "part $PF_PART of $PF_PARTS on $(hostname)"
 /jobs
 /result split-ab12cd

@@ -3030,8 +3030,8 @@
   "where": "tgcmd.rs"
  },
  {
-  "en": "/split range=1-1000000 command — numbers shared out: $PF_FROM…$PF_TO",
-  "ru": "/split range=1-1000000 команда — числа поровну: $PF_FROM…$PF_TO",
+  "en": "/split range=1-1000000 command — numbers shared out: $PF_FROM…$PF_TO (both included)",
+  "ru": "/split range=1-1000000 команда — числа поровну: $PF_FROM…$PF_TO (оба включительно)",
   "where": "tgcmd.rs"
  },
  {

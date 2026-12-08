@@ -672,14 +672,14 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
                     "Разделяй и властвуй: одна большая задача — кусками на все компьютеры фермы.\n\
 /split команда — ферма сама делит на части (по 2 на компьютер); в команде есть $PF_PART (0…) и $PF_PARTS\n\
 /split 8 команда — ровно 8 частей\n\
-/split range=1-1000000 команда — числа поровну: $PF_FROM…$PF_TO\n\
+/split range=1-1000000 команда — числа поровну: $PF_FROM…$PF_TO (оба включительно)\n\
 /split items=192.168.1.1,192.168.1.2,192.168.1.3 команда — список поровну: файл $PF_ITEMS со своими строками\n\
 /split image=instrumentisto/nmap items=… nmap -sV $(cat $PF_ITEMS) — своя программа (образ контейнера)\n\
 Ход: /jobs · всё вместе: /result имя",
                     "Divide and rule: one big job in parts over every computer of the farm.\n\
 /split command — the farm splits it (2 parts per computer); the command has $PF_PART (0…) and $PF_PARTS\n\
 /split 8 command — exactly 8 parts\n\
-/split range=1-1000000 command — numbers shared out: $PF_FROM…$PF_TO\n\
+/split range=1-1000000 command — numbers shared out: $PF_FROM…$PF_TO (both included)\n\
 /split items=192.168.1.1,192.168.1.2,192.168.1.3 command — a list shared out: the file $PF_ITEMS with this part's lines\n\
 /split image=instrumentisto/nmap items=… nmap -sV $(cat $PF_ITEMS) — your own program (a container image)\n\
 Progress: /jobs · everything together: /result name",
@@ -2951,8 +2951,18 @@ pub fn parse_split(raw: &str) -> Result<orchestrator::JobRequest, String> {
         auto: true,
     };
     let mut rest = raw.trim();
+    let mut owned;
     loop {
         let (w, after) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+        // "range 1-1000", "items a,b": the same as "range=1-1000", "items=a,b".
+        let w = if matches!(w, "range" | "items" | "image" | "name") && !after.trim().is_empty() {
+            let (v, after2) = after.trim_start().split_once(char::is_whitespace).unwrap_or((after.trim_start(), ""));
+            owned = format!("{w}={v} {after2}");
+            rest = owned.as_str();
+            continue;
+        } else {
+            w
+        };
         if let Ok(n) = w.parse::<u32>() {
             j.completions = n.clamp(1, 1000);
             j.parallelism = n.clamp(1, 100);
@@ -3012,6 +3022,11 @@ mod split_tests {
     fn split_lines_parse() {
         let j = super::parse_split("range=1-1000 image=python:3-alpine python3 -c 'print(1)'").unwrap();
         assert_eq!((j.range_from, j.range_to, j.image.as_str(), j.shell.as_str(), j.auto), (1, 1000, "python:3-alpine", "python3 -c 'print(1)'", true));
+        let j = super::parse_split("range 1-1000 sh -c 'echo $PF_FROM'").unwrap();
+        assert_eq!((j.range_from, j.range_to), (1, 1000));
+        assert_eq!(j.shell, "sh -c 'echo $PF_FROM'");
+        let j = super::parse_split("4 items a,b echo x").unwrap();
+        assert_eq!((j.items.len(), j.completions), (2, 4));
         let j = super::parse_split("8 items=a,b,c echo $PF_ITEMS").unwrap();
         assert_eq!((j.completions, j.items.len(), j.auto), (8, 3, false));
         assert!(super::parse_split("").is_err());

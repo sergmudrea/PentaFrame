@@ -523,13 +523,13 @@ pub struct JobRequest {
     pub prefer_role: Option<String>,
     /// A command line (run with sh -c) that gets its part of the work in variables:
     /// PF_PART (0…), PF_PARTS; with `items`: PF_ITEMS — a file with this part's lines;
-    /// with a range: PF_FROM, PF_TO (this part's numbers, PF_TO not included).
+    /// with a range: PF_FROM, PF_TO (this part's numbers, both included: "seq $PF_FROM $PF_TO").
     #[serde(default)]
     pub shell: String,
     /// The list to divide (hosts, files, URLs…), one item per part of the work.
     #[serde(default)]
     pub items: Vec<String>,
-    /// The numbers to divide: from…to (to not included); both 0: no range.
+    /// The numbers to divide: from…to (both included); both 0: no range.
     #[serde(default)]
     pub range_from: i64,
     #[serde(default)]
@@ -542,7 +542,7 @@ pub struct JobRequest {
 /// What every part runs first: works out its share, then the command.
 const SPLIT_PRELUDE: &str = r#"PF_PART=${JOB_COMPLETION_INDEX:-0}; export PF_PART
 if [ -f /pf/items.txt ]; then t=$(wc -l < /pf/items.txt); c=$(( (t + PF_PARTS - 1) / PF_PARTS )); awk -v a=$((PF_PART * c)) -v b=$(((PF_PART + 1) * c)) 'NR>a && NR<=b' /pf/items.txt > /tmp/pf-items.txt; PF_ITEMS=/tmp/pf-items.txt; export PF_ITEMS; fi
-if [ -n "${PF_RANGE_TO:-}" ]; then s=$((PF_RANGE_TO - PF_RANGE_FROM)); c=$(( (s + PF_PARTS - 1) / PF_PARTS )); PF_FROM=$((PF_RANGE_FROM + PF_PART * c)); PF_TO=$((PF_FROM + c)); [ $PF_TO -gt $PF_RANGE_TO ] && PF_TO=$PF_RANGE_TO; export PF_FROM PF_TO; fi
+if [ -n "${PF_RANGE_TO:-}" ]; then s=$((PF_RANGE_TO - PF_RANGE_FROM + 1)); c=$(( (s + PF_PARTS - 1) / PF_PARTS )); PF_FROM=$((PF_RANGE_FROM + PF_PART * c)); PF_TO=$((PF_FROM + c - 1)); [ $PF_TO -gt $PF_RANGE_TO ] && PF_TO=$PF_RANGE_TO; export PF_FROM PF_TO; fi
 echo "[part $((PF_PART + 1)) of $PF_PARTS on $(hostname)]"
 "#;
 
@@ -555,7 +555,7 @@ pub fn auto_parts(j: &JobRequest, workers: u32) -> (u32, u32) {
         parts = parts.min(j.items.len() as u32);
     }
     if j.range_to > j.range_from {
-        parts = parts.min((j.range_to - j.range_from).min(1000) as u32);
+        parts = parts.min((j.range_to - j.range_from + 1).min(1000) as u32);
     }
     let parts = parts.clamp(1, 1000);
     (parts, w.min(parts))

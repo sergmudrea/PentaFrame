@@ -508,14 +508,14 @@ curl -sfL http://<главный>:8080/install-node.sh | sudo sh
 - Каждая часть выполняет команду через `sh -c` в контейнере (по умолчанию `alpine:3.22`; любой образ: `instrumentisto/nmap`, `python:3-alpine`, `kalilinux/kali-rolling`…) и знает свой кусок:
   - `PF_PART` (0…) и `PF_PARTS` — всегда;
   - **список** (хосты, файлы, адреса; до 100 000 строк): `$PF_ITEMS` — файл со строками этой части (подряд идущими кусками);
-  - **диапазон** чисел: `$PF_FROM` … `$PF_TO` (не включая).
+  - **диапазон** чисел: `$PF_FROM` … `$PF_TO`, оба включительно (`seq $PF_FROM $PF_TO`).
 - Что часть напечатает — попадёт в общий результат: Вычисления → **Результат**, `/result имя`, `GET /api/v1/jobs/{name}/result` — части по порядку, каждая под `===== part N · компьютер · состояние =====`.
 - Как запустить: форма в «Вычислениях»; `/split` в консоли, Telegram (🔐 код 2FA) и `pf`; ассистент сам делит большую работу (`split_job`, затем `job_result`).
 
 Примеры:
 ```
 /split items=192.168.1.1,192.168.1.2,192.168.1.3,192.168.1.4 image=instrumentisto/nmap nmap -sV -T4 $(cat $PF_ITEMS)
-/split range=1-1000001 image=python:3-alpine python3 -c "import os; print(sum(range(int(os.environ['PF_FROM']), int(os.environ['PF_TO']))))"
+/split range=1-1000000 image=python:3-alpine python3 -c "import os; print(sum(range(int(os.environ['PF_FROM']), int(os.environ['PF_TO']) + 1)))"
 /split 8 echo "часть $PF_PART из $PF_PARTS на $(hostname)"
 /jobs
 /result split-ab12cd

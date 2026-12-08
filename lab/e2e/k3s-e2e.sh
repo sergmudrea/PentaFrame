@@ -146,7 +146,7 @@ echo "$r" | head -20
 for x in a b c d e f g; do echo "$r" | grep -q "^item $x$" || fail "item $x missing from the joint result"; done
 echo "$r" | grep -q "===== part 1 · " || fail "result has no part headers"
 pass "7 items shared out over the parts, all back in one result"
-curl -sf -X POST -H "$A" -H "$J" -d '{"name":"ci-sum","image":"busybox:1.36","shell":"s=0; i=$PF_FROM; while [ $i -lt $PF_TO ]; do s=$((s+i)); i=$((i+1)); done; echo sum $s","range_from":1,"range_to":1001,"completions":4,"parallelism":4,"cpu_millis":50,"mem_mb":32}' https://127.0.0.1:7701/api/v1/jobs >/dev/null
+curl -sf -X POST -H "$A" -H "$J" -d '{"name":"ci-sum","image":"busybox:1.36","shell":"s=0; for i in $(seq $PF_FROM $PF_TO); do s=$((s+i)); done; echo sum $s","range_from":1,"range_to":1000,"completions":4,"parallelism":4,"cpu_millis":50,"mem_mb":32}' https://127.0.0.1:7701/api/v1/jobs >/dev/null
 kubectl -n pf-jobs wait --for=condition=complete job/ci-sum --timeout=180s
 total=$(curl -sf -H "$A" https://127.0.0.1:7701/api/v1/jobs/ci-sum/result | awk '/^sum /{t+=$2} END{print t}')
 [ "$total" = 500500 ] || fail "range split sum $total, expected 500500"

@@ -438,7 +438,7 @@ pub fn tools(mcp: &[crate::mcp::McpServer], farms: &[Farm], browser: bool) -> Va
             }, "required": ["command", "purpose"]}}},
         {"type": "function", "function": {
             "name": "split_job",
-            "description": "Divide and rule: run one big computation in parts over every computer of the farm at once (the farm's computers are small: split anything that can be split — scans of many hosts, ranges of numbers, many files, brute-force spaces, renders). The command runs with sh -c in a container; each part gets PF_PART (0…) and PF_PARTS, with items: PF_ITEMS (a file with this part's lines), with a range: PF_FROM…PF_TO (PF_TO not included). Each part prints its result to stdout. Returns the job name; follow it with job_result.",
+            "description": "Divide and rule: run one big computation in parts over every computer of the farm at once (the farm's computers are small: split anything that can be split — scans of many hosts, ranges of numbers, many files, brute-force spaces, renders). The command runs with sh -c in a container; each part gets PF_PART (0…) and PF_PARTS, with items: PF_ITEMS (a file with this part's lines), with a range: PF_FROM…PF_TO (both included, as in seq $PF_FROM $PF_TO). Each part prints its result to stdout. Returns the job name; follow it with job_result.",
             "parameters": {"type": "object", "properties": {
                 "command": {"type": "string", "description": "e.g. nmap -sV $(cat $PF_ITEMS), or python3 -c ... using PF_FROM/PF_TO"},
                 "image": {"type": "string", "description": "container image with the program (default alpine; e.g. instrumentisto/nmap, python:3-alpine, kalilinux/kali-rolling)"},
