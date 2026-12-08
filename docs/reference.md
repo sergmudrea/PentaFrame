@@ -304,6 +304,10 @@ An app's address: `http(s)://<any farm computer>:<port>`. When no computer has e
 
 **11.1 Updates.** The farm compares its programs with the latest release (SHA-256) at every start, nightly and on **Update now** (or `/update`): pf-registry, pf-agent, the scripts in `/opt/pentaframe` and pf-update itself. Data, settings and the cluster stay. From the console you installed the VM with: run the same installer command again; the VM restarts and updates at start.
 
+- **Signed.** Every release's list of checksums is signed with the project's Ed25519 key (public half: [deploy/release-key.pub](../deploy/release-key.pub), also inside pf-update). A farm installs nothing whose list does not verify; once it has seen a signed release it refuses unsigned ones. The scripts come from the release too (`pentaframe-scripts.tar.gz`), checked the same way. A new key during a change of keys: `/etc/pf/release-keys/*.pem`.
+- **Rolled back.** The previous version is kept beside the new one; after the restart pf-update watches it for up to two minutes (running, not restarting, the panel answering). If it does not come up, the previous one comes back by itself and the log says `ROLLED BACK`.
+- Maintainer: the private key is the repository secret `PF_SIGN_KEY`; without it CI publishes unsigned releases with a warning.
+
 **11.2 Disk.** The ready VM has a 64 GB disk (the file grows only as the farm fills it). The farm writes little (capped logs, SQLite, noatime, TRIM). At ≥80% full the console and Apps show a warning with a size slider, the ready command (`PF_DISK_GB`) and **Free space now** (deletes unused program images). The farm takes new space at start.
 
 **11.3 Log.** Every line from the console and Telegram, where it went, the answer with ✅/❌, AI tasks with how they ended, panel actions in words ("Install the app «files»" with the request's details and the reason on failure). Keys, tokens, passwords and 2FA codes are hidden before writing. Export TXT, CSV, PDF; Telegram `/log`. `history.jsonl` next to the farm database; the oldest half goes past 8 MB.

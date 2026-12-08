@@ -158,6 +158,8 @@ jobs:
           done
           [ -n "$ok" ] || { sudo k3s kubectl describe pod fwcheck; sudo k3s kubectl get pods -A -o wide; sudo nft list table inet pf_vps; exit 1; }
           systemctl is-enabled pf-firewall.service
+      - name: Updates are signed, a broken version is rolled back
+        run: bash lab/e2e/update-e2e.sh
 
   node-image:
     # Builds the Debian 13 node image and boots it in QEMU over PXE -> iPXE -> HTTP.
@@ -409,8 +411,21 @@ jobs:
           chmod +x out/pf-registry-linux-x86_64
           out/pf-registry-linux-x86_64 --version | awk '{print $2, $3}' | tr -d '()' > out/VERSION
           cat out/VERSION
+          # The scripts the farms update themselves from: in the release, so they are checked too.
+          tar -czf out/pentaframe-scripts.tar.gz deploy pxe
           (cd out && sha256sum * > SHA256SUMS)
           ls -l out
+      - name: Sign the release
+        env:
+          PF_SIGN_KEY: ${{ secrets.PF_SIGN_KEY }}
+        run: |
+          # The farms check SHA256SUMS against deploy/release-key.pub before installing anything;
+          # once a farm has seen a signed release it refuses unsigned ones.
+          if [ -z "$PF_SIGN_KEY" ]; then echo "::warning::PF_SIGN_KEY is not set: this release is NOT signed"; exit 0; fi
+          umask 077; printf '%s\n' "$PF_SIGN_KEY" > /tmp/sign.pem
+          openssl pkeyutl -sign -inkey /tmp/sign.pem -rawin -in out/SHA256SUMS -out out/SHA256SUMS.sig
+          rm -f /tmp/sign.pem
+          openssl pkeyutl -verify -pubin -inkey deploy/release-key.pub -rawin -in out/SHA256SUMS -sigfile out/SHA256SUMS.sig
       - name: Replace the "latest" release
         env:
           GH_TOKEN: ${{ github.token }}

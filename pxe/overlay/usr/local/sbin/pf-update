@@ -12,6 +12,33 @@ REL=${PF_RELEASE:-https://github.com/sergmudrea/PentaFrame/releases/download/lat
 SRC=${PF_SOURCE:-https://github.com/sergmudrea/PentaFrame/archive/refs/heads/main.tar.gz}
 STATE=/var/lib/pf-update
 mkdir -p "$STATE"
+# After a restart: is the new program healthy? If not, the previous one comes back.
+verify_after() {
+  sleep 20
+  for prog in "$@"; do
+    dest=/usr/local/bin/$prog
+    [ -f "$dest.prev" ] || continue
+    ok=no
+    r0=$(systemctl show -p NRestarts --value "$prog" 2>/dev/null || echo 0)
+    for _ in $(seq 1 18); do
+      sleep 5
+      systemctl is-active -q "$prog" || continue
+      if [ "$prog" = pf-registry ]; then
+        PORT=$(sed -n 's/^listen *= *"[^"]*:\([0-9]*\)".*/\1/p' /etc/pf/registry.toml 2>/dev/null | head -1); PORT=${PORT:-7700}
+        curl -sfk --max-time 5 "https://127.0.0.1:$PORT/healthz" >/dev/null 2>&1 || curl -sf --max-time 5 "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1 || continue
+      fi
+      [ "$(systemctl show -p NRestarts --value "$prog" 2>/dev/null || echo 0)" = "$r0" ] && ok=yes && break
+    done
+    if [ "$ok" = yes ]; then
+      echo "[$(date -u +%FT%TZ)] $prog: the new version runs"; rm -f "$dest.prev"
+    else
+      mv -f "$dest.prev" "$dest" && systemctl restart "$prog"
+      echo "[$(date -u +%FT%TZ)] $prog: the new version did not come up: ROLLED BACK to the previous one"
+      date -u +%FT%TZ > "$STATE/rolled-back-$prog"
+    fi
+  done
+}
+if [ "${1:-}" = verify ]; then shift; verify_after "$@" >> "$STATE/last.log" 2>&1; exit 0; fi
 # The VPN entrance used to listen on UDP 51820, the port of the farm's own network (flannel,
 # WireGuard): both broke ("flannel-wg: Could not create IPv4 socket", no app started).
 W=/etc/wireguard/pf-remote.wg
@@ -60,12 +87,36 @@ if [ ! -f "$STATE/last" ] && [ "$FORCE" = no ] && [ "${1:-}" != now ]; then
   exit 0
 fi
 
+# The release's signing key (deploy/release-key.pub). Extra keys (a new one during a change of
+# keys): /etc/pf/release-keys/*.pem. A farm that has once seen a signed release refuses unsigned
+# ones from then on ($STATE/signed); PF_UNSIGNED_OK=1 lets one through by hand.
+RELEASE_KEY='-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAKQGtO1GDFkafid7hGyPy/M2ngCzTRaZrO3XMOMwxRfA=
+-----END PUBLIC KEY-----'
+verify_sums() {
+  [ -f "$T/SUMS.sig" ] || {
+    if [ -f "$STATE/signed" ] && [ "${PF_UNSIGNED_OK:-0}" != 1 ]; then echo "the release is NOT signed, but this farm has seen signed ones: nothing installed"; return 1; fi
+    echo "the release is not signed (yet): checked by checksums only"; return 0; }
+  command -v openssl >/dev/null 2>&1 || { echo "openssl is missing: cannot check the signature, nothing installed"; return 1; }
+  printf '%s\n' "$RELEASE_KEY" > "$T/key0.pem"
+  for k in "$T/key0.pem" /etc/pf/release-keys/*.pem; do
+    [ -f "$k" ] || continue
+    if openssl pkeyutl -verify -pubin -inkey "$k" -rawin -in "$T/SUMS" -sigfile "$T/SUMS.sig" >/dev/null 2>&1; then
+      echo "signature: good ($(basename "$k"))"; touch "$STATE/signed"; return 0
+    fi
+  done
+  echo "signature: BAD: the release was not signed by the PENTAFRAME key, nothing installed"; return 1
+}
+
+
 run() {
   echo "[$(date -u +%FT%TZ)] checking $REL"
   case "$(uname -m)" in x86_64|amd64) ARCH=x86_64 ;; aarch64|arm64) ARCH=aarch64 ;; *) echo "unknown CPU $(uname -m)"; return 1 ;; esac
   T=$(mktemp -d)
   trap 'rm -rf "$T"' EXIT
   curl -fsSL --connect-timeout 10 --retry 1 --max-time 60 -o "$T/SUMS" "$REL/SHA256SUMS" || { echo "release not reachable (offline?): nothing changed"; return 1; }
+  curl -fsSL --connect-timeout 10 --retry 1 --max-time 60 -o "$T/SUMS.sig" "$REL/SHA256SUMS.sig" 2>/dev/null || rm -f "$T/SUMS.sig"
+  verify_sums || return 1
   changed=""
   for prog in pf-registry pf-agent; do
     dest=/usr/local/bin/$prog
@@ -76,13 +127,22 @@ run() {
     if [ "$(sha256sum "$dest" | cut -d' ' -f1)" = "$want" ]; then echo "$prog: up to date"; continue; fi
     curl -fsSL --connect-timeout 10 --retry 2 --max-time 600 -o "$T/$asset" "$REL/$asset" || { echo "$asset: download failed"; return 1; }
     [ "$(sha256sum "$T/$asset" | cut -d' ' -f1)" = "$want" ] || { echo "$asset: checksum mismatch, NOT installed"; return 1; }
+    cp -p "$dest" "$dest.prev"
     install -m 755 "$T/$asset" "$dest.new" && mv -f "$dest.new" "$dest"
     echo "$prog: updated"
     changed="$changed $prog"
   done
-  if [ -d /opt/pentaframe ] && curl -fsSL --connect-timeout 10 --max-time 300 -o "$T/src.tgz" "$SRC"; then
+  # The scripts: from the release (checked like the programs); older releases: the source archive.
+  SW=$(awk '$2=="pentaframe-scripts.tar.gz" || $2=="*pentaframe-scripts.tar.gz" {print $1}' "$T/SUMS")
+  GOT=no; STRIP=0
+  if [ -d /opt/pentaframe ] && [ -n "$SW" ] && curl -fsSL --connect-timeout 10 --max-time 300 -o "$T/src.tgz" "$REL/pentaframe-scripts.tar.gz"; then
+    if [ "$(sha256sum "$T/src.tgz" | cut -d' ' -f1)" = "$SW" ]; then GOT=yes; else echo "scripts: checksum mismatch, NOT installed"; fi
+  elif [ -d /opt/pentaframe ] && [ -z "$SW" ] && [ ! -f "$STATE/signed" ] && curl -fsSL --connect-timeout 10 --max-time 300 -o "$T/src.tgz" "$SRC"; then
+    GOT=yes; STRIP=1
+  fi
+  if [ "$GOT" = yes ]; then
     mkdir -p "$T/src"
-    if tar -xzf "$T/src.tgz" -C "$T/src" --strip-components=1; then
+    if tar -xzf "$T/src.tgz" -C "$T/src" --strip-components=$STRIP; then
       for d in deploy pxe; do
         [ -d "$T/src/$d" ] && rm -rf "/opt/pentaframe/$d" && cp -a "$T/src/$d" "/opt/pentaframe/$d"
       done
@@ -98,10 +158,17 @@ run() {
   fi
   # The pf command (the farm console in a terminal).
   [ -f "$O/usr/local/bin/pf" ] && install -m 755 "$O/usr/local/bin/pf" /usr/local/bin/pf
+  check=""
   for prog in $changed; do
     # --no-block: this service runs before them (ordering), a blocking restart would wait for itself.
-    if systemctl is-active -q "$prog"; then systemctl restart --no-block "$prog" && echo "$prog: restarts in a moment"; fi
+    if systemctl is-active -q "$prog"; then systemctl restart --no-block "$prog" && echo "$prog: restarts in a moment"; check="$check $prog"; else rm -f "/usr/local/bin/$prog.prev"; fi
   done
+  # Checked in a unit of its own (this one ends first): a version that does not come up is rolled back.
+  if [ -n "$check" ]; then
+    # shellcheck disable=SC2086
+    systemd-run --quiet --no-block --unit "pf-update-verify-$(date +%s)" /usr/local/sbin/pf-update verify $check 2>/dev/null \
+      || { echo "could not start the check after the update: the previous versions stay as *.prev"; }
+  fi
   # USB tools in the VMs and machines installed before they were in the image (lsusb).
   command -v lsusb >/dev/null 2>&1 || { apt-get -o DPkg::Lock::Timeout=60 install -y -qq usbutils >/dev/null 2>&1 && echo "usbutils: installed"; }
   echo "[$(date -u +%FT%TZ)] done"

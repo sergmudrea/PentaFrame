@@ -123,6 +123,14 @@ echo "== the farm"
 IP=$(ip -4 route get 1.1.1.1 | awk '{for (i = 1; i <= NF; i++) if ($i == "src") { print $(i + 1); exit }}')
 [ -n "$IP" ] || { echo "no network address found"; exit 1; }
 sh "$HERE/deploy/bootstrap-control.sh" "$IP"
+# Updates like the farm's other computers: signed releases only, a version that does not come up is rolled back.
+O="$HERE/pxe/overlay"
+install -m 755 "$O/usr/local/sbin/pf-update" /usr/local/sbin/pf-update
+for u in pf-update.service pf-update.timer pf-update.path; do cp "$O/etc/systemd/system/$u" /etc/systemd/system/; done
+mkdir -p /var/lib/pf-update /var/lib/pf-registry && date -u +%FT%TZ > /var/lib/pf-update/last
+systemctl daemon-reload
+systemctl enable pf-update.service pf-update.timer pf-update.path >/dev/null 2>&1 || true
+systemctl start pf-update.timer pf-update.path 2>/dev/null || true
 # Nothing joins by itself here: another computer is approved with its code.
 sed -i 's/^approval = "trusted"/approval = "strict"/' /etc/pf/registry.toml
 systemctl restart pf-registry.service
