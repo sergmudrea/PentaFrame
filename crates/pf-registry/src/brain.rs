@@ -798,6 +798,17 @@ pub async fn chat(http: &reqwest::Client, m: &Model, messages: &[Value], tools: 
 }
 
 /// Runs one command through the runner; returns (exit code, output).
+/// A short read-only look on this computer (the panel's lists, every few seconds): straight in
+/// a shell, not a systemd unit each time, so the screen and the journal stay quiet.
+pub async fn run_quiet(script: &str, secs: u64) -> (i32, String) {
+    let child = tokio::process::Command::new("sh").arg("-c").arg(format!("{script} 2>&1")).stdin(std::process::Stdio::null()).kill_on_drop(true).output();
+    match tokio::time::timeout(std::time::Duration::from_secs(secs), child).await {
+        Ok(Ok(o)) => (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).to_string()),
+        Ok(Err(e)) => (-1, e.to_string()),
+        Err(_) => (-1, "timed out".into()),
+    }
+}
+
 pub async fn run(cfg: &BrainConfig, script: &str, stdin: Option<&str>) -> Result<(i32, String)> {
     use tokio::io::AsyncWriteExt;
     let _ = std::fs::create_dir_all("/var/lib/pf-brain");

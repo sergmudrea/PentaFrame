@@ -285,7 +285,10 @@ pub async fn list(st: &AppState) -> Vec<Session> {
     // tmux shows control characters as "_", so the fields are split by a printable mark.
     let script = "tmux ls -F '#{session_name}|~|#{@pf_started}|~|#{@pf_done}|~|#{@pf_title}|~|#{@pf_cmd}' 2>/dev/null | grep '^pf-' || true";
     let jobs = places(st).into_iter().map(|node| async move {
-        let (_, out) = brain_exec(st, node.as_deref(), script, None).await;
+        let (_, out) = match node.as_deref() {
+            None => brain::run_quiet(script, 10).await,
+            Some(n) => brain_exec(st, Some(n), script, None).await,
+        };
         out.lines()
             .filter_map(|l| {
                 let f: Vec<&str> = l.splitn(5, "|~|").collect();
