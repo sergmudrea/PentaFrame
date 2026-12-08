@@ -7037,6 +7037,13 @@
       "where": "discovery.rs"
     },
     {
+      "en": "the exit server's link must be Reality over TCP (the farm's own servers are)",
+      "key": "the exit server's link must be Reality over TCP (the farm's own servers are)",
+      "ru": "",
+      "text": "",
+      "where": "entry.rs"
+    },
+    {
       "en": "bad file path: letters, digits, . - _ and /",
       "key": "bad file path: letters, digits, . - _ and /",
       "ru": "",
@@ -7989,6 +7996,41 @@
       "where": "main.rs"
     },
     {
+      "en": "the entry server was not set up (exit {1}): {2}",
+      "key": "the entry server was not set up (exit {1}): {2}",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "the farm's side did not start (exit {1}): {2}",
+      "key": "the farm's side did not start (exit {1}): {2}",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "the exit server was not set up (exit {1}): {2}",
+      "key": "the exit server was not set up (exit {1}): {2}",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "set up the VLESS entrance first (Access → Way in over VLESS)",
+      "key": "set up the VLESS entrance first (Access → Way in over VLESS)",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "name the device",
+      "key": "name the device",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
       "en": "turn on two-factor sign-in for the panel first (Settings → Panel sign-in): SSH uses the same code",
       "key": "turn on two-factor sign-in for the panel first (Settings → Panel sign-in): SSH uses the same code",
       "ru": "",
@@ -8927,6 +8969,13 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "🔐 The way in for \"{1}\": paste the link into v2rayNG / Hiddify / Streisand (import from clipboard):",
+      "key": "🔐 The way in for \"{1}\": paste the link into v2rayNG / Hiddify / Streisand (import from clipboard):",
+      "ru": "🔐 Вход для «{1}» — вставьте ссылку в v2rayNG / Hiddify / Streisand (импорт из буфера):",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "🔓 Two-factor SSH is off:",
       "key": "🔓 Two-factor SSH is off:",
       "ru": "🔓 Двухфакторный SSH выключен:",
@@ -9308,6 +9357,34 @@
       "en": "Your own WireGuard/AmneziaWG/OpenVPN file: in the panel, Access → Outside VPN.",
       "key": "Your own WireGuard/AmneziaWG/OpenVPN file: in the panel, Access → Outside VPN.",
       "ru": "Свой файл WireGuard/AmneziaWG/OpenVPN — в панели: Доступ → Внешний VPN.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🔐 The VLESS entrance is not set up. Panel: Access → Way in over VLESS (any VPS; two for whitelists).",
+      "key": "🔐 The VLESS entrance is not set up. Panel: Access → Way in over VLESS (any VPS; two for whitelists).",
+      "ru": "🔐 Вход через VLESS не настроен. Панель: Доступ → Вход в ферму через VLESS (нужен любой VPS; для белых списков — два).",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "The way in through",
+      "key": "The way in through",
+      "ru": "Вход через",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "→ exit abroad",
+      "key": "→ exit abroad",
+      "ru": "→ выход за границей",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Once connected: the panel https://{1}:7700, SSH root@{2}. A new device: /entry add name",
+      "key": "Once connected: the panel https://{1}:7700, SSH root@{2}. A new device: /entry add name",
+      "ru": "После подключения: панель https://{1}:7700, SSH root@{2}. Новое устройство: /entry add имя",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -10225,6 +10302,13 @@
       "en": "Reach the farm from anywhere: Tailscale",
       "key": "Reach the farm from anywhere: Tailscale",
       "ru": "Доступ из любой сети: Tailscale",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "The way in through your VPS (VLESS): device links",
+      "key": "The way in through your VPS (VLESS): device links",
+      "ru": "Вход в ферму через свой VPS (VLESS): ссылки устройств",
       "text": "",
       "where": "tgcmd.rs"
     },

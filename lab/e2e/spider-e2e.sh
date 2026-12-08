@@ -262,6 +262,10 @@ pass "/mcps check: each tool server answers with its tools"
 [ "$(code -X PUT -d '{"config":"vless://b831381d-6324-4d53-ad4f-8cda48b30811@x.org:443?type=xhttp"}' $R/api/v1/vpn/farm)" = 400 ] && grep -q xhttp "$W/out" || fail "an xhttp link is refused with the reason"
 [ "$(code -X POST -d '{"host":"x.org;rm","password":"p"}' $R/api/v1/vpn/xray-server)" = 400 ] || fail "the VPS address is checked"
 pass "tunnel and VLESS: off by default, wrong input refused with a reason"
+[ "$(code $R/api/v1/entry)" = 200 ] && grep -q '"on":false' "$W/out" && grep -q 'ya.ru' "$W/out" || fail "VLESS entrance off by default, SNI presets: $(cat $W/out)"
+[ "$(code -X POST -d '{"host":"bad host;rm","password":"x"}' $R/api/v1/entry)" = 400 ] || fail "a bad entry address is refused"
+[ "$(code -X POST -d '{"name":"phone"}' $R/api/v1/entry/devices)" = 409 ] || fail "devices need the entrance first"
+pass "VLESS entrance: off by default, presets, wrong input refused"
 
 if [ -n "${BROWSER_CMD:-}" ]; then
 echo "== 10. the brain's browser"

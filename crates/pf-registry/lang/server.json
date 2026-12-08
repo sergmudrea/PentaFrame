@@ -125,6 +125,11 @@
   "where": "discovery.rs"
  },
  {
+  "en": "the exit server's link must be Reality over TCP (the farm's own servers are)",
+  "ru": "",
+  "where": "entry.rs"
+ },
+ {
   "en": "bad file path: letters, digits, . - _ and /",
   "ru": "",
   "where": "files.rs"
@@ -805,6 +810,31 @@
   "where": "main.rs"
  },
  {
+  "en": "the entry server was not set up (exit {1}): {2}",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "the farm's side did not start (exit {1}): {2}",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "the exit server was not set up (exit {1}): {2}",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "set up the VLESS entrance first (Access → Way in over VLESS)",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "name the device",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
   "en": "turn on two-factor sign-in for the panel first (Settings → Panel sign-in): SSH uses the same code",
   "ru": "",
   "where": "main.rs"
@@ -1475,6 +1505,11 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "🔐 The way in for \"{1}\": paste the link into v2rayNG / Hiddify / Streisand (import from clipboard):",
+  "ru": "🔐 Вход для «{1}» — вставьте ссылку в v2rayNG / Hiddify / Streisand (импорт из буфера):",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "🔓 Two-factor SSH is off:",
   "ru": "🔓 Двухфакторный SSH выключен:",
   "where": "tgcmd.rs"
@@ -1747,6 +1782,26 @@
  {
   "en": "Your own WireGuard/AmneziaWG/OpenVPN file: in the panel, Access → Outside VPN.",
   "ru": "Свой файл WireGuard/AmneziaWG/OpenVPN — в панели: Доступ → Внешний VPN.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🔐 The VLESS entrance is not set up. Panel: Access → Way in over VLESS (any VPS; two for whitelists).",
+  "ru": "🔐 Вход через VLESS не настроен. Панель: Доступ → Вход в ферму через VLESS (нужен любой VPS; для белых списков — два).",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "The way in through",
+  "ru": "Вход через",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "→ exit abroad",
+  "ru": "→ выход за границей",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Once connected: the panel https://{1}:7700, SSH root@{2}. A new device: /entry add name",
+  "ru": "После подключения: панель https://{1}:7700, SSH root@{2}. Новое устройство: /entry add имя",
   "where": "tgcmd.rs"
  },
  {
@@ -2402,6 +2457,11 @@
  {
   "en": "Reach the farm from anywhere: Tailscale",
   "ru": "Доступ из любой сети: Tailscale",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "The way in through your VPS (VLESS): device links",
+  "ru": "Вход в ферму через свой VPS (VLESS): ссылки устройств",
   "where": "tgcmd.rs"
  },
  {

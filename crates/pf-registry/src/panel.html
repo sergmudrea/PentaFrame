@@ -606,6 +606,34 @@
           <div class="actions"><button class="primary" type="submit">Включить туннель</button></div>
         </form>
       </div>
+      <div class="block" id="entryBlock">
+        <div class="block-head"><h2>Вход в ферму через VLESS</h2>
+          <p>Для сетей, где обычный VPN и Tailscale режут: ваш VPS становится входом, ферма сама держит к нему соединение (белый IP дома не нужен). Телефон с v2rayNG, Hiddify, Streisand или v2RayTun подключается по ссылке и видит ферму по адресу 10.77.77.77 — панель, SSH (с кодом 2FA фермы), приложения. Остальной трафик идёт в интернет через VPS, как обычный VLESS.</p></div>
+        <div id="entryState"></div>
+        <details class="add" id="entrySetup"><summary>Настроить вход</summary>
+          <form class="job" id="entryForm">
+            <p class="sub full">Любой VPS с Debian/Ubuntu. Ферма один раз зайдёт по SSH с паролем, поставит Xray и свой ключ — дальше пароль не нужен и нигде не хранится.</p>
+            <label class="wide">Адрес VPS (вход)<input name="host" placeholder="203.0.113.5" required></label>
+            <label>Порт SSH<input name="port" type="number" value="22"></label>
+            <label>Логин<input name="login" value="root"></label>
+            <label class="wide">Пароль SSH<input name="password" type="password" autocomplete="new-password"></label>
+            <label>Порт VLESS<input name="vless_port" type="number" value="443"></label>
+            <label class="wide">Под какой сайт маскироваться<input name="sni" value="www.microsoft.com" list="sniList"></label>
+            <datalist id="sniList"></datalist>
+            <label class="full"><input type="checkbox" name="chain"> Цепочка из двух серверов (для белых списков): вход — VPS в России у разрешённого хостера, выход — VPS за границей</label>
+            <fieldset class="full" data-chain style="display:none;border:0;padding:0;margin:0">
+              <p class="sub full">Выход (за границей): интернет телефона пойдёт дальше через него. Сайт для маскировки входа лучше взять из российского списка — он есть в белых списках.</p>
+              <label class="wide">Адрес выхода<input name="x_host" placeholder="198.51.100.7"></label>
+              <label>Порт SSH<input name="x_port" type="number" value="22"></label>
+              <label>Логин<input name="x_login" value="root"></label>
+              <label class="wide">Пароль SSH выхода<input name="x_password" type="password" autocomplete="new-password"></label>
+              <label>Порт VLESS<input name="x_vless_port" type="number" value="443"></label>
+              <label class="wide">Сайт для выхода<input name="x_sni" value="www.microsoft.com" list="sniList"></label>
+            </fieldset>
+            <div class="actions"><button class="primary" type="submit">Настроить вход</button></div>
+          </form>
+        </details>
+      </div>
       <div class="block" id="extVpn">
         <div class="block-head"><h2>Внешний VPN</h2>
           <p>Чтобы ферма выходила в интернет через ваш VPN (NordVPN, Proton, Mullvad, Surfshark, свой сервер). Две точки: вся ферма — или только Kali и Parrot, которые без VPN тогда вообще не выходят в сеть. Для сетей с DPI (где WireGuard и OpenVPN режут) — файл AmneziaWG или ссылка VLESS (Xray, Reality).</p></div>
@@ -2270,6 +2298,58 @@ document.addEventListener("click", async (ev) => {
   try { await api("/tunnel", { method: "DELETE" }); toast(t("Туннель выключен.")); } catch (e) { toast(e.message, true); }
   renderTunnel();
 });
+// ---------- VLESS entrance: the farm through the owner's VPS ----------
+let entryPresets = { abroad: [], russia: [] };
+async function renderEntry() {
+  let r; try { r = await api("/entry"); } catch (e) { $("entryState").innerHTML = ""; return; }
+  entryPresets = { abroad: r.sni_abroad || [], russia: r.sni_russia || [] };
+  $("sniList").innerHTML = [...entryPresets.abroad.map(x => [x, t("за границей")]), ...entryPresets.russia.map(x => [x, t("в белых списках РФ")])]
+    .map(([x, l]) => `<option value="${esc(x)}">${esc(l)}</option>`).join("");
+  if (!r.on) { $("entryState").innerHTML = `<p class="sub">${esc(t("Вход не настроен."))}</p>`; return; }
+  const dev = (r.devices || []).map(d => `<details class="card" style="margin:8px 0"><summary><b>${esc(d.name)}</b>${d.user ? ` <span class="sub">· ${esc(d.user)}</span>` : ""}</summary>
+      <div style="max-width:220px;background:#fff;padding:8px;border-radius:8px;margin:8px 0">${d.qr || ""}</div>
+      <pre class="term" style="white-space:pre-wrap;word-break:break-all">${esc(d.link)}</pre>
+      <div class="row" style="justify-content:flex-start;gap:8px"><button type="button" class="ghost" data-copy="${esc(d.link)}">${esc(t("Скопировать ссылку"))}</button>
+      <button type="button" class="danger" data-entry-del="${esc(d.uuid)}">${esc(t("Убрать устройство"))}</button></div></details>`).join("");
+  $("entryState").innerHTML = `<div class="row" style="justify-content:space-between;align-items:center"><b>${esc(r.host)}:${r.vless_port}${r.chain ? " → " + esc(t("выход за границей")) : ""}</b>
+      <button type="button" class="danger" id="entryOff">${esc(t("Выключить"))}</button></div>
+    <p class="sub">${esc(t("С телефона после подключения: панель https://{a}:7700 · SSH: ssh root@{a} · приложения: http://{a}:порт", { a: r.farm_addr }))}</p>
+    ${dev}
+    <form class="row" id="entryDevForm" style="justify-content:flex-start;gap:8px;margin-top:8px"><input name="name" placeholder="${esc(t("телефон жены"))}" maxlength="32" required>
+      <button class="primary" type="submit">${esc(t("Добавить устройство"))}</button></form>`;
+}
+document.addEventListener("change", (ev) => {
+  if (ev.target.name !== "chain" || ev.target.form?.id !== "entryForm") return;
+  ev.target.form.querySelector("[data-chain]").style.display = ev.target.checked ? "contents" : "none";
+  if (ev.target.checked && entryPresets.russia[0]) ev.target.form.elements.sni.value = entryPresets.russia[0];
+});
+$("entryForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const body = { host: f.get("host"), port: +f.get("port") || 22, login: f.get("login") || "root", password: f.get("password") || "", vless_port: +f.get("vless_port") || 443, sni: f.get("sni") || "" };
+  if (f.get("chain")) body.exit = { host: f.get("x_host"), port: +f.get("x_port") || 22, login: f.get("x_login") || "root", password: f.get("x_password") || "", vless_port: +f.get("x_vless_port") || 443, sni: f.get("x_sni") || "" };
+  toast(t("Настраиваю вход… 2–5 минут"));
+  try {
+    await api("/entry", { method: "POST", body: JSON.stringify(body) });
+    ev.target.elements.password.value = ""; ev.target.elements.x_password.value = "";
+    $("entrySetup").open = false;
+    toast(t("Вход готов: отсканируйте QR в приложении VLESS"));
+  } catch (e) { toast(e.message, true); }
+  renderEntry();
+});
+document.addEventListener("submit", async (ev) => {
+  if (ev.target.id !== "entryDevForm") return;
+  ev.preventDefault();
+  try { await api("/entry/devices", { method: "POST", body: JSON.stringify({ name: ev.target.elements.name.value }) }); toast(t("Устройство добавлено")); } catch (e) { toast(e.message, true); }
+  renderEntry();
+});
+document.addEventListener("click", async (ev) => {
+  const cp = ev.target.dataset?.copy;
+  if (cp) { try { await navigator.clipboard.writeText(cp); toast(t("скопировано ✓")); } catch (e) { toast(cp); } return; }
+  const del = ev.target.dataset?.entryDel;
+  if (del) { try { await api("/entry/devices/" + encodeURIComponent(del), { method: "DELETE" }); } catch (e) { toast(e.message, true); } renderEntry(); return; }
+  if (ev.target.id === "entryOff") { try { await api("/entry", { method: "DELETE" }); toast(t("Вход выключен")); } catch (e) { toast(e.message, true); } renderEntry(); }
+});
 $("xrayForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = new FormData(ev.target);
@@ -2874,7 +2954,7 @@ function go(v) {
   if (v === "assistant" && token) renderPrograms(); else if (v !== "assistant") clearInterval(progTimer);
   if (v === "log" && token) renderLog();
   if (v === "options" && token) renderOptions();
-  if (v === "access" && token) { renderVpn(); renderCa(); renderTunnel(); }
+  if (v === "access" && token) { renderVpn(); renderCa(); renderTunnel(); renderEntry(); }
   if (v === "devices" && token) renderFound();
   if (v === "farm" && token && lastNodes) api("/sessions").then(r => { lastSess = (r && r.sessions) || []; renderUnits(lastNodes, lastApps, lastSess); }).catch(() => renderUnits(lastNodes, lastApps, []));
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);

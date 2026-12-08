@@ -17,6 +17,7 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("discover", "Поиск устройств в сети: вкл. только для своей сети", "Finding devices: on only for your own network"),
     ("version", "Версия фермы, компьютеров и последняя на GitHub", "Versions: the farm, its computers, the latest on GitHub"),
     ("tunnel", "Доступ из любой сети: Tailscale", "Reach the farm from anywhere: Tailscale"),
+    ("entry", "Вход в ферму через свой VPS (VLESS): ссылки устройств", "The way in through your VPS (VLESS): device links"),
     ("options", "Вся автоматика фермы: что включено, что выключено", "All the farm's automation: what is on and off"),
     ("vpn", "Внешний VPN: вся ферма или только Kali/Parrot", "Outside VPN: the whole farm or only Kali/Parrot"),
     ("ssh2fa", "SSH с кодом 2FA на компьютерах фермы", "SSH with a 2FA code on farm computers"),
@@ -202,6 +203,8 @@ pub enum Danger {
     Ssh2faOff,
     /// Opening a way in from anywhere (Tailscale): on the main computer or every one.
     TunnelOn(bool),
+    /// A new device link into the farm through the VLESS entrance.
+    EntryDevice(String),
 }
 
 impl Danger {
@@ -227,6 +230,8 @@ impl Danger {
             (Danger::Ssh2faOff, false) => "turn two-factor SSH off".to_string(),
             (Danger::TunnelOn(_), true) => "открыть туннель Tailscale к ферме".to_string(),
             (Danger::TunnelOn(_), false) => "open a Tailscale tunnel to the farm".to_string(),
+            (Danger::EntryDevice(n), true) => format!("выдать устройству «{n}» вход в ферму через VLESS"),
+            (Danger::EntryDevice(n), false) => format!("give the device \"{n}\" a VLESS way into the farm"),
         }
     }
 }
@@ -668,6 +673,14 @@ Progress: /jobs · everything together: /result name",
             open: None,
         }),
         "tunnel" => plain(tunnel_cmd(st, &args, ru).await),
+        "entry" if args.first().map(|x| x.eq_ignore_ascii_case("add")).unwrap_or(false) && args.len() > 1 => Some(Reply {
+            text: String::new(),
+            secret: false,
+            keyboard: None,
+            danger: Some(Danger::EntryDevice(args[1..].join(" "))),
+            open: None,
+        }),
+        "entry" => Some(Reply { text: entry_text(st, ru), secret: true, keyboard: None, danger: None, open: None }),
         "2fa" => {
             let (node_for, rest) = at_node(&args);
             let args: Vec<&str> = rest.split_whitespace().collect();
@@ -1875,7 +1888,7 @@ pub fn needs_code(d: &Danger, mode: &str) -> bool {
         _ => match d {
             Danger::Shell { command, .. } | Danger::Run { command, .. } => changes_system(command),
             Danger::Split(j) => changes_system(&j.shell),
-            Danger::Approve(_) | Danger::RemoveApp(_) | Danger::Ssh2faOff | Danger::TunnelOn(_) => true,
+            Danger::Approve(_) | Danger::RemoveApp(_) | Danger::Ssh2faOff | Danger::TunnelOn(_) | Danger::EntryDevice(_) => true,
         },
     }
 }
@@ -1986,6 +1999,21 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
             }
         }
         Danger::TunnelOn(all) => tunnel_on_text(st, all, ru).await,
+        Danger::EntryDevice(name) => match crate::entry_add_device(st, &name, "").await {
+            Ok(d) => {
+                let e = st.settings.read().unwrap().entry.clone();
+                format!(
+                    "{}\n{}",
+                    if ru {
+                        format!("🔐 Вход для «{}» — вставьте ссылку в v2rayNG / Hiddify / Streisand (импорт из буфера):", d.name)
+                    } else {
+                        format!("🔐 The way in for \"{}\": paste the link into v2rayNG / Hiddify / Streisand (import from clipboard):", d.name)
+                    },
+                    crate::entry::device_link(&e, &d)
+                )
+            }
+            Err(AppError(_, e)) => format!("⚠️ {e}"),
+        },
         Danger::Ssh2faOff => match ssh_2fa_switch(st, false).await {
             Ok(r) => format!("{}\n{}", if ru { "🔓 Двухфакторный SSH выключен:" } else { "🔓 Two-factor SSH is off:" }, r.join("\n")),
             Err(AppError(_, e)) => format!("⚠️ {e}"),
@@ -2163,6 +2191,7 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
     "tunnel",
+    "entry",
     "version",
     "v",
     "split",
@@ -3006,6 +3035,40 @@ async fn vpn_cmd(st: &Shared, args: &[&str], ru: bool) -> String {
             }
         }
     }
+}
+
+/// "/entry": the VLESS entrance and the device links.
+fn entry_text(st: &Shared, ru: bool) -> String {
+    let e = st.settings.read().unwrap().entry.clone();
+    if e.host.is_empty() {
+        return if ru {
+            "🔐 Вход через VLESS не настроен. Панель: Доступ → Вход в ферму через VLESS (нужен любой VPS; для белых списков — два).".into()
+        } else {
+            "🔐 The VLESS entrance is not set up. Panel: Access → Way in over VLESS (any VPS; two for whitelists).".into()
+        };
+    }
+    let mut out = vec![format!(
+        "🔐 {} {}:{}{}",
+        if ru { "Вход через" } else { "The way in through" },
+        e.host,
+        e.vless_port,
+        if e.exit_link.is_empty() {
+            ""
+        } else if ru {
+            " → выход за границей"
+        } else {
+            " → exit abroad"
+        }
+    )];
+    for d in &e.devices {
+        out.push(format!("\n📱 {}:\n{}", d.name, crate::entry::device_link(&e, d)));
+    }
+    out.push(if ru {
+        format!("\nПосле подключения: панель https://{0}:7700, SSH root@{0}. Новое устройство: /entry add имя", crate::entry::FARM_ADDR)
+    } else {
+        format!("\nOnce connected: the panel https://{0}:7700, SSH root@{0}. A new device: /entry add name", crate::entry::FARM_ADDR)
+    });
+    out.join("\n")
 }
 
 /// "/tunnel": the way in from anywhere. on [all] — Tailscale (a sign-in link comes back),

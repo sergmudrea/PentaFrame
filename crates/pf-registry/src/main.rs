@@ -12,6 +12,7 @@ mod config;
 mod console;
 mod db;
 mod discovery;
+mod entry;
 mod files;
 mod lang;
 mod leader;
@@ -70,6 +71,10 @@ struct Cli {
     /// effect at the registry's next start: `pf-registry --reset-2fa && systemctl restart pf-registry`.
     #[arg(long)]
     reset_2fa: bool,
+    /// Write a working set of configs for the VLESS entrance (entry, farm, a phone) on
+    /// 127.0.0.1 into a folder, and exit (the CI test of the entrance).
+    #[arg(long, value_name = "DIR")]
+    entry_demo: Option<String>,
     /// Print the sing-box config the farm makes of a VLESS link for a point (farm|pentest), and exit.
     #[arg(long, num_args = 2, value_names = ["LINK", "SCOPE"])]
     vless_config: Option<Vec<String>>,
@@ -3829,6 +3834,197 @@ async fn stop_tunnel(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<
     Ok(Json(serde_json::json!({ "output": out })))
 }
 
+#[derive(Deserialize, Default, Clone)]
+struct VpsReq {
+    host: String,
+    #[serde(default)]
+    port: Option<u16>,
+    #[serde(default)]
+    login: String,
+    #[serde(default)]
+    password: String,
+    #[serde(default)]
+    vless_port: Option<u16>,
+    #[serde(default)]
+    sni: String,
+}
+
+impl VpsReq {
+    fn checked(&self, default_sni: &str) -> Result<(String, u16, String, u16, String), AppError> {
+        let login = if self.login.is_empty() { "root".to_string() } else { self.login.clone() };
+        let sni = if self.sni.is_empty() { default_sni.to_string() } else { self.sni.clone() };
+        let host_ok = !self.host.is_empty() && self.host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c));
+        let login_ok = login.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+        let sni_ok = sni.chars().all(|c| c.is_ascii_alphanumeric() || ".-".contains(c));
+        if !host_ok || !login_ok || !sni_ok || self.password.contains('\n') {
+            return Err(err(StatusCode::BAD_REQUEST, "server address, login and site name: letters, digits, dots and dashes only"));
+        }
+        Ok((self.host.clone(), self.port.unwrap_or(22), login, self.vless_port.unwrap_or(443), sni))
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct EntryReq {
+    #[serde(flatten)]
+    entry: VpsReq,
+    /// A chain: the exit server abroad (the entry sends the internet traffic on to it).
+    #[serde(default)]
+    exit: Option<VpsReq>,
+}
+
+/// Runs a script on the owner's server over SSH (password the first time, then the farm's key).
+async fn on_vps(st: &AppState, host: &str, port: u16, login: &str, password: Option<&str>, script: &str) -> (i32, String) {
+    let env = format!("HOST='{host}' PORT='{port}' LOGIN='{login}' USEKEY='{}'", if password.is_some() { 0 } else { 1 });
+    let stdin = match password {
+        Some(p) => format!("{p}\n{script}"),
+        None => script.to_string(),
+    };
+    brain_exec(st, None, &format!("export {env}\n{}", entry::OVER_SSH), Some(&stdin)).await
+}
+
+/// Puts the entry's config on the entry server (with the farm's key) and restarts the bridge.
+async fn entry_push(st: &AppState, e: &entry::EntrySettings, password: Option<&str>) -> Result<(), AppError> {
+    let conf = entry::portal_config(e).map_err(|x| err(StatusCode::BAD_REQUEST, &x))?;
+    let (code, out) = on_vps(st, &e.host, e.ssh_port, &e.login, password, &entry::portal_script(&conf, e.vless_port)).await;
+    if code != 0 || !out.contains("ENTRY OK") {
+        return Err(AppError(StatusCode::BAD_GATEWAY, format!("the entry server was not set up (exit {code}): {}", brain::tail(&out, 900))));
+    }
+    Ok(())
+}
+
+async fn bridge_up(st: &AppState, e: &entry::EntrySettings) -> Result<String, AppError> {
+    let conf = serde_json::to_string_pretty(&entry::bridge_config(e)).unwrap_or_default();
+    let (code, out) = brain_exec(st, None, entry::BRIDGE_UP, Some(&conf)).await;
+    if code != 0 {
+        return Err(AppError(StatusCode::BAD_GATEWAY, format!("the farm's side did not start (exit {code}): {}", brain::tail(&out, 600))));
+    }
+    Ok(out)
+}
+
+fn entry_view(e: &entry::EntrySettings) -> serde_json::Value {
+    let devices: Vec<_> = e
+        .devices
+        .iter()
+        .map(|d| {
+            let link = entry::device_link(e, d);
+            serde_json::json!({ "name": d.name, "uuid": d.uuid, "user": d.user, "since": d.since, "link": link, "qr": remote::qr_svg(&link).unwrap_or_default() })
+        })
+        .collect();
+    serde_json::json!({
+        "on": !e.host.is_empty(),
+        "host": e.host, "vless_port": e.vless_port, "sni": e.sni,
+        "chain": !e.exit_link.is_empty(),
+        "farm_addr": entry::FARM_ADDR,
+        "devices": devices,
+        "sni_abroad": entry::SNI_ABROAD, "sni_russia": entry::SNI_RUSSIA,
+    })
+}
+
+async fn get_entry(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let e = st.settings.read().unwrap().entry.clone();
+    Ok(Json(entry_view(&e)))
+}
+
+/// Sets up the entry (and in a chain the exit first), the farm's side, and a first device.
+async fn set_entry(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<EntryReq>) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let (host, port, login, vport, sni) = r.entry.checked("www.microsoft.com")?;
+    let mut exit_link = String::new();
+    if let Some(x) = &r.exit {
+        let (xh, xp, xl, xv, xs) = x.checked("www.microsoft.com")?;
+        let env = format!("HOST='{xh}' PORT='{xp}' LOGIN='{xl}' VPORT='{xv}' SNI='{xs}'");
+        let (code, out) = brain_exec(&st, None, &format!("export {env}\n{}", vpn::XRAY_OVER_SSH), Some(&format!("{}\n{}", x.password, vpn::XRAY_SERVER))).await;
+        exit_link = out
+            .lines()
+            .find_map(|l| l.strip_prefix("LINK "))
+            .map(|l| l.trim().to_string())
+            .ok_or_else(|| AppError(StatusCode::BAD_GATEWAY, format!("the exit server was not set up (exit {code}): {}", brain::tail(&out, 900))))?;
+    }
+    let (private_key, public_key) = entry::reality_keys();
+    let old = st.settings.read().unwrap().entry.clone();
+    let e = entry::EntrySettings {
+        host,
+        ssh_port: port,
+        login,
+        vless_port: vport,
+        sni,
+        private_key,
+        public_key,
+        short_id: entry::short_id(),
+        farm_uuid: entry::uuid4(),
+        exit_link,
+        // Devices made before keep their ids (their links change with the new keys).
+        devices: if old.devices.is_empty() {
+            vec![entry::EntryDevice { name: "owner".into(), uuid: entry::uuid4(), user: String::new(), since: now() }]
+        } else {
+            old.devices
+        },
+        since: now(),
+    };
+    entry_push(&st, &e, Some(&r.entry.password)).await?;
+    bridge_up(&st, &e).await?;
+    let mut s = st.settings.read().unwrap().clone();
+    s.entry = e.clone();
+    st.save_settings(s)?;
+    tracing::warn!(host = %e.host, chain = !e.exit_link.is_empty(), "VLESS entrance on");
+    Ok(Json(entry_view(&e)))
+}
+
+#[derive(Deserialize)]
+struct EntryDeviceReq {
+    name: String,
+    #[serde(default)]
+    user: String,
+}
+
+/// A device (or a family member's) link into the farm.
+pub(crate) async fn entry_add_device(st: &AppState, name: &str, user: &str) -> Result<entry::EntryDevice, AppError> {
+    let mut e = st.settings.read().unwrap().entry.clone();
+    if e.host.is_empty() {
+        return Err(err(StatusCode::CONFLICT, "set up the VLESS entrance first (Access → Way in over VLESS)"));
+    }
+    let name: String = name.trim().chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(32).collect();
+    if name.is_empty() {
+        return Err(err(StatusCode::BAD_REQUEST, "name the device"));
+    }
+    let d = entry::EntryDevice { name, uuid: entry::uuid4(), user: user.to_string(), since: now() };
+    e.devices.push(d.clone());
+    entry_push(st, &e, None).await?;
+    let mut s = st.settings.read().unwrap().clone();
+    s.entry = e;
+    st.save_settings(s)?;
+    Ok(d)
+}
+
+async fn add_entry_device(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<EntryDeviceReq>) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    entry_add_device(&st, &r.name, &r.user).await?;
+    let e = st.settings.read().unwrap().entry.clone();
+    Ok(Json(entry_view(&e)))
+}
+
+async fn del_entry_device(State(st): State<Shared>, Path(uuid): Path<String>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let mut e = st.settings.read().unwrap().entry.clone();
+    e.devices.retain(|d| d.uuid != uuid);
+    entry_push(&st, &e, None).await?;
+    let mut s = st.settings.read().unwrap().clone();
+    s.entry = e.clone();
+    st.save_settings(s)?;
+    Ok(Json(entry_view(&e)))
+}
+
+async fn stop_entry(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let (_, out) = brain_exec(&st, None, entry::BRIDGE_DOWN, None).await;
+    let mut s = st.settings.read().unwrap().clone();
+    s.entry = entry::EntrySettings::default();
+    st.save_settings(s)?;
+    tracing::warn!("VLESS entrance off (the server keeps Xray; remove it there if not needed)");
+    Ok(Json(serde_json::json!({ "output": out })))
+}
+
 async fn vpn_down(st: &AppState, scope: &str) -> Result<String, AppError> {
     let mut s = st.settings.read().unwrap().clone();
     let (script, client) = match scope {
@@ -3974,6 +4170,15 @@ async fn vpn_loop(st: Shared) {
                 let conf = std::fs::read_to_string(saved).unwrap_or_default();
                 if let Err(AppError(_, e)) = vpn_up(&st, "pentest", VpnReq { config: conf, name: p.name.clone(), ..Default::default() }).await {
                     tracing::warn!("pentest VPN is down and did not come back (Kali/Parrot stay cut off): {e}");
+                }
+            }
+        }
+        if !s.entry.host.is_empty() {
+            let (_, alive) = brain_exec(&st, None, entry::BRIDGE_ALIVE, None).await;
+            if alive.trim() != "up" {
+                match bridge_up(&st, &s.entry).await {
+                    Ok(_) => tracing::info!("VLESS entrance: the farm's side was down or the address changed, restarted"),
+                    Err(AppError(_, e)) => tracing::warn!("VLESS entrance is down: {e}"),
                 }
             }
         }
@@ -4710,6 +4915,9 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/vpn/detect", post(detect_vpn))
         .route("/api/v1/vpn/xray-server", post(xray_server))
         .route("/api/v1/tunnel", get(get_tunnel).post(set_tunnel).delete(stop_tunnel))
+        .route("/api/v1/entry", get(get_entry).post(set_entry).delete(stop_entry))
+        .route("/api/v1/entry/devices", post(add_entry_device))
+        .route("/api/v1/entry/devices/{uuid}", axum::routing::delete(del_entry_device))
         .route("/api/v1/vpn/{scope}", axum::routing::put(set_vpn).delete(stop_vpn))
         .route("/api/v1/ssh2fa", axum::routing::put(set_ssh_2fa))
         .route("/api/v1/found/{key}/adopt", post(adopt_found_api))
@@ -4744,6 +4952,32 @@ async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     if cli.lang_template {
         println!("{}", serde_json::to_string_pretty(&lang::template_json(None))?);
+        return Ok(());
+    }
+    if let Some(dir) = &cli.entry_demo {
+        let (p, k) = entry::reality_keys();
+        let e = entry::EntrySettings {
+            host: "127.0.0.1".into(),
+            vless_port: 24443,
+            sni: "www.microsoft.com".into(),
+            private_key: p,
+            public_key: k,
+            short_id: entry::short_id(),
+            farm_uuid: entry::uuid4(),
+            devices: vec![entry::EntryDevice { name: "phone".into(), uuid: entry::uuid4(), user: String::new(), since: 0 }],
+            ..Default::default()
+        };
+        let d = std::path::Path::new(dir);
+        std::fs::create_dir_all(d)?;
+        std::fs::write(d.join("portal.json"), serde_json::to_string_pretty(&entry::portal_config(&e).map_err(|x| anyhow::anyhow!(x))?)?)?;
+        std::fs::write(d.join("bridge.json"), serde_json::to_string_pretty(&entry::bridge_config(&e))?.replace("__LANIP__", "127.0.0.1"))?;
+        let phone = serde_json::json!({
+            "log": { "loglevel": "warning" },
+            "inbounds": [{ "listen": "127.0.0.1", "port": 10808, "protocol": "socks", "settings": { "udp": true } }],
+            "outbounds": [entry::xray_outbound(&entry::device_link(&e, &e.devices[0]), "proxy").map_err(|x| anyhow::anyhow!(x))?]
+        });
+        std::fs::write(d.join("phone.json"), serde_json::to_string_pretty(&phone)?)?;
+        println!("{}", entry::device_link(&e, &e.devices[0]));
         return Ok(());
     }
     if let Some(v) = &cli.vless_config {

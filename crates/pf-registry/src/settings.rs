@@ -154,6 +154,9 @@ pub struct Settings {
     /// The way in from anywhere (Tailscale, Headscale, Cloudflare Tunnel).
     #[serde(default)]
     pub tunnel: crate::tunnel::TunnelSettings,
+    /// The way in over VLESS through the owner's VPS (and the devices that may use it).
+    #[serde(default)]
+    pub entry: crate::entry::EntrySettings,
     /// SSH on farm computers asks for the 2FA code; which computers have it and for which secret.
     #[serde(default)]
     pub ssh_2fa: bool,
