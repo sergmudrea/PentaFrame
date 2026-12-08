@@ -201,9 +201,15 @@ data_path = "/config"
 cpu_millis = 300
 mem_mb = 128
 min_node_ram_gb = 0
+# The web page and API show the cameras: closed with a password the farm makes (login: admin).
+secret_env = ["GO2RTC_PASSWORD"]
 [app.init_files]
 "go2rtc.yaml" = """
-# PENTAFRAME: add your cameras here, one line each, then restart the app.
+# PENTAFRAME: the page and API need a login (admin and the password shown in the panel, Apps).
+api:
+  username: admin
+  password: ${GO2RTC_PASSWORD}
+# Add your cameras here, one line each, then restart the app.
 streams:
   # door: rtsp://user:password@192.168.1.64:554/stream1
   # A USB camera of this computer (Add -> FFmpeg Devices shows its number):
