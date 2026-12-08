@@ -1255,7 +1255,7 @@
   "where": "main.rs"
  },
  {
-  "en": "USB sharing works on Linux nodes",
+  "en": "USB sharing works on Linux computers and on Windows hosts with usbipd-win (macOS has no USB/IP server)",
   "ru": "",
   "where": "main.rs"
  },

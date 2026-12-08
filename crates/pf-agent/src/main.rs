@@ -212,6 +212,11 @@ impl Agent {
         self.state_dir.join("control").to_string_lossy().into_owned()
     }
 
+    /// A Windows computer running the plugin (or one the tests pretend is).
+    fn windows_host(&self) -> bool {
+        self.host.is_some() && (cfg!(windows) || self.cli.os.as_deref() == Some("windows"))
+    }
+
     fn is_control(&self) -> bool {
         self.sys.exists(&self.control_marker())
     }
@@ -343,7 +348,13 @@ impl Agent {
             control: self.is_control(),
             temp_c: if self.host.is_some() { None } else { passport::max_temp_c() },
             vm,
-            usb: self.host.is_none().then(usb::list),
+            usb: if self.host.is_none() {
+                Some(usb::list())
+            } else if self.windows_host() {
+                usb::list_windows().await
+            } else {
+                None
+            },
             battery: if self.host.is_none() { passport::battery_state(std::path::Path::new("/sys/class/power_supply")) } else { None },
             gpus_ready: self.host.is_none().then(|| passport::gpus_ready(std::path::Path::new("/"))),
             rustdesk_id: platform::rustdesk_id(),
@@ -536,6 +547,16 @@ async fn main() -> Result<()> {
                         if let (Some(want), true) = (&reply.usb_share, agent.host.is_none()) {
                             if let Err(e) = usb::reconcile(&agent.sys, want, &usb::list()).await {
                                 tracing::warn!("USB sharing: {e:#}");
+                            }
+                        }
+                        if let (Some(want), true) = (&reply.usb_share, agent.windows_host()) {
+                            if let Err(e) = usb::reconcile_windows(&agent.sys, want).await {
+                                tracing::warn!("USB sharing (usbipd-win): {e:#}");
+                            }
+                        }
+                        if let (Some(a), true) = (&reply.usb_attach, agent.host.is_none()) {
+                            if let Err(e) = usb::attach_from(&agent.sys, &a.host, &a.busids).await {
+                                tracing::warn!("USB from the host: {e:#}");
                             }
                         }
                         for x in reply.exec {

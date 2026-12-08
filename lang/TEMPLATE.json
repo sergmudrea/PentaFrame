@@ -6218,6 +6218,20 @@
       "where": "panel"
     },
     {
+      "en": "to share this Windows computer's USB, install usbipd-win on it (PowerShell as administrator: winget install usbipd). Its farm VM attaches what is shared by itself.",
+      "key": "чтобы раздавать USB этого Windows-компьютера, установите на нём usbipd-win (в PowerShell от администратора: winget install usbipd). Его виртуальная машина фермы будет подключать розданное сама.",
+      "ru": "чтобы раздавать USB этого Windows-компьютера, установите на нём usbipd-win (в PowerShell от администратора: winget install usbipd). Его виртуальная машина фермы будет подключать розданное сама.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "attached to its farm VM {v}",
+      "key": "подключено к его ВМ фермы {v}",
+      "ru": "подключено к его ВМ фермы {v}",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Servers (IPMI)",
       "key": "Серверы (IPMI)",
       "ru": "Серверы (IPMI)",
@@ -10831,8 +10845,8 @@
       "where": "main.rs"
     },
     {
-      "en": "USB sharing works on Linux nodes",
-      "key": "USB sharing works on Linux nodes",
+      "en": "USB sharing works on Linux computers and on Windows hosts with usbipd-win (macOS has no USB/IP server)",
+      "key": "USB sharing works on Linux computers and on Windows hosts with usbipd-win (macOS has no USB/IP server)",
       "ru": "",
       "text": "",
       "where": "main.rs"

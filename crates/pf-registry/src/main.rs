@@ -1406,8 +1406,8 @@ async fn share_usb(State(st): State<Shared>, Path(id): Path<String>, headers: He
         return Err(err(StatusCode::BAD_REQUEST, "bad USB bus id"));
     }
     let node = st.db.lock().unwrap().by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown node"))?;
-    if node.host.is_some() {
-        return Err(err(StatusCode::CONFLICT, "USB sharing works on Linux nodes"));
+    if node.host.is_some() && !node.passport.os.to_lowercase().contains("windows") {
+        return Err(err(StatusCode::CONFLICT, "USB sharing works on Linux computers and on Windows hosts with usbipd-win (macOS has no USB/IP server)"));
     }
     let mut s = st.settings.read().unwrap().clone();
     let share = settings::UsbShare { node_id: id.clone(), busid: r.busid.clone() };

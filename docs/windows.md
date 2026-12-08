@@ -69,6 +69,10 @@ irm http://<control node>:8080/install-host.ps1 | iex
 
 Windows itself never runs farm commands: the agent there only manages the VM. Everything farm-side happens inside the VM.
 
+## USB devices of the Windows computer (usbipd-win)
+
+With the plugin, the farm can share this computer's USB devices (a camera, a flash drive, a programmer) over the network: install [usbipd-win](https://github.com/dorssel/usbipd-win) once (PowerShell as administrator: `winget install usbipd`). Its devices then show in the panel, Devices → USB over the network; "Share" binds one with usbipd, and the farm VM on this computer attaches it by itself, as if plugged into it. Any other Linux computer of the farm or a laptop on the VPN attaches it with `usbip attach`. macOS has no maintained USB/IP server, so a Mac cannot share USB this way.
+
 ## Which one for a laptop at home
 
 1. **Start with the agent** (WSL, mode `agent`): chat with it, give it tasks, connect Telegram and MCP tools ([personal-agent.md](personal-agent.md)).

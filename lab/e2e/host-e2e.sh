@@ -47,7 +47,9 @@ wait_for() { # python-expression-on-nodes description
   for i in $(seq 1 40); do q "sys.exit(0 if ($1) else 1)" 2>/dev/null && return 0; sleep 0.5; done; fail "$2"; }
 
 echo "== 1. a Windows computer with the plugin joins as a host"
-$B/pf-agent --registry $R --host-mode --vm-backend fake --os windows --machine-id host-1 \
+# usbipd-win's list on that computer (a camera and a mouse), for USB sharing from Windows.
+printf 'Connected:\nBUSID  VID:PID    DEVICE                                     STATE\n2-1    349c:3301  Generic HD video                           Not shared\n1-4    046d:c52b  Logitech USB Input Device                  Not shared\n\nPersisted:\nGUID  DEVICE\n' > "$W/usbipd.txt"
+PF_USBIPD_LIST="$W/usbipd.txt" $B/pf-agent --registry $R --host-mode --vm-backend fake --os windows --machine-id host-1 \
   --state-dir "$W/host" --dry-run > "$W/host.log" 2>&1 &
 wait_for "any(x['passport']['os']=='windows' and x['status']=='active' for x in n)" "host should become active"
 HOST=$(q "print([x for x in n if x['passport']['os']=='windows'][0]['node_id'])")
@@ -92,6 +94,16 @@ grep -q "usbip bind -b 1-1.2" "$W/vm.log" || fail "node should bind the device t
 q "v=[x for x in n if x['node_id']=='$VM'][0]; assert v['usb_shared']==['1-1.2'], v['usb_shared']"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$A" -H "$J" -d '{"busid":"1-1.2","share":false}' $R/api/v1/nodes/$VM/usb)" = 204 ] || fail "unshare USB"
 pass "USB stick listed, shared with usbip bind, unshared"
+
+echo "== 3c. USB from the Windows host (usbipd-win), attached in its farm VM"
+wait_for "len([x for x in n if x['node_id']=='$HOST'][0]['passport']['usb'])==2" "the host's usbipd devices should be listed"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$A" -H "$J" -d '{"busid":"2-1","share":true}' $R/api/v1/nodes/$HOST/usb)" = 204 ] || fail "share the host's camera"
+for i in $(seq 1 40); do grep -q "usbipd bind --busid 2-1" "$W/host.log" && break; sleep 0.5; done
+grep -q "usbipd bind --busid 2-1" "$W/host.log" || fail "the host should bind the camera with usbipd"
+for i in $(seq 1 40); do grep -q "usbip attach -r .* -b 2-1" "$W/vm.log" && break; sleep 0.5; done
+grep -q "usbip attach -r .* -b 2-1" "$W/vm.log" || fail "the host's VM should attach the camera: $(tail -5 $W/vm.log)"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$A" -H "$J" -d '{"busid":"2-1","share":false}' $R/api/v1/nodes/$HOST/usb)" = 204 ] || fail "unshare the host's camera"
+pass "a Windows host shares its camera with usbipd-win; its farm VM attaches it"
 
 echo "== 4. role none: VM drained and stopped, the computer is the owner's again"
 [ "$(role $HOST none)" = 204 ] || fail "set role none"

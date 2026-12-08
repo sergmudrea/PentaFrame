@@ -362,11 +362,22 @@ pub(crate) async fn heartbeat(
             }
         });
     }
-    let usb_share =
-        node.host.is_none().then(|| st.settings.read().unwrap().usb_shares.iter().filter(|u| u.node_id == node_id).map(|u| u.busid.clone()).collect());
+    // Linux computers share with usbip; Windows hosts with usbipd-win.
+    let windows_host = node.host.is_some() && node.passport.os.to_lowercase().contains("windows");
+    let usb_share = (node.host.is_none() || windows_host)
+        .then(|| st.settings.read().unwrap().usb_shares.iter().filter(|u| u.node_id == node_id).map(|u| u.busid.clone()).collect());
+    // A host's farm VM takes what its host shares.
+    let usb_attach = node.parent.as_ref().and_then(|p| {
+        let rows = st.db.lock().unwrap().list().unwrap_or_default();
+        // The VM names its host (by name; an id works too).
+        let host = rows.into_iter().find(|r| &r.name == p || &r.node_id == p)?;
+        let ip = host.last_ip.clone().or(host.address.clone())?;
+        let busids = st.settings.read().unwrap().usb_shares.iter().filter(|u| u.node_id == host.node_id).map(|u| u.busid.clone()).collect();
+        Some(pf_proto::UsbAttach { host: ip, busids })
+    });
     let exec = if hb.accepts_commands { st.exec_queue.lock().unwrap().remove(&node_id).unwrap_or_default() } else { vec![] };
     let net_tune = Some(st.settings.read().unwrap().options.net_tune);
-    Ok(Json(HeartbeatReply { directive, registries, usb_share, exec, net_tune }))
+    Ok(Json(HeartbeatReply { directive, registries, usb_share, exec, net_tune, usb_attach }))
 }
 
 /// This computer's address in its network: a private IPv4 that is not the cluster's own

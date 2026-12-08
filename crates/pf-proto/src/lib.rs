@@ -421,6 +421,16 @@ pub struct HeartbeatReply {
     /// TCP/IP tuned for the farm (Options → net_tune). None: an old registry, leave it alone.
     #[serde(default)]
     pub net_tune: Option<bool>,
+    /// A farm VM: the USB devices its own host shares (usbipd-win), to attach here.
+    #[serde(default)]
+    pub usb_attach: Option<UsbAttach>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct UsbAttach {
+    /// The host's address.
+    pub host: String,
+    pub busids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
