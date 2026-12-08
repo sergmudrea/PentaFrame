@@ -24,6 +24,9 @@ pub struct Entry {
     /// For answers: did it work (None: just information).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ok: Option<bool>,
+    /// Started and still going (an update, a backup): the result comes as a later entry.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pending: bool,
     /// An AI task this line started or answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<String>,
@@ -83,7 +86,9 @@ pub fn log(st: &AppState, via: &str, dir: &str, to: &str, text: &str, ok: Option
         text.truncate(cut);
         text.push_str(" …");
     }
-    let e = Entry { ts: now(), via: via.into(), dir: dir.into(), to: to.into(), text, ok, task: task.map(String::from) };
+    let pending = dir == "out" && in_progress(&text);
+    let ok = if pending { None } else { ok };
+    let e = Entry { ts: now(), via: via.into(), dir: dir.into(), to: to.into(), text, ok, pending, task: task.map(String::from) };
     let Ok(line) = serde_json::to_string(&e) else { return };
     let _g = LOCK.lock().unwrap();
     let p = path(st);
@@ -215,9 +220,15 @@ pub fn dest(text: &str) -> String {
 }
 
 /// Did an answer report a failure? ("⚠️ …", "(exit 2)", "⛔")
+/// An answer that only says something has begun: "🔄 Updating…", "💾 The backup started…".
+pub fn in_progress(text: &str) -> bool {
+    let t = text.trim_start();
+    ["🔄", "⏳", "💾 Копия началась", "💾 The backup started", "Настраиваю", "Setting up"].iter().any(|p| t.starts_with(p))
+}
+
 pub fn ok_of(text: &str) -> Option<bool> {
     let t = text.trim_start();
-    if t.is_empty() {
+    if t.is_empty() || in_progress(t) {
         return None;
     }
     if t.starts_with("⚠️")
@@ -309,6 +320,9 @@ mod tests {
         assert!(!mask("/mcp gh https://x/mcp bearer=ghp_secret123").contains("secret123"));
         assert!(!mask("123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw").contains("AAHdq"));
         assert_eq!(mask("df -h"), "df -h");
+        assert!(in_progress("🔄 Обновляюсь из последнего релиза…") && ok_of("🔄 Updating…").is_none());
+        assert_eq!(ok_of("✅ Обновлено до 1.0.0-rc.9"), Some(true));
+        assert_eq!(ok_of("⚠️ no"), Some(false));
         assert_eq!(mask("@pc1 apt install -y htop"), "@pc1 apt install -y htop");
         assert_eq!(mask("поставь nextcloud на /srv/cloud"), "поставь nextcloud на /srv/cloud");
     }

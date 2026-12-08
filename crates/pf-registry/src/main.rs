@@ -485,6 +485,38 @@ fn update_state(st: &AppState) -> serde_json::Value {
     })
 }
 
+/// The result of an update goes into the log as its own entry once it is known: the "🔄
+/// updating…" line said only that it began. Checked at start (an update restarts this program)
+/// and every half minute.
+async fn update_reporter(st: Shared) {
+    let marker = std::path::Path::new(&st.cfg.db_path).parent().unwrap_or(std::path::Path::new("/var/lib/pf-registry")).join("update-reported");
+    loop {
+        let last = std::fs::read_to_string(format!("{UPDATE_DIR}/last")).unwrap_or_default().trim().to_string();
+        let seen = std::fs::read_to_string(&marker).unwrap_or_default().trim().to_string();
+        if !last.is_empty() && last != seen {
+            // The first time this farm knows the marker: only remember, say nothing about old runs.
+            if !seen.is_empty() {
+                let ok = std::fs::read_to_string(format!("{UPDATE_DIR}/last-rc")).unwrap_or_default().trim() == "0";
+                let log = std::fs::read_to_string(format!("{UPDATE_DIR}/last.log")).unwrap_or_default();
+                let changed: Vec<&str> = log.lines().filter(|l| l.ends_with(": updated") || l.contains("ROLLED BACK")).collect();
+                let text = if !ok {
+                    format!("⚠️ Обновление не удалось / the update failed:\n{}", brain::tail(log.trim(), 600))
+                } else if changed.is_empty() {
+                    format!("✅ Обновление: уже последняя версия / already the latest ({})", env!("PF_VERSION"))
+                } else {
+                    format!("✅ Обновлено до {} / updated to it: {}", env!("PF_VERSION"), changed.join("; "))
+                };
+                audit::log(&st, "panel", "out", "farm", &text, Some(ok), None);
+                if !ok {
+                    tokio::spawn(alert(st.clone(), "⚠️ PENTAFRAME: the update failed / обновление не удалось. /update log".to_string()));
+                }
+            }
+            let _ = std::fs::write(&marker, &last);
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+    }
+}
+
 async fn get_update(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
     require_admin(&st, &headers)?;
     Ok(Json(update_state(&st)))
@@ -1785,6 +1817,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(backup::nightly(state.clone()));
     tokio::spawn(watch::watch_loop(state.clone()));
     tokio::spawn(shares::sweeper(state.clone()));
+    tokio::spawn(update_reporter(state.clone()));
     forensic::write(&state, "system", "system", "start", &format!("pf-registry {} on {}", env!("CARGO_PKG_VERSION"), state.election.id), None);
     tokio::spawn(schedule_loop(state.clone()));
     tokio::spawn(recorder_watch(state.clone()));

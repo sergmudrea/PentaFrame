@@ -2848,6 +2848,7 @@ fn history_text(st: &AppState, args: &[&str], ru: bool) -> String {
             let mark = match e["ok"].as_bool() {
                 Some(true) => "✅",
                 Some(false) => "❌",
+                None if e["pending"].as_bool() == Some(true) => "⏳",
                 None => "↩",
             };
             let task = e["task_status"].as_str().map(|s| format!(" [{s}]")).unwrap_or_default();
