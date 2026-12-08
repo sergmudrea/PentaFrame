@@ -71,6 +71,20 @@ pub async fn watch_loop(st: Shared) {
             tokio::spawn(alert(st.clone(), text));
         }
         said.retain(|k, _| !k.starts_with("app:") || crashing.iter().any(|a| k == &format!("app:{a}")));
+        // Video memory nearly full: apps on the card start failing (once a day per card).
+        for (node, c, pct) in crate::gpu::nearly_full(&st).await {
+            let key = format!("gpu:{node}:{}", c.index);
+            if said.get(&key).is_some_and(|t| n < t + 24 * 3600) {
+                continue;
+            }
+            said.insert(key, n);
+            let who = c.users.iter().map(|(a, mb)| format!("{a} {mb} MB")).collect::<Vec<_>>().join(", ");
+            let text = format!(
+                "🎮 PENTAFRAME: video memory of @{node} #{} is {pct}% full ({}/{} MB: {who}). Apps on it may fail: move one with /gpu app number or stop one. / видеопамять @{node} #{} занята на {pct}%",
+                c.index, c.used_mb, c.total_mb, c.index
+            );
+            tokio::spawn(alert(st.clone(), text));
+        }
         for (what, path) in [("the public certificate (Let's Encrypt)", acme::CERT), ("the farm's certificate authority", st.cfg.tls.ca_cert.as_str())] {
             let Some(left) = std::fs::read_to_string(path).ok().and_then(|p| expires_in(&p)) else { continue };
             let days = left / 86400;

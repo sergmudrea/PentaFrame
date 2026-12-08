@@ -22,6 +22,7 @@ mod family;
 mod farms;
 mod files;
 mod forensic;
+mod gpu;
 mod invites;
 mod ipmi;
 mod lang;
@@ -1178,6 +1179,7 @@ async fn install_app_named(st: &Shared, name: &str, lite: bool, node: &str) -> R
     if app.prefer_gpu && app.gpu.is_empty() {
         app.gpu = pick_gpu(&st.db.lock().unwrap().list().unwrap_or_default());
     }
+    app.gpu_card = st.settings.read().unwrap().gpu_cards.get(&app.name).copied();
     st.kube.install_app(&app, &st.storage()).await.map_err(kube_error)?;
     tracing::info!(app = %app.name, gpu = %app.gpu, "app installed");
     Ok(())

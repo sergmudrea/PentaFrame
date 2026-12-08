@@ -212,6 +212,9 @@ pub struct Settings {
     pub approval: Option<ApprovalMode>,
     #[serde(default)]
     pub devices: Vec<ExternalDevice>,
+    /// Apps pinned to one graphics card of their computer: app → card number.
+    #[serde(default)]
+    pub gpu_cards: std::collections::BTreeMap<String, u32>,
     /// Servers with a management controller (IPMI): power and console.
     #[serde(default)]
     pub ipmi: Vec<crate::ipmi::IpmiHost>,

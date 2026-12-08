@@ -92,6 +92,9 @@ pub struct App {
     /// for prefer_gpu apps when a node with a ready card exists). Empty: no GPU.
     #[serde(default)]
     pub gpu: String,
+    /// One card of the computer for this app (several cards); None: all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_card: Option<u32>,
     /// Another image per GPU maker ("amd" = "ollama/ollama:rocm").
     #[serde(default)]
     pub gpu_images: std::collections::BTreeMap<String, String>,
@@ -417,7 +420,8 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
             // nvidia-container-runtime (k3s finds it on the node) mounts the driver and /dev/nvidia*.
             gpu_runtime = Some("nvidia");
             let env = container["env"].as_array_mut().unwrap();
-            env.push(json!({ "name": "NVIDIA_VISIBLE_DEVICES", "value": "all" }));
+            let cards = app.gpu_card.map(|c| c.to_string()).unwrap_or_else(|| "all".into());
+            env.push(json!({ "name": "NVIDIA_VISIBLE_DEVICES", "value": cards }));
             env.push(json!({ "name": "NVIDIA_DRIVER_CAPABILITIES", "value": "all" }));
         }
         "amd" | "intel" => {
@@ -431,6 +435,12 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
                 volumes.push(json!({ "name": format!("gpu{i}"), "hostPath": { "path": d } }));
             }
             container["securityContext"] = json!({ "privileged": true });
+            if let (Some(c), Some(env)) = (app.gpu_card, container["env"].as_array_mut()) {
+                // ROCm and oneAPI pick the card by these.
+                for k in ["ROCR_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES", "ZE_AFFINITY_MASK"] {
+                    env.push(json!({ "name": k, "value": c.to_string() }));
+                }
+            }
         }
         _ => {}
     }

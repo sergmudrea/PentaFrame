@@ -10215,6 +10215,41 @@
       "where": "forensic.rs"
     },
     {
+      "en": "🎮 No graphics cards in the farm (or no driver: pxe/setup-gpu-node.sh).",
+      "key": "🎮 No graphics cards in the farm (or no driver: pxe/setup-gpu-node.sh).",
+      "ru": "🎮 Видеокарт в ферме нет (или драйвер не стоит: pxe/setup-gpu-node.sh).",
+      "text": "",
+      "where": "gpu.rs"
+    },
+    {
+      "en": "🎮 Graphics cards (shared by every GPU app of the computer):",
+      "key": "🎮 Graphics cards (shared by every GPU app of the computer):",
+      "ru": "🎮 Видеокарты (общие для всех GPU-приложений компьютера):",
+      "text": "",
+      "where": "gpu.rs"
+    },
+    {
+      "en": "a card, no memory figures (Intel, or no driver)",
+      "key": "a card, no memory figures (Intel, or no driver)",
+      "ru": "карта есть, памяти не видно (Intel или нет драйвера)",
+      "text": "",
+      "where": "gpu.rs"
+    },
+    {
+      "en": "Pinned:",
+      "key": "Pinned:",
+      "ru": "Закреплено:",
+      "text": "",
+      "where": "gpu.rs"
+    },
+    {
+      "en": "A card is shared: every GPU app of the computer runs on it together. With several cards: /gpu app number pins one, /gpu app all gives all back.",
+      "key": "A card is shared: every GPU app of the computer runs on it together. With several cards: /gpu app number pins one, /gpu app all gives all back.",
+      "ru": "Карта общая: все GPU-приложения компьютера работают на ней вместе. На компьютере с несколькими картами: /gpu приложение номер — закрепить, /gpu приложение all — вернуть все.",
+      "text": "",
+      "where": "gpu.rs"
+    },
+    {
       "en": "the invitation has expired: ask for a new one",
       "key": "the invitation has expired: ask for a new one",
       "ru": "",
@@ -11790,6 +11825,13 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "Graphics cards: /gpu — cards, memory and who holds it (a card is shared by every GPU app of its computer); /gpu ai 1 — pin a card to an app.",
+      "key": "Graphics cards: /gpu — cards, memory and who holds it (a card is shared by every GPU app of its computer); /gpu ai 1 — pin a card to an app.",
+      "ru": "Видеокарты: /gpu — карты, память и кто её занял (карта общая для всех GPU-приложений компьютера); /gpu ai 1 — закрепить карту за приложением.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "IPMI servers (iDRAC, iLO, XClarity, Supermicro): /ipmi lists them with their power; /ipmi name on|off|cycle|reset (with a code from Telegram); /ipmi name sensors; /ipmi name sol — the console.",
       "key": "IPMI servers (iDRAC, iLO, XClarity, Supermicro): /ipmi lists them with their power; /ipmi name on|off|cycle|reset (with a code from Telegram); /ipmi name sensors; /ipmi name sol — the console.",
       "ru": "Серверы с IPMI (iDRAC, iLO, XClarity, Supermicro): /ipmi — список и питание; /ipmi имя on|off|cycle|reset — питание (из Telegram с кодом); /ipmi имя sensors; /ipmi имя sol — консоль.",
@@ -11968,6 +12010,27 @@
       "en": "Example: /shell kali or @pc1 /shell ubuntu. Systems: {1}",
       "key": "Example: /shell kali or @pc1 /shell ubuntu. Systems: {1}",
       "ru": "Пример: /shell kali или @pc1 /shell ubuntu. Системы: {1}",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "⚠️ No app {1}: /apps",
+      "key": "⚠️ No app {1}: /apps",
+      "ru": "⚠️ Нет приложения {1}: /apps",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🎮 {1} → card #{2}.{3}",
+      "key": "🎮 {1} → card #{2}.{3}",
+      "ru": "🎮 {1} → карта #{2}.{3}",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🎮 {1} → every card of its computer.{2}",
+      "key": "🎮 {1} → every card of its computer.{2}",
+      "ru": "🎮 {1} → все карты компьютера.{2}",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -13442,6 +13505,34 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "⚠️ A card number from /gpu (0, 1…) or all",
+      "key": "⚠️ A card number from /gpu (0, 1…) or all",
+      "ru": "⚠️ Номер карты из /gpu (0, 1…) или all",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "The app restarts with this card.",
+      "key": "The app restarts with this card.",
+      "ru": "Приложение перезапускается с этой картой.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "It applies when it is installed.",
+      "key": "It applies when it is installed.",
+      "ru": "Действует при установке.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/gpu — cards and who holds their memory; /gpu app number — pin a card; /gpu app all — every card",
+      "key": "/gpu — cards and who holds their memory; /gpu app number — pin a card; /gpu app all — every card",
+      "ru": "/gpu — карты и кто занял память; /gpu приложение номер — закрепить карту; /gpu приложение all — все",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "⚠️ No such server.",
       "key": "⚠️ No such server.",
       "ru": "⚠️ Нет такого сервера.",
@@ -14047,6 +14138,13 @@
       "en": "IPMI servers: power, sensors, console",
       "key": "IPMI servers: power, sensors, console",
       "ru": "Серверы с IPMI: питание, датчики, консоль",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Graphics cards: memory, who holds it, pin a card to an app",
+      "key": "Graphics cards: memory, who holds it, pin a card to an app",
+      "ru": "Видеокарты: память, кто занял, закрепить карту за приложением",
       "text": "",
       "where": "tgcmd.rs"
     },

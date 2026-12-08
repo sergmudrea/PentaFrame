@@ -31,6 +31,7 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("usb", "Флешки и USB-диски: подключить, отключить", "Flash drives and USB disks: mount, let go"),
     ("serial", "Консоль устройства через USB-serial: /serial ttyUSB0 115200", "A device's console through USB-serial: /serial ttyUSB0 115200"),
     ("ipmi", "Серверы с IPMI: питание, датчики, консоль", "IPMI servers: power, sensors, console"),
+    ("gpu", "Видеокарты: память, кто занял, закрепить карту за приложением", "Graphics cards: memory, who holds it, pin a card to an app"),
     ("apps", "Приложения: что стоит, что можно поставить", "Apps: installed and available"),
     ("ais", "Подключённые ИИ", "Connected AIs"),
     ("mcps", "Инструменты MCP", "MCP tools"),
@@ -93,6 +94,7 @@ pub fn help(ru: bool) -> String {
              Камеры: /recorder — видеорегистратор (место, режим, камеры).\n\
              Флешки: /usb — список; /usb mount sdb1 — подключить (для копий и файлов); /usb eject sdb1 — отключить.\n\
              Консоль устройства (роутер, свитч, сервер, ESP32) через USB-serial: /serial — адаптеры; /serial ttyUSB0 115200 — окно консоли.\n\
+             Видеокарты: /gpu — карты, память и кто её занял (карта общая для всех GPU-приложений компьютера); /gpu ai 1 — закрепить карту за приложением.\n\
              Серверы с IPMI (iDRAC, iLO, XClarity, Supermicro): /ipmi — список и питание; /ipmi имя on|off|cycle|reset — питание (из Telegram с кодом); /ipmi имя sensors; /ipmi имя sol — консоль.\n\
              🔐 Опасное (команды компьютерам, разрешить шаг, /remove) — в Telegram только с двухфакторным входом: каждый раз спрошу код из приложения.\n\n\
              🤖 ИИ — проще всего по шагам: /ai без параметров (я спрошу сервис, ключ и модель; сообщение с ключом сотру).\n\
@@ -129,6 +131,7 @@ pub fn help(ru: bool) -> String {
              Cameras: /recorder — the camera recorder (space, mode, cameras).\n\
              Flash drives: /usb lists them; /usb mount sdb1 mounts one (for backups and files); /usb eject sdb1 lets it go.\n\
              A device's console (router, switch, server, ESP32) through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens a console window.\n\
+             Graphics cards: /gpu — cards, memory and who holds it (a card is shared by every GPU app of its computer); /gpu ai 1 — pin a card to an app.\n\
              IPMI servers (iDRAC, iLO, XClarity, Supermicro): /ipmi lists them with their power; /ipmi name on|off|cycle|reset (with a code from Telegram); /ipmi name sensors; /ipmi name sol — the console.\n\
              🔐 Dangerous things (commands for computers, allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.\n\n\
              🤖 AI — easiest step by step: /ai alone (I ask for the service, key and model; I delete the key message).\n\
@@ -711,6 +714,46 @@ Progress: /jobs · everything together: /result name",
         "options" => Some(options_reply(st, ru)),
         "version" | "v" => plain(version_text(st, ru).await),
         "backup" | "backups" => plain(backup_text(st, &args, ru).await),
+        "gpu" | "gpus" => {
+            match args.as_slice() {
+                [] => plain(crate::gpu::report(st, ru).await),
+                [app, which] => {
+                    let catalog = st.kube.catalog();
+                    if !catalog.iter().chain(st.settings.read().unwrap().custom_apps.iter()).any(|a| a.name == *app) {
+                        return plain(if ru { format!("⚠️ Нет приложения {app}: /apps") } else { format!("⚠️ No app {app}: /apps") });
+                    }
+                    let pin = match *which {
+                        "all" | "все" => None,
+                        n => match n.trim_start_matches('#').parse::<u32>() {
+                            Ok(i) if i < 16 => Some(i),
+                            _ => return plain(say("⚠️ Номер карты из /gpu (0, 1…) или all", "⚠️ A card number from /gpu (0, 1…) or all")),
+                        },
+                    };
+                    let mut s = st.settings.read().unwrap().clone();
+                    match pin {
+                        Some(i) => s.gpu_cards.insert(app.to_string(), i),
+                        None => s.gpu_cards.remove(*app),
+                    };
+                    if let Err(e) = st.save_settings(s) {
+                        return plain(format!("⚠️ {e:#}"));
+                    }
+                    // An installed app is put in again with its card (the data stays).
+                    let installed = st.kube.app_statuses(st.kube.catalog()).await.unwrap_or_default().into_iter().find(|a| a.app.name == *app && a.installed);
+                    let redo = match installed {
+                        Some(a) => match crate::install_app_named(st, app, a.lite_installed, "").await {
+                            Ok(()) => say(" Приложение перезапускается с этой картой.", " The app restarts with this card."),
+                            Err(AppError(_, e)) => format!(" ⚠️ {e}"),
+                        },
+                        None => say(" Действует при установке.", " It applies when it is installed."),
+                    };
+                    plain(match pin {
+                        Some(i) => if ru { format!("🎮 {app} → карта #{i}.{redo}") } else { format!("🎮 {app} → card #{i}.{redo}") },
+                        None => if ru { format!("🎮 {app} → все карты компьютера.{redo}") } else { format!("🎮 {app} → every card of its computer.{redo}") },
+                    })
+                }
+                _ => plain(say("/gpu — карты и кто занял память; /gpu приложение номер — закрепить карту; /gpu приложение all — все", "/gpu — cards and who holds their memory; /gpu app number — pin a card; /gpu app all — every card")),
+            }
+        }
         "ipmi" => {
             let w: Vec<&str> = args.to_vec();
             match w.as_slice() {
@@ -2455,6 +2498,8 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
+    "gpu",
+    "gpus",
     "ipmi",
     "serial",
     "usb",
