@@ -145,6 +145,7 @@ jobs:
           curl -sfk https://127.0.0.1:7700/healthz
           # The firewall must not cut k3s off from itself: the node becomes Ready and a pod runs.
           sudo k3s kubectl wait --for=condition=Ready node --all --timeout=180s
+          for i in $(seq 1 60); do sudo k3s kubectl get serviceaccount default >/dev/null 2>&1 && break; sleep 2; done
           sudo k3s kubectl run fwcheck --image=busybox:1.36 --restart=Never -- sh -c 'nslookup kubernetes.default'
           sudo k3s kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/fwcheck --timeout=180s
           systemctl is-enabled pf-firewall.service
