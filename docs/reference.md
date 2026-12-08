@@ -637,3 +637,28 @@ Menu **Farms**: every farm you have — here 2 computers, there 3, elsewhere 50 
 ## 30. Passwords
 
 Menu **Passwords**: a password manager, a vault per person (the owner and each account). Everything is encrypted in the browser with the master password — PBKDF2-SHA256 with 600 000 rounds into an AES-256-GCM key; the farm stores only ciphertext and never sees the master password, so neither it nor someone with its disk can read the vault. Seeing or copying a password also needs a fresh **2FA code** (each code works once; after a good one, a minute without a new one). Without a 2FA of your own (an SSO account, an owner without 2FA) the vault gets its own QR at creation. A generator makes 20-character passwords; the clipboard is cleared after 30 seconds; the vault locks after 10 minutes idle. A forgotten master password cannot be recovered.
+
+## 31. Backups
+
+Access → **Backups** (or `/backup`, `/backup now`). Every night each farm computer copies its apps' data (`/var/lib/pf-data`), and the main computer also the farm itself: a consistent copy of the database, settings, certificates (`/etc/pf`), the log and the hidden log. One [restic](https://restic.net) repository holds it all:
+
+| Where | Example |
+|---|---|
+| a folder: a NAS share or a USB disk mounted on the computers (not their own disk) | `/mnt/nas/pf-backup` |
+| any server with SSH: another computer, a NAS, a VPS island | `sftp:pf@192.168.1.20:/backup` (the farm shows its key for that server's `authorized_keys`) |
+| S3, Backblaze B2, MinIO, a restic REST server | `s3:https://…/bucket`, `b2:bucket:path`, `rest:https://…` + keys as `KEY=value` lines |
+
+- The copies are **encrypted**. The recovery key is shown once when backups are first saved: keep it outside the farm. Later only the owner sees it again, with a fresh 2FA code. Without it nobody — the NAS, the VPS, the cloud, you — can open the copies.
+- Kept: 7 daily, 4 weekly, 6 monthly (adjustable); unchanged data is not copied again. A failed night is an alert in Telegram and mail.
+- **Restore an app:** Copies and restore → the app → Restore. The app stops, its folder comes back from the copy (the current one stays beside it as `<app>.before-restore-<time>`), the app starts.
+- **The whole farm lost:** install a new control computer, then with the recovery key: `RESTIC_PASSWORD=… restic -r <where> restore latest --host <old main computer> --target /` (the database comes back as `backup-snapshot.db`: stop pf-registry and put it in place of `registry.db`).
+- Apps keep running during the copy: a database inside an app is copied as it is at that moment (like after a power cut); for strict consistency, stop it at night or use its own dump.
+
+## 32. The owner's hidden log
+
+Besides the ordinary **Log** there is a second one, for working out afterwards what really happened. It is not in the menus; at the bottom of the Log page the owner (only the owner — not admin accounts, not other farms) opens it with a fresh 2FA code.
+
+- It keeps every call that changes something, every sign-in (failed ones too, with the address they came from), reads of sensitive things (passwords, logs, exports, other farms, backups) and every Telegram message and button, also from chats that are not paired. Keys, tokens and codes are masked.
+- It is never trimmed by size and is kept for a year in `forensic/<year>-<month>.jsonl` next to the database, readable by root only.
+- Each record carries the hash of the one before (a chain): a removed or changed line shows, and where. The newest link is copied every hour into the settings that all control computers hold, so cutting off the end shows too.
+- Reading it is recorded in it. The code used for it is the same one-use record as for signing in: a code seen once opens nothing else. Search by words or by who; download as JSON lines to keep elsewhere.

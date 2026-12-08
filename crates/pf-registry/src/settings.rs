@@ -254,6 +254,9 @@ pub struct Settings {
     /// control computers hold it: cutting the end off the log shows.
     #[serde(default)]
     pub forensic_anchor: Option<(u64, String)>,
+    /// Nightly encrypted backups (restic): where, when, its key; each computer's last result.
+    #[serde(default)]
+    pub backup: crate::backup::BackupSettings,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

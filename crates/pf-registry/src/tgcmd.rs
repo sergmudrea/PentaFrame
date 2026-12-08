@@ -82,7 +82,7 @@ pub fn help(ru: bool) -> String {
              • обычные слова — ИИ: сам поймёт, что нужно, и отправит на подходящий компьютер: «поставь Nextcloud на /srv/cloud»\n\
              Компьютер всегда впереди: @pc1 /install files, а не /install files @pc1.\n\n\
              Разговор с ИИ: /new — новый, /stop — остановить, /chats — список чатов и возврат к любому, /chat номер.\n\
-             Ферма: /status, /version, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.\n\
+             Ферма: /status, /version, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update, /backup.\n\
              Журнал: /log — что отправлено ферме, компьютерам и ИИ и что ответили; /log 50 nmap — 50 строк со словом nmap.\n\
              Язык: /lang — выбрать; /translate es — ИИ переведёт всю ферму на новый язык.\n\
              Программы: /run команда — в окне; /run kali: команда или /shell kali — внутри Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh команда — выполнить разово. На другом компьютере: @pc1 /run htop.\n\
@@ -114,7 +114,7 @@ pub fn help(ru: bool) -> String {
              • /command — the farm; when it needs a computer, the main one, or the freest by memory and load when it is busy: /status, /install files, /sh df -h\n\
              • plain words — the AI: it works out what you want and sends it to a fitting computer: \"install Nextcloud on /srv/cloud\"\n\
              The computer always goes first: @pc1 /install files, not /install files @pc1.\n\n\
-             AI conversation: /new, /stop, /chats (the list, go back to one), /chat number.\nFarm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.\n\
+             AI conversation: /new, /stop, /chats (the list, go back to one), /chat number.\nFarm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update, /backup.\n\
              Log: /log — what was sent to the farm, computers and the AI, and the answers; /log 50 nmap — 50 lines with nmap.\n\
              Language: /lang — pick one; /translate es — the AI translates the whole farm into a new language.\n\
              Programs: /run command in a window; /run kali: command or /shell kali — inside Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh command — run once. On another computer: @pc1 /run htop.\n\
@@ -678,6 +678,7 @@ Progress: /jobs · everything together: /result name",
         "found" => plain(found_text(st, ru)),
         "options" => Some(options_reply(st, ru)),
         "version" | "v" => plain(version_text(st, ru).await),
+        "backup" | "backups" => plain(backup_text(st, &args, ru).await),
         "tunnel" if matches!(args.first().map(|x| x.to_lowercase()).as_deref(), Some("on") | Some("tailscale")) => Some(Reply {
             text: String::new(),
             secret: false,
@@ -2280,6 +2281,7 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
+    "backup",
     "chats",
     "chat",
     "vm",
@@ -2573,6 +2575,45 @@ pub fn route(text: &str) -> Route {
         return Route::Shell { node, command: rest.to_string() };
     }
     Route::Ai(rest.to_string())
+}
+
+/// "/backup": the last copy on each computer; "/backup now": one more right away.
+async fn backup_text(st: &Shared, args: &[&str], ru: bool) -> String {
+    let b = st.settings.read().unwrap().backup.clone();
+    if b.repo.is_empty() {
+        return if ru {
+            "Резервные копии не настроены: панель → Доступ → Резервные копии.".into()
+        } else {
+            "Backups are not set up: panel → Access → Backups.".into()
+        };
+    }
+    if args.first().is_some_and(|a| a.eq_ignore_ascii_case("now")) {
+        return match crate::backup::run_all(st.clone()).await {
+            Ok(n) => {
+                if ru {
+                    format!("💾 Копия началась на {n} компьютерах. Итог: /backup")
+                } else {
+                    format!("💾 The backup started on {n} computers. Result: /backup")
+                }
+            }
+            Err(e) => format!("⚠️ {e}"),
+        };
+    }
+    let mut out = vec![if ru {
+        format!("💾 {} → {}", if b.enabled { format!("каждую ночь в {}", b.at) } else { "ночные копии выключены".into() }, b.repo)
+    } else {
+        format!("💾 {} → {}", if b.enabled { format!("every night at {}", b.at) } else { "nightly copies off".into() }, b.repo)
+    }];
+    for (who, r) in &b.results {
+        let ago = now().saturating_sub(r.finished.max(r.started)) / 3600;
+        out.push(match r.state.as_str() {
+            "ok" => format!("✅ {who}: {} {} · +{} MB · {}h", if ru { "копия" } else { "copy" }, r.snapshot, r.added / 1_000_000, ago),
+            "running" => format!("⏳ {who}"),
+            _ => format!("⚠️ {who}: {}", r.error),
+        });
+    }
+    out.push(if ru { "Сейчас: /backup now".into() } else { "Now: /backup now".into() });
+    out.join("\n")
 }
 
 /// "@node /help": the computer, how to talk to it, examples for its system.

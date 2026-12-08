@@ -355,6 +355,12 @@ impl Db {
         Ok(self.conn.query_row("SELECT value FROM settings WHERE key = ?1", params![key], |r| r.get(0)).optional()?)
     }
 
+    /// A consistent copy of the whole database into a new file (for backups).
+    pub fn snapshot(&self, path: &str) -> Result<()> {
+        self.conn.execute("VACUUM INTO ?1", params![path])?;
+        Ok(())
+    }
+
     pub fn put_setting(&self, key: &str, value: &str) -> Result<()> {
         self.conn.execute("INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2", params![key, value])?;
         Ok(())

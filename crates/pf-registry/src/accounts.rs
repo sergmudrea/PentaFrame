@@ -41,10 +41,11 @@ pub struct Account {
 pub const ROLES: &[&str] = &["admin", "operator", "viewer"];
 
 /// Only the owner (the admin token): their own 2FA.
-const OWNER_ONLY: &[&str] = &["/api/v1/auth/2fa", "/api/v1/forensic"];
+const OWNER_ONLY: &[&str] = &["/api/v1/auth/2fa", "/api/v1/forensic", "/api/v1/backup/key"];
 /// Access and settings of the farm: the owner and admins.
 const ADMIN_ONLY: &[&str] = &[
     "/api/v1/accounts",
+    "/api/v1/backup",
     "/api/v1/sso-config",
     "/api/v1/invites",
     "/api/v1/acme",
@@ -89,6 +90,8 @@ const ADMIN_CMDS: &[&str] = &[
     "update",
     "discover",
     "translate",
+    "backup",
+    "backups",
 ];
 /// What an operator limited to some computers may ask without naming one.
 const SCOPED_CMDS: &[&str] =

@@ -140,6 +140,76 @@
   "where": "acme.rs"
  },
  {
+  "en": "where to keep the copies: a folder, sftp:user@host:/path, s3:…, b2:…, rest:…",
+  "ru": "",
+  "where": "backup.rs"
+ },
+ {
+  "en": "the address has characters that are not allowed",
+  "ru": "",
+  "where": "backup.rs"
+ },
+ {
+  "en": "start with / (a folder), sftp:, s3:, b2:, rest:, azure: or gs:",
+  "ru": "",
+  "where": "backup.rs"
+ },
+ {
+  "en": "no repository key yet: save the backup settings first",
+  "ru": "",
+  "where": "backup.rs"
+ },
+ {
+  "en": "ssh-keygen output",
+  "ru": "",
+  "where": "backup.rs"
+ },
+ {
+  "en": "could not make an SSH key (ssh-keygen): {1}",
+  "ru": "",
+  "where": "backup.rs"
+ },
+ {
+  "en": "the time is HH:MM",
+  "ru": "",
+  "where": "backup.rs"
+ },
+ {
+  "en": "credentials are KEY=value lines",
+  "ru": "",
+  "where": "backup.rs"
+ },
+ {
+  "en": "{1} is not a storage credential this knows ({2})",
+  "ru": "",
+  "where": "backup.rs"
+ },
+ {
+  "en": "could not read the copies: {1}",
+  "ru": "",
+  "where": "backup.rs"
+ },
+ {
+  "en": "an app name",
+  "ru": "",
+  "where": "backup.rs"
+ },
+ {
+  "en": "a copy id (8 hex) or latest",
+  "ru": "",
+  "where": "backup.rs"
+ },
+ {
+  "en": "could not stop {1}: {2}",
+  "ru": "",
+  "where": "backup.rs"
+ },
+ {
+  "en": "a fresh 2FA code is needed",
+  "ru": "",
+  "where": "backup.rs"
+ },
+ {
   "en": "key name: letters, digits, - and _, up to 40",
   "ru": "",
   "where": "chat.rs"
@@ -1705,8 +1775,8 @@
   "where": "tgcmd.rs"
  },
  {
-  "en": "Farm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.",
-  "ru": "Ферма: /status, /version, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.",
+  "en": "Farm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update, /backup.",
+  "ru": "Ферма: /status, /version, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update, /backup.",
   "where": "tgcmd.rs"
  },
  {
@@ -2257,6 +2327,26 @@
  {
   "en": "⚠️ The recorder does not answer (installed? /install recorder): {1}",
   "ru": "⚠️ Регистратор не отвечает (он установлен? /install recorder): {1}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Backups are not set up: panel → Access → Backups.",
+  "ru": "Резервные копии не настроены: панель → Доступ → Резервные копии.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "💾 The backup started on {1} computers. Result: /backup",
+  "ru": "💾 Копия началась на {1} компьютерах. Итог: /backup",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "copy",
+  "ru": "копия",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Now: /backup now",
+  "ru": "Сейчас: /backup now",
   "where": "tgcmd.rs"
  },
  {

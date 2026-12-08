@@ -1444,6 +1444,223 @@
       "where": "panel"
     },
     {
+      "en": "Backups",
+      "key": "Резервные копии",
+      "ru": "Резервные копии",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Every night every farm computer copies its apps' data, and the main one also the farm itself (settings, database, certificates, logs). The copies are encrypted (restic): without the recovery key neither the NAS, nor the VPS, nor the cloud can read them. Kept: 7 daily, 4 weekly, 6 monthly; nothing is copied twice.",
+      "key": "Каждую ночь каждый компьютер фермы копирует данные своих приложений, а главный — ещё и саму ферму (настройки, базу, сертификаты, журналы). Копии зашифрованы (restic): без ключа восстановления их не прочитает ни NAS, ни VPS, ни облако. Хранятся 7 ежедневных, 4 еженедельных, 6 ежемесячных; одинаковое не копируется дважды.",
+      "ru": "Каждую ночь каждый компьютер фермы копирует данные своих приложений, а главный — ещё и саму ферму (настройки, базу, сертификаты, журналы). Копии зашифрованы (restic): без ключа восстановления их не прочитает ни NAS, ни VPS, ни облако. Хранятся 7 ежедневных, 4 еженедельных, 6 ежемесячных; одинаковое не копируется дважды.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Set up",
+      "key": "Настроить",
+      "ru": "Настроить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Where",
+      "key": "Куда",
+      "ru": "Куда",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "When",
+      "key": "Когда",
+      "ru": "Когда",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Days",
+      "key": "Дней",
+      "ru": "Дней",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Weeks",
+      "key": "Недель",
+      "ru": "Недель",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Months",
+      "key": "Месяцев",
+      "ru": "Месяцев",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Storage keys for S3 / B2 (KEY=value per line; empty: unchanged)",
+      "key": "Ключи хранилища для S3 / B2 (KEY=значение по строке; пусто — не менять)",
+      "ru": "Ключи хранилища для S3 / B2 (KEY=значение по строке; пусто — не менять)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Every night",
+      "key": "Каждую ночь",
+      "ru": "Каждую ночь",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A folder means a NAS share or a USB disk mounted on the farm computers, not their own disk: a copy on the same disk saves nothing. SFTP: any server with SSH (another computer, a NAS, a VPS island); the farm shows its key for that server's authorized_keys.",
+      "key": "Папка — это общий ресурс NAS или USB-диск, подключённый на компьютерах фермы, а не их собственный диск: копия на том же диске не спасёт. SFTP — любой сервер с SSH: другой компьютер, NAS, VPS-остров; ферма покажет свой ключ для его authorized_keys.",
+      "ru": "Папка — это общий ресурс NAS или USB-диск, подключённый на компьютерах фермы, а не их собственный диск: копия на том же диске не спасёт. SFTP — любой сервер с SSH: другой компьютер, NAS, VPS-остров; ферма покажет свой ключ для его authorized_keys.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "copy {s}, added {a}, {f} files",
+      "key": "копия {s}, добавлено {a}, файлов {f}",
+      "ru": "копия {s}, добавлено {a}, файлов {f}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "running",
+      "key": "идёт",
+      "ru": "идёт",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Not set up: no copies.",
+      "key": "Не настроено: копий нет.",
+      "ru": "Не настроено: копий нет.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Every night at {a} → {r}",
+      "key": "Каждую ночь в {a} → {r}",
+      "ru": "Каждую ночь в {a} → {r}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Nightly copies are off → {r}",
+      "key": "Ночные копии выключены → {r}",
+      "ru": "Ночные копии выключены → {r}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The farm's key for authorized_keys on the server:",
+      "key": "Ключ фермы для authorized_keys на сервере:",
+      "ru": "Ключ фермы для authorized_keys на сервере:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Back up now",
+      "key": "Сделать копию сейчас",
+      "ru": "Сделать копию сейчас",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Copies and restore",
+      "key": "Копии и восстановление",
+      "ru": "Копии и восстановление",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Recovery key",
+      "key": "Ключ восстановления",
+      "ru": "Ключ восстановления",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The recovery key: keep it outside the farm (a password manager, paper). Without it the copies cannot be opened if the farm is lost:",
+      "key": "Ключ восстановления — сохраните его вне фермы (менеджер паролей, бумага). Без него копии не открыть, если ферма погибнет:",
+      "ru": "Ключ восстановления — сохраните его вне фермы (менеджер паролей, бумага). Без него копии не открыть, если ферма погибнет:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The backup started on {n} computers",
+      "key": "Копия началась на {n} компьютерах",
+      "ru": "Копия началась на {n} компьютерах",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Recovery key:",
+      "key": "Ключ восстановления:",
+      "ru": "Ключ восстановления:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Open the copies without the farm:",
+      "key": "Открыть копии без фермы:",
+      "ru": "Открыть копии без фермы:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Reading the copies…",
+      "key": "Читаю копии…",
+      "ru": "Читаю копии…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "No copies yet.",
+      "key": "Копий пока нет.",
+      "ru": "Копий пока нет.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "copy (empty: the latest)",
+      "key": "копия (пусто — последняя)",
+      "ru": "копия (пусто — последняя)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Restore the app",
+      "key": "Восстановить приложение",
+      "ru": "Восстановить приложение",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The app stops, its folder comes back from the copy (the current one stays beside it, marked before-restore), then it starts.",
+      "key": "Приложение остановится, его папка вернётся из копии (текущая останется рядом с пометкой before-restore), затем оно запустится.",
+      "ru": "Приложение остановится, его папка вернётся из копии (текущая останется рядом с пометкой before-restore), затем оно запустится.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Restore for sure?",
+      "key": "Точно восстановить?",
+      "ru": "Точно восстановить?",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Restoring {a} from {s}",
+      "key": "Восстанавливаю {a} из {s}",
+      "ru": "Восстанавливаю {a} из {s}",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "The owner's hidden log",
       "key": "Скрытый журнал владельца",
       "ru": "Скрытый журнал владельца",
@@ -8773,6 +8990,104 @@
       "where": "acme.rs"
     },
     {
+      "en": "where to keep the copies: a folder, sftp:user@host:/path, s3:…, b2:…, rest:…",
+      "key": "where to keep the copies: a folder, sftp:user@host:/path, s3:…, b2:…, rest:…",
+      "ru": "",
+      "text": "",
+      "where": "backup.rs"
+    },
+    {
+      "en": "the address has characters that are not allowed",
+      "key": "the address has characters that are not allowed",
+      "ru": "",
+      "text": "",
+      "where": "backup.rs"
+    },
+    {
+      "en": "start with / (a folder), sftp:, s3:, b2:, rest:, azure: or gs:",
+      "key": "start with / (a folder), sftp:, s3:, b2:, rest:, azure: or gs:",
+      "ru": "",
+      "text": "",
+      "where": "backup.rs"
+    },
+    {
+      "en": "no repository key yet: save the backup settings first",
+      "key": "no repository key yet: save the backup settings first",
+      "ru": "",
+      "text": "",
+      "where": "backup.rs"
+    },
+    {
+      "en": "ssh-keygen output",
+      "key": "ssh-keygen output",
+      "ru": "",
+      "text": "",
+      "where": "backup.rs"
+    },
+    {
+      "en": "could not make an SSH key (ssh-keygen): {1}",
+      "key": "could not make an SSH key (ssh-keygen): {1}",
+      "ru": "",
+      "text": "",
+      "where": "backup.rs"
+    },
+    {
+      "en": "the time is HH:MM",
+      "key": "the time is HH:MM",
+      "ru": "",
+      "text": "",
+      "where": "backup.rs"
+    },
+    {
+      "en": "credentials are KEY=value lines",
+      "key": "credentials are KEY=value lines",
+      "ru": "",
+      "text": "",
+      "where": "backup.rs"
+    },
+    {
+      "en": "{1} is not a storage credential this knows ({2})",
+      "key": "{1} is not a storage credential this knows ({2})",
+      "ru": "",
+      "text": "",
+      "where": "backup.rs"
+    },
+    {
+      "en": "could not read the copies: {1}",
+      "key": "could not read the copies: {1}",
+      "ru": "",
+      "text": "",
+      "where": "backup.rs"
+    },
+    {
+      "en": "an app name",
+      "key": "an app name",
+      "ru": "",
+      "text": "",
+      "where": "backup.rs"
+    },
+    {
+      "en": "a copy id (8 hex) or latest",
+      "key": "a copy id (8 hex) or latest",
+      "ru": "",
+      "text": "",
+      "where": "backup.rs"
+    },
+    {
+      "en": "could not stop {1}: {2}",
+      "key": "could not stop {1}: {2}",
+      "ru": "",
+      "text": "",
+      "where": "backup.rs"
+    },
+    {
+      "en": "a fresh 2FA code is needed",
+      "key": "a fresh 2FA code is needed",
+      "ru": "",
+      "text": "",
+      "where": "backup.rs"
+    },
+    {
       "en": "key name: letters, digits, - and _, up to 40",
       "key": "key name: letters, digits, - and _, up to 40",
       "ru": "",
@@ -10964,9 +11279,9 @@
       "where": "tgcmd.rs"
     },
     {
-      "en": "Farm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.",
-      "key": "Farm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.",
-      "ru": "Ферма: /status, /version, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.",
+      "en": "Farm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update, /backup.",
+      "key": "Farm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update, /backup.",
+      "ru": "Ферма: /status, /version, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update, /backup.",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -11737,6 +12052,34 @@
       "en": "⚠️ The recorder does not answer (installed? /install recorder): {1}",
       "key": "⚠️ The recorder does not answer (installed? /install recorder): {1}",
       "ru": "⚠️ Регистратор не отвечает (он установлен? /install recorder): {1}",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Backups are not set up: panel → Access → Backups.",
+      "key": "Backups are not set up: panel → Access → Backups.",
+      "ru": "Резервные копии не настроены: панель → Доступ → Резервные копии.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "💾 The backup started on {1} computers. Result: /backup",
+      "key": "💾 The backup started on {1} computers. Result: /backup",
+      "ru": "💾 Копия началась на {1} компьютерах. Итог: /backup",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "copy",
+      "key": "copy",
+      "ru": "копия",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Now: /backup now",
+      "key": "Now: /backup now",
+      "ru": "Сейчас: /backup now",
       "text": "",
       "where": "tgcmd.rs"
     },

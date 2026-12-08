@@ -42,7 +42,9 @@ jobs:
           python3 -m pip install --quiet --break-system-packages playwright
           python3 -m playwright install --with-deps chromium
       - name: Spider mode (providers, chat API, Telegram, voice, schedules, memory, browser, standalone agent)
-        run: B=target/release bash lab/e2e/spider-e2e.sh
+        run: |
+          sudo apt-get install -y -qq restic >/dev/null
+          B=target/release bash lab/e2e/spider-e2e.sh
       - name: Devices found on the farm network (cameras, printers, NAS)
         run: B=target/release bash lab/e2e/discovery-e2e.sh
       - name: Outside VPN for real (a fake provider, the pentest namespace, the farm point)

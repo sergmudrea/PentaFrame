@@ -824,6 +824,33 @@ impl Kube {
         &self.catalog
     }
 
+    /// Where apps keep their data on a computer's disk ("/var/lib/pf-data").
+    pub fn data_root(&self) -> &str {
+        &self.cfg.data_root
+    }
+
+    /// Stops (0) or starts (1) an app without removing it: around a restore.
+    pub async fn scale_app(&self, name: &str, replicas: u32) -> Result<()> {
+        if self.dry_file("app", name).is_some() {
+            return Ok(());
+        }
+        self.kubectl(&["scale", "-n", APPS_NS, &format!("deployment/{name}"), &format!("--replicas={replicas}")], None).await?;
+        if replicas == 0 {
+            // Wait until its pod is gone: the data must not be written while it is restored.
+            for _ in 0..60 {
+                let out = self
+                    .kubectl(&["get", "pods", "-n", APPS_NS, "-l", &format!("app.kubernetes.io/name={name}"), "-o", "name"], None)
+                    .await
+                    .unwrap_or_default();
+                if out.trim().is_empty() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            }
+        }
+        Ok(())
+    }
+
     pub fn default_storage(&self) -> &Storage {
         &self.cfg.storage
     }

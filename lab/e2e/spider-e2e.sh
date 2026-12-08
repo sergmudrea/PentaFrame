@@ -38,6 +38,7 @@ server_url = "https://127.0.0.1:6443"
 token_file = "$W/node-token"
 [orchestrator]
 kubectl = ["false"]
+data_root = "$W/data"
 [tls]
 enabled = false
 [brain]
@@ -526,9 +527,38 @@ inject '{"message":{"chat":{"id":556},"text":"TALK: from telegram"}}'
 for i in $(seq 1 60); do task $R $C1 | grep -q 'TALK reply 4: from telegram' && break; sleep 0.5; done
 task $R $C1 | grep -q 'TALK reply 4: from telegram' || fail "Telegram continues the chat picked with /chats"
 pass "chats: /chats lists them, a button or /chat number goes back, /new starts one; the console and Telegram"
+
+echo "== backups: encrypted copies every night, an app restored with one button"
+if command -v restic >/dev/null; then
+  mkdir -p "$W/data/files"; echo "hello v1" > "$W/data/files/note.txt"
+  [ "$(code -X PUT -d '{"enabled":true,"repo":"nas/backup"}' $R/api/v1/backup)" = 400 ] || fail "a repository address is checked"
+  [ "$(code -X PUT -d '{"enabled":true,"repo":"/x","at":"25:00"}' $R/api/v1/backup)" = 400 ] || fail "the time is checked"
+  [ "$(code -X PUT -d "{\"enabled\":true,\"repo\":\"$W/repo\",\"at\":\"03:30\"}" $R/api/v1/backup)" = 200 ] || fail "backups on: $(cat $W/out)"
+  RK=$(jget 'd["recovery_key"]'); [ ${#RK} -ge 30 ] || fail "the recovery key is shown once"
+  [ "$(code -X PUT -d "{\"enabled\":true,\"repo\":\"$W/repo\"}" $R/api/v1/backup)" = 200 ] && grep -q '"recovery_key":null' "$W/out" || fail "only once"
+  code $R/api/v1/backup >/dev/null; grep -q "$RK" "$W/out" && fail "the key is not in the settings view"
+  case "$(m -H "$OA" $R/api/v1/backup)" in 401|403) ;; *) fail "an operator does not see backups";; esac
+  [ "$(code -X POST $R/api/v1/backup/run)" = 200 ] || fail "back up now: $(cat $W/out)"
+  bk_state() { curl -sf -H "$A" $R/api/v1/backup | python3 -c "import json,sys;r=json.load(sys.stdin)['results'];print(r.get(sys.argv[1],{}).get('state',''))" "$1"; }
+  H=$(cat /etc/hostname 2>/dev/null || echo main)
+  for i in $(seq 1 120); do [ "$(bk_state "$H")" = ok ] && break; [ "$(bk_state "$H")" = failed ] && break; sleep 1; done
+  [ "$(bk_state "$H")" = ok ] || fail "the backup ran: $(curl -sf -H "$A" $R/api/v1/backup)"
+  grep -rq "hello v1" "$W/repo" && fail "the copies are encrypted"
+  [ "$(code $R/api/v1/backup/snapshots)" = 200 ] && grep -q '"id"' "$W/out" || fail "the copies are listed: $(cat $W/out)"
+  echo "broken" > "$W/data/files/note.txt"
+  [ "$(code -X POST -d '{"app":"files"}' $R/api/v1/backup/restore)" = 200 ] || fail "restore: $(cat $W/out)"
+  for i in $(seq 1 60); do [ "$(bk_state restore:files)" = ok ] && break; [ "$(bk_state restore:files)" = failed ] && break; sleep 1; done
+  [ "$(bk_state restore:files)" = ok ] && grep -qx "hello v1" "$W/data/files/note.txt" || fail "the app's data is back: $(cat $W/data/files/note.txt; curl -sf -H "$A" $R/api/v1/backup)"
+  grep -qx broken "$W"/data/files.before-restore-*/note.txt || fail "the data it had is kept beside"
+  [ "$(code -X POST -d '{"app":"../etc"}' $R/api/v1/backup/restore)" = 400 ] || fail "an app name only"
+  [ "$(code "$R/api/v1/backup/key")" = 200 ] && grep -q "$RK" "$W/out" || fail "the owner gets the key again"
+  RESTIC_PASSWORD=$RK restic -r "$W/repo" snapshots --json >/dev/null 2>&1 || fail "the recovery key opens the copies with plain restic"
+  code -X POST -d '{"text":"/backup","lang":"en"}' $R/api/v1/console >/dev/null; grep -q 'every night at 03:30' "$W/out" && grep -q "✅ $H" "$W/out" || fail "/backup: $(cat $W/out)"
+  pass "backups: encrypted (restic), the farm's state and the apps' data, an app restored with its old data kept beside; the recovery key opens them with plain restic"
+else echo "SKIP  backups (no restic here)"; fi
 code -X POST -d '{"text":"/ai e2emask https://example.invalid/v1 sk-e2esecret0123456789abcdef m1"}' $R/api/v1/console >/dev/null
 code -X POST -d '{"text":"/delai e2emask"}' $R/api/v1/console >/dev/null
-code "$R/api/v1/history?limit=50" >/dev/null
+code "$R/api/v1/history?limit=400" >/dev/null
 grep -q 'routed 42' "$W/out" || fail "the log keeps the answer"
 grep -q '"to":"pc:"' "$W/out" || fail "the log says where a line went"
 grep -q 'e2esecret' "$W/out" && fail "a key reached the log"

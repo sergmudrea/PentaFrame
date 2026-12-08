@@ -8,6 +8,7 @@ mod accounts;
 mod acme;
 mod audit;
 mod auth;
+mod backup;
 mod brain;
 mod chat;
 mod chats;
@@ -5031,6 +5032,11 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/update", get(get_update).post(post_update))
         .route("/api/v1/history", get(audit::api))
         .route("/api/v1/forensic", get(forensic::api))
+        .route("/api/v1/backup", get(backup::get).put(backup::set))
+        .route("/api/v1/backup/run", post(backup::run_now))
+        .route("/api/v1/backup/snapshots", get(backup::snapshots))
+        .route("/api/v1/backup/restore", post(backup::restore))
+        .route("/api/v1/backup/key", get(backup::key))
         .route("/api/v1/forensic/export", get(forensic::export))
         .route("/api/v1/options", get(get_options).put(set_options))
         .route("/api/v1/found", get(list_found))
@@ -5261,6 +5267,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(notify_loop(state.clone()));
     tokio::spawn(telegram::bot_loop(state.clone()));
     tokio::spawn(forensic::keeper(state.clone()));
+    tokio::spawn(backup::nightly(state.clone()));
     forensic::write(&state, "system", "system", "start", &format!("pf-registry {} on {}", env!("CARGO_PKG_VERSION"), state.election.id), None);
     tokio::spawn(schedule_loop(state.clone()));
     tokio::spawn(recorder_watch(state.clone()));
