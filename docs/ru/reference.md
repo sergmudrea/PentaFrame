@@ -583,7 +583,7 @@ curl -sfL http://<главный>:8080/install-node.sh | sudo sh
 - Дальше: панель `https://<имя>:7700`, SSH `ssh root@<имя>` (по-прежнему с кодом 2FA фермы: свой SSH Tailscale не используется), RustDesk — ID-сервер = адрес фермы 100.x; `/apps` и панель показывают 🌐-ссылку у каждого работающего приложения.
 - Ключи и токены используются один раз и не хранятся.
 
-**VLESS** (Доступ → Внешний VPN, или `/vpn use vless://… farm|pentest`): ссылка `vless://` (Reality, XTLS-Vision, WebSocket, gRPC, HTTPUpgrade) или outbound sing-box в JSON вставляется в то же поле, что и файл WireGuard. Ферма поднимает её через sing-box (закреплённая версия, ставится сама) с TUN-интерфейсом: вся ферма (с kill switch) или только Kali и Parrot (TUN живёт в их пространстве, без туннеля у них нет сети). Ссылки xhttp понимает только сам Xray: переключите вход сервера на tcp/ws/grpc.
+**VLESS** (Доступ → Внешний VPN, или `/vpn use vless://… farm|pentest`): ссылка `vless://` (Reality, XTLS-Vision, WebSocket, gRPC, HTTPUpgrade), а также `vmess://`, `trojan://`, `ss://` (Shadowsocks без плагинов), `hysteria2://` или outbound sing-box в JSON вставляется в то же поле, что и файл WireGuard. Ферма поднимает её через sing-box (закреплённая версия, ставится сама) с TUN-интерфейсом: вся ферма (с kill switch) или только Kali и Parrot (TUN живёт в их пространстве, без туннеля у них нет сети). Ссылки xhttp понимает только сам Xray: переключите вход сервера на tcp/ws/grpc.
 
 **Свой сервер VLESS**: «Поднять свой VLESS-сервер на VPS» — адрес, логин и пароль SSH любого VPS с Debian/Ubuntu; ферма зайдёт один раз, поставит Xray с Reality (`xtls-rprx-vision`, по умолчанию под www.microsoft.com) и вставит готовую ссылку в форму. Пароль не сохраняется.
 

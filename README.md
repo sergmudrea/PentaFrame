@@ -37,6 +37,7 @@ Office mini PCs, laptops (lid closed, battery as a UPS), gaming desktops with GP
 
 **2. A pentest machine.**
 - Kali, Parrot, Ubuntu, Debian, Fedora, Arch and Alpine consoles on any farm computer in one click, in the panel, in Telegram or over SSH.
+- **Virtual machines on farm computers:** `@tiny1 /vm kali` — Kali, Debian, Ubuntu, a cloud image or your own ISO (Windows, Parrot) on QEMU/KVM; the screen in the browser, SSH through a port, snapshots for labs. → [docs/reference.md](docs/reference.md#27-virtual-machines-on-farm-computers)
 - **Divide and rule:** one big job is split over every computer at once and comes back as one result. A subnet scan with nmap on four machines is one line: `/split items=… image=instrumentisto/nmap nmap -sV $(cat $PF_ITEMS)`.
 - USB over the network: Wi-Fi adapters, SDRs, dongles and PLC adapters plugged into one computer work on another.
 - The AI drives the tools (shell, program windows, the HexStrike MCP server) and asks before every risky step.
@@ -189,6 +190,9 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
   | Camera recorder | ring recording in a fixed space: overwrites the oldest, or pauses and asks (`/recorder`) | 30880 |
   | HexStrike | 150+ pentest tools for the assistant (MCP) | 30888 |
   | AI chat | Open WebUI: a ChatGPT-like chat in the browser and the Open WebUI phone app, wired to the farm's Local AI and any OpenAI-compatible service | 30380 |
+  | Metrics / Dashboards | Prometheus and Grafana | 30090 / 30031 |
+  | SFTP | file transfer in and out of the farm (FileZilla, WinSCP, scp), generated password | 30222 |
+  | DVWA / Juice Shop | deliberately vulnerable training targets for web pentesting (never expose them) | 30081 / 30042 |
 
   An app too big for the farm's memory gets an **Install light** button; when programs wait for room, the farm says what is short and asks for more RAM (panel, Telegram, email).
 

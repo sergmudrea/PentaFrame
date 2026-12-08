@@ -62,6 +62,9 @@ pub fn kind_of(conf: &str) -> Option<&'static str> {
     if t.starts_with("vless://") {
         return Some("vless");
     }
+    if ["vmess://", "trojan://", "ss://", "hysteria2://", "hy2://"].iter().any(|p| t.starts_with(p)) {
+        return Some("singbox");
+    }
     if t.starts_with('{') && serde_json::from_str::<serde_json::Value>(t).is_ok_and(|v| v["type"].is_string()) {
         return Some("singbox");
     }
@@ -191,15 +194,83 @@ pub fn outbound_of(conf: &str) -> Result<serde_json::Value, String> {
         v["tag"] = json!("proxy");
         return Ok(v);
     }
-    let rest = t.strip_prefix("vless://").ok_or("not a vless:// link")?;
+    if let Some(b64) = t.strip_prefix("vmess://") {
+        return vmess_outbound(b64);
+    }
+    let (scheme, rest) = t.split_once("://").ok_or("not a proxy link")?;
+    let scheme = scheme.to_lowercase();
     let rest = rest.split('#').next().unwrap_or("");
     let (main, query) = rest.split_once('?').unwrap_or((rest, ""));
-    let (uuid, hostport) = main.split_once('@').ok_or("the link has no uuid@server")?;
-    let uuid = unpercent(uuid);
-    if uuid.len() < 8 || !uuid.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
-        return Err("the link's user id (uuid) looks wrong".into());
+    let main = main.trim_end_matches('/');
+    let (cred, hostport) = match main.rsplit_once('@') {
+        Some((c, h)) => (unpercent(c), h.to_string()),
+        // ss://BASE64(method:password@host:port)
+        None if scheme == "ss" => {
+            let d = b64_any(main).ok_or("the ss:// link is not base64")?;
+            let (c, h) = d.rsplit_once('@').ok_or("the ss:// link has no @server")?;
+            (c.to_string(), h.to_string())
+        }
+        None => return Err("the link has no user@server".into()),
+    };
+    let (host, port) = host_port(&hostport)?;
+    let q: std::collections::HashMap<String, String> =
+        query.split('&').filter_map(|kv| kv.split_once('=')).map(|(k, v)| (k.to_string(), unpercent(v))).collect();
+    let get = |k: &str| q.get(k).map(String::as_str).filter(|v| !v.is_empty());
+    let mut o = match scheme.as_str() {
+        "vless" => {
+            let uuid = cred;
+            if uuid.len() < 8 || !uuid.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+                return Err("the link's user id (uuid) looks wrong".into());
+            }
+            let mut o = json!({ "type": "vless", "uuid": uuid });
+            if get("flow").is_some_and(|f| f.starts_with("xtls-rprx-vision")) {
+                o["flow"] = json!("xtls-rprx-vision");
+            }
+            o
+        }
+        "trojan" => json!({ "type": "trojan", "password": cred }),
+        "ss" => {
+            // SIP002: BASE64(method:password) or method:password in clear.
+            let mc = if cred.contains(':') { cred.clone() } else { b64_any(&cred).ok_or("the ss:// user part is not base64")? };
+            let (method, password) = mc.split_once(':').ok_or("the ss:// link has no method:password")?;
+            if get("plugin").is_some() {
+                return Err("ss:// with a plugin (obfs, v2ray-plugin) is not supported".into());
+            }
+            json!({ "type": "shadowsocks", "method": method, "password": password })
+        }
+        "hysteria2" | "hy2" => {
+            let mut o = json!({ "type": "hysteria2", "password": cred, "tls": { "enabled": true, "server_name": get("sni").unwrap_or(&host) } });
+            if get("insecure").is_some_and(|v| v == "1" || v == "true") {
+                o["tls"]["insecure"] = json!(true);
+            }
+            if get("obfs") == Some("salamander") {
+                o["obfs"] = json!({ "type": "salamander", "password": get("obfs-password").unwrap_or("") });
+            }
+            o["tag"] = json!("proxy");
+            o["server"] = json!(host);
+            o["server_port"] = json!(port);
+            return Ok(o);
+        }
+        s => return Err(format!("{s}:// is not supported (vless, vmess, trojan, ss, hysteria2)")),
+    };
+    o["tag"] = json!("proxy");
+    o["server"] = json!(host);
+    o["server_port"] = json!(port);
+    // Trojan is TLS unless the link says otherwise; Shadowsocks has none.
+    let default_sec = if scheme == "trojan" { "tls" } else { "none" };
+    let security = get("security").unwrap_or(default_sec);
+    if scheme != "ss" && (security == "tls" || security == "reality") {
+        o["tls"] = tls_of(&q, &host, security == "reality")?;
     }
-    let hostport = hostport.trim_end_matches('/');
+    if scheme != "ss" {
+        if let Some(tr) = transport_of(get("type").unwrap_or("tcp"), get("path"), get("host"), get("serviceName"))? {
+            o["transport"] = tr;
+        }
+    }
+    Ok(o)
+}
+
+fn host_port(hostport: &str) -> Result<(String, u16), String> {
     let (host, port) = if let Some(h) = hostport.strip_prefix('[') {
         let (h, p) = h.split_once("]:").ok_or("server [IPv6]:port expected")?;
         (h.to_string(), p)
@@ -211,50 +282,96 @@ pub fn outbound_of(conf: &str) -> Result<serde_json::Value, String> {
     if host.is_empty() || !host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c)) {
         return Err("the server name looks wrong".into());
     }
-    let q: std::collections::HashMap<String, String> =
-        query.split('&').filter_map(|kv| kv.split_once('=')).map(|(k, v)| (k.to_string(), unpercent(v))).collect();
+    Ok((host, port))
+}
+
+fn b64_any(s: &str) -> Option<String> {
+    use data_encoding::{BASE64, BASE64URL_NOPAD, BASE64_NOPAD};
+    let t = s.trim();
+    let bytes = BASE64
+        .decode(t.as_bytes())
+        .or_else(|_| BASE64_NOPAD.decode(t.trim_end_matches('=').as_bytes()))
+        .or_else(|_| BASE64URL_NOPAD.decode(t.trim_end_matches('=').as_bytes()))
+        .ok()?;
+    String::from_utf8(bytes).ok()
+}
+
+fn tls_of(q: &std::collections::HashMap<String, String>, host: &str, reality: bool) -> Result<serde_json::Value, String> {
+    use serde_json::json;
     let get = |k: &str| q.get(k).map(String::as_str).filter(|v| !v.is_empty());
-    let mut o = json!({ "type": "vless", "tag": "proxy", "server": host, "server_port": port, "uuid": uuid });
-    if get("flow").is_some_and(|f| f.starts_with("xtls-rprx-vision")) {
-        o["flow"] = json!("xtls-rprx-vision");
+    let mut tls = json!({
+        "enabled": true,
+        "server_name": get("sni").or(get("host")).unwrap_or(host),
+        "utls": { "enabled": true, "fingerprint": get("fp").unwrap_or("chrome") }
+    });
+    if let Some(a) = get("alpn") {
+        tls["alpn"] = json!(a.split(',').collect::<Vec<_>>());
     }
-    let security = get("security").unwrap_or("none");
-    if security == "tls" || security == "reality" {
-        let mut tls = json!({
-            "enabled": true,
-            "server_name": get("sni").or(get("host")).unwrap_or(&host),
-            "utls": { "enabled": true, "fingerprint": get("fp").unwrap_or("chrome") }
-        });
-        if let Some(a) = get("alpn") {
-            tls["alpn"] = json!(a.split(',').collect::<Vec<_>>());
-        }
-        if get("allowInsecure").is_some_and(|v| v == "1" || v == "true") {
-            tls["insecure"] = json!(true);
-        }
-        if security == "reality" {
-            let pbk = get("pbk").ok_or("a Reality link needs pbk (the server's public key)")?;
-            tls["reality"] = json!({ "enabled": true, "public_key": pbk, "short_id": get("sid").unwrap_or("") });
-        }
-        o["tls"] = tls;
+    if get("allowInsecure").or(get("insecure")).is_some_and(|v| v == "1" || v == "true") {
+        tls["insecure"] = json!(true);
     }
-    match get("type").unwrap_or("tcp") {
-        "tcp" | "raw" => {}
+    if reality {
+        let pbk = get("pbk").ok_or("a Reality link needs pbk (the server's public key)")?;
+        tls["reality"] = json!({ "enabled": true, "public_key": pbk, "short_id": get("sid").unwrap_or("") });
+    }
+    Ok(tls)
+}
+
+fn transport_of(kind: &str, path: Option<&str>, host: Option<&str>, service: Option<&str>) -> Result<Option<serde_json::Value>, String> {
+    use serde_json::json;
+    Ok(match kind {
+        "tcp" | "raw" | "" => None,
         "ws" => {
-            let mut tr = json!({ "type": "ws", "path": get("path").unwrap_or("/") });
-            if let Some(h) = get("host") {
+            let mut tr = json!({ "type": "ws", "path": path.unwrap_or("/") });
+            if let Some(h) = host {
                 tr["headers"] = json!({ "Host": h });
             }
-            o["transport"] = tr;
+            Some(tr)
         }
-        "grpc" => o["transport"] = json!({ "type": "grpc", "service_name": get("serviceName").unwrap_or("") }),
-        "httpupgrade" => o["transport"] = json!({ "type": "httpupgrade", "path": get("path").unwrap_or("/"), "host": get("host").unwrap_or("") }),
-        "http" | "h2" => {
-            o["transport"] = json!({ "type": "http", "path": get("path").unwrap_or("/"), "host": get("host").map(|h| vec![h]).unwrap_or_default() })
-        }
+        "grpc" => Some(json!({ "type": "grpc", "service_name": service.unwrap_or("") })),
+        "httpupgrade" => Some(json!({ "type": "httpupgrade", "path": path.unwrap_or("/"), "host": host.unwrap_or("") })),
+        "http" | "h2" => Some(json!({ "type": "http", "path": path.unwrap_or("/"), "host": host.map(|h| vec![h]).unwrap_or_default() })),
         "xhttp" | "splithttp" => {
             return Err("this link uses xhttp, which only Xray itself speaks: switch the server's inbound to tcp (Reality), ws or grpc".into());
         }
         t => return Err(format!("transport \"{t}\" is not supported (tcp, ws, grpc, httpupgrade, http)")),
+    })
+}
+
+/// vmess://BASE64(JSON) in the v2rayN format.
+fn vmess_outbound(b64: &str) -> Result<serde_json::Value, String> {
+    use serde_json::json;
+    let text = b64_any(b64.split('#').next().unwrap_or("")).ok_or("the vmess:// link is not base64")?;
+    let v: serde_json::Value = serde_json::from_str(&text).map_err(|_| "the vmess:// link is not JSON inside")?;
+    let s = |k: &str| match &v[k] {
+        serde_json::Value::String(x) => x.clone(),
+        serde_json::Value::Number(n) => n.to_string(),
+        _ => String::new(),
+    };
+    let (host, port) = host_port(&format!("{}:{}", if s("add").contains(':') { format!("[{}]", s("add")) } else { s("add") }, s("port")))?;
+    let uuid = s("id");
+    if uuid.len() < 8 || !uuid.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        return Err("the vmess link's id looks wrong".into());
+    }
+    let mut o = json!({ "type": "vmess", "tag": "proxy", "server": host, "server_port": port, "uuid": uuid,
+        "security": if s("scy").is_empty() { "auto".to_string() } else { s("scy") }, "alter_id": s("aid").parse::<u32>().unwrap_or(0) });
+    if s("tls") == "tls" {
+        let sni = if s("sni").is_empty() { s("host") } else { s("sni") };
+        let mut q = std::collections::HashMap::new();
+        q.insert("sni".to_string(), sni);
+        q.insert("alpn".to_string(), s("alpn"));
+        q.insert("fp".to_string(), s("fp"));
+        o["tls"] = tls_of(&q, &host, false)?;
+    }
+    let net = s("net");
+    let (path, h) = (s("path"), s("host"));
+    if let Some(tr) = transport_of(
+        if net.is_empty() { "tcp" } else { &net },
+        (!path.is_empty()).then_some(path.as_str()),
+        (!h.is_empty()).then_some(h.as_str()),
+        (!path.is_empty()).then_some(path.as_str()),
+    )? {
+        o["transport"] = tr;
     }
     Ok(o)
 }
@@ -582,6 +699,32 @@ pub(crate) mod tests {
     }
 
     pub const REALITY: &str = "vless://b831381d-6324-4d53-ad4f-8cda48b30811@203.0.113.5:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.microsoft.com&fp=chrome&pbk=SbVKOEMjK0sIlbwg4akyBg5mL5KZwwB-ed4eEE7YnRc&sid=6ba85179e30d4fc2&type=tcp#home";
+
+    #[test]
+    fn other_links() {
+        let tr = outbound_of("trojan://p%40ss@t.example.org:443?type=ws&path=%2Fws&sni=t.example.org#x").unwrap();
+        assert_eq!(
+            (tr["type"].as_str(), tr["password"].as_str(), tr["tls"]["enabled"].as_bool(), tr["transport"]["path"].as_str()),
+            (Some("trojan"), Some("p@ss"), Some(true), Some("/ws"))
+        );
+        // ss: SIP002 with base64 user part, and the old all-base64 form.
+        let ss = outbound_of("ss://YWVzLTI1Ni1nY206cGFzcw@1.2.3.4:8388#n").unwrap();
+        assert_eq!((ss["method"].as_str(), ss["password"].as_str(), ss["server_port"].as_u64()), (Some("aes-256-gcm"), Some("pass"), Some(8388)));
+        let old = outbound_of("ss://YWVzLTI1Ni1nY206cGFzc0AxLjIuMy40OjgzODg=").unwrap();
+        assert_eq!(old["server"], "1.2.3.4");
+        assert!(outbound_of("ss://YWVzLTI1Ni1nY206cGFzcw@1.2.3.4:8388?plugin=obfs-local").is_err());
+        let hy = outbound_of("hysteria2://secret@hy.example.org:443?sni=hy.example.org&obfs=salamander&obfs-password=x&insecure=1").unwrap();
+        assert_eq!((hy["type"].as_str(), hy["obfs"]["type"].as_str(), hy["tls"]["insecure"].as_bool()), (Some("hysteria2"), Some("salamander"), Some(true)));
+        let vm = serde_json::json!({"v":"2","ps":"n","add":"v.example.org","port":"443","id":"b831381d-6324-4d53-ad4f-8cda48b30811","aid":"0","net":"ws","host":"v.example.org","path":"/vm","tls":"tls"});
+        let link = format!("vmess://{}", data_encoding::BASE64.encode(vm.to_string().as_bytes()));
+        let o = outbound_of(&link).unwrap();
+        assert_eq!(
+            (o["type"].as_str(), o["transport"]["path"].as_str(), o["tls"]["server_name"].as_str()),
+            (Some("vmess"), Some("/vm"), Some("v.example.org"))
+        );
+        assert_eq!(kind_of(&link), Some("singbox"));
+        assert!(outbound_of("socks5://a@b:1").is_err());
+    }
 
     #[test]
     fn vless_links() {

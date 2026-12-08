@@ -305,3 +305,83 @@ cpu_millis = 500
 mem_mb = 768
 min_node_ram_gb = 2
 env = { OLLAMA_BASE_URL = "http://ai.pf-apps.svc.cluster.local:11434", ENABLE_SIGNUP = "true" }
+
+[[app]]
+name = "prometheus"
+title = "Metrics (Prometheus)"
+title_ru = "Метрики (Prometheus)"
+description = "Prometheus: collects and keeps metrics; add your targets in prometheus.yml (the farm's /metrics too), look at them in Grafana"
+description_ru = "Prometheus: собирает и хранит метрики; свои цели — в prometheus.yml (и /metrics фермы), смотреть — в Grafana"
+image = "prom/prometheus:v3.5.0"
+container_port = 9090
+node_port = 30090
+data_path = "/prometheus"
+data_uid = 65534
+cpu_millis = 200
+mem_mb = 256
+min_node_ram_gb = 1
+
+[[app]]
+name = "grafana"
+title = "Dashboards (Grafana)"
+title_ru = "Графики (Grafana)"
+description = "Grafana: dashboards for Prometheus and other sources. First sign-in admin / admin, then change the password"
+description_ru = "Grafana: графики по Prometheus и другим источникам. Первый вход admin / admin, затем смените пароль"
+image = "grafana/grafana-oss:12.1.1"
+container_port = 3000
+node_port = 30031
+data_path = "/var/lib/grafana"
+data_uid = 472
+cpu_millis = 200
+mem_mb = 256
+min_node_ram_gb = 1
+[app.env]
+GF_ANALYTICS_REPORTING_ENABLED = "false"
+
+[[app]]
+name = "sftp"
+title = "SFTP"
+title_ru = "SFTP"
+description = "SFTP server: move files between the farm and the outside world (FileZilla, WinSCP, scp). User farm, the password is generated"
+description_ru = "SFTP-сервер: передача файлов между фермой и внешним миром (FileZilla, WinSCP, scp). Пользователь farm, пароль генерируется"
+image = "lscr.io/linuxserver/openssh-server:latest"
+container_port = 2222
+node_port = 30222
+data_path = "/config"
+cpu_millis = 100
+mem_mb = 64
+min_node_ram_gb = 0
+no_web = true
+secret_env = ["USER_PASSWORD"]
+connect = "Not a web page. SFTP: sftp -P 30222 farm@{host} (FileZilla / WinSCP: host {host}, port 30222, user farm, the password is under the app in the panel). Files are in /config"
+connect_ru = "Это не веб-страница. SFTP: sftp -P 30222 farm@{host} (FileZilla / WinSCP: адрес {host}, порт 30222, пользователь farm, пароль — под приложением в панели). Файлы — в /config"
+[app.env]
+USER_NAME = "farm"
+PASSWORD_ACCESS = "true"
+SUDO_ACCESS = "false"
+
+[[app]]
+name = "dvwa"
+title = "DVWA (training target)"
+title_ru = "DVWA (учебная мишень)"
+description = "Damn Vulnerable Web Application: a deliberately vulnerable site to practise web pentesting. Never open it to the internet. admin / password, then Create / Reset Database"
+description_ru = "Damn Vulnerable Web Application: нарочно уязвимый сайт для тренировки веб-пентеста. Не открывайте в интернет. admin / password, затем Create / Reset Database"
+image = "vulnerables/web-dvwa:latest"
+container_port = 80
+node_port = 30081
+cpu_millis = 100
+mem_mb = 256
+min_node_ram_gb = 0
+
+[[app]]
+name = "juice-shop"
+title = "OWASP Juice Shop (training target)"
+title_ru = "OWASP Juice Shop (учебная мишень)"
+description = "OWASP Juice Shop: a modern deliberately insecure web shop with 100+ challenges and a score board. Never open it to the internet"
+description_ru = "OWASP Juice Shop: современный нарочно небезопасный магазин, 100+ задач и таблица очков. Не открывайте в интернет"
+image = "bkimminich/juice-shop:latest"
+container_port = 3000
+node_port = 30042
+cpu_millis = 300
+mem_mb = 384
+min_node_ram_gb = 1

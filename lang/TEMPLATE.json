@@ -2767,9 +2767,9 @@
       "where": "panel"
     },
     {
-      "en": "Or paste the file's text or a vless:// link",
-      "key": "Или вставьте текст файла или ссылку vless://",
-      "ru": "Или вставьте текст файла или ссылку vless://",
+      "en": "Or paste the file's text or a link (vless://, vmess://, trojan://, ss://, hysteria2://)",
+      "key": "Или вставьте текст файла или ссылку (vless://, vmess://, trojan://, ss://, hysteria2://)",
+      "ru": "Или вставьте текст файла или ссылку (vless://, vmess://, trojan://, ss://, hysteria2://)",
       "text": "",
       "where": "panel"
     },
@@ -12735,8 +12735,29 @@
       "where": "vpn.rs"
     },
     {
+      "en": "the link has no user@server",
+      "key": "the link has no user@server",
+      "ru": "",
+      "text": "",
+      "where": "vpn.rs"
+    },
+    {
       "en": "the link's user id (uuid) looks wrong",
       "key": "the link's user id (uuid) looks wrong",
+      "ru": "",
+      "text": "",
+      "where": "vpn.rs"
+    },
+    {
+      "en": "ss:// with a plugin (obfs, v2ray-plugin) is not supported",
+      "key": "ss:// with a plugin (obfs, v2ray-plugin) is not supported",
+      "ru": "",
+      "text": "",
+      "where": "vpn.rs"
+    },
+    {
+      "en": "{1}:// is not supported (vless, vmess, trojan, ss, hysteria2)",
+      "key": "{1}:// is not supported (vless, vmess, trojan, ss, hysteria2)",
       "ru": "",
       "text": "",
       "where": "vpn.rs"
@@ -12758,6 +12779,13 @@
     {
       "en": "transport \"{1}\" is not supported (tcp, ws, grpc, httpupgrade, http)",
       "key": "transport \"{1}\" is not supported (tcp, ws, grpc, httpupgrade, http)",
+      "ru": "",
+      "text": "",
+      "where": "vpn.rs"
+    },
+    {
+      "en": "the vmess link's id looks wrong",
+      "key": "the vmess link's id looks wrong",
       "ru": "",
       "text": "",
       "where": "vpn.rs"

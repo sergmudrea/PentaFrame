@@ -3063,7 +3063,7 @@ async fn vpn_cmd(st: &Shared, args: &[&str], ru: bool) -> String {
                 };
             };
             let kill = a.iter().any(|x| x == "kill");
-            let r = if what.starts_with("vless://") {
+            let r = if what.contains("://") && vpn::kind_of(what).is_some_and(|k| k == "vless" || k == "singbox") {
                 crate::VpnReq { config: what.clone(), kill_switch: kill, ..Default::default() }
             } else if what.starts_with('/') {
                 crate::VpnReq { path: what.clone(), kill_switch: kill, ..Default::default() }

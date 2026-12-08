@@ -3370,7 +3370,22 @@
   "where": "vpn.rs"
  },
  {
+  "en": "the link has no user@server",
+  "ru": "",
+  "where": "vpn.rs"
+ },
+ {
   "en": "the link's user id (uuid) looks wrong",
+  "ru": "",
+  "where": "vpn.rs"
+ },
+ {
+  "en": "ss:// with a plugin (obfs, v2ray-plugin) is not supported",
+  "ru": "",
+  "where": "vpn.rs"
+ },
+ {
+  "en": "{1}:// is not supported (vless, vmess, trojan, ss, hysteria2)",
   "ru": "",
   "where": "vpn.rs"
  },
@@ -3386,6 +3401,11 @@
  },
  {
   "en": "transport \"{1}\" is not supported (tcp, ws, grpc, httpupgrade, http)",
+  "ru": "",
+  "where": "vpn.rs"
+ },
+ {
+  "en": "the vmess link's id looks wrong",
   "ru": "",
   "where": "vpn.rs"
  }
