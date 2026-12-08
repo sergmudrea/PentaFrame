@@ -215,6 +215,131 @@
   "where": "backup.rs"
  },
  {
+  "en": "⚠️ It did not work out:",
+  "ru": "⚠️ Не получилось:",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "⏹ Stopped.",
+  "ru": "⏹ Остановлено.",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "✋ I need your approval ({1}):",
+  "ru": "✋ Нужно твоё разрешение ({1}):",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "Answer yes or no.",
+  "ru": "Ответь «да» или «нет».",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "⏳ Still working (task {1}). Ask again a bit later.",
+  "ru": "⏳ Ещё работаю (задача {1}). Спроси ещё раз чуть позже.",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "check the API addresses and model names",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "verifier: external|local|off; policy: safe_auto|ask_all|auto_all",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "check the extra AI providers: name (letters, digits, - _; not main/local) and API address",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "check the farms: name (letters, digits, - _) and panel address",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "check the schedule: \"HH:MM\" or \"every N h\", days like mon,fri, and a task",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "check the MCP servers: a name, and a command or an https:// address",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "memory: up to 100 lines of up to 300 characters",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "check the speech-to-text address",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "the AI is switched off (Options → The AI takes tasks): farm commands still work, /help",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "set the DeepSeek API key first (or switch to local only)",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "describe the task (up to 8000 characters)",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "write a message (up to 8000 characters)",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "no such task",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "the AI waits for your decision: answer yes or no",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "the AI is still working on this; wait for its answer",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "nothing waits for approval",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "no such computer",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "short name: letters, digits, - and _, up to 24",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "this name is taken by @this (the orchestrator's computer)",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
+  "en": "another computer already has this name",
+  "ru": "",
+  "where": "brainwork.rs"
+ },
+ {
   "en": "key name: letters, digits, - and _, up to 40",
   "ru": "",
   "where": "chat.rs"
@@ -815,66 +940,6 @@
   "where": "mailoauth.rs"
  },
  {
-  "en": "⚠️ It did not work out:",
-  "ru": "⚠️ Не получилось:",
-  "where": "main.rs"
- },
- {
-  "en": "⏹ Stopped.",
-  "ru": "⏹ Остановлено.",
-  "where": "main.rs"
- },
- {
-  "en": "✋ I need your approval ({1}):",
-  "ru": "✋ Нужно твоё разрешение ({1}):",
-  "where": "main.rs"
- },
- {
-  "en": "Answer yes or no.",
-  "ru": "Ответь «да» или «нет».",
-  "where": "main.rs"
- },
- {
-  "en": "⏳ Still working (task {1}). Ask again a bit later.",
-  "ru": "⏳ Ещё работаю (задача {1}). Спроси ещё раз чуть позже.",
-  "where": "main.rs"
- },
- {
-  "en": "camera or video recorder",
-  "ru": "камера или видеорегистратор",
-  "where": "main.rs"
- },
- {
-  "en": "network storage (NAS)",
-  "ru": "сетевое хранилище (NAS)",
-  "where": "main.rs"
- },
- {
-  "en": "printer",
-  "ru": "принтер",
-  "where": "main.rs"
- },
- {
-  "en": "industrial controller",
-  "ru": "промышленный контроллер",
-  "where": "main.rs"
- },
- {
-  "en": "router",
-  "ru": "роутер",
-  "where": "main.rs"
- },
- {
-  "en": "computer",
-  "ru": "компьютер",
-  "where": "main.rs"
- },
- {
-  "en": "device",
-  "ru": "устройство",
-  "where": "main.rs"
- },
- {
   "en": "internal error",
   "ru": "",
   "where": "main.rs"
@@ -955,51 +1020,6 @@
   "where": "main.rs"
  },
  {
-  "en": "unknown node",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "node has no identity key: update pf-agent",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "bad signature or clock skew",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "node may not join",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "redeem must be signed by the node's identity key",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "invalid, used or expired ticket",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "node key required",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "bad node key",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "node retired",
-  "ru": "",
-  "where": "main.rs"
- },
- {
   "en": "this NAS holds app data: switch storage away from it first",
   "ru": "",
   "where": "main.rs"
@@ -1031,6 +1051,11 @@
  },
  {
   "en": "bad MAC",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "unknown node",
   "ru": "",
   "where": "main.rs"
  },
@@ -1150,206 +1175,6 @@
   "where": "main.rs"
  },
  {
-  "en": "check the API addresses and model names",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "verifier: external|local|off; policy: safe_auto|ask_all|auto_all",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "check the extra AI providers: name (letters, digits, - _; not main/local) and API address",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "check the farms: name (letters, digits, - _) and panel address",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "check the schedule: \"HH:MM\" or \"every N h\", days like mon,fri, and a task",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "check the MCP servers: a name, and a command or an https:// address",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "memory: up to 100 lines of up to 300 characters",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "check the speech-to-text address",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "the AI is switched off (Options → The AI takes tasks): farm commands still work, /help",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "set the DeepSeek API key first (or switch to local only)",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "describe the task (up to 8000 characters)",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "write a message (up to 8000 characters)",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "no such task",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "the AI waits for your decision: answer yes or no",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "the AI is still working on this; wait for its answer",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "nothing waits for approval",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "no such computer",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "short name: letters, digits, - and _, up to 24",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "this name is taken by @this (the orchestrator's computer)",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "another computer already has this name",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "address like home.example.org:51830 or 203.0.113.7:51830",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "level: off, risky, all, or empty for the farm's",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "set the email first: Access → \"Farm is online\" email",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "connect the bot first: Console → Connect a bot",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "pick the NAS in Settings → Farm → storage",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "policy: safe_auto, ask_all or auto_all",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "2FA in Telegram: all, risky or off",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "switches: notify, telegram, storage, policy, tg2fa",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "setup-remote.sh is not on this computer",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "VPN setup failed (exit {1}): {2}",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "VPN is off: switch it on in Access first",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "no WireGuard key on this control node: run deploy/setup-remote.sh",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "device name: lowercase letters, digits and '-'",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "set the farm's internet address first",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "a device with this name exists",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "no free VPN addresses",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "remote access is off",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "no such device",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "check the email, SMTP server and login",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "set the email first",
-  "ru": "",
-  "where": "main.rs"
- },
- {
   "en": "this farm has no CA (TLS is off)",
   "ru": "",
   "where": "main.rs"
@@ -1360,144 +1185,319 @@
   "where": "main.rs"
  },
  {
-  "en": "the VPN points are farm and pentest",
+  "en": "not understood: {1}",
   "ru": "",
-  "where": "main.rs"
+  "where": "mcp.rs"
  },
  {
-  "en": "a VPN client (NordVPN app and the like) can carry the whole farm only; the pentest point takes a WireGuard or AmneziaWG config",
+  "en": "node has no identity key: update pf-agent",
   "ru": "",
-  "where": "main.rs"
+  "where": "nodes.rs"
  },
  {
-  "en": "unknown VPN client",
+  "en": "bad signature or clock skew",
   "ru": "",
-  "where": "main.rs"
+  "where": "nodes.rs"
  },
  {
-  "en": "pick a config from the list the farm found",
+  "en": "node may not join",
   "ru": "",
-  "where": "main.rs"
+  "where": "nodes.rs"
  },
  {
-  "en": "login and password: one line each",
+  "en": "redeem must be signed by the node's identity key",
   "ru": "",
-  "where": "main.rs"
+  "where": "nodes.rs"
  },
  {
-  "en": "the VPN did not come up (exit {1}): {2}",
+  "en": "invalid, used or expired ticket",
   "ru": "",
-  "where": "main.rs"
+  "where": "nodes.rs"
  },
  {
-  "en": "server address, login and site name: letters, digits, dots and dashes only",
+  "en": "node key required",
   "ru": "",
-  "where": "main.rs"
+  "where": "nodes.rs"
  },
  {
-  "en": "the server was not set up (exit {1}): {2}",
+  "en": "bad node key",
   "ru": "",
-  "where": "main.rs"
+  "where": "nodes.rs"
  },
  {
-  "en": "the tunnel is tailscale, headscale or cloudflare",
+  "en": "node retired",
   "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "the key is one line; the server address: letters, digits, dots, slashes",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "Headscale needs its address: https://headscale.example.org",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "Cloudflare Tunnel needs the token from the dashboard (Zero Trust → Networks → Tunnels → your tunnel → install)",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "Cloudflare Tunnel did not start (exit {1}): {2}",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "the entry server was not set up (exit {1}): {2}",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "the farm's side did not start (exit {1}): {2}",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "the exit server was not set up (exit {1}): {2}",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "set up the VLESS entrance first (Access → Way in over VLESS)",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "name the device",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "turn on two-factor sign-in for the panel first (Settings → Panel sign-in): SSH uses the same code",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "finding devices looks at every device on this network: confirm it is your network or that you have permission (my_network: true)",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "no such found device: see /found",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "this device's MAC address is not known (it is on another network segment)",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "maclookup.app does not know this maker (or is unreachable)",
-  "ru": "",
-  "where": "main.rs"
+  "where": "nodes.rs"
  },
  {
   "en": "leader is changing, retry in a few seconds",
   "ru": "",
-  "where": "main.rs"
+  "where": "options.rs"
  },
  {
   "en": "the farm's cluster is not answering yet, so changes wait (reading works): after power-on 1-3 minutes; longer: /status, journalctl -u k3s",
   "ru": "",
-  "where": "main.rs"
+  "where": "options.rs"
  },
  {
   "en": "request too large",
   "ru": "",
-  "where": "main.rs"
+  "where": "options.rs"
  },
  {
   "en": "leader unreachable, retry in a few seconds",
   "ru": "",
-  "where": "main.rs"
+  "where": "options.rs"
  },
  {
-  "en": "not understood: {1}",
+  "en": "camera or video recorder",
+  "ru": "камера или видеорегистратор",
+  "where": "outside.rs"
+ },
+ {
+  "en": "network storage (NAS)",
+  "ru": "сетевое хранилище (NAS)",
+  "where": "outside.rs"
+ },
+ {
+  "en": "printer",
+  "ru": "принтер",
+  "where": "outside.rs"
+ },
+ {
+  "en": "industrial controller",
+  "ru": "промышленный контроллер",
+  "where": "outside.rs"
+ },
+ {
+  "en": "router",
+  "ru": "роутер",
+  "where": "outside.rs"
+ },
+ {
+  "en": "computer",
+  "ru": "компьютер",
+  "where": "outside.rs"
+ },
+ {
+  "en": "device",
+  "ru": "устройство",
+  "where": "outside.rs"
+ },
+ {
+  "en": "the VPN points are farm and pentest",
   "ru": "",
-  "where": "mcp.rs"
+  "where": "outside.rs"
+ },
+ {
+  "en": "a VPN client (NordVPN app and the like) can carry the whole farm only; the pentest point takes a WireGuard or AmneziaWG config",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "unknown VPN client",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "pick a config from the list the farm found",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "login and password: one line each",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "the VPN did not come up (exit {1}): {2}",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "server address, login and site name: letters, digits, dots and dashes only",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "the server was not set up (exit {1}): {2}",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "the tunnel is tailscale, headscale or cloudflare",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "the key is one line; the server address: letters, digits, dots, slashes",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "Headscale needs its address: https://headscale.example.org",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "Cloudflare Tunnel needs the token from the dashboard (Zero Trust → Networks → Tunnels → your tunnel → install)",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "Cloudflare Tunnel did not start (exit {1}): {2}",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "the entry server was not set up (exit {1}): {2}",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "the farm's side did not start (exit {1}): {2}",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "the exit server was not set up (exit {1}): {2}",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "set up the VLESS entrance first (Access → Way in over VLESS)",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "name the device",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "turn on two-factor sign-in for the panel first (Settings → Panel sign-in): SSH uses the same code",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "finding devices looks at every device on this network: confirm it is your network or that you have permission (my_network: true)",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "no such found device: see /found",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "this device's MAC address is not known (it is on another network segment)",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "maclookup.app does not know this maker (or is unreachable)",
+  "ru": "",
+  "where": "outside.rs"
+ },
+ {
+  "en": "address like home.example.org:51830 or 203.0.113.7:51830",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "level: off, risky, all, or empty for the farm's",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "set the email first: Access → \"Farm is online\" email",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "connect the bot first: Console → Connect a bot",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "pick the NAS in Settings → Farm → storage",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "policy: safe_auto, ask_all or auto_all",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "2FA in Telegram: all, risky or off",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "switches: notify, telegram, storage, policy, tg2fa",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "setup-remote.sh is not on this computer",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "VPN setup failed (exit {1}): {2}",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "VPN is off: switch it on in Access first",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "no WireGuard key on this control node: run deploy/setup-remote.sh",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "device name: lowercase letters, digits and '-'",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "set the farm's internet address first",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "a device with this name exists",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "no free VPN addresses",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "remote access is off",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "no such device",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "check the email, SMTP server and login",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "set the email first",
+  "ru": "",
+  "where": "remote_api.rs"
  },
  {
   "en": "unknown system {1}: {2}",
