@@ -171,7 +171,16 @@ pub fn follow_in_telegram(st: Shared, chat: i64, what: String, ru: bool) {
             format!("{}{}", head(s), tail)
         };
         let first = snapshot(&st, &what, since).await;
-        let Ok(sent) = crate::telegram::call(&st, &t, "sendMessage", serde_json::json!({"chat_id": chat, "text": body(&first), "link_preview_options": {"is_disabled": true}})).await else { return };
+        let Ok(sent) = crate::telegram::call(
+            &st,
+            &t,
+            "sendMessage",
+            serde_json::json!({"chat_id": chat, "text": body(&first), "link_preview_options": {"is_disabled": true}}),
+        )
+        .await
+        else {
+            return;
+        };
         let Some(msg) = sent["message_id"].as_i64() else { return };
         let mut last = body(&first);
         let mut done = first.done;
@@ -184,7 +193,13 @@ pub fn follow_in_telegram(st: Shared, chat: i64, what: String, ru: bool) {
             done = s.done;
             let b = body(&s);
             if b != last {
-                let _ = crate::telegram::call(&st, &t, "editMessageText", serde_json::json!({"chat_id": chat, "message_id": msg, "text": b, "link_preview_options": {"is_disabled": true}})).await;
+                let _ = crate::telegram::call(
+                    &st,
+                    &t,
+                    "editMessageText",
+                    serde_json::json!({"chat_id": chat, "message_id": msg, "text": b, "link_preview_options": {"is_disabled": true}}),
+                )
+                .await;
                 last = b;
             }
         }
