@@ -223,13 +223,18 @@ pub fn dest(text: &str) -> String {
 /// An answer that only says something has begun: "🔄 Updating…", "💾 The backup started…".
 pub fn in_progress(text: &str) -> bool {
     let t = text.trim_start();
-    ["🔄", "⏳", "💾 Копия началась", "💾 The backup started", "📦 Ставлю", "📦 Installing", "Настраиваю", "Setting up"].iter().any(|p| t.starts_with(p))
+    ["🔄", "⏳", "💾 Копия началась", "💾 The backup started", "📦 Ставлю", "📦 Installing", "🔐 Чтобы", "🔐 To ", "Настраиваю", "Setting up"]
+        .iter()
+        .any(|p| t.starts_with(p))
 }
 
 pub fn ok_of(text: &str) -> Option<bool> {
     let t = text.trim_start();
     if t.is_empty() || in_progress(t) {
         return None;
+    }
+    if t.starts_with("🔐 Опасные") || t.starts_with("🔐 Dangerous") {
+        return Some(false);
     }
     if t.starts_with("⚠️")
         || t.starts_with('⛔')
@@ -329,6 +334,8 @@ mod tests {
         assert!(in_progress("🔄 Обновляюсь из последнего релиза…") && ok_of("🔄 Updating…").is_none());
         assert_eq!(ok_of("✅ Обновлено до 1.0.0-rc.9"), Some(true));
         assert_eq!(ok_of("⚠️ no"), Some(false));
+        assert_eq!(ok_of("🔐 Dangerous actions from Telegram need two-factor sign-in."), Some(false));
+        assert!(ok_of("🔐 Чтобы удалить приложение files, пришли код").is_none());
         assert_eq!(mask("@pc1 apt install -y htop"), "@pc1 apt install -y htop");
         assert_eq!(mask("поставь nextcloud на /srv/cloud"), "поставь nextcloud на /srv/cloud");
     }

@@ -25,6 +25,9 @@ if [ -z "${K3S:-}" ]; then
   curl -sfL -o "$K3S" https://github.com/k3s-io/k3s/releases/latest/download/k3s
 fi
 chmod +x "$K3S"
+# The tunnel program for one-time download links: in the image, so a slow line never waits for it.
+CLOUDFLARED_BIN="$WORK/cloudflared"
+curl -sfL -o "$CLOUDFLARED_BIN" https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x "$CLOUDFLARED_BIN" || CLOUDFLARED_BIN=""
 
 PKGS="linux-image-amd64,live-boot,busybox,systemd-sysv,systemd-resolved,dbus,udev,kmod,iproute2,iputils-ping,\
 openssh-server,ca-certificates,curl,nfs-common,iptables,wireguard-tools,cryptsetup,tpm2-tools,\
@@ -35,7 +38,7 @@ echo "building root filesystem ($SUITE)..."
 mmdebstrap --variant=minbase --components=main,contrib,non-free-firmware \
   --include="$PKGS,firmware-realtek,firmware-misc-nonfree,firmware-bnx2,firmware-bnx2x,firmware-linux-free,firmware-iwlwifi,firmware-atheros,firmware-brcm80211" \
   --customize-hook="mkdir -p \$1/usr/local/bin \$1/etc/pf \$1/etc/systemd/system" \
-  --customize-hook="copy-in $AGENT $REGISTRY $K3S /usr/local/bin" \
+  --customize-hook="copy-in $AGENT $REGISTRY $K3S $CLOUDFLARED_BIN /usr/local/bin" \
   --customize-hook="copy-in $CA /etc/pf" \
   --customize-hook="copy-in $DEPLOY/pf-agent.service $DEPLOY/pf-registry.service $DEPLOY/k3s.service $DEPLOY/k3s-agent.service /etc/systemd/system" \
   --customize-hook="sync-in $HERE/overlay /" \

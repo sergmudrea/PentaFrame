@@ -87,13 +87,22 @@ async fn ensure_server(st: &Shared, s: &mut Store) -> Result<u16, String> {
     Ok(port)
 }
 
-const CLOUDFLARED: &str = r#"set -e
-if ! command -v cloudflared >/dev/null 2>&1; then
-  case "$(uname -m)" in x86_64|amd64) A=amd64 ;; aarch64|arm64) A=arm64 ;; *) echo "unknown CPU"; exit 3 ;; esac
-  curl -fsSL --max-time 120 -o /usr/local/bin/cloudflared.new "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$A"
-  chmod 755 /usr/local/bin/cloudflared.new && mv /usr/local/bin/cloudflared.new /usr/local/bin/cloudflared
+// The download goes on in the background and resumes where it stopped, so a slow line gets
+// there in the end: the person is told to try again in a minute rather than waiting here.
+const CLOUDFLARED: &str = r#"
+command -v cloudflared && exit 0
+case "$(uname -m)" in x86_64|amd64) A=amd64 ;; aarch64|arm64) A=arm64 ;; *) echo "unknown CPU"; exit 3 ;; esac
+P=/usr/local/bin/cloudflared.part
+DL="for i in 1 2 3 4 5 6; do curl -fsSL -C - --max-time 1800 -o $P https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$A && chmod 755 $P && mv $P /usr/local/bin/cloudflared && exit 0; sleep 5; done"
+# Its own unit: it outlives this script (a unit's leftovers are stopped with it).
+if command -v systemd-run >/dev/null 2>&1; then
+  systemctl is-active --quiet pf-cloudflared-dl 2>/dev/null || systemd-run --quiet --collect --unit=pf-cloudflared-dl sh -c "$DL" >/dev/null 2>&1 || true
+elif ! pgrep -f "cloudflared.part" >/dev/null 2>&1; then
+  setsid sh -c "$DL" >/dev/null 2>&1 < /dev/null &
 fi
-command -v cloudflared"#;
+for i in $(seq 1 45); do command -v cloudflared && exit 0; sleep 2; done
+echo "still downloading the tunnel program: $(du -m $P 2>/dev/null | cut -f1) of ~40 MB; try again in a minute"
+exit 4"#;
 
 /// A temporary public address (Cloudflare quick tunnel) to the links server.
 async fn ensure_tunnel(st: &AppState, s: &mut Store) -> Result<String, String> {
