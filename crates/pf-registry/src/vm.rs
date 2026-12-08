@@ -138,7 +138,7 @@ pub const VM_UP: &str = r#"
 set -e
 export DEBIAN_FRONTEND=noninteractive
 B=/var/lib/pf-vm; D=$B/$NAME; mkdir -p $B/images $D; chmod 700 $D
-apt_i() { apt-get -o DPkg::Lock::Timeout=180 install -y -qq "$@" >/dev/null 2>&1 || { apt-get update -qq >/dev/null 2>&1; apt-get -o DPkg::Lock::Timeout=180 install -y -qq "$@" >/dev/null; }; }
+apt_i() { apt-get -o DPkg::Lock::Timeout=180 install -y -qq "$@" >/dev/null 2>&1 || { apt-get update -qq >/dev/null 2>&1; apt-get -o DPkg::Lock::Timeout=180 install -y -qq "$@" >/dev/null 2>&1; } || { echo "NOPKG $*"; exit 7; }; }
 command -v qemu-system-x86_64 >/dev/null || apt_i qemu-system-x86 qemu-utils
 command -v cloud-localds >/dev/null || apt_i cloud-image-utils
 command -v websockify >/dev/null && [ -d /usr/share/novnc ] || apt_i novnc websockify
@@ -300,7 +300,18 @@ async fn run(st: &AppState, vm: &Vm, script: &str, extra: &str) -> Result<String
     let node = (!vm.node.is_empty()).then_some(vm.node.as_str());
     let (code, out) = brain_exec(st, node, &format!("export {} {extra}\n{script}", env(vm)), None).await;
     if code != 0 {
-        let why = out.lines().find_map(|l| l.strip_prefix("NOMEM ")).map(String::from).unwrap_or_else(|| brain::tail(&out, 900));
+        let why = out
+            .lines()
+            .find_map(|l| l.strip_prefix("NOMEM ").map(String::from))
+            .or_else(|| {
+                out.lines().find_map(|l| l.strip_prefix("NOPKG ")).map(|p| {
+                    format!(
+                        "could not install {p} (no internet, or the download took too long on a slow line). Try again: /vm start {n} — the download goes on where it stopped / не удалось поставить {p} (нет интернета или медленная линия): /vm start {n} докачает",
+                        n = vm.name
+                    )
+                })
+            })
+            .unwrap_or_else(|| if out.trim().is_empty() { format!("no output (a time limit? try again: /vm start {})", vm.name) } else { brain::tail(&out, 900) });
         return Err(AppError(StatusCode::BAD_GATEWAY, format!("the machine did not start (exit {code}): {why}")));
     }
     Ok(out)

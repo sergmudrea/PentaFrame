@@ -68,11 +68,12 @@ pub(crate) struct EndpointReq {
 pub(crate) async fn set_remote_endpoint(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<EndpointReq>) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
     let e = r.endpoint.trim();
-    if !remote::valid_endpoint(e) {
+    // Empty: the address is forgotten (a wrong one can be taken back).
+    if !e.is_empty() && !remote::valid_endpoint(e) {
         return Err(err(StatusCode::BAD_REQUEST, "address like home.example.org:51830 or 203.0.113.7:51830"));
     }
     let mut s = st.settings.read().unwrap().clone();
-    s.remote_endpoint = Some(e.to_string());
+    s.remote_endpoint = (!e.is_empty()).then(|| e.to_string());
     st.save_settings(s)?;
     Ok(StatusCode::NO_CONTENT)
 }
