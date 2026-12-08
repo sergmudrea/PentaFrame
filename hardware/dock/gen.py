@@ -34,7 +34,7 @@ def svg(w, h, body):
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">{CSS}{DEFS}<rect width="{w}" height="{h}" fill="#fff"/>{body}</svg>'
 def frame(w, h, title, sheet):
     return (r(10, 10, w-20, h-20, "l") + r(w-330, h-62, 320, 52, "l") +
-            t(w-320, h-40, "PENTAFRAME · док-станция PF", "h2") + t(w-320, h-20, f"{title} · лист {sheet}/3 · мм", "s"))
+            t(w-320, h-40, "PENTAFRAME · док-станция PF", "h2") + t(w-320, h-20, f"{title} · лист {sheet}/5 · мм", "s"))
 
 # ---------------- Sheet 1: PF-9 front + side section ----------------
 U = 44.45
