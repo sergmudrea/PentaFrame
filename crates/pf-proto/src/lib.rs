@@ -105,9 +105,15 @@ pub struct Gateway {
     /// "10.79.N.0/29": the computer takes .1, the device gets .2 (DHCP or PPP).
     #[serde(default)]
     pub subnet: String,
-    /// The device may reach the internet too (off: only the farm's own networks).
+    /// The device may reach the internet too.
     #[serde(default)]
     pub internet: bool,
+    /// The device may reach the farm's own networks (off: only `allow`, the farm's micro-agent port).
+    #[serde(default)]
+    pub farm: bool,
+    /// Isolated devices reach only these "ip:port" (the farm's control computers).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allow: Vec<String>,
     /// Serial baud rate or CAN bitrate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speed: Option<u32>,

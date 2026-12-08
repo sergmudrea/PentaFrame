@@ -301,6 +301,39 @@ $MA --once --run relay='echo switched $PF_ON' --read temperature='echo 21.5' >> 
 $MA --once >> "$W/micro.log" 2>&1 && fail "a removed device's key must stop working"
 grep -q "401" "$W/micro.log" || fail "the removed device hears 401: $(tail -2 $W/micro.log)"
 pass "micro-agent: joins once with a code, passport and readings shown, the farm picks it by place and capability, its key ends on removal"
+# Any device with a browser: the browser agent page.
+curl -s $R/m > "$W/m.html"; grep -q "XMLHttpRequest" "$W/m.html" && grep -q "/api/v1/micro/hello" "$W/m.html" || fail "the browser agent page is served"
+if python3 -c "import playwright" 2>/dev/null; then
+  python3 lab/e2e/browser-agent.py $R "$T" > "$W/ba.log" 2>&1 || fail "the browser agent in Chromium: $(tail -5 $W/ba.log)"
+  pass "browser agent in a real browser: joins, shows a text, computes in a Worker"
+fi
+# OT only with the owner's consent.
+[ "$(code -X POST -d '{"cap":"modbus"}' $R/api/v1/micro/tasks)" = 409 ] && grep -q "consent" "$W/out" || fail "no OT task without consent: $(cat $W/out)"
+[ "$(code -X POST -d '{"allow":true,"confirm":"please"}' $R/api/v1/ot)" = 412 ] || fail "OT consent needs the exact phrase"
+[ "$(code -X POST -d '{"text":"/ot"}' $R/api/v1/console)" = 200 ] && grep -q "OT" "$W/out" || fail "/ot explains: $(cat $W/out)"
+[ "$(code -X POST -d '{"allow":true,"confirm":"РАЗРЕШАЮ OT"}' $R/api/v1/ot)" = 204 ] || fail "OT consent: $(cat $W/out)"
+[ "$(code $R/api/v1/ot)" = 200 ] && grep -q '"allowed":true' "$W/out" && grep -q '"by":"owner"' "$W/out" || fail "consent recorded with who: $(cat $W/out)"
+[ "$(code -X POST -d '{"cap":"modbus"}' $R/api/v1/micro/tasks)" = 409 ] && grep -q "no device can do" "$W/out" || fail "with consent only the device is missing: $(cat $W/out)"
+[ "$(code -X POST -d '{"allow":false}' $R/api/v1/ot)" = 204 ] && [ "$(code $R/api/v1/ot)" = 200 ] && grep -q '"allowed":false' "$W/out" || fail "consent taken back"
+# The small devices' own network: never the farm computers' network; from it only the micro-agent calls.
+NIP=$(curl -s -H "$A" $R/api/v1/nodes | python3 -c "import sys,json; print(next((n.get('last_ip') or '' for n in json.load(sys.stdin) if (n.get('last_ip') or '').count('.')==3), ''))")
+if [ -n "$NIP" ]; then
+  [ "$(code -X PUT -d "{\"networks\":[\"${NIP%.*}.0/24\"]}" $R/api/v1/micro/networks)" = 409 ] || fail "the farm computers' own network ($NIP) cannot become the small devices' one: $(cat $W/out)"
+fi
+[ "$(code -X PUT -d '{"networks":["10.0.0.0/8"]}' $R/api/v1/micro/networks)" = 400 ] || fail "too wide a network is refused"
+[ "$(code -X PUT -d '{"networks":["192.168.50.0/24"]}' $R/api/v1/micro/networks)" = 204 ] || fail "an IoT network: $(cat $W/out)"
+if sudo -n ip addr add 10.79.250.1/32 dev lo 2>/dev/null; then
+  IOT="--interface 10.79.250.1"
+  [ "$(curl -s -o /dev/null -w '%{http_code}' $IOT -H "$A" $R/api/v1/nodes)" = 403 ] || fail "from the small devices' network the API is closed, even with the admin key"
+  [ "$(curl -s -o /dev/null -w '%{http_code}' $IOT $R/)" = 403 ] || fail "and the panel"
+  [ "$(curl -s -o /dev/null -w '%{http_code}' $IOT -H "$J" -d '{}' $R/api/v1/micro/poll)" = 401 ] || fail "but the micro-agent poll answers"
+  [ "$(curl -s -o /dev/null -w '%{http_code}' $IOT $R/m)" = 200 ] || fail "and the browser agent page"
+  sudo -n ip addr del 10.79.250.1/32 dev lo
+  pass "isolated network: from 10.79.x only the micro-agent calls"
+else
+  echo "SKIP  isolated network from 10.79.x (no sudo here)"
+fi
+pass "OT only after a typed consent (who and when kept, taken back); the small devices' network is checked; the browser agent page"
 if command -v mosquitto >/dev/null && command -v mosquitto_pub >/dev/null && python3 -c "import paho.mqtt" 2>/dev/null; then
   mosquitto -p 18830 > "$W/mqtt.log" 2>&1 &
   sleep 1
@@ -663,6 +696,7 @@ python3 -c "import json; d=json.load(open('$W/out')); e=d['entries']; assert e[0
 case "$(code "$R/api/v1/shares/browse?path=files/../..")" in 400|404) ;; *) false;; esac || fail "the picker stays inside the farm's data"
 [ "$(code "$R/api/v1/shares/browse?path=/etc")" = 400 ] || fail "nor a full path elsewhere"
 case "$(m -H "$OA" "$R/api/v1/shares/browse")" in 401|403) ;; *) fail "operators do not browse";; esac
+case "$(m -H "$OA" $R/api/v1/ot)" in 401|403) ;; *) fail "operators do not see or change OT consent";; esac
 pass "share file picker: starting places, a folder with sizes, never outside the farm's data"
 code -X POST -d '{"text":"/share","lang":"en"}' $R/api/v1/console >/dev/null; grep -q 'one-time download link' "$W/out" || fail "/share explains itself"
 code -X POST -d '{"text":"/share files/doc.txt 5","lang":"en"}' $R/api/v1/console >/dev/null; grep -q '/s/' "$W/out" || fail "/share in the console: $(cat $W/out)"

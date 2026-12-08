@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PENTAFRAME · устройство</title>
+<style>
+  body { font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; background: #12161a; color: #e8ecef; }
+  main { max-width: 520px; margin: 0 auto; padding: 20px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p { color: #aab4bc; line-height: 1.45; }
+  label { display: block; margin: 12px 0 4px; color: #cfd6db; }
+  input { width: 100%; box-sizing: border-box; padding: 10px; font-size: 16px; border-radius: 8px; border: 1px solid #39434b; background: #1b2126; color: #e8ecef; }
+  button { margin-top: 14px; padding: 10px 16px; font-size: 16px; border-radius: 8px; border: 0; background: #3b82c4; color: #fff; }
+  #board { font-size: 34px; line-height: 1.2; margin: 18px 0; word-wrap: break-word; }
+  .sub { font-size: 13px; color: #8d989f; }
+  .ok { color: #6cc28a; } .bad { color: #e27d6f; }
+</style>
+</head>
+<body>
+<main>
+  <h1>PENTAFRAME</h1>
+  <div id="join" style="display:none">
+    <p id="joinText">Любое устройство с браузером работает на ферму: старый телефон, планшет, ТВ-приставка, КПК. Возьмите код в панели фермы (Устройства → Микро-устройства → Код подключения) или командой /micro code.</p>
+    <label id="codeL" for="code">Код подключения</label><input id="code" autocomplete="off" autocapitalize="characters">
+    <label id="nameL" for="name">Имя устройства</label><input id="name" autocomplete="off" placeholder="old-phone">
+    <label id="placeL" for="place">Где стоит (необязательно)</label><input id="place" autocomplete="off" placeholder="kitchen">
+    <button id="go">Подключить</button>
+    <p id="err" class="bad"></p>
+  </div>
+  <div id="run" style="display:none">
+    <p><span id="state" class="ok">● на связи</span> <span class="sub" id="who"></span></p>
+    <div id="board"></div>
+    <p class="sub" id="caps"></p>
+    <p class="sub" id="last"></p>
+  </div>
+</main>
+<script>
+/* Written in old JavaScript on purpose (no arrow functions, no fetch): old phones and TV boxes run it too. */
+var EN = !/^ru/i.test(navigator.language || navigator.userLanguage || "ru");
+var T = {
+  joinText: "Any device with a browser works for the farm: an old phone, a tablet, a TV box, a PDA. Take a code in the farm's panel (Devices → Micro devices → Join code) or with /micro code.",
+  codeL: "Join code", nameL: "Device name", placeL: "Where it stands (optional)", go: "Join"
+};
+if (EN) { for (var k in T) { var el = document.getElementById(k); if (el) el.textContent = T[k]; } document.documentElement.lang = "en"; }
+function tr(ru, en) { return EN ? en : ru; }
+function $(id) { return document.getElementById(id); }
+function store(k, v) { try { if (v === undefined) return window.localStorage.getItem(k); if (v === null) window.localStorage.removeItem(k); else window.localStorage.setItem(k, v); } catch (e) { return null; } }
+function req(path, body, token, done) {
+  var x = new XMLHttpRequest();
+  x.open("POST", path, true);
+  x.setRequestHeader("content-type", "application/json");
+  if (token) x.setRequestHeader("authorization", "Bearer " + token);
+  x.onreadystatechange = function () {
+    if (x.readyState !== 4) return;
+    var j = null; try { j = JSON.parse(x.responseText); } catch (e) {}
+    done(x.status, j, x.responseText);
+  };
+  x.send(JSON.stringify(body));
+}
+var caps = ["display", "beep"];
+if (window.speechSynthesis) caps.push("say");
+if (navigator.vibrate) caps.push("vibrate");
+caps.push("compute.js");
+function passport() {
+  var tags = (store("pf-place") || "").split(",").filter(function (s) { return s; });
+  return { caps: caps, board: "browser", tags: tags, every_secs: 5 };
+}
+function beep(ms) {
+  try {
+    var C = window.AudioContext || window.webkitAudioContext; var c = new C(); var o = c.createOscillator();
+    o.connect(c.destination); o.frequency.value = 880; o.start(); setTimeout(function () { o.stop(); c.close && c.close(); }, Math.min(ms || 300, 5000));
+    return "beeped";
+  } catch (e) { return "no sound: " + e; }
+}
+/* compute.js: {fn: "function (x) { ... }", input: ...} — a small function the farm sends; it runs in a Worker when there is one. */
+function compute(a, done) {
+  if (!a || typeof a.fn !== "string") { done(false, "compute.js needs {fn, input}"); return; }
+  var src = "var f = (" + a.fn + "); onmessage = function (m) { try { postMessage({ ok: true, out: f(m.data) }); } catch (e) { postMessage({ ok: false, out: String(e) }); } };";
+  if (window.Worker && window.Blob && window.URL) {
+    try {
+      var w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+      var t = setTimeout(function () { w.terminate(); done(false, "took longer than 60 s"); }, 60000);
+      w.onmessage = function (m) { clearTimeout(t); w.terminate(); done(m.data.ok, JSON.stringify(m.data.out)); };
+      w.postMessage(a.input);
+      return;
+    } catch (e) {}
+  }
+  try { var f = eval("(" + a.fn + ")"); done(true, JSON.stringify(f(a.input))); } catch (e) { done(false, String(e)); }
+}
+var results = [];
+function handle(task, next) {
+  var a = task.args || {}; var finish = function (ok, out) { results.push({ id: task.id, ok: ok, output: String(out).slice(0, 3900) }); $("last").textContent = tr("Задача ", "Task ") + task.cap + ": " + (ok ? "✓" : "✗"); next(); };
+  if (task.cap === "display") { $("board").textContent = a.text || ""; finish(true, "shown"); }
+  else if (task.cap === "say" && window.speechSynthesis) { var u = new SpeechSynthesisUtterance(a.text || ""); if (a.lang) u.lang = a.lang; window.speechSynthesis.speak(u); finish(true, "spoken"); }
+  else if (task.cap === "beep") { finish(true, beep(a.ms)); }
+  else if (task.cap === "vibrate" && navigator.vibrate) { navigator.vibrate(a.ms || 300); finish(true, "vibrated"); }
+  else if (task.cap === "compute.js") { compute(a, finish); }
+  else finish(false, "this device cannot do " + task.cap);
+}
+function loop() {
+  var token = store("pf-token");
+  req("/api/v1/micro/poll", { readings: readings(), results: results, passport: passport() }, token, function (s, j) {
+    if (s === 401) { store("pf-token", null); show(); return; }
+    if (s !== 200 || !j) { $("state").className = "bad"; $("state").textContent = tr("● нет связи с фермой", "● no link to the farm"); setTimeout(loop, 10000); return; }
+    results = []; $("state").className = "ok"; $("state").textContent = tr("● на связи", "● online");
+    var tasks = j.tasks || [], i = 0;
+    var next = function () { if (i < tasks.length) handle(tasks[i++], next); else setTimeout(loop, results.length ? 500 : (j.every_secs || 5) * 1000); };
+    next();
+  });
+}
+function readings() {
+  var r = {};
+  if (navigator.hardwareConcurrency) r.cpu_threads = navigator.hardwareConcurrency;
+  if (navigator.deviceMemory) r.memory_gb = navigator.deviceMemory;
+  return r;
+}
+function show() {
+  var token = store("pf-token");
+  $("join").style.display = token ? "none" : "block";
+  $("run").style.display = token ? "block" : "none";
+  if (token) { $("who").textContent = store("pf-name") || ""; $("caps").textContent = tr("Умею: ", "Can do: ") + caps.join(", "); loop(); }
+}
+$("go").onclick = function () {
+  var name = $("name").value.replace(/^\s+|\s+$/g, "").toLowerCase(), place = $("place").value.replace(/^\s+|\s+$/g, "").toLowerCase();
+  store("pf-place", place);
+  req("/api/v1/micro/hello", { code: $("code").value.replace(/\s/g, ""), name: name, passport: passport() }, null, function (s, j, text) {
+    if (s === 200 && j && j.token) { store("pf-token", j.token); store("pf-name", name); show(); }
+    else $("err").textContent = (j && j.error) || text || ("HTTP " + s);
+  });
+};
+show();
+</script>
+</body>
+</html>

@@ -874,7 +874,7 @@ pub(crate) async fn discovery_loop(st: Shared) {
                 k.hostname = if host.is_empty() { k.hostname } else { host };
                 k
             } else {
-                let ports = discovery::open_ports(&ip).await;
+                let ports = discovery::open_ports(&ip, crate::weak::ot_allowed(&st)).await;
                 let hint = {
                     let w = discovery::fetch_hint(&st.web, &ip, &ports).await;
                     match &on {

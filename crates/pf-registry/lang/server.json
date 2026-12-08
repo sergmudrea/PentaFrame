@@ -1010,43 +1010,23 @@
   "where": "links.rs"
  },
  {
-  "en": ", with internet",
-  "ru": ", с интернетом",
-  "where": "links.rs"
- },
- {
-  "en": ", farm only",
-  "ru": ", только ферма",
-  "where": "links.rs"
- },
- {
   "en": "on",
   "ru": "включено",
   "where": "links.rs"
  },
  {
-  "en": "Make it a gateway: /link @computer usb0 on [internet] · serial: speed 115200 · can: speed 500000 · jtag: target stm32f1x · stop: off",
-  "ru": "Сделать шлюзом: /link @компьютер usb0 on [internet] · serial: speed 115200 · can: speed 500000 · jtag: target stm32f1x · выключить: off",
+  "en": "Make it a gateway: /link @computer usb0 on [farm|internet] · serial: speed 115200 · can: speed 500000 · jtag: target stm32f1x · stop: off",
+  "ru": "Сделать шлюзом: /link @компьютер usb0 on [farm|internet] · serial: speed 115200 · can: speed 500000 · jtag: target stm32f1x · выключить: off",
   "where": "links.rs"
  },
  {
-  "en": "Usage: /link @computer LINK on|off [internet] [speed N] [target CHIP]",
-  "ru": "Как: /link @компьютер КАНАЛ on|off [internet] [speed N] [target ЧИП]",
+  "en": "Usage: /link @computer LINK on|off [farm|internet] [speed N] [target CHIP]",
+  "ru": "Как: /link @компьютер КАНАЛ on|off [farm|internet] [speed N] [target ЧИП]",
   "where": "links.rs"
  },
  {
   "en": "on or off",
   "ru": "on или off",
-  "where": "links.rs"
- },
- {
-  "en": "Internet allowed.",
-  "ru": "Интернет разрешён.",
-  "where": "links.rs"
- },
- {
-  "en": "Farm networks only (internet: add internet).",
-  "ru": "Только сети фермы (интернет: добавьте internet).",
   "where": "links.rs"
  },
  {
@@ -1105,6 +1085,11 @@
   "where": "links.rs"
  },
  {
+  "en": "a CAN bus is industrial or vehicle equipment: allowed only after the owner's consent (/ot)",
+  "ru": "",
+  "where": "links.rs"
+ },
+ {
   "en": "a card inside the computer needs no gateway",
   "ru": "",
   "where": "links.rs"
@@ -1116,6 +1101,11 @@
  },
  {
   "en": "JTAG needs the target chip as OpenOCD names it: stm32f1x, stm32f4x, rp2040, esp32, nrf52…",
+  "ru": "",
+  "where": "links.rs"
+ },
+ {
+  "en": "scope: isolated, farm or internet",
   "ru": "",
   "where": "links.rs"
  },
@@ -1516,6 +1506,11 @@
  },
  {
   "en": "bad capability",
+  "ru": "",
+  "where": "micro.rs"
+ },
+ {
+  "en": "\"{1}\" touches industrial equipment: allowed only after the owner's consent (/ot)",
   "ru": "",
   "where": "micro.rs"
  },
@@ -4453,5 +4448,30 @@
   "en": "the vmess link's id looks wrong",
   "ru": "",
   "where": "vpn.rs"
+ },
+ {
+  "en": "🏭 OT allowed ({1}, {2}). The farm may knock on PLC and industrial ports and give tasks to OT devices. Take it back: /ot off",
+  "ru": "🏭 OT разрешено ({1} , {2}). Ферма может опрашивать ПЛК и промышленные порты и давать задачи OT-устройствам. Забрать согласие: /ot off",
+  "where": "weak.rs"
+ },
+ {
+  "en": "🏭 OT not allowed: the farm does not touch industrial equipment (Modbus, S7, EtherNet/IP, OPC UA, BACnet, DNP3, IEC 104 ports; CAN buses; tasks for OT capabilities). Allow it only for your own equipment and if you understand the risk: /ot allow ALLOW OT",
+  "ru": "🏭 OT не разрешено: ферма не трогает промышленное оборудование (порты Modbus, S7, EtherNet/IP, OPC UA, BACnet, DNP3, IEC 104; шины CAN; задачи OT-возможностям). Разрешить — только если это ваше оборудование и вы понимаете риск: /ot allow РАЗРЕШАЮ OT",
+  "where": "weak.rs"
+ },
+ {
+  "en": "❌ Type the whole phrase: /ot allow ALLOW OT",
+  "ru": "❌ Впишите фразу целиком: /ot allow РАЗРЕШАЮ OT",
+  "where": "weak.rs"
+ },
+ {
+  "en": "this address is in the isolated network for small devices: only the micro-agent calls are open here",
+  "ru": "",
+  "where": "weak.rs"
+ },
+ {
+  "en": "at most 16 networks",
+  "ru": "",
+  "where": "weak.rs"
  }
 ]

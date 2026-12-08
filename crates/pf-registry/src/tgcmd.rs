@@ -719,6 +719,7 @@ Progress: /jobs · everything together: /result name",
         "version" | "v" => plain(version_text(st, ru).await),
         "backup" | "backups" => plain(backup_text(st, &args, ru).await),
         "micro" => plain(crate::micro::command(st, &args, ru).await),
+        "ot" => plain(crate::weak::ot_command(st, &args, ru, &format!("telegram:{chat}"))),
         "links" | "link" => plain(crate::links::command(st, cmd.as_str(), &args, ru)),
         "gpu" | "gpus" => {
             match args.as_slice() {
@@ -2504,6 +2505,7 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
+    "ot",
     "links",
     "link",
     "micro",

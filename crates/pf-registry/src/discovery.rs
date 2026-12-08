@@ -355,9 +355,10 @@ pub async fn onvif_probe() -> HashMap<String, String> {
 }
 
 /// TCP connect to every known port, at most 0.8 s each, all at once.
-pub async fn open_ports(ip: &str) -> Vec<u16> {
+pub async fn open_ports(ip: &str, ot: bool) -> Vec<u16> {
     let Ok(addr) = ip.parse::<Ipv4Addr>() else { return vec![] };
-    let tries = PORTS.iter().map(|(p, _)| async move {
+    // Industrial ports only with the owner's consent (weak::OT_PORTS): a PLC is not knocked on otherwise.
+    let tries = PORTS.iter().filter(|(p, _)| ot || !crate::weak::OT_PORTS.contains(p)).map(|(p, _)| async move {
         let ok = tokio::time::timeout(Duration::from_millis(800), tokio::net::TcpStream::connect((addr, *p))).await;
         matches!(ok, Ok(Ok(_))).then_some(*p)
     });

@@ -11,6 +11,28 @@ what it can do, instead of a role:
 The farm then picks the device for each task by that passport. `/micro do relay kitchen {"on":true}`
 goes to whichever device has a relay in the kitchen and is online, the least busy one first.
 
+## Which devices can join
+
+Anything with a processor and about 64 MB of memory or more, plus microcontrollers through MicroPython.
+
+| Device | How it joins |
+|---|---|
+| Any phone, tablet, TV box or old laptop with a browser | open `https://FARM:7700/m` and enter a join code: the **browser agent** (display, speech, beep, vibration, small JavaScript computations). It is written in old JavaScript, so old Android and iOS browsers run it too. |
+| Android phone or TV box, more control | Termux + `micro_agent.py` (any command as a capability, readings from `termux-api`) |
+| Router with OpenWrt (64 MB+) | `opkg install python3` + `micro_agent.py` |
+| Raspberry Pi Zero, any small Linux board | `micro_agent.py` |
+| ESP32, ESP8266, Raspberry Pi Pico W | MicroPython: `esp32/main.py` + `esp32/config.py` |
+| Smart plugs and sensors on MQTT (Tasmota, ESPHome, Zigbee2MQTT) | `micro_agent.py --mqtt` next to the broker |
+| A device with no network of its own (an old PDA, a board on UART, an FPGA board) | a link to a farm computer: USB as a network card, a serial line with PPP, JTAG/SWD (`/links`); the computer becomes its gateway |
+| FPGA or accelerator cards inside a computer | seen on that computer as a PCIe link (`/links`) |
+
+## Kept apart
+
+- **Their own network.** From the small devices' networks only the micro-agent calls are open: join, poll, the browser agent page and the farm's CA. The panel, the API, the console and the apps are closed to them, whatever key they send. The farm's gateway networks (10.79.0.0/16) are always treated this way. Add the network where your plugs and sensors live (a separate VLAN or the router's guest Wi-Fi) in Devices → Small devices, or with `PUT /api/v1/micro/networks`. A network that holds a farm computer is refused.
+- **Gateways are isolated by default.** A device behind a farm computer's gateway reaches only the farm's micro-agent port. The farm's networks (`farm`) and the internet (`internet`) are a choice per link.
+- **Limited rights.** A device has its own key, which only polls for its own tasks. Tasks are given by admins only.
+- **Industrial equipment (OT) only with consent.** Without the owner's typed consent (`/ot allow РАЗРЕШАЮ OT` or `ALLOW OT`), the farm does not knock on Modbus, S7, EtherNet/IP, OPC UA, BACnet, DNP3 or IEC 104 ports. It also does not bring up a CAN bus, and gives no task to an OT capability (`modbus`, `s7`, `opcua`, `plc`, `can`…). The consent is kept with who gave it and when, and `/ot off` takes it back.
+
 ## Join a device
 
 1. In the panel, open Devices → Micro devices and press **Join code**, or send `/micro code`. The

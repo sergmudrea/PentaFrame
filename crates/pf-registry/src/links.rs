@@ -64,7 +64,34 @@ fn free_subnet(taken: &[GatewayWant]) -> Option<String> {
 
 /// What this computer is asked to be the gateway of (the heartbeat reply).
 pub fn for_node(st: &AppState, node_id: &str) -> Vec<Gateway> {
-    st.settings.read().unwrap().gateways.iter().filter(|g| g.node_id == node_id).map(|g| g.gw.clone()).collect()
+    // Isolated devices reach the farm's control computers on its port, nothing else.
+    let port = st.cfg.port();
+    let allow: Vec<String> = st
+        .db
+        .lock()
+        .unwrap()
+        .list()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|n| n.control_actual && n.status != pf_proto::NodeStatus::Retired)
+        .filter_map(|n| n.last_ip.or(n.address))
+        .filter(|ip| ip.parse::<std::net::Ipv4Addr>().is_ok())
+        .map(|ip| format!("{ip}:{port}"))
+        .collect();
+    st.settings
+        .read()
+        .unwrap()
+        .gateways
+        .iter()
+        .filter(|g| g.node_id == node_id)
+        .map(|g| {
+            let mut gw = g.gw.clone();
+            if !gw.farm && !gw.internet && !gw.subnet.is_empty() {
+                gw.allow = allow.clone();
+            }
+            gw
+        })
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -73,6 +100,10 @@ pub struct SetReq {
     pub node: String,
     pub id: String,
     pub on: bool,
+    /// "isolated" (default: only the farm's micro-agent port), "farm" (the farm's networks) or "internet".
+    #[serde(default)]
+    pub scope: String,
+    /// Older clients: internet = true is scope "internet".
     #[serde(default)]
     pub internet: bool,
     #[serde(default)]
@@ -108,6 +139,9 @@ pub fn set(st: &AppState, r: SetReq) -> Result<Option<Gateway>, String> {
         return Ok(None);
     }
     let link: Link = node.passport.links.iter().find(|l| l.id == r.id).cloned().ok_or_else(|| format!("{} has no link {} (see /links)", node.name, r.id))?;
+    if link.kind == "can" && !crate::weak::ot_allowed(st) {
+        return Err("a CAN bus is industrial or vehicle equipment: allowed only after the owner's consent (/ot)".into());
+    }
     if link.kind == "pcie" {
         return Err("a card inside the computer needs no gateway".into());
     }
@@ -135,11 +169,24 @@ pub fn set(st: &AppState, r: SetReq) -> Result<Option<Gateway>, String> {
         _ if needs_subnet(&link.kind) => free_subnet(&s.gateways).ok_or("no free gateway network left")?,
         _ => String::new(),
     };
+    let scope = if r.internet {
+        "internet"
+    } else if r.scope.is_empty() {
+        "isolated"
+    } else {
+        r.scope.as_str()
+    };
+    if !["isolated", "farm", "internet"].contains(&scope) {
+        return Err("scope: isolated, farm or internet".into());
+    }
+    let net = needs_subnet(&link.kind);
     let gw = Gateway {
         kind: link.kind.clone(),
         id: link.id.clone(),
         subnet,
-        internet: r.internet && needs_subnet(&link.kind),
+        internet: net && scope == "internet",
+        farm: net && scope != "isolated",
+        allow: vec![],
         speed,
         target: if link.kind == "jtag" { target } else { String::new() },
     };
@@ -222,7 +269,7 @@ fn kind_ru(k: &str) -> &'static str {
     }
 }
 
-/// "/links" and "/link @pc ID on|off [internet] [speed N] [target CHIP]".
+/// "/links" and "/link @pc ID on|off [farm|internet] [speed N] [target CHIP]".
 pub fn command(st: &AppState, cmd: &str, args: &[&str], ru: bool) -> String {
     if cmd == "links" || args.is_empty() {
         let v = views(st, ru);
@@ -242,16 +289,13 @@ pub fn command(st: &AppState, cmd: &str, args: &[&str], ru: bool) -> String {
                         " → {} {}{}",
                         if ru { "шлюз" } else { "gateway" },
                         g.subnet,
-                        if g.internet {
-                            if ru {
-                                ", с интернетом"
-                            } else {
-                                ", with internet"
-                            }
-                        } else if ru {
-                            ", только ферма"
-                        } else {
-                            ", farm only"
+                        match (g.internet, g.farm, ru) {
+                            (true, _, true) => ", с интернетом",
+                            (true, _, false) => ", with internet",
+                            (false, true, true) => ", сети фермы",
+                            (false, true, false) => ", farm networks",
+                            (false, false, true) => ", изолировано",
+                            (false, false, false) => ", isolated",
                         }
                     ),
                     Some(g) if g.kind == "jtag" => format!(" → OpenOCD {}:3333 ({})", n.address, g.target),
@@ -262,18 +306,18 @@ pub fn command(st: &AppState, cmd: &str, args: &[&str], ru: bool) -> String {
             }
         }
         out.push_str(if ru {
-            "Сделать шлюзом: /link @компьютер usb0 on [internet] · serial: speed 115200 · can: speed 500000 · jtag: target stm32f1x · выключить: off"
+            "Сделать шлюзом: /link @компьютер usb0 on [farm|internet] · serial: speed 115200 · can: speed 500000 · jtag: target stm32f1x · выключить: off"
         } else {
-            "Make it a gateway: /link @computer usb0 on [internet] · serial: speed 115200 · can: speed 500000 · jtag: target stm32f1x · stop: off"
+            "Make it a gateway: /link @computer usb0 on [farm|internet] · serial: speed 115200 · can: speed 500000 · jtag: target stm32f1x · stop: off"
         });
         return out;
     }
     let mut w = args.iter().map(|s| s.trim_start_matches('@'));
     let (Some(node), Some(id), Some(onoff)) = (w.next(), w.next(), w.next()) else {
         return if ru {
-            "Как: /link @компьютер КАНАЛ on|off [internet] [speed N] [target ЧИП]".into()
+            "Как: /link @компьютер КАНАЛ on|off [farm|internet] [speed N] [target ЧИП]".into()
         } else {
-            "Usage: /link @computer LINK on|off [internet] [speed N] [target CHIP]".into()
+            "Usage: /link @computer LINK on|off [farm|internet] [speed N] [target CHIP]".into()
         };
     };
     let rest: Vec<&str> = w.collect();
@@ -287,23 +331,27 @@ pub fn command(st: &AppState, cmd: &str, args: &[&str], ru: bool) -> String {
         node: node.to_string(),
         id: id.to_string(),
         on,
-        internet: rest.iter().any(|x| *x == "internet" || *x == "интернет"),
+        scope: if rest.iter().any(|x| *x == "internet" || *x == "интернет") {
+            "internet".into()
+        } else if rest.iter().any(|x| *x == "farm" || *x == "ферма") {
+            "farm".into()
+        } else {
+            "isolated".into()
+        },
+        internet: false,
         speed: after("speed").and_then(|s| s.parse().ok()),
         target: after("target").unwrap_or_default(),
     };
     match set(st, req) {
         Ok(Some(g)) if !g.subnet.is_empty() => {
             let (gw, peer) = (g.subnet.replace(".0/29", ".1"), g.subnet.replace(".0/29", ".2"));
-            let inet = if g.internet {
-                if ru {
-                    "Интернет разрешён."
-                } else {
-                    "Internet allowed."
-                }
-            } else if ru {
-                "Только сети фермы (интернет: добавьте internet)."
-            } else {
-                "Farm networks only (internet: add internet)."
+            let inet = match (g.internet, g.farm, ru) {
+                (true, _, true) => "Интернет разрешён.",
+                (true, _, false) => "Internet allowed.",
+                (false, true, true) => "Только сети фермы (интернет: добавьте internet).",
+                (false, true, false) => "Farm networks only (internet: add internet).",
+                (false, false, true) => "Изолировано: устройству открыт только порт фермы для микро-агента (сети фермы: farm, интернет: internet).",
+                (false, false, false) => "Isolated: the device reaches only the farm's micro-agent port (the farm's networks: farm, the internet: internet).",
             };
             if ru {
                 format!("✅ @{node} — шлюз для {id}: устройство получит {peer}, компьютер {gw}. {inet}")
@@ -337,7 +385,16 @@ mod tests {
     fn subnets_are_handed_out_in_turn() {
         let g = |s: &str| GatewayWant {
             node_id: "n".into(),
-            gw: Gateway { kind: "usb-net".into(), id: "usb0".into(), subnet: s.into(), internet: false, speed: None, target: String::new() },
+            gw: Gateway {
+                kind: "usb-net".into(),
+                id: "usb0".into(),
+                subnet: s.into(),
+                internet: false,
+                farm: false,
+                allow: vec![],
+                speed: None,
+                target: String::new(),
+            },
         };
         assert_eq!(free_subnet(&[]).as_deref(), Some("10.79.1.0/29"));
         assert_eq!(free_subnet(&[g("10.79.1.0/29"), g("10.79.3.0/29")]).as_deref(), Some("10.79.2.0/29"));

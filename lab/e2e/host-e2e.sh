@@ -157,9 +157,12 @@ PF_SYSFS="$S" $B/pf-agent --registry $R --os linux --machine-id gw-1 --extra-mac
 wait_for "any('52:54:00:aa:bb:dd' in [i['mac'] for i in x['passport']['nics']] and len(x['passport'].get('links',[]))==4 for x in n)" "the computer reports its 4 links"
 GW=$(q "print([x for x in n if '52:54:00:aa:bb:dd' in [i['mac'] for i in x['passport']['nics']]][0]['name'])")
 lk() { curl -s -o "$W/lk" -w '%{http_code}' -X POST -H "$A" -H "$J" -d "$1" $R/api/v1/links; }
-[ "$(lk '{"node":"'$GW'","id":"usb0","on":true}')" = 200 ] && grep -q '"subnet":"10.79.1.0/29"' "$W/lk" && grep -q '"internet":false' "$W/lk" || fail "usb0 gateway: $(cat $W/lk)"
+[ "$(lk '{"node":"'$GW'","id":"usb0","on":true}')" = 200 ] && grep -q '"subnet":"10.79.1.0/29"' "$W/lk" && grep -q '"internet":false' "$W/lk" && grep -q '"farm":false' "$W/lk" || fail "usb0 gateway, isolated by default: $(cat $W/lk)"
 [ "$(lk '{"node":"'$GW'","id":"ttyUSB0","on":true,"speed":57600,"internet":true}')" = 200 ] && grep -q '"subnet":"10.79.2.0/29"' "$W/lk" || fail "serial gateway: $(cat $W/lk)"
 [ "$(lk '{"node":"'$GW'","id":"ttyUSB0","on":true,"speed":12345}')" = 400 ] || fail "an odd serial speed is refused"
+[ "$(lk '{"node":"'$GW'","id":"can0","on":true,"speed":250000}')" = 400 ] && grep -q "consent" "$W/lk" || fail "CAN needs the owner's OT consent: $(cat $W/lk)"
+[ "$(curl -s -o "$W/lk" -w '%{http_code}' -X POST -H "$A" -H "$J" -d '{"allow":true,"confirm":"yes"}' $R/api/v1/ot)" = 412 ] || fail "OT consent needs the exact phrase"
+[ "$(curl -s -o "$W/lk" -w '%{http_code}' -X POST -H "$A" -H "$J" -d '{"allow":true,"confirm":"ALLOW OT"}' $R/api/v1/ot)" = 204 ] || fail "OT consent: $(cat $W/lk)"
 [ "$(lk '{"node":"'$GW'","id":"can0","on":true,"speed":250000}')" = 200 ] || fail "CAN: $(cat $W/lk)"
 [ "$(lk '{"node":"'$GW'","id":"1-1.3","on":true}')" = 400 ] || fail "JTAG needs a target chip"
 [ "$(lk '{"node":"'$GW'","id":"1-1.3","on":true,"target":"stm32f1x"}')" = 200 ] || fail "JTAG: $(cat $W/lk)"
@@ -168,11 +171,16 @@ for want in "ip addr replace 10.79.1.1/29 dev usb0" "dnsmasq -k" "pppd /dev/ttyU
   for i in $(seq 1 30); do grep -q "$want" "$W/gw.log" && break; sleep 0.5; done
   grep -q "$want" "$W/gw.log" || fail "the computer should run: $want ($(grep -c 'would run' $W/gw.log) commands so far)"
 done
-NFT=$(find "$W/gw" -name pf_gw.nft | head -1); grep -q "ip saddr 10.79.1.0/29 ip daddr != { 10.0.0.0/8" "$NFT" && ! grep -q "ip saddr 10.79.2.0/29 ip daddr" "$NFT" || fail "usb0 reaches only the farm, the serial device the internet too: $(cat $NFT)"
+NFT=$(find "$W/gw" -name pf_gw.nft | head -1)
+for i in $(seq 1 20); do grep -q "ip saddr 10.79.1.0/29 drop" "$NFT" && break; sleep 0.5; done
+grep -q "ip saddr 10.79.1.0/29 drop" "$NFT" && grep -q "ip saddr 10.79.1.0/29 ip daddr .* tcp dport 7790 accept" "$NFT" && ! grep -q "ip saddr 10.79.2.0/29 drop\|ip saddr 10.79.2.0/29 ip daddr" "$NFT" || fail "usb0 is isolated (the farm's port only), the serial device reaches the internet: $(cat $NFT)"
+[ "$(lk '{"node":"'$GW'","id":"usb0","on":true,"scope":"farm"}')" = 200 ] && grep -q '"farm":true' "$W/lk" || fail "usb0 to the farm's networks: $(cat $W/lk)"
+for i in $(seq 1 20); do grep -q "ip saddr 10.79.1.0/29 ip daddr != { 10.0.0.0/8" "$NFT" && break; sleep 0.5; done
+grep -q "ip saddr 10.79.1.0/29 ip daddr != { 10.0.0.0/8" "$NFT" || fail "usb0 reaches the farm's networks now: $(cat $NFT)"
 [ "$(lk '{"node":"'$GW'","id":"usb0","on":false}')" = 200 ] || fail "usb0 off"
 for i in $(seq 1 30); do grep -q "no longer the gateway of this link link=usb0\|no longer the gateway of this link.*usb0" "$W/gw.log" && break; sleep 0.5; done
 grep -q "no longer the gateway.*usb0" "$W/gw.log" || fail "the computer lets usb0 go"
 curl -s -H "$A" -H "$J" -d '{"text":"/links"}' $R/api/v1/console > "$W/lk"; grep -q "ttyUSB0" "$W/lk" && grep -q "10.79.2.0/29" "$W/lk" || fail "/links shows them: $(cat $W/lk)"
-pass "links found; usb0, serial PPP, CAN and a JTAG probe served; farm-only unless internet is allowed; a gateway taken back"
+pass "links found; usb0 (isolated by default, then the farm), serial PPP with internet, CAN only after OT consent, a JTAG probe; a gateway taken back"
 
 echo "ALL HOST CHECKS PASSED"

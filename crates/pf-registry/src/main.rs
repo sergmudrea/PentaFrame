@@ -56,6 +56,7 @@ mod vault;
 mod vm;
 mod vpn;
 mod watch;
+mod weak;
 
 use anyhow::Context;
 use axum::{
@@ -1572,6 +1573,11 @@ async fn tls_watch(st: Shared) {
 }
 
 /// The farm's CA certificate, for installing on phones and laptops (it is public).
+/// The browser micro-agent: any device with a browser works for the farm.
+async fn micro_page() -> axum::response::Html<&'static str> {
+    axum::response::Html(include_str!("m.html"))
+}
+
 async fn ca_pem(State(st): State<Shared>) -> Result<impl axum::response::IntoResponse, AppError> {
     let pem = std::fs::read_to_string(&st.cfg.tls.ca_cert).map_err(|_| err(StatusCode::NOT_FOUND, "this farm has no CA (TLS is off)"))?;
     Ok((
@@ -1607,6 +1613,7 @@ fn app(state: Shared) -> Router {
     Router::new()
         .route("/", get(panel))
         .route("/me", get(family::me_page))
+        .route("/m", get(micro_page))
         .route("/healthz", get(health))
         .route("/ca.crt", get(ca_pem))
         .route("/ca.cer", get(ca_der))
@@ -1747,6 +1754,8 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/console/live", get(live::api))
         .route("/api/v1/serial", get(serial::api))
         .route("/api/v1/links", get(links::api_list).post(links::api_set))
+        .route("/api/v1/ot", get(weak::api_ot_get).post(weak::api_ot_set))
+        .route("/api/v1/micro/networks", get(weak::api_nets_get).put(weak::api_nets_set))
         .route("/api/v1/micro/hello", post(micro::api_hello))
         .route("/api/v1/micro/poll", post(micro::api_poll))
         .route("/api/v1/micro", get(micro::api_list))
@@ -1773,6 +1782,7 @@ fn app(state: Shared) -> Router {
         .layer(axum::middleware::from_fn_with_state(state.clone(), follow_leader))
         .layer(axum::middleware::from_fn_with_state(state.clone(), forensic::layer))
         .layer(axum::middleware::map_response(version_header))
+        .layer(axum::middleware::from_fn_with_state(state.clone(), weak::guard))
         .with_state(state)
 }
 

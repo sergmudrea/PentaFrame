@@ -663,7 +663,7 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
       </div>
       <div class="block" id="linksBlock">
         <div class="block-head"><h2>Каналы для устройств</h2>
-          <p>Устройство без своей сетевой карты подключается к компьютеру фермы по USB (как сетевая карта), Thunderbolt, Bluetooth, последовательному порту (UART / RS-232 / RS-485, PPP), шине CAN или через отладчик JTAG/SWD — и этот компьютер становится его шлюзом. По умолчанию устройство видит только сети фермы; интернет — отдельной галочкой.</p></div>
+          <p>Устройство без своей сетевой карты подключается к компьютеру фермы по USB (как сетевая карта), Thunderbolt, Bluetooth, последовательному порту (UART / RS-232 / RS-485, PPP), шине CAN или через отладчик JTAG/SWD — и этот компьютер становится его шлюзом. По умолчанию устройство изолировано: ему открыт только порт фермы для микро-агента; сети фермы и интернет — по выбору.</p></div>
         <div id="linksList" class="sub">…</div>
       </div>
       <div class="block" id="microBlock">
@@ -676,6 +676,20 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
           <button>Отдать задачу</button>
         </form>
         <div id="microOut" class="sub mono"></div>
+      </div>
+      <div class="block" id="weakBlock">
+        <div class="block-head"><h2>Слабые устройства и промышленное оборудование</h2>
+          <p>Малые устройства живут в своей сети: из неё открыты только вызовы микро-агента и страница браузерного агента — ни панель, ни API, ни приложения, какой бы ключ ни прислали. Сети шлюзов фермы (10.79.0.0/16) изолированы всегда; добавьте сеть, где у вас умные розетки и датчики (отдельный VLAN или гостевой Wi-Fi роутера).</p></div>
+        <form id="iotForm" class="row" style="gap:6px;justify-content:flex-start;flex-wrap:wrap">
+          <input id="iotNets" placeholder="192.168.50.0/24, 192.168.60.0/24" size="34"> <button>Сохранить сети малых устройств</button>
+        </form>
+        <p class="sub">Браузерный агент: на старом телефоне, планшете или ТВ-приставке откройте <span class="mono" id="mLink">/m</span> и введите код подключения.</p>
+        <h3 style="margin-top:14px">OT: ПЛК и промышленные протоколы</h3>
+        <p class="sub">Без вашего согласия ферма не стучится в порты Modbus, S7, EtherNet/IP, OPC UA, BACnet, DNP3, IEC 104, не поднимает шину CAN и не даёт задачи OT-возможностям. Разрешайте только для своего оборудования, понимая, что запрос к ПЛК может остановить процесс.</p>
+        <div id="otState" class="sub">…</div>
+        <form id="otForm" class="row" style="gap:6px;justify-content:flex-start;flex-wrap:wrap">
+          <input id="otPhrase" placeholder="РАЗРЕШАЮ OT" size="16" autocomplete="off"> <button>Разрешить OT</button> <button type="button" class="ghost" id="otOff">Забрать согласие</button>
+        </form>
       </div>
       <div class="block" id="serialBlock">
         <div class="block-head"><h2>Консоли через USB-serial</h2>
@@ -1250,7 +1264,8 @@ const EN = {
   "Устройство раздаётся — подключите его командой из таблицы": "The device is shared — attach it with the command in the table", "Устройство больше не раздаётся": "The device is no longer shared",
   "Адрес фермы сохранён": "Farm address saved", "Устройство отключено от VPN": "Device disconnected from the VPN", "Письмо отправлено — проверьте почту": "Email sent — check your inbox",
   "Устройство отключено": "Device disconnected", "Приложение убрано из каталога": "App removed from the catalog", "Узел перезагрузится и установит систему заново": "The node reboots and installs again",
-  "Каналы для устройств": "Device links", "Устройство без своей сетевой карты подключается к компьютеру фермы по USB (как сетевая карта), Thunderbolt, Bluetooth, последовательному порту (UART / RS-232 / RS-485, PPP), шине CAN или через отладчик JTAG/SWD — и этот компьютер становится его шлюзом. По умолчанию устройство видит только сети фермы; интернет — отдельной галочкой.": "A device without its own network card connects to a farm computer over USB (as a network card), Thunderbolt, Bluetooth, a serial port (UART / RS-232 / RS-485, PPP), a CAN bus or through a JTAG/SWD probe, and that computer becomes its gateway. By default the device sees only the farm's networks; the internet is a separate tick.", "Каналов нет. Подключите к компьютеру фермы плату по USB, USB-serial или USB-CAN адаптер, отладчик ST-Link / J-Link или Bluetooth-адаптер — они появятся здесь.": "No links. Plug a board over USB, a USB-serial or USB-CAN adapter, an ST-Link / J-Link probe or a Bluetooth adapter into a farm computer and they show here.", "шлюз": "gateway", "с интернетом": "with internet", "только ферма": "farm only", "интернет": "internet", "Сделать шлюзом": "Make it the gateway", "Готово: компьютер настраивает канал (до минуты)": "Done: the computer sets the link up (up to a minute)", "Канал выключен": "Link turned off", "USB как сетевая карта": "USB as a network card", "Bluetooth-адаптер": "Bluetooth adapter", "Последовательный порт": "Serial port", "Шина CAN": "CAN bus", "Отладчик JTAG/SWD": "JTAG/SWD probe", "Карта PCIe / M.2": "PCIe / M.2 card",
+  "Куда устройству можно ходить": "Where the device may go", "изолировано: только ферма-агент": "isolated: the farm's agent port only", "сети фермы": "the farm's networks", "сети фермы и интернет": "the farm's networks and the internet", "изолировано": "isolated", "Устройство без своей сетевой карты подключается к компьютеру фермы по USB (как сетевая карта), Thunderbolt, Bluetooth, последовательному порту (UART / RS-232 / RS-485, PPP), шине CAN или через отладчик JTAG/SWD — и этот компьютер становится его шлюзом. По умолчанию устройство изолировано: ему открыт только порт фермы для микро-агента; сети фермы и интернет — по выбору.": "A device without its own network card connects to a farm computer over USB (as a network card), Thunderbolt, Bluetooth, a serial port (UART / RS-232 / RS-485, PPP), a CAN bus or through a JTAG/SWD probe, and that computer becomes its gateway. By default the device is isolated: it reaches only the farm's micro-agent port; the farm's networks and the internet are a choice.", "Слабые устройства и промышленное оборудование": "Small devices and industrial equipment", "Малые устройства живут в своей сети: из неё открыты только вызовы микро-агента и страница браузерного агента — ни панель, ни API, ни приложения, какой бы ключ ни прислали. Сети шлюзов фермы (10.79.0.0/16) изолированы всегда; добавьте сеть, где у вас умные розетки и датчики (отдельный VLAN или гостевой Wi-Fi роутера).": "Small devices live in their own network: from it only the micro-agent calls and the browser agent page are open, never the panel, the API or the apps, whatever key they send. The farm's gateway networks (10.79.0.0/16) are always isolated; add the network of your smart plugs and sensors (a separate VLAN or the router's guest Wi-Fi).", "Сохранить сети малых устройств": "Save the small devices' networks", "Браузерный агент: на старом телефоне, планшете или ТВ-приставке откройте": "Browser agent: on an old phone, tablet or TV box open", "и введите код подключения.": "and enter a join code.", "OT: ПЛК и промышленные протоколы": "OT: PLCs and industrial protocols", "Без вашего согласия ферма не стучится в порты Modbus, S7, EtherNet/IP, OPC UA, BACnet, DNP3, IEC 104, не поднимает шину CAN и не даёт задачи OT-возможностям. Разрешайте только для своего оборудования, понимая, что запрос к ПЛК может остановить процесс.": "Without your consent the farm does not knock on Modbus, S7, EtherNet/IP, OPC UA, BACnet, DNP3 or IEC 104 ports, does not bring up a CAN bus and gives no task to OT capabilities. Allow it only for your own equipment, knowing that a request to a PLC can stop a process.", "Разрешить OT": "Allow OT", "Забрать согласие": "Take the consent back", "Разрешено: {w}, {d}": "Allowed: {w}, {d}", "Не разрешено: ферма не трогает промышленное оборудование.": "Not allowed: the farm does not touch industrial equipment.", "Сети малых устройств сохранены": "The small devices' networks are saved",
+  "Каналы для устройств": "Device links", "Каналов нет. Подключите к компьютеру фермы плату по USB, USB-serial или USB-CAN адаптер, отладчик ST-Link / J-Link или Bluetooth-адаптер — они появятся здесь.": "No links. Plug a board over USB, a USB-serial or USB-CAN adapter, an ST-Link / J-Link probe or a Bluetooth adapter into a farm computer and they show here.", "шлюз": "gateway", "с интернетом": "with internet", "только ферма": "farm only", "интернет": "internet", "Сделать шлюзом": "Make it the gateway", "Готово: компьютер настраивает канал (до минуты)": "Done: the computer sets the link up (up to a minute)", "Канал выключен": "Link turned off", "USB как сетевая карта": "USB as a network card", "Bluetooth-адаптер": "Bluetooth adapter", "Последовательный порт": "Serial port", "Шина CAN": "CAN bus", "Отладчик JTAG/SWD": "JTAG/SWD probe", "Карта PCIe / M.2": "PCIe / M.2 card",
   "Выбрать…": "Choose…", "↑ Выше": "↑ Up", "Выбрать эту папку": "Choose this folder", "Данные фермы": "The farm's data", "Пусто.": "Empty.", "Файлы ИИ": "AI files", "на компьютере {n}": "on the computer {n}", "Показаны первые 1000.": "The first 1000 are shown.",
   "Микро-устройства": "Micro devices", "ESP32, роутер, Raspberry Pi Zero, старый телефон, умная розетка по MQTT: слишком малы для фермы, но каждое сообщает, что умеет (паспорт), и ферма сама выбирает, кому отдать задачу. Программы для них — в папке agents/micro.": "An ESP32, a router, a Raspberry Pi Zero, an old phone, a smart plug over MQTT: too small for the farm, but each says what it can do (its passport) and the farm picks who gets a task. Their programs are in agents/micro.", "Код подключения": "Join code", "место (kitchen)": "place (kitchen)", "Отдать задачу": "Give a task", "Устройств пока нет. Нажмите «Код подключения» и запустите на устройстве micro_agent.py (Linux) или agents/micro/esp32 (ESP32).": "No devices yet. Press Join code and run micro_agent.py (Linux) or agents/micro/esp32 (ESP32) on the device.", "{c} — на час, один раз": "{c}: for an hour, once", "Отключить {n}? Его ключ перестанет действовать.": "Remove {n}? Its key stops working.", "Аргументы — JSON, например {\"on\":true}": "Arguments are JSON, e.g. {\"on\":true}", "Задача отдана устройству {d}…": "Task given to {d}…",
   "Переустановить {n}": "Reinstall {n}", "Что поставить": "What to install", "Систему фермы заново (компьютер останется в ферме)": "The farm system again (the computer stays in the farm)", "Debian 13 — обычная установка, компьютер уходит из фермы": "Debian 13, a plain install: the computer leaves the farm", "Kali Linux — компьютер уходит из фермы": "Kali Linux: the computer leaves the farm", "netboot.xyz — меню из десятков систем, компьютер уходит из фермы": "netboot.xyz, a menu of dozens of systems: the computer leaves the farm", "⚠️ Весь диск этого компьютера будет стёрт. Вернуть данные будет нельзя.": "⚠️ This computer's whole disk is erased. Its data cannot be brought back.", "Чтобы подтвердить, впишите имя компьютера (": "To confirm, type the computer's name (", "Установщик другой системы задаёт свои вопросы на экране компьютера: нужен человек рядом с ним. Ферма больше не будет им управлять.": "The other system's installer asks its own questions on the computer's screen: someone has to be at it. The farm no longer manages it.", "Стереть диск и переустановить": "Erase the disk and reinstall", "Стереть диск {n} и поставить систему фермы заново?": "Erase the disk of {n} and install the farm system again?", "Компьютер перезагрузится в установщик выбранной системы и уйдёт из фермы": "The computer reboots into the chosen system's installer and leaves the farm", "Стереть диск и поставить по сети систему фермы заново или другую систему": "Erase the disk and install over the network the farm system again, or another system",
@@ -2572,11 +2587,11 @@ async function renderLinks() {
     const key = esc(n.node) + "|" + esc(l.id);
     let state = "", ctl = "";
     if (g) {
-      state = g.subnet ? `${esc(t("шлюз"))} <span class="mono">${esc(g.subnet)}</span> · ${esc(t("устройство"))} <span class="mono">${esc(g.subnet.replace(".0/29", ".2"))}</span> · ${esc(g.internet ? t("с интернетом") : t("только ферма"))}`
+      state = g.subnet ? `${esc(t("шлюз"))} <span class="mono">${esc(g.subnet)}</span> · ${esc(t("устройство"))} <span class="mono">${esc(g.subnet.replace(".0/29", ".2"))}</span> · ${esc(g.internet ? t("с интернетом") : g.farm ? t("сети фермы") : t("изолировано"))}`
         : l.kind === "jtag" ? `OpenOCD <span class="mono">${esc(n.address)}:3333</span> (${esc(g.target)})` : `${esc(t("включено"))}${g.speed ? " · " + g.speed : ""}`;
       ctl = `<button class="ghost" data-act="linkoff" data-k="${key}">${esc(t("Выключить"))}</button>`;
     } else if (l.kind !== "pcie") {
-      ctl = (net ? `<label class="sub" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" data-inet="${key}"> ${esc(t("интернет"))}</label> ` : "")
+      ctl = (net ? `<select data-scope="${key}" title="${esc(t("Куда устройству можно ходить"))}"><option value="isolated">${esc(t("изолировано: только ферма-агент"))}</option><option value="farm">${esc(t("сети фермы"))}</option><option value="internet">${esc(t("сети фермы и интернет"))}</option></select> ` : "")
         + (l.kind === "serial" ? `<select data-speed="${key}">${[9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600].map(v => `<option${v === 115200 ? " selected" : ""}>${v}</option>`).join("")}</select> ` : "")
         + (l.kind === "can" ? `<select data-speed="${key}">${[125000, 250000, 500000, 1000000].map(v => `<option${v === 500000 ? " selected" : ""}>${v}</option>`).join("")}</select> ` : "")
         + (l.kind === "jtag" ? `<input data-target="${key}" placeholder="stm32f1x" size="10"> ` : "")
@@ -2590,13 +2605,36 @@ document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("button[data-act='linkon'],button[data-act='linkoff']"); if (!b) return;
   const [node, id] = b.dataset.k.split("|"), k = b.dataset.k;
   const q = (a) => document.querySelector(`[${a}="${CSS.escape(k)}"]`);
-  const body = { node, id, on: b.dataset.act === "linkon", internet: !!(q("data-inet") || {}).checked };
+  const body = { node, id, on: b.dataset.act === "linkon", scope: (q("data-scope") || {}).value || "isolated" };
   if (q("data-speed")) body.speed = +q("data-speed").value;
   if (q("data-target")) body.target = q("data-target").value.trim();
   b.disabled = true;
   try { await api("/links", { method: "POST", body: JSON.stringify(body) }); toast(body.on ? t("Готово: компьютер настраивает канал (до минуты)") : t("Канал выключен")); renderLinks(); }
   catch (e) { toast(e.message, true); }
   b.disabled = false;
+});
+async function renderWeak() {
+  try { const n = await api("/micro/networks"); $("iotNets").value = (n.networks || []).join(", "); } catch (e) {}
+  $("mLink").textContent = location.origin + "/m";
+  try {
+    const o = await api("/ot");
+    $("otState").textContent = o.allowed ? t("Разрешено: {w}, {d}", { w: o.consent.by, d: new Date(o.consent.at * 1000).toLocaleString(LOC()) }) : t("Не разрешено: ферма не трогает промышленное оборудование.");
+    $("otOff").hidden = !o.allowed;
+  } catch (e) { $("otState").textContent = e.message; }
+}
+document.addEventListener("submit", async (ev) => {
+  if (ev.target && ev.target.id === "iotForm") {
+    ev.preventDefault();
+    try { await api("/micro/networks", { method: "PUT", body: JSON.stringify({ networks: $("iotNets").value.split(/[,\s]+/).filter(Boolean) }) }); toast(t("Сети малых устройств сохранены")); } catch (e) { toast(e.message, true); }
+  }
+  if (ev.target && ev.target.id === "otForm") {
+    ev.preventDefault();
+    try { await api("/ot", { method: "POST", body: JSON.stringify({ allow: true, confirm: $("otPhrase").value.trim() }) }); $("otPhrase").value = ""; renderWeak(); } catch (e) { toast(e.message, true); }
+  }
+});
+document.addEventListener("click", async (ev) => {
+  if (!ev.target.closest("#otOff")) return;
+  try { await api("/ot", { method: "POST", body: JSON.stringify({ allow: false }) }); renderWeak(); } catch (e) { toast(e.message, true); }
 });
 async function renderMicro() {
   const box = $("microList"); if (!box) return;
@@ -4064,7 +4102,7 @@ function go(v) {
   if (v === "access" && token) { renderVpn(); renderCa(); renderTunnel(); renderEntry(); }
   if (v === "family" && token) renderFamily();
   if (v === "access" && token) { renderAccounts(); renderSso(); renderAcme(); renderBackup(); renderShares(); }
-  if (v === "devices" && token) { renderFound(); renderLinks(); renderMicro(); renderSerial(); renderIpmi(); }
+  if (v === "devices" && token) { renderFound(); renderLinks(); renderMicro(); renderWeak(); renderSerial(); renderIpmi(); }
   if (v === "farm" && token && lastNodes) api("/sessions").then(r => { lastSess = (r && r.sessions) || []; renderUnits(lastNodes, lastApps, lastSess); }).catch(() => renderUnits(lastNodes, lastApps, []));
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
   window.scrollTo(0, 0);

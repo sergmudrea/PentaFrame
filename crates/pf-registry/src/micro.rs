@@ -168,6 +168,9 @@ pub fn assign(st: &AppState, cap: &str, args: serde_json::Value, place: Option<&
     if !valid_word(&cap, 32) {
         return Err("bad capability".into());
     }
+    if crate::weak::is_ot_cap(&cap) && !crate::weak::ot_allowed(st) {
+        return Err(format!("\"{cap}\" touches industrial equipment: allowed only after the owner's consent (/ot)"));
+    }
     let devices = st.settings.read().unwrap().micro.clone();
     let now = now();
     let mut r = rt().lock().unwrap();

@@ -149,8 +149,17 @@ fn nft_rules(gws: &[(&Gateway, String)]) -> String {
     let mut s =
         String::from("table ip pf_gw\ndelete table ip pf_gw\ntable ip pf_gw {\n  chain fwd {\n    type filter hook forward priority 0; policy accept;\n");
     for (g, _) in gws {
-        if !g.internet {
+        if g.internet {
+            continue;
+        }
+        if g.farm {
             s.push_str(&format!("    ip saddr {} ip daddr != {{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 }} drop\n", g.subnet));
+        } else {
+            // Isolated: only the farm's micro-agent port on its control computers.
+            for a in g.allow.iter().filter_map(|a| a.split_once(':')).filter(|(ip, p)| ip.parse::<std::net::Ipv4Addr>().is_ok() && p.parse::<u16>().is_ok()) {
+                s.push_str(&format!("    ip saddr {} ip daddr {} tcp dport {} accept\n", g.subnet, a.0, a.1));
+            }
+            s.push_str(&format!("    ip saddr {} drop\n", g.subnet));
         }
     }
     s.push_str("  }\n  chain post {\n    type nat hook postrouting priority 100; policy accept;\n");
@@ -394,10 +403,22 @@ mod tests {
     fn subnets_and_rules() {
         assert_eq!(addrs("10.79.3.0/29"), Some(("10.79.3.1".into(), "10.79.3.2".into(), "29".into())));
         assert!(addrs("192.168.1.0/24").is_none(), "only the farm's own gateway range");
-        let g = Gateway { kind: "usb-net".into(), id: "usb0".into(), subnet: "10.79.1.0/29".into(), internet: false, speed: None, target: String::new() };
+        let g = Gateway {
+            kind: "usb-net".into(),
+            id: "usb0".into(),
+            subnet: "10.79.1.0/29".into(),
+            internet: false,
+            farm: true,
+            allow: vec![],
+            speed: None,
+            target: String::new(),
+        };
         let r = nft_rules(&[(&g, "usb0".into())]);
         assert!(r.contains("ip saddr 10.79.1.0/29 ip daddr != { 10.0.0.0/8") && r.contains("drop"), "{r}");
         let g2 = Gateway { internet: true, ..g.clone() };
         assert!(!nft_rules(&[(&g2, "usb0".into())]).contains("drop"));
+        let g3 = Gateway { farm: false, allow: vec!["192.168.1.121:7700".into(), "bad".into()], ..g.clone() };
+        let r = nft_rules(&[(&g3, "usb0".into())]);
+        assert!(r.contains("ip saddr 10.79.1.0/29 ip daddr 192.168.1.121 tcp dport 7700 accept\n    ip saddr 10.79.1.0/29 drop"), "{r}");
     }
 }

@@ -218,6 +218,12 @@ pub struct Settings {
     /// Apps pinned to one graphics card of their computer: app → card number.
     #[serde(default)]
     pub gpu_cards: std::collections::BTreeMap<String, u32>,
+    /// The owner allowed the farm to touch industrial (OT) equipment: who and when.
+    #[serde(default)]
+    pub ot_consent: Option<crate::weak::OtConsent>,
+    /// The small devices' networks (besides the gateways' 10.79.0.0/16): only the micro-agent calls are open to them.
+    #[serde(default)]
+    pub iot_networks: Vec<String>,
     /// Farm computers as gateways of devices on their links (USB network, serial PPP, CAN, JTAG…).
     #[serde(default)]
     pub gateways: Vec<crate::links::GatewayWant>,
