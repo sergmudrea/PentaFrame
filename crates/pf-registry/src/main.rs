@@ -41,6 +41,7 @@ mod tunnel;
 mod vault;
 mod vm;
 mod vpn;
+mod watch;
 
 use anyhow::Context;
 use axum::{
@@ -841,6 +842,9 @@ async fn heartbeat(
         if done.len() > 256 {
             done.clear();
         }
+    }
+    if let Some(d) = &hb.disk {
+        watch::disk(&st, &shown_name(&st, &node_id, &node.name), d);
     }
     if let Some(b) = hb.battery {
         let prev = st.batteries.lock().unwrap().insert(node_id.clone(), b);
@@ -5268,6 +5272,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(telegram::bot_loop(state.clone()));
     tokio::spawn(forensic::keeper(state.clone()));
     tokio::spawn(backup::nightly(state.clone()));
+    tokio::spawn(watch::watch_loop(state.clone()));
     forensic::write(&state, "system", "system", "start", &format!("pf-registry {} on {}", env!("CARGO_PKG_VERSION"), state.election.id), None);
     tokio::spawn(schedule_loop(state.clone()));
     tokio::spawn(recorder_watch(state.clone()));

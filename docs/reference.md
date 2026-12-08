@@ -310,6 +310,8 @@ An app's address: `http(s)://<any farm computer>:<port>`. When no computer has e
 
 **11.2 Disk.** The ready VM has a 64 GB disk (the file grows only as the farm fills it). The farm writes little (capped logs, SQLite, noatime, TRIM). At ≥80% full the console and Apps show a warning with a size slider, the ready command (`PF_DISK_GB`) and **Free space now** (deletes unused program images). The farm takes new space at start.
 
+**Alerts** (Telegram and mail, like the others): a computer's disk past 90% and again past 97%; an app in a crash loop or restarted 5+ times (again after 6 hours if it still crashes); a certificate (Let's Encrypt, the farm's CA) within 14 days of its end; a failed backup or restore; besides the earlier ones (a computer offline, power lost or a low battery, apps waiting for room).
+
 **11.3 Log.** Every line from the console and Telegram, where it went, the answer with ✅/❌, AI tasks with how they ended, panel actions in words ("Install the app «files»" with the request's details and the reason on failure). Keys, tokens, passwords and 2FA codes are hidden before writing. Export TXT, CSV, PDF; Telegram `/log`. `history.jsonl` next to the farm database; the oldest half goes past 8 MB.
 
 ---

@@ -269,6 +269,27 @@ pub fn brain_exec_manifests() -> Vec<Value> {
     ]
 }
 
+/// From `kubectl get pods -o json`: apps in a crash loop, or restarted 5+ times.
+pub fn crashing_from(pods: &Value) -> Vec<(String, u64, String)> {
+    let mut out = vec![];
+    for p in pods["items"].as_array().into_iter().flatten() {
+        let app = p["metadata"]["labels"]["app.kubernetes.io/name"].as_str().unwrap_or("").to_string();
+        if app.is_empty() {
+            continue;
+        }
+        for c in p["status"]["containerStatuses"].as_array().into_iter().flatten() {
+            let restarts = c["restartCount"].as_u64().unwrap_or(0);
+            let waiting = c["state"]["waiting"]["reason"].as_str().unwrap_or("");
+            let last = c["lastState"]["terminated"]["reason"].as_str().unwrap_or("");
+            if waiting == "CrashLoopBackOff" || restarts >= 5 {
+                let why = [waiting, last].iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join(", ");
+                out.push((app.clone(), restarts, why));
+            }
+        }
+    }
+    out
+}
+
 pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value> {
     let labels = json!({ "app.kubernetes.io/name": app.name, "pf/managed": "true" });
     let env: Vec<Value> = app.env.iter().map(|(k, v)| json!({ "name": k, "value": v })).collect();
@@ -822,6 +843,16 @@ impl Kube {
     /// Built-in + /etc/pf/catalog apps.
     pub fn catalog(&self) -> &[App] {
         &self.catalog
+    }
+
+    /// Apps whose program keeps crashing: (app, restarts, reason, last lines of its log).
+    pub async fn crashing_apps(&self) -> Vec<(String, u64, String)> {
+        if self.cfg.dry_run_dir.is_some() {
+            return vec![];
+        }
+        let Ok(out) = self.kubectl(&["get", "pods", "-n", APPS_NS, "-o", "json"], None).await else { return vec![] };
+        let v: Value = serde_json::from_str(&out).unwrap_or_default();
+        crashing_from(&v)
     }
 
     /// Where apps keep their data on a computer's disk ("/var/lib/pf-data").
