@@ -82,6 +82,21 @@ def run_cmd(cmd, args, timeout=60):
         return False, f"took longer than {timeout} s"
 
 
+def run_script(argv, source, timeout=150):
+    """A pool share: the script on stdin, at the lowest priority."""
+    try:
+        if hasattr(os, "nice"):
+            argv = ["nice", "-n", "19"] + argv if shutil.which("nice") else argv
+        p = subprocess.run(argv, input=source, capture_output=True, text=True, timeout=timeout)
+        out = p.stdout.strip().splitlines()
+        line = next((x for x in reversed(out) if x.startswith("PFPOOL")), None)
+        if p.returncode == 0 and line:
+            return True, line
+        return False, (p.stdout + p.stderr)[-2000:] or f"exit {p.returncode}"
+    except subprocess.TimeoutExpired:
+        return False, f"took longer than {timeout} s"
+
+
 def say_cmd():
     for c in ("espeak-ng", "espeak", "termux-tts-speak"):
         if shutil.which(c):
@@ -125,6 +140,7 @@ def main():
     ap.add_argument("--every", type=int, default=10, help="seconds between polls")
     ap.add_argument("--state", default=os.path.expanduser("~/.pf-micro.json"))
     ap.add_argument("--once", action="store_true", help="one poll and exit")
+    ap.add_argument("--no-compute", action="store_true", help="do not take shares of the farm's pool computations")
     a = ap.parse_args()
 
     runs, reads = parse_pairs(a.run, "run"), parse_pairs(a.read, "read")
@@ -133,6 +149,11 @@ def main():
     caps = set(runs) | set(pubs) | {c.strip().lower() for c in a.caps.split(",") if c.strip()} | set(reads)
     if speaker:
         caps.add("say")
+    if not a.no_compute:
+        # A share of the farm's pool computations (Python always; JavaScript where node is installed).
+        caps.add("compute.py")
+        if shutil.which("node"):
+            caps.add("compute.js")
     passport = {"caps": sorted(caps), "board": a.board, "tags": [t for t in a.tags.split(",") if t], "every_secs": a.every}
     farm = Farm(a.farm, a.ca, a.insecure)
 
@@ -177,6 +198,11 @@ def main():
     results, every = [], a.every
     while True:
         readings = dict(last)
+        readings["cpu_threads"] = os.cpu_count() or 1
+        try:
+            readings["load"] = round(os.getloadavg()[0], 2)
+        except (OSError, AttributeError):
+            pass
         for name, cmd in reads.items():
             ok, out = run_cmd(cmd, {}, timeout=20)
             if ok:
@@ -204,6 +230,11 @@ def main():
                     payload = "ON" if args["on"] else "OFF"
                 mq.publish(pubs[cap], payload if isinstance(payload, str) else json.dumps(payload))
                 ok, out = True, f"sent to {pubs[cap]}"
+            elif cap == "compute.py" and isinstance(args, dict) and "script" in args:
+                ok, out = run_script([sys.executable, "-"], args["script"])
+            elif cap == "compute.js" and isinstance(args, dict) and "fn" in args and shutil.which("node"):
+                js = "const f = (" + args["fn"] + "); process.stdout.write('PFPOOL' + JSON.stringify(f(" + json.dumps(args.get("input")) + ")));"
+                ok, out = run_script(["node", "-"], js)
             elif cap == "say" and speaker:
                 text = args.get("text", "") if isinstance(args, dict) else str(args)
                 ok, out = run_cmd(f'{speaker} "$PF_TEXT"', {"text": text})

@@ -102,6 +102,8 @@
 
 - [~] Любое устройство от ~64 МБ: браузерный агент `/m`, Termux, OpenWrt, ESP32/Pico W, через каналы — КПК и ПЛИС; отдельная сеть малых устройств, шлюзы изолированы по умолчанию, OT только по введённому согласию. Проверено в CI; на живых телефоне/ТВ-приставке/роутере — нет
 
+- [~] Главная задача — всё, что думает, как доп. мощность: общий пул (`/pool`, Вычисления → Общий пул): компьютеры фермы, микро-агенты (Python), ESP32, браузеры (JS); работа берётся по готовности, потерянные части отдаются другим. Проверено в CI: устройство, браузер в Chromium, компьютер фермы
+
 ### Вручную на GitHub
 - [ ] Описание репозитория: `Plug in any old computer — it becomes your home lab. Pentest machine, team access and an AI admin included. Rust, k3s.`
 - [ ] Темы: `homelab self-hosted pentest penetration-testing kali-linux red-team cluster k3s distributed-computing ai-agent telegram-bot rust`

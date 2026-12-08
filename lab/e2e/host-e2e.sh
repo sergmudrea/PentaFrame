@@ -182,5 +182,13 @@ for i in $(seq 1 30); do grep -q "no longer the gateway of this link link=usb0\|
 grep -q "no longer the gateway.*usb0" "$W/gw.log" || fail "the computer lets usb0 go"
 curl -s -H "$A" -H "$J" -d '{"text":"/links"}' $R/api/v1/console > "$W/lk"; grep -q "ttyUSB0" "$W/lk" && grep -q "10.79.2.0/29" "$W/lk" || fail "/links shows them: $(cat $W/lk)"
 pass "links found; usb0 (isolated by default, then the farm), serial PPP with internet, CAN only after OT consent, a JTAG probe; a gateway taken back"
+P=$(curl -s -X POST -H "$A" -H "$J" -d '{"lang":"py","code":"def f(x): return x","range":"1-100","chunk":10,"reduce":"sum","on":"computers"}' $R/api/v1/pool)
+PJ=$(echo "$P" | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])") || fail "a pool job for the computers: $P"
+for i in $(seq 1 120); do curl -s -H "$A" $R/api/v1/pool/$PJ > "$W/pj"; grep -q '"finished":[0-9]' "$W/pj" && break; sleep 0.5; done
+python3 -c "
+import json; s=json.load(open('$W/pj'))
+assert s['result']==5050 and s['failed']==0, s
+assert any(w.startswith('🖥') for w in s['workers']), s['workers']" || fail "farm computers compute the pool job: $(head -c 600 $W/pj)"
+pass "common pool on the farm computers: chunks as commands at the lowest priority, 1..100 = 5050"
 
 echo "ALL HOST CHECKS PASSED"

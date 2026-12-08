@@ -1765,6 +1765,121 @@
   "where": "outside.rs"
  },
  {
+  "en": "⚡ Common pool: {1} computers ({2} threads) + {3} small devices (~{4} threads; Python {5}, browsers {6})",
+  "ru": "⚡ Общий пул: компьютеров {1} ({2} потоков) + малых устройств {3} (~{4} потоков; Python {5}, браузеров {6})",
+  "where": "pool.rs"
+ },
+ {
+  "en": "stopped",
+  "ru": "остановлено",
+  "where": "pool.rs"
+ },
+ {
+  "en": "done",
+  "ru": "готово",
+  "where": "pool.rs"
+ },
+ {
+  "en": "running, {1} in progress",
+  "ru": "идёт, {1} в работе",
+  "where": "pool.rs"
+ },
+ {
+  "en": "Run: /pool run py range=1-1000000 sum def f(x): return x * x",
+  "ru": "Запуск: /pool run py range=1-1000000 sum def f(x): return x * x",
+  "where": "pool.rs"
+ },
+ {
+  "en": "or js: /pool run js range=1-1000 list function (x) { return x * 2; }",
+  "ru": "или js: /pool run js range=1-1000 list function (x) { return x * 2; }",
+  "where": "pool.rs"
+ },
+ {
+  "en": "⚡ Job {1} is in the pool. Progress: /pool {2}",
+  "ru": "⚡ Задача {1} в пуле. Ход: /pool {2}",
+  "where": "pool.rs"
+ },
+ {
+  "en": "⏹ {1} stopped",
+  "ru": "⏹ {1} остановлена",
+  "where": "pool.rs"
+ },
+ {
+  "en": "❌ No job {1}",
+  "ru": "❌ Нет задачи {1}",
+  "where": "pool.rs"
+ },
+ {
+  "en": "Result:",
+  "ru": "Результат:",
+  "where": "pool.rs"
+ },
+ {
+  "en": "❌ No job {1}: /pool",
+  "ru": "❌ Нет задачи {1}: /pool",
+  "where": "pool.rs"
+ },
+ {
+  "en": "language {1}: python or js",
+  "ru": "",
+  "where": "pool.rs"
+ },
+ {
+  "en": "the code: a function, up to 20 000 characters",
+  "ru": "",
+  "where": "pool.rs"
+ },
+ {
+  "en": "Python: define f, e.g. def f(x): return x * x",
+  "ru": "",
+  "where": "pool.rs"
+ },
+ {
+  "en": "JavaScript: a function, e.g. function (x) { return x * x; }",
+  "ru": "",
+  "where": "pool.rs"
+ },
+ {
+  "en": "reduce {1}: list, sum, min, max or count",
+  "ru": "",
+  "where": "pool.rs"
+ },
+ {
+  "en": "on {1}: all, computers or devices",
+  "ru": "",
+  "where": "pool.rs"
+ },
+ {
+  "en": "range: the end is before the start",
+  "ru": "",
+  "where": "pool.rs"
+ },
+ {
+  "en": "more than {1} chunks: make chunk bigger",
+  "ru": "",
+  "where": "pool.rs"
+ },
+ {
+  "en": "at most 1 000 000 items",
+  "ru": "",
+  "where": "pool.rs"
+ },
+ {
+  "en": "what to compute over: range (1-1000000) or items",
+  "ru": "",
+  "where": "pool.rs"
+ },
+ {
+  "en": "{1} jobs are running already",
+  "ru": "",
+  "where": "pool.rs"
+ },
+ {
+  "en": "no such pool job",
+  "ru": "",
+  "where": "pool.rs"
+ },
+ {
   "en": "address like home.example.org:51830 or 203.0.113.7:51830",
   "ru": "",
   "where": "remote_api.rs"
@@ -2242,6 +2357,11 @@
  {
   "en": "A device's console (router, switch, server, ESP32) through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens a console window.",
   "ru": "Консоль устройства (роутер, свитч, сервер, ESP32) через USB-serial: /serial — адаптеры; /serial ttyUSB0 115200 — окно консоли.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Common pool: /pool — capacity and jobs; /pool run py range=1-1000000 sum def f(x): return x * x — every computer, phone, router and browser computes a share.",
+  "ru": "Общий пул: /pool — мощность и задачи; /pool run py range=1-1000000 sum def f(x): return x * x — функцию считают все: компьютеры фермы, телефоны, роутеры, браузеры.",
   "where": "tgcmd.rs"
  },
  {

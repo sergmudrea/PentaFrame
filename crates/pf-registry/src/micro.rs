@@ -202,6 +202,21 @@ fn expire(r: &mut Runtime, now: u64) {
     r.tasks.retain(|_, t| now.saturating_sub(t.created) <= 24 * 3600);
 }
 
+/// Online devices with any of these capabilities: (name, caps, CPU threads it reported).
+pub fn online_with(st: &AppState, caps: &[&str]) -> Vec<(String, Vec<String>, u64)> {
+    let devices = st.settings.read().unwrap().micro.clone();
+    let r = rt().lock().unwrap();
+    let now = now();
+    devices
+        .into_iter()
+        .filter(|d| d.passport.caps.iter().any(|c| caps.contains(&c.as_str())))
+        .filter_map(|d| {
+            let l = r.live.get(&d.id)?;
+            online(&d, l.seen, now).then(|| (d.name.clone(), d.passport.caps.clone(), l.readings.get("cpu_threads").and_then(|v| v.as_u64()).unwrap_or(1)))
+        })
+        .collect()
+}
+
 pub fn task(id: &str) -> Option<TaskState> {
     rt().lock().unwrap().tasks.get(id).cloned()
 }
@@ -307,6 +322,9 @@ pub async fn api_poll(State(st): State<Shared>, headers: HeaderMap, body: axum::
     let mut rt = rt().lock().unwrap();
     expire(&mut rt, now);
     for res in r.results.into_iter().take(MAX_QUEUE) {
+        if crate::pool::answer(&res.id, res.ok, &res.output) {
+            continue;
+        }
         if let Some(t) = rt.tasks.get_mut(&res.id).filter(|t| t.device == d.name && t.state == "waiting") {
             t.state = if res.ok { "done" } else { "failed" }.into();
             t.output = res.output.chars().take(4000).collect();
@@ -320,7 +338,14 @@ pub async fn api_poll(State(st): State<Shared>, headers: HeaderMap, body: axum::
         }
     }
     // Tasks are handed out once; a device that loses them reports nothing and they expire.
-    let tasks: Vec<Task> = live.queue.drain(..).collect();
+    let mut tasks: Vec<Task> = live.queue.drain(..).collect();
+    drop(rt);
+    // Nothing else to do: a share of a pool computation.
+    if tasks.is_empty() {
+        if let Some(t) = crate::pool::task_for_device(&d.name, &d.passport.caps) {
+            tasks.push(t);
+        }
+    }
     Ok(Json(PollResp { tasks, every_secs: every(&d) }))
 }
 

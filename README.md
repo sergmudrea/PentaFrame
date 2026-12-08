@@ -201,6 +201,7 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 
 - **Your own apps:** any Docker image from the panel, or TOML files in `/etc/pf/catalog/` ([examples](deploy/catalog/)).
 - **Divide and rule:** one big computation (a list of hosts, a range of numbers, many files) is cut into parts over every computer and gathered into one result: the Compute form, `/split` in the console and Telegram, or the AI does it itself. → [docs/reference.md](docs/reference.md#18-options-and-divide-and-rule)
+- **Common pool**: one function over a range or a list is cut into parts that everything takes: the farm's computers (Python, lowest priority), routers, phones, ESP32s and any browser at `/m` (JavaScript); `/pool run py range=1-1000000 sum def f(x): return x * x`.
 - **Micro-agents** → [agents/micro](agents/micro/README.md): an ESP32, a router, a Pi Zero, an old phone or an MQTT plug joins with a one-time code and a passport of what it can do; the farm picks the device for a task (`/micro do relay kitchen {"on":true}`).
 - **External devices:** NAS, printers, cameras, servers reachable by name from farm services; service data on an external NAS (NFS).
 - **Sleep and wake:** **Sleep** moves the work away and powers a node off; **Wake** uses Wake-on-LAN. **Autosleep** (opt-in): idle wired workers sleep and are woken when work comes; control computers never sleep.

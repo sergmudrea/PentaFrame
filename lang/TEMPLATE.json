@@ -4566,6 +4566,146 @@
       "where": "panel"
     },
     {
+      "en": "Common pool: everything that thinks computes",
+      "key": "Общий пул: считает всё, что думает",
+      "ru": "Общий пул: считает всё, что думает",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "One function over a range of numbers or a list: everyone takes parts of it: the farm's computers (Python, at the lowest priority, so apps do not suffer), routers, Pi Zeros, phones (micro_agent.py), ESP32s and any browser on the /m page (JavaScript). A fast one takes more; a part whose worker vanished goes to another.",
+      "key": "Одна функция над диапазоном чисел или списком — её части берут все: компьютеры фермы (Python, с самым низким приоритетом, приложения не страдают), роутеры, Pi Zero, телефоны (micro_agent.py), ESP32 и любой браузер на странице /m (JavaScript). Быстрый берёт больше, пропавший — его часть отдаётся другому.",
+      "ru": "Одна функция над диапазоном чисел или списком — её части берут все: компьютеры фермы (Python, с самым низким приоритетом, приложения не страдают), роутеры, Pi Zero, телефоны (micro_agent.py), ESP32 и любой браузер на странице /m (JavaScript). Быстрый берёт больше, пропавший — его часть отдаётся другому.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Range",
+      "key": "Диапазон",
+      "ru": "Диапазон",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Per part",
+      "key": "Частей по",
+      "ru": "Частей по",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "0: the farm decides (≈200 parts)",
+      "key": "0 — ферма сама (≈200 частей)",
+      "ru": "0 — ферма сама (≈200 частей)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Combine",
+      "key": "Собрать",
+      "ru": "Собрать",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "sum",
+      "key": "сумма",
+      "ru": "сумма",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "list",
+      "key": "список",
+      "ru": "список",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "minimum",
+      "key": "минимум",
+      "ru": "минимум",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "maximum",
+      "key": "максимум",
+      "ru": "максимум",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "how many are true",
+      "key": "сколько истинных",
+      "ru": "сколько истинных",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Who computes",
+      "key": "Кто считает",
+      "ru": "Кто считает",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "everyone",
+      "key": "все",
+      "ru": "все",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "the farm's computers",
+      "key": "компьютеры фермы",
+      "ru": "компьютеры фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "small devices and browsers",
+      "key": "малые устройства и браузеры",
+      "ru": "малые устройства и браузеры",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Function",
+      "key": "Функция",
+      "ru": "Функция",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Run in the pool",
+      "key": "Запустить в пуле",
+      "ru": "Запустить в пуле",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "In the pool now: {a} computers ({b} threads) and {d} small devices (~{e} threads; Python {p}, browsers {j}).",
+      "key": "Сейчас в пуле: компьютеров {a} ({b} потоков) и малых устройств {d} (~{e} потоков; Python {p}, браузеров {j}).",
+      "ru": "Сейчас в пуле: компьютеров {a} ({b} потоков) и малых устройств {d} (~{e} потоков; Python {p}, браузеров {j}).",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "stopped",
+      "key": "остановлено",
+      "ru": "остановлено",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The job is in the pool",
+      "key": "Задача в пуле",
+      "ru": "Задача в пуле",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Where the device may go",
       "key": "Куда устройству можно ходить",
       "ru": "Куда устройству можно ходить",
@@ -12007,6 +12147,167 @@
       "where": "outside.rs"
     },
     {
+      "en": "⚡ Common pool: {1} computers ({2} threads) + {3} small devices (~{4} threads; Python {5}, browsers {6})",
+      "key": "⚡ Common pool: {1} computers ({2} threads) + {3} small devices (~{4} threads; Python {5}, browsers {6})",
+      "ru": "⚡ Общий пул: компьютеров {1} ({2} потоков) + малых устройств {3} (~{4} потоков; Python {5}, браузеров {6})",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "stopped",
+      "key": "stopped",
+      "ru": "остановлено",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "done",
+      "key": "done",
+      "ru": "готово",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "running, {1} in progress",
+      "key": "running, {1} in progress",
+      "ru": "идёт, {1} в работе",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "Run: /pool run py range=1-1000000 sum def f(x): return x * x",
+      "key": "Run: /pool run py range=1-1000000 sum def f(x): return x * x",
+      "ru": "Запуск: /pool run py range=1-1000000 sum def f(x): return x * x",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "or js: /pool run js range=1-1000 list function (x) { return x * 2; }",
+      "key": "or js: /pool run js range=1-1000 list function (x) { return x * 2; }",
+      "ru": "или js: /pool run js range=1-1000 list function (x) { return x * 2; }",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "⚡ Job {1} is in the pool. Progress: /pool {2}",
+      "key": "⚡ Job {1} is in the pool. Progress: /pool {2}",
+      "ru": "⚡ Задача {1} в пуле. Ход: /pool {2}",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "⏹ {1} stopped",
+      "key": "⏹ {1} stopped",
+      "ru": "⏹ {1} остановлена",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "❌ No job {1}",
+      "key": "❌ No job {1}",
+      "ru": "❌ Нет задачи {1}",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "Result:",
+      "key": "Result:",
+      "ru": "Результат:",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "❌ No job {1}: /pool",
+      "key": "❌ No job {1}: /pool",
+      "ru": "❌ Нет задачи {1}: /pool",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "language {1}: python or js",
+      "key": "language {1}: python or js",
+      "ru": "",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "the code: a function, up to 20 000 characters",
+      "key": "the code: a function, up to 20 000 characters",
+      "ru": "",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "Python: define f, e.g. def f(x): return x * x",
+      "key": "Python: define f, e.g. def f(x): return x * x",
+      "ru": "",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "JavaScript: a function, e.g. function (x) { return x * x; }",
+      "key": "JavaScript: a function, e.g. function (x) { return x * x; }",
+      "ru": "",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "reduce {1}: list, sum, min, max or count",
+      "key": "reduce {1}: list, sum, min, max or count",
+      "ru": "",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "on {1}: all, computers or devices",
+      "key": "on {1}: all, computers or devices",
+      "ru": "",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "range: the end is before the start",
+      "key": "range: the end is before the start",
+      "ru": "",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "more than {1} chunks: make chunk bigger",
+      "key": "more than {1} chunks: make chunk bigger",
+      "ru": "",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "at most 1 000 000 items",
+      "key": "at most 1 000 000 items",
+      "ru": "",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "what to compute over: range (1-1000000) or items",
+      "key": "what to compute over: range (1-1000000) or items",
+      "ru": "",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "{1} jobs are running already",
+      "key": "{1} jobs are running already",
+      "ru": "",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "no such pool job",
+      "key": "no such pool job",
+      "ru": "",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
       "en": "address like home.example.org:51830 or 203.0.113.7:51830",
       "key": "address like home.example.org:51830 or 203.0.113.7:51830",
       "ru": "",
@@ -12675,6 +12976,13 @@
       "en": "A device's console (router, switch, server, ESP32) through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens a console window.",
       "key": "A device's console (router, switch, server, ESP32) through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens a console window.",
       "ru": "Консоль устройства (роутер, свитч, сервер, ESP32) через USB-serial: /serial — адаптеры; /serial ttyUSB0 115200 — окно консоли.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Common pool: /pool — capacity and jobs; /pool run py range=1-1000000 sum def f(x): return x * x — every computer, phone, router and browser computes a share.",
+      "key": "Common pool: /pool — capacity and jobs; /pool run py range=1-1000000 sum def f(x): return x * x — every computer, phone, router and browser computes a share.",
+      "ru": "Общий пул: /pool — мощность и задачи; /pool run py range=1-1000000 sum def f(x): return x * x — функцию считают все: компьютеры фермы, телефоны, роутеры, браузеры.",
       "text": "",
       "where": "tgcmd.rs"
     },

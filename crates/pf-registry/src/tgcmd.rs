@@ -94,6 +94,7 @@ pub fn help(ru: bool) -> String {
              Камеры: /recorder — видеорегистратор (место, режим, камеры).\n\
              Флешки: /usb — список; /usb mount sdb1 — подключить (для копий и файлов); /usb eject sdb1 — отключить.\n\
              Консоль устройства (роутер, свитч, сервер, ESP32) через USB-serial: /serial — адаптеры; /serial ttyUSB0 115200 — окно консоли.\n\
+             Общий пул: /pool — мощность и задачи; /pool run py range=1-1000000 sum def f(x): return x * x — функцию считают все: компьютеры фермы, телефоны, роутеры, браузеры.\n\
              Каналы для устройств (USB как сетевая карта, UART/PPP, CAN, JTAG/SWD, Bluetooth, Thunderbolt): /links — список; /link @компьютер usb0 on — компьютер станет шлюзом устройства.\n\
              Микро-устройства (ESP32, роутер, Pi Zero, телефон): /micro — список и показания; /micro code — код подключения; /micro do relay kitchen {{\"on\":true}} — ферма сама выберет устройство по паспорту.\n\
              Видеокарты: /gpu — карты, память и кто её занял (карта общая для всех GPU-приложений компьютера); /gpu ai 1 — закрепить карту за приложением.\n\
@@ -133,6 +134,7 @@ pub fn help(ru: bool) -> String {
              Cameras: /recorder — the camera recorder (space, mode, cameras).\n\
              Flash drives: /usb lists them; /usb mount sdb1 mounts one (for backups and files); /usb eject sdb1 lets it go.\n\
              A device's console (router, switch, server, ESP32) through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens a console window.\n\
+             Common pool: /pool — capacity and jobs; /pool run py range=1-1000000 sum def f(x): return x * x — every computer, phone, router and browser computes a share.\n\
              Device links (USB as a network card, UART/PPP, CAN, JTAG/SWD, Bluetooth, Thunderbolt): /links lists them; /link @computer usb0 on makes the computer the device's gateway.\n\
              Micro devices (ESP32, router, Pi Zero, phone): /micro lists them with readings; /micro code — a join code; /micro do relay kitchen {{\"on\":true}} — the farm picks the device by its passport.\n\
              Graphics cards: /gpu — cards, memory and who holds it (a card is shared by every GPU app of its computer); /gpu ai 1 — pin a card to an app.\n\
@@ -719,6 +721,7 @@ Progress: /jobs · everything together: /result name",
         "version" | "v" => plain(version_text(st, ru).await),
         "backup" | "backups" => plain(backup_text(st, &args, ru).await),
         "micro" => plain(crate::micro::command(st, &args, ru).await),
+        "pool" => plain(crate::pool::command(st, &args, text, ru, &format!("telegram:{chat}"))),
         "ot" => plain(crate::weak::ot_command(st, &args, ru, &format!("telegram:{chat}"))),
         "links" | "link" => plain(crate::links::command(st, cmd.as_str(), &args, ru)),
         "gpu" | "gpus" => {
@@ -2505,6 +2508,7 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
+    "pool",
     "ot",
     "links",
     "link",

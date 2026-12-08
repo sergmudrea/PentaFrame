@@ -610,6 +610,22 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
           <pre class="term" id="jobResult"></pre>
         </div>
       </div>
+      <div class="block" id="poolBlock">
+        <div class="block-head"><h2>Общий пул: считает всё, что думает</h2>
+          <p>Одна функция над диапазоном чисел или списком — её части берут все: компьютеры фермы (Python, с самым низким приоритетом, приложения не страдают), роутеры, Pi Zero, телефоны (micro_agent.py), ESP32 и любой браузер на странице /m (JavaScript). Быстрый берёт больше, пропавший — его часть отдаётся другому.</p></div>
+        <p id="poolCap" class="sub">…</p>
+        <form class="job" id="poolForm">
+          <label>Язык<select name="lang"><option value="py">Python</option><option value="js">JavaScript</option></select></label>
+          <label>Диапазон<input name="range" value="1-1000000"></label>
+          <label>Частей по<input name="chunk" type="number" min="0" value="0" title="0 — ферма сама (≈200 частей)"></label>
+          <label>Собрать<select name="reduce"><option value="sum">сумма</option><option value="list">список</option><option value="min">минимум</option><option value="max">максимум</option><option value="count">сколько истинных</option></select></label>
+          <label>Кто считает<select name="on"><option value="all">все</option><option value="computers">компьютеры фермы</option><option value="devices">малые устройства и браузеры</option></select></label>
+          <label class="full">Функция<textarea name="code" rows="3" class="code" required>def f(x):
+    return x * x</textarea></label>
+          <div class="actions"><button class="primary" type="submit">Запустить в пуле</button></div>
+        </form>
+        <div id="poolJobs"></div>
+      </div>
     </section>
 
     <!-- ================= Devices ================= -->
@@ -1264,6 +1280,7 @@ const EN = {
   "Устройство раздаётся — подключите его командой из таблицы": "The device is shared — attach it with the command in the table", "Устройство больше не раздаётся": "The device is no longer shared",
   "Адрес фермы сохранён": "Farm address saved", "Устройство отключено от VPN": "Device disconnected from the VPN", "Письмо отправлено — проверьте почту": "Email sent — check your inbox",
   "Устройство отключено": "Device disconnected", "Приложение убрано из каталога": "App removed from the catalog", "Узел перезагрузится и установит систему заново": "The node reboots and installs again",
+  "Общий пул: считает всё, что думает": "Common pool: everything that thinks computes", "Одна функция над диапазоном чисел или списком — её части берут все: компьютеры фермы (Python, с самым низким приоритетом, приложения не страдают), роутеры, Pi Zero, телефоны (micro_agent.py), ESP32 и любой браузер на странице /m (JavaScript). Быстрый берёт больше, пропавший — его часть отдаётся другому.": "One function over a range of numbers or a list: everyone takes parts of it: the farm's computers (Python, at the lowest priority, so apps do not suffer), routers, Pi Zeros, phones (micro_agent.py), ESP32s and any browser on the /m page (JavaScript). A fast one takes more; a part whose worker vanished goes to another.", "Диапазон": "Range", "Частей по": "Per part", "0 — ферма сама (≈200 частей)": "0: the farm decides (≈200 parts)", "Собрать": "Combine", "сумма": "sum", "список": "list", "минимум": "minimum", "максимум": "maximum", "сколько истинных": "how many are true", "Кто считает": "Who computes", "все": "everyone", "компьютеры фермы": "the farm's computers", "малые устройства и браузеры": "small devices and browsers", "Функция": "Function", "Запустить в пуле": "Run in the pool", "Сейчас в пуле: компьютеров {a} ({b} потоков) и малых устройств {d} (~{e} потоков; Python {p}, браузеров {j}).": "In the pool now: {a} computers ({b} threads) and {d} small devices (~{e} threads; Python {p}, browsers {j}).", "остановлено": "stopped", "Задача в пуле": "The job is in the pool",
   "Куда устройству можно ходить": "Where the device may go", "изолировано: только ферма-агент": "isolated: the farm's agent port only", "сети фермы": "the farm's networks", "сети фермы и интернет": "the farm's networks and the internet", "изолировано": "isolated", "Устройство без своей сетевой карты подключается к компьютеру фермы по USB (как сетевая карта), Thunderbolt, Bluetooth, последовательному порту (UART / RS-232 / RS-485, PPP), шине CAN или через отладчик JTAG/SWD — и этот компьютер становится его шлюзом. По умолчанию устройство изолировано: ему открыт только порт фермы для микро-агента; сети фермы и интернет — по выбору.": "A device without its own network card connects to a farm computer over USB (as a network card), Thunderbolt, Bluetooth, a serial port (UART / RS-232 / RS-485, PPP), a CAN bus or through a JTAG/SWD probe, and that computer becomes its gateway. By default the device is isolated: it reaches only the farm's micro-agent port; the farm's networks and the internet are a choice.", "Слабые устройства и промышленное оборудование": "Small devices and industrial equipment", "Малые устройства живут в своей сети: из неё открыты только вызовы микро-агента и страница браузерного агента — ни панель, ни API, ни приложения, какой бы ключ ни прислали. Сети шлюзов фермы (10.79.0.0/16) изолированы всегда; добавьте сеть, где у вас умные розетки и датчики (отдельный VLAN или гостевой Wi-Fi роутера).": "Small devices live in their own network: from it only the micro-agent calls and the browser agent page are open, never the panel, the API or the apps, whatever key they send. The farm's gateway networks (10.79.0.0/16) are always isolated; add the network of your smart plugs and sensors (a separate VLAN or the router's guest Wi-Fi).", "Сохранить сети малых устройств": "Save the small devices' networks", "Браузерный агент: на старом телефоне, планшете или ТВ-приставке откройте": "Browser agent: on an old phone, tablet or TV box open", "и введите код подключения.": "and enter a join code.", "OT: ПЛК и промышленные протоколы": "OT: PLCs and industrial protocols", "Без вашего согласия ферма не стучится в порты Modbus, S7, EtherNet/IP, OPC UA, BACnet, DNP3, IEC 104, не поднимает шину CAN и не даёт задачи OT-возможностям. Разрешайте только для своего оборудования, понимая, что запрос к ПЛК может остановить процесс.": "Without your consent the farm does not knock on Modbus, S7, EtherNet/IP, OPC UA, BACnet, DNP3 or IEC 104 ports, does not bring up a CAN bus and gives no task to OT capabilities. Allow it only for your own equipment, knowing that a request to a PLC can stop a process.", "Разрешить OT": "Allow OT", "Забрать согласие": "Take the consent back", "Разрешено: {w}, {d}": "Allowed: {w}, {d}", "Не разрешено: ферма не трогает промышленное оборудование.": "Not allowed: the farm does not touch industrial equipment.", "Сети малых устройств сохранены": "The small devices' networks are saved",
   "Каналы для устройств": "Device links", "Каналов нет. Подключите к компьютеру фермы плату по USB, USB-serial или USB-CAN адаптер, отладчик ST-Link / J-Link или Bluetooth-адаптер — они появятся здесь.": "No links. Plug a board over USB, a USB-serial or USB-CAN adapter, an ST-Link / J-Link probe or a Bluetooth adapter into a farm computer and they show here.", "шлюз": "gateway", "с интернетом": "with internet", "только ферма": "farm only", "интернет": "internet", "Сделать шлюзом": "Make it the gateway", "Готово: компьютер настраивает канал (до минуты)": "Done: the computer sets the link up (up to a minute)", "Канал выключен": "Link turned off", "USB как сетевая карта": "USB as a network card", "Bluetooth-адаптер": "Bluetooth adapter", "Последовательный порт": "Serial port", "Шина CAN": "CAN bus", "Отладчик JTAG/SWD": "JTAG/SWD probe", "Карта PCIe / M.2": "PCIe / M.2 card",
   "Выбрать…": "Choose…", "↑ Выше": "↑ Up", "Выбрать эту папку": "Choose this folder", "Данные фермы": "The farm's data", "Пусто.": "Empty.", "Файлы ИИ": "AI files", "на компьютере {n}": "on the computer {n}", "Показаны первые 1000.": "The first 1000 are shown.",
@@ -2389,7 +2406,43 @@ function renderSettings(st) {
     ${own ? `<div class="card"><h3>Свои приложения в каталоге</h3><p>${own}</p></div>` : ""}`;
 }
 
+async function renderPool() {
+  let r; try { r = await api("/pool"); } catch (e) { return; }
+  const c = r.capacity;
+  $("poolCap").textContent = t("Сейчас в пуле: компьютеров {a} ({b} потоков) и малых устройств {d} (~{e} потоков; Python {p}, браузеров {j}).", { a: c.computers, b: c.computer_threads, d: c.devices, e: c.device_threads, p: c.devices_py, j: c.devices_js });
+  $("poolJobs").innerHTML = (r.jobs || []).map(j => {
+    const pct = j.chunks ? Math.round(100 * j.done / j.chunks) : 0;
+    const who = Object.entries(j.workers || {}).map(([w, v]) => `${esc(w)}: ${v[0]}`).join(" · ");
+    return `<div style="display:flex;align-items:baseline;justify-content:flex-start;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)">
+      <b>${esc(j.name)}</b><span class="sub">${esc(j.lang)} · ${esc(j.reduce)}</span><span>${j.done}/${j.chunks} (${pct}%)${j.failed ? ` · ❌ ${j.failed}` : ""}</span>
+      <span class="sub">${j.stopped ? esc(t("остановлено")) : j.finished ? esc(t("готово")) : esc(t("идёт"))}</span><span style="flex:1"></span>
+      ${j.finished ? `<button class="ghost" data-pool-show="${esc(j.id)}">${esc(t("Результат"))}</button>` : j.stopped ? "" : `<button class="ghost" data-pool-stop="${esc(j.id)}">${esc(t("Остановить"))}</button>`}
+      <div class="sub" style="flex-basis:100%">${who}</div><pre class="term short" id="pool-${esc(j.id)}" hidden></pre></div>`;
+  }).join("");
+}
+document.addEventListener("submit", async (ev) => {
+  if (!ev.target || ev.target.id !== "poolForm") return;
+  ev.preventDefault();
+  const f = ev.target;
+  try {
+    await api("/pool", { method: "POST", body: JSON.stringify({ lang: f.elements.lang.value, range: f.elements.range.value.trim(), chunk: +f.elements.chunk.value || 0, reduce: f.elements.reduce.value, on: f.elements.on.value, code: f.elements.code.value }) });
+    toast(t("Задача в пуле"));
+    renderPool();
+  } catch (e) { toast(e.message, true); }
+});
+document.addEventListener("change", (ev) => {
+  if (ev.target && ev.target.name === "lang" && ev.target.closest("#poolForm")) {
+    const code = ev.target.closest("form").elements.code;
+    code.value = ev.target.value === "js" ? "function (x) {\n  return x * x;\n}" : "def f(x):\n    return x * x";
+  }
+});
+document.addEventListener("click", async (ev) => {
+  const s = ev.target.closest("[data-pool-show]"), k = ev.target.closest("[data-pool-stop]");
+  if (s) { try { const r = await api("/pool/" + s.dataset.poolShow); const box = $("pool-" + s.dataset.poolShow); box.hidden = false; box.textContent = JSON.stringify(r.result).slice(0, 20000) + (r.errors && r.errors.length ? "\n" + r.errors.join("\n") : ""); } catch (e) { toast(e.message, true); } }
+  if (k) { try { await api("/pool/" + k.dataset.poolStop, { method: "DELETE" }); renderPool(); } catch (e) { toast(e.message, true); } }
+});
 function renderJobs(jobs) {
+  if (!document.querySelector('.view[data-view="jobs"]').hidden) renderPool();
   if (!jobs.length) { $("jobs").innerHTML = `<tr><td colspan="6" class="empty">Задач нет</td></tr>`; return; }
   $("jobs").innerHTML = jobs.map(j => {
     const pct = Math.round(100 * j.succeeded / Math.max(1, j.completions));
@@ -4103,6 +4156,7 @@ function go(v) {
   if (v === "family" && token) renderFamily();
   if (v === "access" && token) { renderAccounts(); renderSso(); renderAcme(); renderBackup(); renderShares(); }
   if (v === "devices" && token) { renderFound(); renderLinks(); renderMicro(); renderWeak(); renderSerial(); renderIpmi(); }
+  if (v === "jobs" && token) renderPool();
   if (v === "farm" && token && lastNodes) api("/sessions").then(r => { lastSess = (r && r.sessions) || []; renderUnits(lastNodes, lastApps, lastSess); }).catch(() => renderUnits(lastNodes, lastApps, []));
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
   window.scrollTo(0, 0);

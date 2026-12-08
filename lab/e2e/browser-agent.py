@@ -38,5 +38,14 @@ with sync_playwright() as p:
             break
         time.sleep(0.5)
     assert st["state"] == "done" and st["output"] == "500500", st
+    # The browser takes its share of a JavaScript pool job.
+    job = api("POST", "/api/v1/pool", {"lang": "js", "code": "function (x) { return x * 3; }", "range": "1-3000", "chunk": 250, "reduce": "sum", "on": "devices"})["id"]
+    for _ in range(120):
+        s = api("GET", "/api/v1/pool/" + job)
+        if s.get("finished"):
+            break
+        time.sleep(0.5)
+    assert s.get("result") == 13504500 and s["failed"] == 0, s
+    assert any("old-tablet" in w for w in s["workers"]), s["workers"]
     b.close()
-print("browser agent ok: joined, shown, computed 500500")
+print("browser agent ok: joined, shown, computed 500500, took pool chunks")

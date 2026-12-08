@@ -37,6 +37,7 @@ mod options;
 mod orchestrator;
 mod outside;
 mod persist;
+mod pool;
 mod presets;
 mod pxe;
 mod remote;
@@ -1754,6 +1755,8 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/console/live", get(live::api))
         .route("/api/v1/serial", get(serial::api))
         .route("/api/v1/links", get(links::api_list).post(links::api_set))
+        .route("/api/v1/pool", get(pool::api_list).post(pool::api_create))
+        .route("/api/v1/pool/{id}", get(pool::api_get).delete(pool::api_stop))
         .route("/api/v1/ot", get(weak::api_ot_get).post(weak::api_ot_set))
         .route("/api/v1/micro/networks", get(weak::api_nets_get).put(weak::api_nets_set))
         .route("/api/v1/micro/hello", post(micro::api_hello))
@@ -1948,6 +1951,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(backup::nightly(state.clone()));
     tokio::spawn(watch::watch_loop(state.clone()));
     tokio::spawn(shares::sweeper(state.clone()));
+    tokio::spawn(pool::sweeper(state.clone()));
     tokio::spawn(update_reporter(state.clone()));
     tokio::spawn(persist::keeper(state.clone()));
     forensic::write(&state, "system", "system", "start", &format!("pf-registry {} on {}", env!("CARGO_PKG_VERSION"), state.election.id), None);

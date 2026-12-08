@@ -286,7 +286,7 @@ $MA --code "$MC" --name pi-kitchen --board rpi-zero --tags kitchen --every 5 --o
 [ "$(code $R/api/v1/micro)" = 200 ] || fail "the device list"
 python3 -c "
 import json; d=json.load(open('$W/out'))[0]
-assert d['name']=='pi-kitchen' and d['online'] and d['passport']['caps']==['relay','temperature'] and d['passport']['tags']==['kitchen'], d
+assert d['name']=='pi-kitchen' and d['online'] and {'relay','temperature','compute.py'} <= set(d['passport']['caps']) and d['passport']['tags']==['kitchen'], d
 assert d['readings']['temperature']==21.5, d
 assert any(u.startswith('relay:') for u in d['uses']), d" || fail "passport, readings and uses: $(cat $W/out)"
 [ "$(code -X POST -d '{"cap":"camera"}' $R/api/v1/micro/tasks)" = 409 ] && grep -q 'no device can do' "$W/out" || fail "no device for a camera"
@@ -301,6 +301,22 @@ $MA --once --run relay='echo switched $PF_ON' --read temperature='echo 21.5' >> 
 $MA --once >> "$W/micro.log" 2>&1 && fail "a removed device's key must stop working"
 grep -q "401" "$W/micro.log" || fail "the removed device hears 401: $(tail -2 $W/micro.log)"
 pass "micro-agent: joins once with a code, passport and readings shown, the farm picks it by place and capability, its key ends on removal"
+# The common pool: a small Linux device computes its share of a job.
+[ "$(code -X POST $R/api/v1/micro/code)" = 200 ] || fail "a code for the pool device"
+MC=$(python3 -c "import json; print(json.load(open('$W/out'))['code'])")
+python3 agents/micro/micro_agent.py --farm $R --state $W/py1.json --code "$MC" --name py-1 --every 2 > "$W/py1.log" 2>&1 &
+PY1=$!
+[ "$(code -X POST -d '{"lang":"py","code":"def f(x): return x * x","range":"1-2000","chunk":100,"reduce":"sum","on":"devices"}' $R/api/v1/pool)" = 200 ] || fail "a pool job: $(cat $W/out)"
+PJ=$(python3 -c "import json; print(json.load(open('$W/out'))['id'])")
+for i in $(seq 1 120); do code $R/api/v1/pool/$PJ >/dev/null; grep -q '"finished":[0-9]' "$W/out" && break; sleep 0.5; done
+python3 -c "
+import json; s=json.load(open('$W/out'))
+assert s['result']==2668667000 and s['done']==20 and s['failed']==0, s
+assert '📟 py-1' in s['workers'], s['workers']" || fail "the pool job sums squares 1..2000 on the device: $(head -c 600 $W/out) $(tail -3 $W/py1.log)"
+[ "$(code -X POST -d '{"lang":"py","code":"print(1)","range":"1-5"}' $R/api/v1/pool)" = 400 ] || fail "Python without f is refused"
+[ "$(code -X POST -d '{"text":"/pool"}' $R/api/v1/console)" = 200 ] && grep -q "py-1\|$PJ" "$W/out" || fail "/pool lists it: $(cat $W/out)"
+kill $PY1 2>/dev/null; code -X DELETE $R/api/v1/micro/device/py-1 >/dev/null
+pass "common pool: a small device takes chunks, the farm sums them (2668667000), who did what is shown"
 # Any device with a browser: the browser agent page.
 curl -s $R/m > "$W/m.html"; grep -q "XMLHttpRequest" "$W/m.html" && grep -q "/api/v1/micro/hello" "$W/m.html" || fail "the browser agent page is served"
 if python3 -c "import playwright" 2>/dev/null; then

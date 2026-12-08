@@ -32,7 +32,7 @@ curl -sfL -o "$CLOUDFLARED_BIN" https://github.com/cloudflare/cloudflared/releas
 PKGS="linux-image-amd64,live-boot,busybox,systemd-sysv,systemd-resolved,dbus,udev,kmod,iproute2,iputils-ping,\
 openssh-server,ca-certificates,curl,nfs-common,iptables,wireguard-tools,cryptsetup,tpm2-tools,\
 e2fsprogs,util-linux,parted,ethtool,less,nano,systemd-timesyncd,usbip,usbutils,firmware-realtek,firmware-atheros,wpasupplicant,iw,wireless-regdb,avahi-daemon,open-vm-tools,\
-grub-pc-bin,grub-efi-amd64-bin,grub-common,grub2-common,rsync,dosfstools,cloud-guest-utils,gdisk,restic,exfatprogs"
+grub-pc-bin,grub-efi-amd64-bin,grub-common,grub2-common,rsync,dosfstools,cloud-guest-utils,gdisk,restic,exfatprogs,python3-minimal"
 
 echo "building root filesystem ($SUITE)..."
 mmdebstrap --variant=minbase --components=main,contrib,non-free-firmware \

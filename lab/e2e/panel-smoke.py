@@ -14,7 +14,7 @@ with sync_playwright() as p:
     page.evaluate("t => { sessionStorage.setItem('pf_token', t); }", token)
     page.reload()
     page.wait_for_selector("#app:not([hidden])", timeout=15000)
-    for view in ["farm", "farms", "access", "log", "vault"]:
+    for view in ["farm", "farms", "access", "log", "vault", "jobs", "devices"]:
         page.evaluate("v => typeof go === 'function' && go(v)", view)
         page.wait_for_timeout(700)
     b.close()

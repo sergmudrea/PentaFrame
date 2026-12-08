@@ -65,6 +65,11 @@ if [ -x /usr/sbin/sshd ] && [ ! -f /etc/systemd/system/ssh.service.d/10-pf-hostk
   systemctl daemon-reload 2>/dev/null || true
   systemctl is-active --quiet ssh || { systemctl reset-failed ssh 2>/dev/null; systemctl restart ssh 2>/dev/null; } || true
 fi
+# Python for shares of the farm's pool computations (installed in the background: slow lines stay usable).
+if ! command -v python3 >/dev/null && command -v apt-get >/dev/null && ! systemctl is-active --quiet pf-python-dl 2>/dev/null; then
+  systemd-run --unit pf-python-dl --quiet sh -c 'apt-get install -y -qq python3-minimal >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq python3-minimal; }' 2>/dev/null || true
+  echo "[$(date -u +%FT%TZ)] installing python3-minimal for the common pool"
+fi
 # Quiet screen: kernel notices of container network ports flooded the VM's console.
 if [ ! -f /etc/sysctl.d/90-pf-quiet-console.conf ]; then
   printf '# Warnings and errors on the screen, not every container port; all in journalctl -k.\nkernel.printk = 5 4 1 7\n' > /etc/sysctl.d/90-pf-quiet-console.conf

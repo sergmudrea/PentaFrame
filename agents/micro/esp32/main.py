@@ -74,7 +74,14 @@ def do_buzzer(a):
     return "beeped"
 
 
-HANDLERS = {}
+def do_compute_py(a):
+    # A share of the farm's pool: the script defines PFPOOL_OUT (MicroPython has json and exec).
+    g = {}
+    exec(a["script"], g)
+    return "PFPOOL" + json.dumps(g["PFPOOL_OUT"])
+
+
+HANDLERS = {"compute.py": do_compute_py}
 if config.RELAY_PIN is not None:
     HANDLERS["relay"] = do_relay
 if config.LED_PIN is not None:

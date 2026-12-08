@@ -20,6 +20,7 @@ echo "PENTAFRAME: connecting $(hostname) to the farm at $REGISTRY"
 if command -v apt-get >/dev/null; then
   apt-get update -qq && apt-get install -y -qq curl ca-certificates nfs-common wireguard-tools iptables >/dev/null
   apt-get install -y -qq usbip >/dev/null 2>&1 || apt-get install -y -qq linux-tools-generic >/dev/null 2>&1 || true
+  apt-get install -y -qq python3-minimal >/dev/null 2>&1 || true  # shares of the farm's pool computations
 elif command -v dnf >/dev/null; then
   dnf install -y -q curl nfs-utils wireguard-tools iptables usbip >/dev/null || true
 elif command -v pacman >/dev/null; then

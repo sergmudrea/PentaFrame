@@ -26,6 +26,22 @@ Anything with a processor and about 64 MB of memory or more, plus microcontrolle
 | A device with no network of its own (an old PDA, a board on UART, an FPGA board) | a link to a farm computer: USB as a network card, a serial line with PPP, JTAG/SWD (`/links`); the computer becomes its gateway |
 | FPGA or accelerator cards inside a computer | seen on that computer as a PCIe link (`/links`) |
 
+## The common pool: everything that thinks computes
+
+One function over a range of numbers or a list, cut into parts. Every worker takes parts:
+
+- the farm's computers, in Python, as an unprivileged user at the lowest priority, so their apps keep the CPU;
+- `micro_agent.py` with `compute.py` (it is on by default; `--no-compute` turns it off) and `compute.js` where `node` is installed;
+- MicroPython on an ESP32 (`compute.py` runs small functions);
+- any browser on `/m`, with `compute.js` in a Worker.
+
+Work is pulled, so a fast worker comes back sooner and takes more. A part that does not come back in 3 minutes goes to someone else, and the first answer wins. The panel (Compute → Common pool) and `/pool ID` show who computed how many parts.
+
+```
+/pool run py range=1-1000000 sum def f(x): return x * x
+/pool run js range=1-100000 max function (x) { return (x * 7919) % 10007; }
+```
+
 ## Kept apart
 
 - **Their own network.** From the small devices' networks only the micro-agent calls are open: join, poll, the browser agent page and the farm's CA. The panel, the API, the console and the apps are closed to them, whatever key they send. The farm's gateway networks (10.79.0.0/16) are always treated this way. Add the network where your plugs and sensors live (a separate VLAN or the router's guest Wi-Fi) in Devices → Small devices, or with `PUT /api/v1/micro/networks`. A network that holds a farm computer is refused.
