@@ -174,16 +174,19 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
   |---|---|---|
   | Files | File Browser | 30080 |
   | Media server | Jellyfin | 30096 |
-  | Monitoring | Uptime Kuma | 30301 |
+  | Monitoring | Uptime Kuma 2 | 30301 |
   | Local AI | Ollama | 31434 |
   | Ad blocker | AdGuard Home | 30053 |
   | Desktop | Linux desktop (XFCE) in the browser, generated password | 30300 |
-  | Own RustDesk | RustDesk server (an AnyDesk alternative) | host network |
+  | Own RustDesk | RustDesk server (an AnyDesk alternative); not a web page: the panel shows what to put into the RustDesk app (server, key) | host network, 21115–21119 |
   | Speech to text | Speaches (Whisper) | 30800 |
   | Video surveillance | Frigate: recorder and viewer for IP cameras, motion and object detection | 30971 (https) |
-  | Camera viewer | go2rtc: live view of IP cameras, light enough for a Raspberry Pi | 31984 |
+  | Camera viewer | go2rtc: live view of IP and USB cameras, light enough for a Raspberry Pi | 31984 |
   | Camera recorder | ring recording in a fixed space: overwrites the oldest, or pauses and asks (`/recorder`) | 30880 |
   | HexStrike | 150+ pentest tools for the assistant (MCP) | 30888 |
+  | AI chat | Open WebUI: a ChatGPT-like chat in the browser and the Open WebUI phone app, wired to the farm's Local AI and any OpenAI-compatible service | 30380 |
+
+  An app too big for the farm's memory gets an **Install light** button; when programs wait for room, the farm says what is short and asks for more RAM (panel, Telegram, email).
 
 - **Your own apps:** any Docker image from the panel, or TOML files in `/etc/pf/catalog/` ([examples](deploy/catalog/)).
 - **Divide and rule:** one big computation (a list of hosts, a range of numbers, many files) is cut into parts over every computer and gathered into one result: the Compute form, `/split` in the console and Telegram, or the AI does it itself. → [docs/reference.md](docs/reference.md#18-options-and-divide-and-rule)
@@ -194,7 +197,10 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 - **Farm view**: a tile per computer with its state, apps and program windows; click one for a command line on it. **Short names** (`@laptop`) and `@this` for the orchestrator.
 - **Windows full mode** (`PF_FULL=1`, after a plain warning): Windows itself becomes a farm member — PowerShell commands and programs (background, interactive console, on the user's screen), with or without the farm VM. → [docs/other-os.md](docs/other-os.md#windows-in-full-mode)
 - **One console for everything** (the panel's main page and the Telegram bot): `@pc1 apt install htop` for that computer, `@pc1 /help` or `@pc1 /install files` — farm commands for it, `/status` for the farm, plain words for the AI; the computer always goes first; the input shows where a line goes before Enter. → [docs/personal-agent.md](docs/personal-agent.md#one-line-for-everything-where-it-goes)
-- **Log:** every line sent from the panel or Telegram, where it went and the answer, with ✅/❌; keys masked (`/log` in Telegram).
+- **Log:** every line sent from the panel or Telegram, where it went and the answer, with ✅/❌; keys masked (`/log` in Telegram). Show and download by period (new since the last download, today, 24 h, 7 days, a day), grouped by day.
+- **Versions:** every change is a new number, `0.5.N` plus the commit (`/version` or `/v`): the farm's, each computer's agent and the newest release on GitHub, with `/update` when there is a newer one.
+- **`/status`:** the farm and every computer in one screen (system, memory, disk, battery, apps with their ports, windows); `@pc /status` adds disks, address, USB devices and open ports. `/clear` clears the console screen.
+- **Telegram:** the menu has **Options** with a tap-to-switch button per automatic action; `/apps` gives a link under every running app; `/mcps check` tests every connected MCP tool server.
 - **Disk running full** on the ready VM: the panel says so and gives the one command that grows the disk (`PF_DISK_GB`). → [docs/vm.md](docs/vm.md#disk-running-full)
 - **Panel:** sections for the console (with file attachments), farm, apps, compute, devices, access and settings; light and dark theme; ready mail settings for 24 services. Nodes, load, temperature, service logs, Prometheus metrics. Design notes: [docs/stage3-orchestrator-panel.md](docs/stage3-orchestrator-panel.md)
 
@@ -308,7 +314,7 @@ Every push is checked in [GitHub Actions](https://github.com/sergmudrea/PentaFra
 - **the ready farm VM:** built by the installer, a fresh copy boots in QEMU with the token in its BIOS serial and becomes a control node by itself; packed for VirtualBox/VMware and published;
 - plugin builds on real Windows, macOS, FreeBSD and arm64 Linux; static binaries and .deb packages.
 
-**Testing on real hardware is under way:** the ready farm VM on a Windows laptop, the panel, the real Telegram bot and two-factor sign-in already work there. Next: Tiny PCs and the Lenovo M600 following [first-unit.md](docs/first-unit.md), Hyper-V/Lima/bhyve, WireGuard through a real router, USB devices, cameras and NAS on the farm switch.
+**Testing on real hardware is under way.** On the ready farm VM on a Windows laptop (1 core, 2–5 GB, a hotel network) these work: the panel and its sections, the console and every addressing form, Options and "Everything by hand", the real Telegram bot (menu, Options buttons, 2FA levels, battery and power alerts), panel 2FA, the log, `/status`, `/split`, the apps (files, media, monitoring, ad blocker, desktop, RustDesk server, cameras with a USB camera passed from Windows), device finding, versions and updates. Still to check on real hardware: SSH with 2FA, the VPN entrance and the outside VPN, the AI with a real key (tasks, MCP tools, translation), RustDesk clients, more computers (Tiny PCs and the Lenovo M600 following [first-unit.md](docs/first-unit.md), network boot, Wake-on-LAN, autosleep), Hyper-V/Lima/bhyve, USB over the network, cameras and NAS on the farm switch. The live list: [CHECKLIST.md](CHECKLIST.md).
 
 License: [Apache-2.0](LICENSE).
 
