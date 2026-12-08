@@ -1807,26 +1807,28 @@ function saveFeed() { feed = feed.slice(-60); try { sessionStorage.setItem("pf_f
 function drawFeed() {
   const el = $("feed");
   el.innerHTML = feed.map((f, i) => f.in != null ? `<div class="in">${esc(f.in)}</div>`
-    : `<div class="out ${f.ai ? "ai" : ""}">${esc(f.out)}${f.kb ? `<div class="btns">${f.kb.flat().map(b => `<button type="button" data-btn="${esc(b.callback_data)}">${esc(b.text)}</button>`).join("")}</div>` : ""}${f.task ? ` <button type="button" class="ghost" data-act="task" data-task="${esc(f.task)}">${esc(t("подробно"))}</button>` : ""}</div>`).join("");
+    : `<div class="out ${f.ai ? "ai" : ""}">${esc(f.out)}${f.kb ? `<div class="btns">${f.kb.flat().map(b => `<button type="button" data-btn="${esc(b.callback_data)}">${esc(b.text)}</button>`).join("")}</div>` : ""}${f.task ? ` <button type="button" class="ghost" data-act="task" data-task="${esc(f.task)}"${f.farm ? ` data-farm="${esc(f.farm.name)}" data-frole="${esc(f.farm.role)}"` : ""}>${esc(t("подробно"))}</button>` : ""}</div>`).join("");
   el.scrollTop = el.scrollHeight;
 }
 function addOut(r) {
-  if (r.text) feed.push({ out: r.text, kb: r.keyboard && r.keyboard.inline_keyboard, task: r.task, ai: !!r.ai });
+  if (r.text) feed.push({ out: r.text, kb: r.keyboard && r.keyboard.inline_keyboard, task: r.task, ai: !!r.ai, farm: r.farm });
   saveFeed(); drawFeed();
   if (r.open) { renderPrograms().then(() => openWin(r.open[1], r.open[0])); }
-  if (r.task && !r.ai) followTask(r.task);
+  if (r.task && !r.ai) followTask(r.task, r.farm);
 }
-/** Waits for an AI task and puts its answer (or its question) into the console. */
-async function followTask(id) {
+/** Waits for an AI task (here, or on another farm: "@office …") and puts its answer (or its question) into the console. */
+async function followTask(id, farm) {
+  const via = farm && !peer ? "/peer/" + encodeURIComponent(farm.name) : "", fb = farm ? "f:" + farm.name + "|" : "";
   for (let i = 0; i < 900; i++) {
     await new Promise(res => setTimeout(res, 2000));
-    let tk; try { tk = await api(`/brain/tasks/${id}`); } catch (e) { return; }
+    let tk; try { tk = await api(`${via}/brain/tasks/${id}`); } catch (e) { return; }
     if (tk.status === "running" || tk.status === "verifying") continue;
     const ans = [...tk.steps].reverse().find(x => x.kind === "answer");
+    const from = farm ? "🏝 " + farm.name + "\n" : "";
     if (tk.status === "waiting_approval") {
-      feed.push({ ai: true, out: t("✋ Нужно ваше разрешение: {r}", { r: tk.pending ? sv(tk.pending.reason) : "" }), task: id,
-                  kb: [[{ text: t("✅ Разрешить"), callback_data: "y:" + id }, { text: t("⛔ Запретить"), callback_data: "n:" + id }]] });
-    } else feed.push({ ai: true, out: (ans ? ans.detail : tk.summary) || t((TST[tk.status] || [tk.status])[0]), task: id });
+      feed.push({ ai: true, out: from + t("✋ Нужно ваше разрешение: {r}", { r: tk.pending ? sv(tk.pending.reason) : "" }), task: id, farm,
+                  kb: [[{ text: t("✅ Разрешить"), callback_data: fb + "y:" + id }, { text: t("⛔ Запретить"), callback_data: fb + "n:" + id }]] });
+    } else feed.push({ ai: true, out: from + ((ans ? ans.detail : tk.summary) || t((TST[tk.status] || [tk.status])[0])), task: id, farm });
     saveFeed(); drawFeed(); refresh(); return;
   }
 }
@@ -2262,7 +2264,7 @@ document.addEventListener("click", async (ev) => {
     if (act === "retire")  { await api(`/nodes/${b.dataset.id}/retire`, { method: "POST" }); toast("Узел выведен из фермы"); }
     if (act === "mode") { await api("/settings/approval", { method: "PUT", body: JSON.stringify({ approval: b.dataset.mode }) }); toast(b.dataset.mode === "trusted" ? "Узлы подключаются сами" : "Новые узлы ждут одобрения"); }
     if (act === "usestorage") { await api("/settings/storage", { method: "PUT", body: JSON.stringify({ device: b.dataset.dev || null }) }); toast("Хранилище изменено — для приложений, установленных после этого"); }
-    if (act === "task") { await showTask(b.dataset.task); }
+    if (act === "task") { if (b.dataset.farm && !peer) await enterFarm(b.dataset.farm, b.dataset.frole); await showTask(b.dataset.task); }
     if (act === "tapprove") { await api(`/brain/tasks/${b.dataset.task}/approve`, { method: "POST", body: JSON.stringify({ allow: true }) }); toast("Разрешено — задача продолжается"); }
     if (act === "tdeny") { await api(`/brain/tasks/${b.dataset.task}/approve`, { method: "POST", body: JSON.stringify({ allow: false }) }); toast("Запрещено — ИИ поищет другой путь"); }
     if (act === "delkey") { await api(`/chat/keys/${encodeURIComponent(b.dataset.key)}`, { method: "DELETE" }); $("keyNew").hidden = true; }

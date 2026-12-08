@@ -74,9 +74,10 @@ pub fn help(ru: bool) -> String {
     let names: Vec<&str> = presets::AI.iter().filter(|p| !p.local).map(|p| p.id).collect();
     if ru {
         format!(
-            "Куда идёт строка — четыре вида:\n\
+            "Куда идёт строка — пять видов:\n\
              • @имя команда — команда Linux/Windows этому компьютеру: @pc1 df -h, @pc1 apt install htop, @win dir C:\\ (@this — главный)\n\
              • @имя /команда — команда фермы для этого компьютера: @pc1 /help, @pc1 /install files, @pc1 /run htop\n\
+             • @ферма@имя команда — компьютер другой подключённой фермы: @офис@pc1 df -h; @ферма команда или вопрос — её оркестратор сам решит, куда: @офис /status, @офис поставь nextcloud\n\
              • /команда — ферме; если нужен компьютер — главному, а если он занят, самому свободному по памяти и нагрузке: /status, /install files, /sh df -h\n\
              • обычные слова — ИИ: сам поймёт, что нужно, и отправит на подходящий компьютер: «поставь Nextcloud на /srv/cloud»\n\
              Компьютер всегда впереди: @pc1 /install files, а не /install files @pc1.\n\n\
@@ -106,9 +107,10 @@ pub fn help(ru: bool) -> String {
         )
     } else {
         format!(
-            "Where a line goes — four kinds:\n\
+            "Where a line goes — five kinds:\n\
              • @name command — a Linux/Windows command for that computer: @pc1 df -h, @pc1 apt install htop, @win dir C:\\ (@this — the main one)\n\
              • @name /command — a farm command for that computer: @pc1 /help, @pc1 /install files, @pc1 /run htop\n\
+             • @farm@name command — a computer of another connected farm: @office@pc1 df -h; @farm command or question — its orchestrator decides where: @office /status, @office install nextcloud\n\
              • /command — the farm; when it needs a computer, the main one, or the freest by memory and load when it is busy: /status, /install files, /sh df -h\n\
              • plain words — the AI: it works out what you want and sends it to a fitting computer: \"install Nextcloud on /srv/cloud\"\n\
              The computer always goes first: @pc1 /install files, not /install files @pc1.\n\n\
@@ -208,6 +210,8 @@ pub enum Danger {
     EntryDevice(String),
     /// Deleting a virtual machine or rolling it back to a snapshot: (name, what, snapshot).
     Vm(String, String, String),
+    /// A line or a button for another farm ("@office@pc1 apt upgrade"), sent after the code.
+    Peer { farm: String, text: String, button: String },
 }
 
 impl Danger {
@@ -237,6 +241,10 @@ impl Danger {
             (Danger::EntryDevice(n), false) => format!("give the device \"{n}\" a VLESS way into the farm"),
             (Danger::Vm(n, w, _), true) => format!("{} виртуальную машину {n}", if w == "delete" { "удалить" } else { "откатить" }),
             (Danger::Vm(n, w, _), false) => format!("{} the virtual machine {n}", if w == "delete" { "delete" } else { "roll back" }),
+            (Danger::Peer { farm, button, .. }, true) if button.starts_with("y:") => format!("разрешить опасный шаг на ферме {farm}"),
+            (Danger::Peer { farm, button, .. }, false) if button.starts_with("y:") => format!("allow the risky step on the farm {farm}"),
+            (Danger::Peer { farm, text, .. }, true) => format!("на ферме {farm}: «{text}»"),
+            (Danger::Peer { farm, text, .. }, false) => format!("on the farm {farm}: \"{text}\""),
         }
     }
 }
@@ -1943,7 +1951,24 @@ pub fn needs_code(d: &Danger, mode: &str) -> bool {
             Danger::Shell { command, .. } | Danger::Run { command, .. } => changes_system(command),
             Danger::Split(j) => changes_system(&j.shell),
             Danger::Approve(_) | Danger::RemoveApp(_) | Danger::Ssh2faOff | Danger::TunnelOn(_) | Danger::EntryDevice(_) | Danger::Vm(..) => true,
+            Danger::Peer { text, button, .. } => peer_needs_code(text, button),
         },
+    }
+}
+
+/// What another farm is asked from Telegram: reading needs no code, changing does
+/// (that farm runs it at once: here is where the owner proves it is them).
+pub fn peer_needs_code(text: &str, button: &str) -> bool {
+    if let Some((kind, _)) = button.split_once(':') {
+        return kind == "y" || kind == "i";
+    }
+    match route(text) {
+        Route::NodeHelp(_) | Route::Ai(_) => false,
+        Route::Shell { command, .. } => changes_system(&command),
+        Route::Farm(c) => {
+            let w = c.trim_start_matches('/').split_whitespace().next().unwrap_or("").to_lowercase();
+            !crate::invites::VIEW_CMDS.contains(&w.as_str())
+        }
     }
 }
 
@@ -2053,6 +2078,13 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
             }
         }
         Danger::TunnelOn(all) => tunnel_on_text(st, all, ru).await,
+        Danger::Peer { farm, text, button } => {
+            let l = st.settings.read().unwrap().links.iter().find(|l| l.name == farm).cloned();
+            match l {
+                Some(l) => crate::farms::send(st, &l, &text, &button, if ru { "ru" } else { "en" }, true).await.text,
+                None => format!("⚠️ no farm {farm}"),
+            }
+        }
         Danger::Vm(name, what, label) => match crate::vm::act(st, &name, &what, &label).await {
             Ok(out) => format!("✅ {name}: {what}\n{}", brain::tail(&out, 600)),
             Err(AppError(_, e)) => format!("⚠️ {e}"),
@@ -2645,6 +2677,9 @@ mod route_tests {
     #[test]
     fn lines_go_where_they_belong() {
         assert_eq!(route("/help"), Route::Farm("/help".into()));
+        assert!(!super::peer_needs_code("df -h", "") && !super::peer_needs_code("/status", "") && !super::peer_needs_code("поставь nextcloud", ""));
+        assert!(super::peer_needs_code("@pc1 apt install htop", "") && super::peer_needs_code("/install files", ""));
+        assert!(super::peer_needs_code("", "y:abc") && !super::peer_needs_code("", "m:status") && !super::peer_needs_code("", "n:abc"));
         assert_eq!(route("@pc1 /help"), Route::NodeHelp("pc1".into()));
         assert_eq!(route("@pc1"), Route::NodeHelp("pc1".into()));
         assert_eq!(route("/install files"), Route::Farm("/install files".into()));

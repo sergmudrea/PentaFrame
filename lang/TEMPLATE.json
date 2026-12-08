@@ -9053,6 +9053,41 @@
       "where": "family.rs"
     },
     {
+      "en": "🪟 Window {1} is open on that farm: Farms → {2}",
+      "key": "🪟 Window {1} is open on that farm: Farms → {2}",
+      "ru": "🪟 Окно {1} открыто на той ферме: Фермы → {2}",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "✅ Allow",
+      "key": "✅ Allow",
+      "ru": "✅ Разрешить",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "⛔ Deny",
+      "key": "⛔ Deny",
+      "ru": "⛔ Запретить",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "✋ Needs your permission: {1}",
+      "key": "✋ Needs your permission: {1}",
+      "ru": "✋ Нужно разрешение: {1}",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "Task {1} is still running: Farms → {2}",
+      "key": "Task {1} is still running: Farms → {2}",
+      "ru": "Задача {1} ещё идёт: Фермы → {2}",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
       "en": "the other farm's address must be https://",
       "key": "the other farm's address must be https://",
       "ru": "",
@@ -9167,6 +9202,13 @@
     {
       "en": "{1} does not answer: {2}",
       "key": "{1} does not answer: {2}",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "{1} refused ({2}): {3}",
+      "key": "{1} refused ({2}): {3}",
       "ru": "",
       "text": "",
       "where": "farms.rs"
@@ -10677,6 +10719,13 @@
       "where": "telegram.rs"
     },
     {
+      "en": "⛔ Other farms: only the owner and admins.",
+      "key": "⛔ Other farms: only the owner and admins.",
+      "ru": "⛔ Другие фермы — только владельцу и администраторам.",
+      "text": "",
+      "where": "telegram.rs"
+    },
+    {
       "en": "this does not look like a bot token from @BotFather",
       "key": "this does not look like a bot token from @BotFather",
       "ru": "",
@@ -10684,9 +10733,9 @@
       "where": "telegram.rs"
     },
     {
-      "en": "Where a line goes — four kinds:",
-      "key": "Where a line goes — four kinds:",
-      "ru": "Куда идёт строка — четыре вида:",
+      "en": "Where a line goes — five kinds:",
+      "key": "Where a line goes — five kinds:",
+      "ru": "Куда идёт строка — пять видов:",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -10701,6 +10750,13 @@
       "en": "• @name /command — a farm command for that computer: @pc1 /help, @pc1 /install files, @pc1 /run htop",
       "key": "• @name /command — a farm command for that computer: @pc1 /help, @pc1 /install files, @pc1 /run htop",
       "ru": "• @имя /команда — команда фермы для этого компьютера: @pc1 /help, @pc1 /install files, @pc1 /run htop",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "• @farm@name command — a computer of another connected farm: @office@pc1 df -h; @farm command or question — its orchestrator decides where: @office /status, @office install nextcloud",
+      "key": "• @farm@name command — a computer of another connected farm: @office@pc1 df -h; @farm command or question — its orchestrator decides where: @office /status, @office install nextcloud",
+      "ru": "• @ферма@имя команда — компьютер другой подключённой фермы: @офис@pc1 df -h; @ферма команда или вопрос — её оркестратор сам решит, куда: @офис /status, @офис поставь nextcloud",
       "text": "",
       "where": "tgcmd.rs"
     },

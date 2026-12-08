@@ -19,6 +19,9 @@ pub struct Req {
     /// Who asks (set here, not by the caller): "panel" or "panel:<account>".
     #[serde(skip)]
     origin: String,
+    /// The caller may act on other farms (owner or an admin account).
+    #[serde(skip)]
+    admin: bool,
 }
 
 #[derive(serde::Serialize, Default)]
@@ -32,10 +35,23 @@ pub struct Out {
     /// An AI task to show.
     #[serde(skip_serializing_if = "Option::is_none")]
     task: Option<String>,
+    /// Another farm answered ("@office …"): {name, role}; its task is read through it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    farm: Option<serde_json::Value>,
 }
 
 fn from(r: tgcmd::Reply) -> Out {
-    Out { text: r.text, keyboard: r.keyboard, open: r.open, task: None }
+    Out { text: r.text, keyboard: r.keyboard, open: r.open, task: None, farm: None }
+}
+
+/// "@office@pc1 df -h", "@office покажи диски" or a button of that farm: its console answers.
+async fn to_farm(st: &AppState, l: &farms::FarmLink, text: &str, button: &str, lang: &str, admin: bool) -> Out {
+    if !admin {
+        return Out { text: "⛔ other farms: only the owner or an admin".into(), ..Default::default() };
+    }
+    let line = if text.is_empty() && button.is_empty() { "/status" } else { text };
+    let a = farms::send(st, l, line, button, lang, false).await;
+    Out { text: a.text, keyboard: a.keyboard, task: a.task, open: None, farm: Some(serde_json::json!({"name": l.name, "role": l.role})) }
 }
 
 /// Every line and every answer goes to the admin's history.
@@ -52,6 +68,7 @@ pub async fn run(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<Req
     let code = r.lang.clone();
     let mut r = r;
     r.origin = chats::origin_of(&st, &headers);
+    r.admin = accounts::is_admin(&st, &headers);
     let mut res = run_inner(st.clone(), r).await;
     // Another language (a pack): the farm answered in English; translate the answer.
     if let Ok(Json(o)) = &mut res {
@@ -72,6 +89,13 @@ async fn run_inner(st: Shared, r: Req) -> ApiResult<Out> {
     // Russian unless asked otherwise; any other language is English translated afterwards.
     let ru = r.lang.is_empty() || r.lang == "ru";
     // Buttons: menu sections, installs, setup steps, approvals.
+    if let Some((farm, b)) = farms::button_of(&r.button) {
+        let l = st.settings.read().unwrap().links.iter().find(|l| l.name == farm).cloned();
+        return Ok(Json(match l {
+            Some(l) => to_farm(&st, &l, "", b, &r.lang, r.admin).await,
+            None => Out { text: format!("⚠️ no farm {farm}"), ..Default::default() },
+        }));
+    }
     if let Some((kind, v)) = r.button.split_once(':') {
         return Ok(Json(match kind {
             "m" => tgcmd::handle(&st, PANEL_CHAT, &format!("/{v}"), ru).await.map(from).unwrap_or_default(),
@@ -95,6 +119,10 @@ async fn run_inner(st: Shared, r: Req) -> ApiResult<Out> {
     if text == "/cancel" {
         tgcmd::wiz_cancel(PANEL_CHAT);
         return Ok(Json(Out { text: if ru { "Отменено.".into() } else { "Cancelled.".into() }, ..Default::default() }));
+    }
+    // "@office@pc1 df -h": a computer of another farm; "@office …": that farm decides.
+    if let Some((l, line)) = farms::addressed(&st, text) {
+        return Ok(Json(to_farm(&st, &l, &line, "", &r.lang, r.admin).await));
     }
     // A step-by-step setup takes the next line as its answer.
     if !text.starts_with('/') {

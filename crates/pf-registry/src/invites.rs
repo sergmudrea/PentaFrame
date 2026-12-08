@@ -448,7 +448,7 @@ pub fn telegram_join(st: &AppState, chat: i64, text: &str, name: &str) -> Option
 }
 
 /// What a viewer may ask in Telegram.
-const VIEW_CMDS: &[&str] =
+pub const VIEW_CMDS: &[&str] =
     &["status", "version", "v", "help", "commands", "menu", "start", "nodes", "apps", "jobs", "found", "lang", "devices", "tasks", "result"];
 
 /// May this Telegram chat (that came with an invitation) do this? None: yes.

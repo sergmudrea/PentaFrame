@@ -382,9 +382,203 @@ pub fn as_brain_farm(l: &FarmLink) -> brain::Farm {
     brain::Farm { name: l.name.clone(), url: l.url.clone(), token: l.key.clone(), ca_pem: l.ca_pem.clone() }
 }
 
+/// Is "name" a computer of this farm (its name, short name or "@this")?
+fn local_node(st: &AppState, name: &str) -> bool {
+    if tgcmd::THIS.contains(&name.to_lowercase().as_str()) || st.settings.read().unwrap().node_labels.values().any(|l| l.eq_ignore_ascii_case(name)) {
+        return true;
+    }
+    st.db.lock().unwrap().list().unwrap_or_default().iter().any(|r| r.name.eq_ignore_ascii_case(name) || r.node_id == name)
+}
+
+/// The farm part of a chat line, split off: "@office@pc1 df -h" -> (office, "@pc1 df -h"),
+/// "@office df -h" -> (office, "df -h"): that farm's orchestrator picks the computer.
+/// A computer here with the same name wins over a farm, unless the farm is written "@office@".
+pub fn split_farm(names: &[String], text: &str, is_node: impl Fn(&str) -> bool) -> Option<(String, String)> {
+    let t = text.trim();
+    let first = t.split_whitespace().next()?;
+    let rest = t[first.len()..].trim();
+    let a = first.strip_prefix('@')?;
+    let (farm, node, explicit) = match a.split_once('@') {
+        Some((f, n)) => (f, n, true),
+        None => (a, "", false),
+    };
+    if farm.is_empty() || node.contains('@') {
+        return None;
+    }
+    let name = names.iter().find(|n| n.eq_ignore_ascii_case(farm) || slug(n) == slug(farm))?;
+    if !explicit && is_node(farm) {
+        return None;
+    }
+    let line = if node.is_empty() { rest.to_string() } else { format!("@{node} {rest}").trim().to_string() };
+    Some((name.clone(), line))
+}
+
+pub fn addressed(st: &AppState, text: &str) -> Option<(FarmLink, String)> {
+    if !text.trim_start().starts_with('@') {
+        return None;
+    }
+    let links = st.settings.read().unwrap().links.clone();
+    let names: Vec<String> = links.iter().map(|l| l.name.clone()).collect();
+    let (name, line) = split_farm(&names, text, |n| local_node(st, n))?;
+    links.into_iter().find(|l| l.name == name).map(|l| (l, line))
+}
+
+/// That farm's answer, buttons and task marked so they come back through this farm.
+#[derive(Default, Debug)]
+pub struct Answer {
+    pub text: String,
+    pub keyboard: Option<serde_json::Value>,
+    pub task: Option<String>,
+}
+
+/// Buttons of the other farm: "f:office|m:status", pressed here, go there.
+pub fn mark_buttons(farm: &str, kb: &mut serde_json::Value, telegram: bool) {
+    let Some(rows) = kb["inline_keyboard"].as_array_mut() else { return };
+    for row in rows.iter_mut() {
+        if let Some(bs) = row.as_array_mut() {
+            for b in bs.iter_mut() {
+                if let Some(d) = b["callback_data"].as_str() {
+                    b["callback_data"] = serde_json::Value::String(format!("f:{farm}|{d}"));
+                }
+            }
+            // Telegram takes at most 64 bytes of button data.
+            if telegram {
+                bs.retain(|b| b["callback_data"].as_str().is_some_and(|d| d.len() <= 64));
+            }
+        }
+    }
+    rows.retain(|r| r.as_array().is_some_and(|a| !a.is_empty()));
+}
+
+/// "f:office|y:abc" -> ("office", "y:abc").
+pub fn button_of(data: &str) -> Option<(&str, &str)> {
+    data.strip_prefix("f:")?.split_once('|')
+}
+
+fn header(l: &FarmLink) -> String {
+    format!("🏝 {}", l.name)
+}
+
+/// A line or a pressed button for that farm's chat; it answers as its own console does.
+pub async fn send(st: &AppState, l: &FarmLink, text: &str, button: &str, lang: &str, telegram: bool) -> Answer {
+    let wait = st.cfg.brain.command_timeout_secs + 90;
+    let r = async {
+        let c = client(&l.ca_pem).map_err(|e| e.to_string())?;
+        let r = c
+            .post(format!("{}/api/v1/console", l.url))
+            .timeout(std::time::Duration::from_secs(wait))
+            .bearer_auth(&l.key)
+            .json(&serde_json::json!({ "text": text, "button": button, "lang": lang }))
+            .send()
+            .await
+            .map_err(|e| format!("{} does not answer: {e}", l.name))?;
+        let status = r.status();
+        let v: serde_json::Value = r.json().await.unwrap_or_default();
+        match status.as_u16() {
+            200 => Ok(v),
+            401 | 403 => Err(format!("{} refused ({}): {}", l.name, l.role, v["error"].as_str().unwrap_or("no access"))),
+            _ => Err(format!("{}: {} {}", l.name, status, v["error"].as_str().unwrap_or(""))),
+        }
+    }
+    .await;
+    match r {
+        Err(e) => Answer { text: format!("{}\n⚠️ {e}", header(l)), ..Default::default() },
+        Ok(v) => {
+            let mut text = v["text"].as_str().unwrap_or("").to_string();
+            if let Some(w) = v["open"].as_array() {
+                let ru = lang.is_empty() || lang == "ru";
+                text.push_str(&if ru {
+                    format!("\n🪟 Окно {} открыто на той ферме: Фермы → {}", w.get(1).and_then(|x| x.as_str()).unwrap_or(""), l.name)
+                } else {
+                    format!("\n🪟 Window {} is open on that farm: Farms → {}", w.get(1).and_then(|x| x.as_str()).unwrap_or(""), l.name)
+                });
+            }
+            let mut keyboard = v.get("keyboard").filter(|k| !k.is_null()).cloned();
+            if let Some(k) = keyboard.as_mut() {
+                mark_buttons(&l.name, k, telegram);
+            }
+            Answer { text: format!("{}\n{}", header(l), text.trim()).trim().to_string(), keyboard, task: v["task"].as_str().map(String::from) }
+        }
+    }
+}
+
+/// Waits for that farm's AI task: its answer, or its question with buttons that come back here.
+pub async fn wait_task(st: &AppState, l: &FarmLink, id: &str, ru: bool, telegram: bool) -> Answer {
+    let end = now() + st.cfg.brain.command_timeout_secs.max(300) * 2;
+    let Ok(c) = client(&l.ca_pem) else { return Answer::default() };
+    loop {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        let t: serde_json::Value = match c.get(format!("{}/api/v1/brain/tasks/{id}", l.url)).bearer_auth(&l.key).send().await {
+            Ok(r) if r.status().is_success() => r.json().await.unwrap_or_default(),
+            Ok(r) => return Answer { text: format!("{}\n⚠️ {}", header(l), r.status()), ..Default::default() },
+            Err(e) => return Answer { text: format!("{}\n⚠️ {e}", header(l)), ..Default::default() },
+        };
+        let status = t["status"].as_str().unwrap_or("");
+        match status {
+            "running" | "verifying" if now() < end => continue,
+            "waiting_approval" => {
+                let mut kb = serde_json::json!({"inline_keyboard": [[
+                    {"text": if ru { "✅ Разрешить" } else { "✅ Allow" }, "callback_data": format!("y:{id}")},
+                    {"text": if ru { "⛔ Запретить" } else { "⛔ Deny" }, "callback_data": format!("n:{id}")}
+                ]]});
+                mark_buttons(&l.name, &mut kb, telegram);
+                let why = t["pending"]["reason"].as_str().unwrap_or("");
+                return Answer {
+                    text: format!("{}\n{}", header(l), if ru { format!("✋ Нужно разрешение: {why}") } else { format!("✋ Needs your permission: {why}") }),
+                    keyboard: Some(kb),
+                    task: Some(id.to_string()),
+                };
+            }
+            "running" | "verifying" => {
+                return Answer {
+                    text: format!(
+                        "{}\n{}",
+                        header(l),
+                        if ru {
+                            format!("Задача {id} ещё идёт: Фермы → {}", l.name)
+                        } else {
+                            format!("Task {id} is still running: Farms → {}", l.name)
+                        }
+                    ),
+                    task: Some(id.to_string()),
+                    ..Default::default()
+                }
+            }
+            _ => {
+                let answer = t["steps"].as_array().and_then(|s| s.iter().rev().find(|x| x["kind"] == "answer")).and_then(|x| x["detail"].as_str());
+                let text = answer.or(t["summary"].as_str()).filter(|x| !x.is_empty()).unwrap_or(status);
+                return Answer { text: format!("{}\n{}", header(l), text), task: Some(id.to_string()), ..Default::default() };
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn farm_addresses() {
+        let names = vec!["office".to_string(), "Дача 2".to_string()];
+        let pc = |n: &str| n == "pc1" || n == "office2";
+        assert_eq!(split_farm(&names, "@office@pc1 df -h", pc), Some(("office".into(), "@pc1 df -h".into())));
+        assert_eq!(split_farm(&names, "@office df -h", pc), Some(("office".into(), "df -h".into())));
+        assert_eq!(split_farm(&names, "@Office покажи диски", pc), Some(("office".into(), "покажи диски".into())));
+        assert_eq!(split_farm(&names, "@office@pc1 /install files", pc), Some(("office".into(), "@pc1 /install files".into())));
+        assert_eq!(split_farm(&names, "@дача-2@nas ls", pc), Some(("Дача 2".into(), "@nas ls".into())));
+        assert_eq!(split_farm(&names, "@office", pc), Some(("office".into(), String::new())));
+        assert_eq!(split_farm(&names, "@pc1 ls", pc), None);
+        assert_eq!(split_farm(&names, "ssh me@office", pc), None);
+        assert_eq!(split_farm(&names, "@a@b@c ls", pc), None);
+        // A computer here named like the farm: the computer, unless "@office@".
+        let clash = |n: &str| n == "office";
+        assert_eq!(split_farm(&names, "@office ls", clash), None);
+        assert_eq!(split_farm(&names, "@office@ ls", clash), Some(("office".into(), "ls".into())));
+        let mut kb = serde_json::json!({"inline_keyboard": [[{"text": "a", "callback_data": "m:status"}, {"text": "b", "callback_data": "x".repeat(70)}]]});
+        mark_buttons("office", &mut kb, true);
+        assert_eq!(kb["inline_keyboard"][0].as_array().unwrap().len(), 1);
+        assert_eq!(button_of(kb["inline_keyboard"][0][0]["callback_data"].as_str().unwrap()), Some(("office", "m:status")));
+    }
 
     #[test]
     fn connection_strings() {

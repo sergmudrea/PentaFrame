@@ -629,6 +629,7 @@ Menu **Farms**: every farm you have — here 2 computers, there 3, elsewhere 50 
 - Access is given by the farm being entered: Invitations → a token with **Another farm** and a level (viewer, operator, admin, operators optionally on some computers only) → the **connection string** `https://<address>:7700/?pfi=…&ca=<fingerprint>`. On the other farm: Farms → Connect a farm → paste it. The certificate is pinned by its full SHA-256.
 - One way by default. **Both ways**: tick it and choose the level that farm gets here; it is connected back in the same step.
 - The entered farm keeps an account `farm:<name>` with a long key only the connecting farm knows; it checks every call by that level, and its log shows `panel:farm:<name>`. Removing that account (Access) takes the access away at once; "Disconnect" on an island removes the link on both sides.
+- **In the same chat** (console, Telegram) as with your own computers: `@farm@computer command` goes to that computer of that farm (`@office@pc1 df -h`, `@office@pc1 /install files`); `@farm command` or a question lets that farm's orchestrator decide where (`@office /status`, `@office install nextcloud`); `@farm` alone shows its status. Its buttons and its AI's answer come back into this chat. A computer here with the same name as a farm wins; write `@office@ …` for the farm. Only the owner and admins; from Telegram a change asks for the 2FA code here first, reading does not.
 - The farm's AI can hand work to connected farms (level operator or admin) with `farm_task`.
 
 ## 30. Passwords

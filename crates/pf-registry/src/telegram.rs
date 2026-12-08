@@ -288,6 +288,13 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
     } else {
         tgcmd::wiz_input(st, chat, ui_ru, text)
     };
+    // "@office@pc1 df -h" or "@office покажи диски": another farm's chat answers.
+    if step.is_none() {
+        if let Some((l, line)) = crate::farms::addressed(st, text) {
+            to_farm(st, t, chat, ui_ru, l, line, String::new()).await;
+            return;
+        }
+    }
     let routed = if step.is_some() { tgcmd::Route::Ai(text.to_string()) } else { tgcmd::route(text) };
     let text = match routed {
         tgcmd::Route::NodeHelp(n) => {
@@ -377,6 +384,42 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
     }
 }
 
+/// A line or a button for another farm. Only the owner's chats and admin members; changes
+/// need the code here first (that farm runs them at once); an AI task's answer follows.
+async fn to_farm(st: &Shared, t: &settings::Telegram, chat: i64, ru: bool, l: crate::farms::FarmLink, line: String, button: String) {
+    let member = st.settings.read().unwrap().tg_members.get(&chat.to_string()).map(|m| m.role.clone());
+    if member.is_some_and(|r| r != "admin") {
+        send(
+            st,
+            t,
+            chat,
+            if ru {
+                "⛔ Другие фермы — только владельцу и администраторам."
+            } else {
+                "⛔ Other farms: only the owner and admins."
+            },
+            None,
+        )
+        .await;
+        return;
+    }
+    let line = if line.is_empty() && button.is_empty() { "/status".to_string() } else { line };
+    let d = tgcmd::Danger::Peer { farm: l.name.clone(), text: line.clone(), button: button.clone() };
+    if tgcmd::needs_code(&d, &tgcmd::level_for(st, &d)) {
+        ask_code(st, t, chat, ru, d).await;
+        return;
+    }
+    let (st, t) = (st.clone(), t.clone());
+    tokio::spawn(async move {
+        let a = crate::farms::send(&st, &l, &line, &button, if ru { "ru" } else { "en" }, true).await;
+        send_kb(&st, &t, chat, &a.text, a.keyboard).await;
+        if let Some(id) = a.task {
+            let a = crate::farms::wait_task(&st, &l, &id, ru, true).await;
+            send_kb(&st, &t, chat, &a.text, a.keyboard).await;
+        }
+    });
+}
+
 async fn on_button(st: &Shared, t: &settings::Telegram, q: &serde_json::Value) {
     let chat = q["message"]["chat"]["id"].as_i64().unwrap_or(0);
     let data = q["data"].as_str().unwrap_or("");
@@ -393,6 +436,14 @@ async fn on_button(st: &Shared, t: &settings::Telegram, q: &serde_json::Value) {
         Some(l) => l == "ru",
         None => q["from"]["language_code"].as_str().unwrap_or("").starts_with("ru"),
     };
+    if let Some((farm, b)) = crate::farms::button_of(data) {
+        let link = st.settings.read().unwrap().links.iter().find(|l| l.name == farm).cloned();
+        match link {
+            Some(l) => Box::pin(to_farm(st, t, chat, ru, l, String::new(), b.to_string())).await,
+            None => send(st, t, chat, &format!("⚠️ no farm {farm}"), None).await,
+        }
+        return;
+    }
     let (allow, id) = match data.split_once(':') {
         Some(("y", id)) => (true, id),
         Some(("n", id)) => (false, id),
