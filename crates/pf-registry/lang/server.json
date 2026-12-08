@@ -565,6 +565,26 @@
   "where": "files.rs"
  },
  {
+  "en": "turn two-factor sign-in on first (Settings → Signing in)",
+  "ru": "",
+  "where": "forensic.rs"
+ },
+ {
+  "en": "the 2FA code is needed",
+  "ru": "",
+  "where": "forensic.rs"
+ },
+ {
+  "en": "too many wrong codes: wait {1} s",
+  "ru": "",
+  "where": "forensic.rs"
+ },
+ {
+  "en": "wrong 2FA code",
+  "ru": "",
+  "where": "forensic.rs"
+ },
+ {
   "en": "the invitation has expired: ask for a new one",
   "ru": "",
   "where": "invites.rs"
@@ -3530,17 +3550,7 @@
   "where": "vault.rs"
  },
  {
-  "en": "too many wrong codes: wait {1} s",
-  "ru": "",
-  "where": "vault.rs"
- },
- {
   "en": "no 2FA to check: turn it on first",
-  "ru": "",
-  "where": "vault.rs"
- },
- {
-  "en": "wrong 2FA code",
   "ru": "",
   "where": "vault.rs"
  },

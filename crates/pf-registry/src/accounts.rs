@@ -41,7 +41,7 @@ pub struct Account {
 pub const ROLES: &[&str] = &["admin", "operator", "viewer"];
 
 /// Only the owner (the admin token): their own 2FA.
-const OWNER_ONLY: &[&str] = &["/api/v1/auth/2fa"];
+const OWNER_ONLY: &[&str] = &["/api/v1/auth/2fa", "/api/v1/forensic"];
 /// Access and settings of the farm: the owner and admins.
 const ADMIN_ONLY: &[&str] = &[
     "/api/v1/accounts",

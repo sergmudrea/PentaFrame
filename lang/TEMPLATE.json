@@ -1444,6 +1444,62 @@
       "where": "panel"
     },
     {
+      "en": "The owner's hidden log",
+      "key": "Скрытый журнал владельца",
+      "ru": "Скрытый журнал владельца",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A second log, for working out what happened. Never trimmed, kept for a year, owner only: every change, every sign-in (failed ones too, with the address), reads of passwords and logs, Telegram messages. Records are chained: a line cannot be removed or changed unnoticed. Every read is recorded too.",
+      "key": "Второй журнал — для разбора, что произошло. Не урезается, хранится год, только для владельца: все изменения, входы (и неудачные — с адресом), чтение паролей и журналов, сообщения Telegram. Записи связаны цепочкой: удалить или изменить строку незаметно нельзя. Каждое чтение тоже записывается.",
+      "ru": "Второй журнал — для разбора, что произошло. Не урезается, хранится год, только для владельца: все изменения, входы (и неудачные — с адресом), чтение паролей и журналов, сообщения Telegram. Записи связаны цепочкой: удалить или изменить строку незаметно нельзя. Каждое чтение тоже записывается.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "search: login, vault, 192.168…",
+      "key": "поиск: login, vault, 192.168…",
+      "ru": "поиск: login, vault, 192.168…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "who: owner, farm:…, telegram:…",
+      "key": "кто: owner, farm:…, telegram:…",
+      "ru": "кто: owner, farm:…, telegram:…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Download",
+      "key": "Скачать",
+      "ru": "Скачать",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The chain is intact: {n} records, {s} KB",
+      "key": "Цепочка цела: {n} записей, {s} КБ",
+      "ru": "Цепочка цела: {n} записей, {s} КБ",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The chain is broken: {b}",
+      "key": "Цепочка нарушена: {b}",
+      "ru": "Цепочка нарушена: {b}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "{a} found, the last {b} shown.",
+      "key": "Найдено {a}, показаны последние {b}.",
+      "ru": "Найдено {a}, показаны последние {b}.",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Passwords",
       "key": "Пароли",
       "ru": "Пароли",
@@ -9312,6 +9368,34 @@
       "where": "files.rs"
     },
     {
+      "en": "turn two-factor sign-in on first (Settings → Signing in)",
+      "key": "turn two-factor sign-in on first (Settings → Signing in)",
+      "ru": "",
+      "text": "",
+      "where": "forensic.rs"
+    },
+    {
+      "en": "the 2FA code is needed",
+      "key": "the 2FA code is needed",
+      "ru": "",
+      "text": "",
+      "where": "forensic.rs"
+    },
+    {
+      "en": "too many wrong codes: wait {1} s",
+      "key": "too many wrong codes: wait {1} s",
+      "ru": "",
+      "text": "",
+      "where": "forensic.rs"
+    },
+    {
+      "en": "wrong 2FA code",
+      "key": "wrong 2FA code",
+      "ru": "",
+      "text": "",
+      "where": "forensic.rs"
+    },
+    {
       "en": "the invitation has expired: ask for a new one",
       "key": "the invitation has expired: ask for a new one",
       "ru": "",
@@ -13463,22 +13547,8 @@
       "where": "vault.rs"
     },
     {
-      "en": "too many wrong codes: wait {1} s",
-      "key": "too many wrong codes: wait {1} s",
-      "ru": "",
-      "text": "",
-      "where": "vault.rs"
-    },
-    {
       "en": "no 2FA to check: turn it on first",
       "key": "no 2FA to check: turn it on first",
-      "ru": "",
-      "text": "",
-      "where": "vault.rs"
-    },
-    {
-      "en": "wrong 2FA code",
-      "key": "wrong 2FA code",
       "ru": "",
       "text": "",
       "where": "vault.rs"

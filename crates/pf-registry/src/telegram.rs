@@ -192,6 +192,8 @@ fn set_active(st: &AppState, chat: i64, id: Option<&str>) {
 
 async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64, tg_lang: &str, text: &str) {
     let text = text.trim();
+    // Every message, paired chat or not (a stranger trying codes shows here too).
+    crate::forensic::telegram(st, chat, if paired(st, chat) { "message" } else { "message (not paired)" }, text);
     // The language picked with /lang wins; else the text's, and for Latin commands the Telegram app's.
     let fixed = t.lang.get(&chat.to_string()).cloned();
     let ru = match &fixed {
@@ -459,6 +461,7 @@ async fn on_button(st: &Shared, t: &settings::Telegram, q: &serde_json::Value) {
         return;
     }
     audit::log(st, &format!("telegram:{chat}"), "in", "button", &format!("[{data}]"), None, None);
+    crate::forensic::telegram(st, chat, "button", data);
     if let Some(why) = crate::invites::telegram_check(st, chat, "", data) {
         send(st, t, chat, &format!("⛔ {why}"), None).await;
         return;

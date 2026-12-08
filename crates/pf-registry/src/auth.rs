@@ -99,6 +99,20 @@ impl Sessions {
         }
     }
 
+    /// A fresh owner's code for something other than signing in (the hidden log): the same
+    /// "each code once" record as sign-in, so a code seen once cannot open anything else.
+    pub fn use_code(&self, secret: &[u8], code: &str, now: u64) -> bool {
+        let mut g = self.inner.lock().unwrap();
+        let cur = now / STEP;
+        match [cur.saturating_sub(1), cur, cur + 1].into_iter().find(|&s| s > g.last_step && hotp(secret, s) == code.trim()) {
+            Some(s) => {
+                g.last_step = s;
+                true
+            }
+            None => false,
+        }
+    }
+
     pub fn valid(&self, session: &str, now: u64) -> bool {
         let g = self.inner.lock().unwrap();
         g.sessions.get(&hash(session)).is_some_and(|&e| e > now)

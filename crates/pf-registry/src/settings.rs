@@ -250,6 +250,10 @@ pub struct Settings {
     /// Telegram bot as one more chat window to the brain.
     #[serde(default)]
     pub telegram: Option<Telegram>,
+    /// The hidden log's newest link (sequence, hash), copied here every hour so the other
+    /// control computers hold it: cutting the end off the log shows.
+    #[serde(default)]
+    pub forensic_anchor: Option<(u64, String)>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

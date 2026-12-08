@@ -19,6 +19,7 @@ mod entry;
 mod family;
 mod farms;
 mod files;
+mod forensic;
 mod invites;
 mod lang;
 mod leader;
@@ -5029,6 +5030,8 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/login", post(login))
         .route("/api/v1/update", get(get_update).post(post_update))
         .route("/api/v1/history", get(audit::api))
+        .route("/api/v1/forensic", get(forensic::api))
+        .route("/api/v1/forensic/export", get(forensic::export))
         .route("/api/v1/options", get(get_options).put(set_options))
         .route("/api/v1/found", get(list_found))
         .route("/api/v1/vpn", get(get_vpn))
@@ -5100,6 +5103,7 @@ fn app(state: Shared) -> Router {
         .layer(axum::middleware::from_fn_with_state(state.clone(), accounts::guard))
         .layer(axum::middleware::from_fn_with_state(state.clone(), audit_actions))
         .layer(axum::middleware::from_fn_with_state(state.clone(), follow_leader))
+        .layer(axum::middleware::from_fn_with_state(state.clone(), forensic::layer))
         .with_state(state)
 }
 
@@ -5256,6 +5260,8 @@ async fn main() -> anyhow::Result<()> {
     }
     tokio::spawn(notify_loop(state.clone()));
     tokio::spawn(telegram::bot_loop(state.clone()));
+    tokio::spawn(forensic::keeper(state.clone()));
+    forensic::write(&state, "system", "system", "start", &format!("pf-registry {} on {}", env!("CARGO_PKG_VERSION"), state.election.id), None);
     tokio::spawn(schedule_loop(state.clone()));
     tokio::spawn(recorder_watch(state.clone()));
     tokio::spawn(autosleep_loop(state.clone()));

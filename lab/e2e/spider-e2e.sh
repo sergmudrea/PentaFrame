@@ -504,19 +504,19 @@ code -X POST -d '{"text":"@nosuchpc /help"}' $R/api/v1/console >/dev/null; grep 
 code -X POST -d '{"text":"/help"}' $R/api/v1/console >/dev/null; grep -q '@' "$W/out" || fail "/help explains where lines go"
 pass "the console sends /commands to the farm, Linux commands to a computer"
 con() { code -X POST -d "$1" $R/api/v1/console >/dev/null; }
-talk() { con "{\"text\":\"TALK: $1\",\"lang\":\"en\"}"; T=$(jget "d['task']"); wait_status $R $T done; }
+talk() { con "{\"text\":\"TALK: $1\",\"lang\":\"en\"}"; TK=$(jget "d['task']"); wait_status $R $TK done; }
 con '{"text":"/new","lang":"en"}'; grep -q 'New chat' "$W/out" || fail "/new in the console: $(cat $W/out)"
-talk "first topic"; C1=$T
-talk "more on the first"; [ "$T" = "$C1" ] || fail "the next line continues the same chat"
+talk "first topic"; C1=$TK
+talk "more on the first"; [ "$TK" = "$C1" ] || fail "the next line continues the same chat"
 task $R $C1 | grep -q 'TALK reply 2: more on the first' || fail "the second turn of the first chat: $(task $R $C1 | head -c 600)"
-con '{"text":"/new","lang":"en"}'; talk "second topic"; C2=$T; [ "$C2" != "$C1" ] || fail "/new starts another chat"
+con '{"text":"/new","lang":"en"}'; talk "second topic"; C2=$TK; [ "$C2" != "$C1" ] || fail "/new starts another chat"
 con '{"text":"/chats","lang":"en"}'; grep -q "c:$C1" "$W/out" && grep -q "c:$C2" "$W/out" && grep -q '▶' "$W/out" || fail "/chats lists both with buttons: $(cat $W/out)"
 con "{\"button\":\"c:$C1\",\"lang\":\"en\"}"; grep -q 'Write and I continue it' "$W/out" && grep -q 'TALK reply 2' "$W/out" || fail "a chat's button goes back to it, with where it stopped: $(cat $W/out)"
-talk "back to the first"; [ "$T" = "$C1" ] || fail "after switching, lines go to the first chat"
+talk "back to the first"; [ "$TK" = "$C1" ] || fail "after switching, lines go to the first chat"
 task $R $C1 | grep -q 'TALK reply 3: back to the first' || fail "the first chat's third turn"
 con '{"text":"/chats","lang":"en"}'; N2=$(python3 -c "import json;k=json.load(open('$W/out'))['keyboard']['inline_keyboard'];print([r[0]['callback_data'] for r in k].index('c:$C2')+1)")
 con "{\"text\":\"/chat $N2\",\"lang\":\"en\"}"; grep -q 'TALK reply 1: second topic' "$W/out" || fail "/chat number: $(cat $W/out)"
-talk "and the second again"; [ "$T" = "$C2" ] || fail "/chat number switched to the second chat"
+talk "and the second again"; [ "$TK" = "$C2" ] || fail "/chat number switched to the second chat"
 con '{"text":"/chat 99","lang":"en"}'; grep -q 'No such chat' "$W/out" || fail "an unknown number"
 inject '{"message":{"chat":{"id":556},"text":"/chats"}}'
 tg_wait "c:$C1"
@@ -629,5 +629,43 @@ tg_wait "2FA code in Telegram: all"
 n=$(asks); inject '{"message":{"chat":{"id":556},"text":"/sh echo pf-all-line"}}'
 for i in $(seq 1 40); do [ "$(asks)" -gt "$n" ] && break; sleep 0.5; done; [ "$(asks)" -gt "$n" ] || fail "with 'all' every command asks for the code"
 pass "2FA in Telegram: by default only for changes (a read runs, an install asks); the chat can tighten it, not loosen it"
+
+echo "== the owner's hidden log: everything, chained, only with a fresh 2FA code"
+[ "$(m -X POST -d '{"token":"wrong-token","code":"123456"}' $R/api/v1/login)" = 401 ] || fail "a wrong sign-in"
+sleep $((31 - $(date +%s) % 30))
+[ "$(m -X POST -d "{\"token\":\"$T\",\"code\":\"$(totp $SEC 1)\"}" $R/api/v1/login)" = 200 ] || fail "the owner signs in: $(cat $W/out)"
+OW="Authorization: Bearer $(jget 'd["session"]')"
+[ "$(m -H "$OW" $R/api/v1/forensic)" = 403 ] || fail "no code, no hidden log"
+[ "$(m -H "$OW" "$R/api/v1/forensic?code=000000")" = 403 ] || fail "a wrong code"
+[ "$(m -H "$OA" "$R/api/v1/forensic?code=$(totp $SEC 1)")" = 403 ] || [ "$(m -H "$OA" "$R/api/v1/forensic?code=$(totp $SEC 1)")" = 401 ] || fail "an account never reads it"
+[ "$(m -H "$OW" "$R/api/v1/forensic?code=$(totp $SEC 1)")" = 403 ] || fail "the code just used to sign in does not open it again"
+sleep $((31 - $(date +%s) % 30))
+[ "$(m -H "$OW" "$R/api/v1/forensic?code=$(totp $SEC 1)")" = 200 ] || fail "the owner with a fresh code: $(cat $W/out)"
+python3 - "$W/out" <<'PY' || fail "what the hidden log holds: $(head -c 1500 $W/out)"
+import json, sys
+d = json.load(open(sys.argv[1]))
+rs = d["records"]
+what = lambda w, st=None: any(r["what"] == w and (st is None or r.get("status") == st) for r in rs)
+assert d["intact"], d
+assert what("POST /api/v1/login", 401), "the failed sign-in, with its address"
+assert any(r["what"] == "POST /api/v1/login" and r["ip"] == "127.0.0.1" for r in rs)
+assert what("GET /api/v1/forensic", 403), "the refused read of the hidden log"
+assert what("POST /api/v1/auth/2fa/enable", 200), "turning 2FA on"
+assert any(r["what"].startswith("telegram message") and r["who"] == "telegram:556" for r in rs), "Telegram messages"
+assert any(r["what"] == "POST /api/v1/vault" for r in rs), "the vault"
+assert not any(x in r.get("detail", "") for r in rs for x in ("wrong-token", "admintoken-0123", "code=0")), "no secrets in it"
+PY
+[ "$(m -H "$OW" "$R/api/v1/forensic?q=telegram")" = 200 ] || fail "after a code, the owner searches without a new one for a while"
+[ "$(m -H "$OW" "$R/api/v1/forensic/export")" = 200 ] && grep -q '"hash"' "$W/out" || fail "export"
+[ "$(m -H "$OW" "$R/api/v1/history?limit=500")" = 200 ] && ! grep -q 'forensic' "$W/out" || fail "the hidden log does not show in the ordinary one"
+F=$(ls "$W"/forensic-reg/*.jsonl | head -1); [ -n "$F" ] && [ "$(stat -c %a "$F")" = 600 ] || fail "root-only file"
+python3 - "$F" <<'PY'
+import sys
+p = sys.argv[1]; lines = open(p).read().splitlines()
+lines[2] = lines[2].replace('"who":"', '"who":"x', 1)
+open(p, "w").write("\n".join(lines) + "\n")
+PY
+[ "$(m -H "$OW" "$R/api/v1/forensic")" = 200 ] && grep -q '"intact":false' "$W/out" && grep -q 'changed after it was written' "$W/out" || fail "a changed line shows: $(head -c 400 $W/out)"
+pass "hidden log: failed sign-ins with the address, changes, Telegram, reads; only the owner with a code; chained, a changed line shows"
 
 echo "ALL SPIDER CHECKS PASSED"
