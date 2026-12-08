@@ -210,6 +210,20 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
             send(st, t, chat, &reply, None).await;
             return;
         }
+        // An invitation token: the chat joins with its rights.
+        if let Some(res) = crate::invites::telegram_join(st, chat, text, &format!("telegram:{chat}")) {
+            let msg = match res {
+                Ok(inv) => format!(
+                    "✅ Подключено как {} / Paired as {}{}. /help",
+                    inv.role,
+                    inv.role,
+                    if inv.nodes.is_empty() { String::new() } else { format!(" ({})", inv.nodes.join(", ")) }
+                ),
+                Err(e) => format!("⛔ {e}"),
+            };
+            send(st, t, chat, &msg, None).await;
+            return;
+        }
         if let Some(name) = crate::family::link_telegram(st, chat, text) {
             send(st, t, chat, &format!("✅ {name}: Telegram linked. Write a question; /new — a new conversation, /apps — your apps.\n✅ {name}: Telegram подключён. Пишите вопрос; /new — новый разговор, /apps — ваши приложения."), None).await;
             return;
@@ -237,6 +251,11 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
     }
     let active = t.active.get(&chat.to_string()).cloned();
     if try_code(st, t, chat, ui_ru, text).await {
+        return;
+    }
+    // A chat that came with an invitation: the same rules as an account in the panel.
+    if let Some(why) = crate::invites::telegram_check(st, chat, text, "") {
+        send(st, t, chat, &format!("⛔ {why}"), None).await;
         return;
     }
     if text == "/start" || text.starts_with("/start ") {
@@ -366,6 +385,10 @@ async fn on_button(st: &Shared, t: &settings::Telegram, q: &serde_json::Value) {
         return;
     }
     audit::log(st, &format!("telegram:{chat}"), "in", "button", &format!("[{data}]"), None, None);
+    if let Some(why) = crate::invites::telegram_check(st, chat, "", data) {
+        send(st, t, chat, &format!("⛔ {why}"), None).await;
+        return;
+    }
     let ru = match t.lang.get(&chat.to_string()) {
         Some(l) => l == "ru",
         None => q["from"]["language_code"].as_str().unwrap_or("").starts_with("ru"),
@@ -500,12 +523,15 @@ pub struct View {
     configured: bool,
     chats: Vec<i64>,
     pair_code: String,
+    /// Chats that came with an invitation: their role.
+    members: std::collections::BTreeMap<String, crate::invites::TgMember>,
 }
 
 pub async fn get_view(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<View> {
     require_admin(&st, &headers)?;
-    let t = st.settings.read().unwrap().telegram.clone().unwrap_or_default();
-    Ok(Json(View { configured: !t.token.is_empty(), chats: t.chats, pair_code: t.pair_code }))
+    let s = st.settings.read().unwrap().clone();
+    let t = s.telegram.clone().unwrap_or_default();
+    Ok(Json(View { configured: !t.token.is_empty(), chats: t.chats, pair_code: t.pair_code, members: s.tg_members }))
 }
 
 #[derive(Deserialize)]
@@ -548,6 +574,7 @@ pub async fn unpair(State(st): State<Shared>, Path(id): Path<i64>, headers: Head
         t.chats.retain(|c| *c != id);
         t.active.remove(&id.to_string());
     }
+    s.tg_members.remove(&id.to_string());
     st.save_settings(s)?;
     Ok(StatusCode::NO_CONTENT)
 }

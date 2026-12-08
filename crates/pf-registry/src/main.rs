@@ -16,6 +16,7 @@ mod discovery;
 mod entry;
 mod family;
 mod files;
+mod invites;
 mod lang;
 mod leader;
 mod mcp;
@@ -4956,6 +4957,11 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/sso-config", get(sso::get_config).post(sso::set_config))
         .route("/api/v1/sso/start", get(sso::start))
         .route("/api/v1/sso/callback", get(sso::callback))
+        .route("/api/v1/sso/claim", post(sso::claim))
+        .route("/api/v1/invites", get(invites::list).post(invites::create))
+        .route("/api/v1/invites/{id}", axum::routing::delete(invites::remove))
+        .route("/api/v1/register", post(invites::register))
+        .route("/api/v1/register/confirm", post(invites::confirm))
         .route("/api/v1/family", get(family::get_family).post(family::set_family))
         .route("/api/v1/family/members", post(family::set_member))
         .route("/api/v1/family/members/{id}", axum::routing::delete(family::del_member))

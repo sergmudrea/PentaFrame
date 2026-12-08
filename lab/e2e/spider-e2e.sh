@@ -337,26 +337,68 @@ curl -s -H "$A" "$R/api/v1/history?limit=80" > "$W/h"; grep -q 'panel:olga' "$W/
 [ "$(code -X DELETE $R/api/v1/accounts/vera)" = 200 ] && [ "$(m -H "$VA" $R/api/v1/nodes)" = 401 ] || fail "a removed account is out at once"
 pass "accounts: own password and 2FA, roles enforced in one place, some computers only, the log says who"
 
-echo "== company sign-in (OpenID Connect, fake provider)"
+echo "== invitations: the only way in; registration with e-mail and password, company accounts, Telegram"
+inv() { code -X POST -d "$1" $R/api/v1/invites >/dev/null; jget 'd["token"]'; }
+[ "$(code -X POST -d '{"role":"operator"}' $R/api/v1/invites)" = 400 ] || fail "a token works somewhere: the panel or Telegram"
+[ "$(code -X POST -d '{"role":"god","panel":true}' $R/api/v1/invites)" = 400 ] || fail "known roles only"
+I1=$(inv '{"label":"Ivan","role":"operator","nodes":["lab1"],"panel":true,"uses":1,"hours":24}')
+case "$I1" in pfi_*) ;; *) fail "a token: $I1";; esac
+code $R/api/v1/invites >/dev/null; ! grep -q "$I1" "$W/out" && grep -q '"label":"Ivan"' "$W/out" || fail "the token is shown once, only its hash is kept"
+[ "$(m -X POST -d "{\"invite\":\"pfi_wrongwrongwrongwrongwrong\",\"email\":\"ivan@corp.com\",\"password\":\"long-enough-1\"}" $R/api/v1/register)" = 403 ] || fail "no token, no registration"
+[ "$(m -X POST -d "{\"invite\":\"$I1\",\"email\":\"ivan@corp.com\",\"password\":\"short\"}" $R/api/v1/register)" = 400 ] || fail "a short password is refused"
+[ "$(m -X POST -d "{\"invite\":\"$I1\",\"email\":\"ivan@corp.com\",\"password\":\"long-enough-1\"}" $R/api/v1/register)" = 200 ] || fail "registration step 1: $(cat $W/out)"
+REG=$(jget 'd["reg"]'); RS=$(jget 'd["totp"]')
+[ "$(m -X POST -d "{\"reg\":\"$REG\",\"code\":\"000000\"}" $R/api/v1/register/confirm)" = 400 ] || fail "the first 2FA code is checked"
+[ "$(m -X POST -d "{\"reg\":\"$REG\",\"code\":\"$(otp $RS)\"}" $R/api/v1/register/confirm)" = 200 ] || fail "registration step 2: $(cat $W/out)"
+IA="Authorization: Bearer $(jget 'd["session"]')"
+[ "$(m -H "$IA" $R/api/v1/whoami)" = 200 ] && grep -q '"name":"ivan@corp.com"' "$W/out" && grep -q '"role":"operator"' "$W/out" && grep -q lab1 "$W/out" || fail "the token's rights: $(cat $W/out)"
+[ "$(m -X POST -d "{\"invite\":\"$I1\",\"email\":\"eve@corp.com\",\"password\":\"long-enough-1\"}" $R/api/v1/register)" = 403 ] || fail "a used-up token is refused"
+sleep 31  # a new 30-second step: a 2FA code works once
+[ "$(m -X POST -d "{\"user\":\"ivan@corp.com\",\"token\":\"long-enough-1\",\"code\":\"$(otp $RS)\"}" $R/api/v1/login)" = 200 ] || fail "ivan signs in with e-mail, password and code: $(cat $W/out)"
+[ "$(m -X POST -d "{\"user\":\"ivan@corp.com\",\"token\":\"wrong-password\",\"code\":\"$(otp $RS)\"}" $R/api/v1/login)" = 401 ] || fail "a wrong password"
+[ "$(m -H "$IA" -X POST -d '{"role":"viewer","panel":true}' $R/api/v1/invites)" = 403 ] || fail "an operator cannot make tokens"
+
+echo "== company sign-in (OpenID Connect, fake provider) — only with an invitation"
 python3 lab/e2e/fake-oidc.py 7813 & sleep 0.5
-[ "$(code -X POST -d '{"issuer":"http://127.0.0.1:7813","client_id":"farm","client_secret":"s3cret","label":"Corp","rules":[{"who":"boss@corp.com","role":"admin"},{"who":"group:lab","role":"operator","nodes":["lab1"]},{"who":"@corp.com","role":"viewer"}]}' $R/api/v1/sso-config)" = 200 ] || fail "SSO saved: $(cat $W/out)"
+[ "$(code -X POST -d '{"issuer":"http://127.0.0.1:7813","client_id":"farm","client_secret":"s3cret","label":"Corp"}' $R/api/v1/sso-config)" = 200 ] || fail "SSO saved: $(cat $W/out)"
 ! grep -q s3cret "$W/out" && grep -q '"has_secret":true' "$W/out" || fail "the client secret is not shown back"
 [ "$(code -X POST -d '{"issuer":"http://127.0.0.1:9","client_id":"farm"}' $R/api/v1/sso-config)" = 502 ] || fail "an unreachable provider is refused at once"
 curl -s $R/api/v1/auth | grep -q '"sso":"Corp"' || fail "the login page shows the button"
-sso() { # login_hint -> the farm's page after the provider
-  loc=$(curl -s -o /dev/null -w '%{redirect_url}' -H "Host: 127.0.0.1:7804" -H "X-Forwarded-Proto: http" "$R/api/v1/sso/start?login_hint=$1")
+sso() { # login_hint, invite -> the farm's page after the provider
+  loc=$(curl -s -o /dev/null -w '%{redirect_url}' -H "Host: 127.0.0.1:7804" -H "X-Forwarded-Proto: http" "$R/api/v1/sso/start?login_hint=$1&invite=${2:-}")
   back=$(curl -s -o /dev/null -w '%{redirect_url}' "$loc")
   echo "$back" > "$W/sso-back"; curl -s "$back"; }
-sso 'ann@corp.com%2Blab' > "$W/out"; TOK=$(grep -o 'pfu_[0-9a-f]*' "$W/out") || fail "ann signed in: $(cat $W/out)"
-[ "$(m -H "Authorization: Bearer $TOK" $R/api/v1/whoami)" = 200 ] && grep -q '"role":"operator"' "$W/out" && grep -q 'lab1' "$W/out" || fail "a group gives operator of lab1: $(cat $W/out)"
+sso 'ann%40corp.com' > "$W/out"; grep -q 'invitation token' "$W/out" && ! grep -q 'pfu_' "$W/out" || fail "no account, no token: asks for an invitation: $(cat $W/out)"
+CLAIM=$(grep -o "claim:'[^']*'" "$W/out" | cut -d"'" -f2)
+[ "$(m -X POST -d "{\"claim\":\"$CLAIM\",\"invite\":\"pfi_nonononononononononono\"}" $R/api/v1/sso/claim)" = 403 ] || fail "a wrong invitation is refused"
+I2=$(inv '{"label":"Ann","role":"viewer","panel":true}')
+[ "$(m -X POST -d "{\"claim\":\"$CLAIM\",\"invite\":\"$I2\"}" $R/api/v1/sso/claim)" = 200 ] || fail "ann registers with the invitation: $(cat $W/out)"
+AN="Authorization: Bearer $(jget 'd["session"]')"
+[ "$(m -H "$AN" $R/api/v1/whoami)" = 200 ] && grep -q '"role":"viewer"' "$W/out" || fail "ann is a viewer"
+sso 'ann%40corp.com' | grep -q 'pfu_' || fail "next time ann signs in at once"
 curl -s "$(cat $W/sso-back)" | grep -q 'used already' || fail "a sign-in link works once"
-sso 'zed%40corp.com' > "$W/out"; TOK2=$(grep -o 'pfu_[0-9a-f]*' "$W/out") || fail "zed signed in"
-[ "$(m -H "Authorization: Bearer $TOK2" -X POST -d '{"text":"/status"}' $R/api/v1/console)" = 403 ] || fail "the domain rule gives view only"
-sso 'eve%40evil.io' | grep -q 'has no access' || fail "someone not in the rules is refused"
-sso 'bad-nonce%40corp.com' | grep -q 'does not belong' || fail "a wrong nonce is refused"
-[ "$(code -X POST -d '{"issuer":"http://127.0.0.1:7813","client_id":"farm","rules":[{"who":"boss@corp.com","role":"admin"}]}' $R/api/v1/sso-config)" = 200 ] || fail "rules changed"
-[ "$(m -H "Authorization: Bearer $TOK" $R/api/v1/nodes)" = 401 ] || fail "a rule removed takes the access away at once"
-pass "company sign-in: PKCE, one-time state, nonce, rules by person, domain and group, refusals, rules apply at once"
+I3=$(inv '{"label":"Boss","role":"admin","panel":true}')
+sso 'boss%40corp.com' "$I3" | grep -q 'pfu_' || fail "with the invitation typed first, straight in"
+sso 'bad-nonce%40corp.com' "$I3" | grep -q 'does not belong' || fail "a wrong nonce is refused"
+[ "$(m -X POST -d "{\"user\":\"ann@corp.com\",\"token\":\"\",\"code\":\"000000\"}" $R/api/v1/login)" = 401 ] || fail "a company account has no password here"
+[ "$(code -X DELETE $R/api/v1/accounts/ann@corp.com)" = 200 ] && [ "$(m -H "$AN" $R/api/v1/nodes)" = 401 ] || fail "a removed account is out at once"
+sso 'ann%40corp.com' | grep -q 'invitation token' || fail "removed: needs an invitation again"
+
+echo "== Telegram with an invitation"
+I4=$(inv '{"label":"Petr","role":"viewer","telegram":true}')
+inject '{"message":{"chat":{"id":888},"text":"/start pfi_nonononononononononono"}}'
+tg_wait '"chat_id": 888, "text": "⛔ unknown invitation token'
+inject "{\"message\":{\"chat\":{\"id\":888},\"text\":\"/start $I1\"}}"
+tg_wait '"chat_id": 888, "text": "⛔ the invitation'
+inject "{\"message\":{\"chat\":{\"id\":888},\"text\":\"/start $I4\"}}"
+tg_wait '"chat_id": 888, "text": "✅ Подключено как viewer'
+inject '{"message":{"chat":{"id":888},"text":"/status"}}'
+for i in $(seq 1 40); do grep -q '"chat_id": 888, "text": "[^⛔✅]' "$W/tg.log" && break; sleep 0.5; done
+grep '"chat_id": 888, "text": "[^⛔✅]' "$W/tg.log" >/dev/null || fail "the viewer reads /status"
+inject '{"message":{"chat":{"id":888},"text":"@pc rm -rf /tmp/x"}}'
+tg_wait '"chat_id": 888, "text": "⛔ view only'
+code $R/api/v1/telegram >/dev/null; grep -q '"888":{"name":"Petr","role":"viewer"' "$W/out" || fail "the panel shows the chat's role: $(cat $W/out)"
+pass "invitations: one-time tokens with rights; e-mail+password registration with 2FA; company accounts only with an invitation; Telegram with an invitation and its rights"
 
 if [ -n "${BROWSER_CMD:-}" ]; then
 echo "== 10. the brain's browser"

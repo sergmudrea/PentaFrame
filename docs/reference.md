@@ -579,6 +579,22 @@ Access → "Who runs the farm". For a colleague or a team, when the farm sits in
 
 The rules are checked in one place, in front of every API call. Everything an account does is in the log as `panel:<name>`. A new role or removing an account ends its sessions at once. Five wrong sign-ins: that account waits 10 minutes.
 
+## 25. Invitations: the only way in
+
+Besides the owner (the admin token), people get into the farm only with an **invitation token** (menu **Invitations**). A token carries:
+
+- the access level: viewer, operator or admin;
+- the computers, for an operator (empty: all);
+- where it works: registration in the panel (e-mail and password, or a company account through SSO) and/or pairing a Telegram chat with the farm's bot;
+- how many times (1 to 100) and how long (1 hour to 90 days).
+
+The token (`pfi_…`) is shown once, with a link that opens the registration with it filled in, and the `/start pfi_…` line for Telegram; the farm keeps only its hash. The list shows who used each token; deleting a token stops new sign-ups with it (people already registered stay: remove them in Access → Who runs the farm, Telegram chats in Settings).
+
+- **E-mail and password**: on the login page, "Register with an invitation": token, e-mail, password (10 characters or more, kept as PBKDF2-SHA256 with 100 000 rounds), then the 2FA QR code and the first code. Sign in afterwards: e-mail, password, code.
+- **Company account (SSO)**: "Register with …" with the token typed first, or "Sign in with …" and the token on the next page. Afterwards the company account signs in straight away. Without an account and a token nobody gets in, whatever the provider says.
+- **Telegram**: send the bot `/start pfi_…`. The chat gets the token's rights, the same rules as an account in the panel: a viewer only `/status`, `/apps`, `/nodes`, `/jobs`, `/version`; an operator no access commands, and with some computers only `@name …`. Risky actions still ask for the owner's 2FA code if Telegram 2FA is on.
+- 20 wrong tokens in 10 minutes: everyone waits 10 minutes.
+
 **Company sign-in (SSO)** — Access → "Who runs the farm" → "Sign-in with company accounts". Any OpenID Connect provider: Google Workspace (`https://accounts.google.com`), Microsoft Entra (`https://login.microsoftonline.com/<tenant>/v2.0`), Keycloak (`https://<host>/realms/<realm>`), Authentik, Okta. At the provider create a web application with the redirect address the panel shows (`https://<farm>:7700/api/v1/sso/callback`), then paste the issuer, client ID and secret. The login page gets a "Sign in with …" button.
 
-Rules, top to bottom, the first that matches: `boss@company.com admin`, `group:farm-ops operator lab1,lab2` (the `groups` claim), `@company.com viewer`, `*` for anyone the provider lets in. Nobody matches: no access. The rules are checked on every call, so a rule removed takes the access away at once. The password and 2FA are the provider's; the farm checks the issuer, the audience, the expiry and a one-time nonce, uses PKCE and a one-time state, and keeps the client secret to itself.
+Only people with an account get in: the first time with an invitation (section 25). The password and 2FA are the provider's; the farm checks the issuer, the audience, the expiry and a one-time nonce, uses PKCE and a one-time state, and keeps the client secret to itself.

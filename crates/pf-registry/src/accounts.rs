@@ -32,6 +32,10 @@ pub struct Account {
     pub since: u64,
     #[serde(default)]
     pub last_login: u64,
+    /// "" (made by the owner, generated password), "password" (registered with an
+    /// invitation and their own password), "sso" (the company's accounts, no password here).
+    #[serde(default)]
+    pub kind: String,
 }
 
 pub const ROLES: &[&str] = &["admin", "operator", "viewer"];
@@ -42,6 +46,7 @@ const OWNER_ONLY: &[&str] = &["/api/v1/auth/2fa"];
 const ADMIN_ONLY: &[&str] = &[
     "/api/v1/accounts",
     "/api/v1/sso-config",
+    "/api/v1/invites",
     "/api/v1/settings/",
     "/api/v1/brain/settings",
     "/api/v1/brain/pull",
@@ -174,8 +179,8 @@ pub fn allowed(role: &str, nodes: &[String], method: &str, path: &str, body: &[u
 
 #[derive(Default)]
 struct State_ {
-    /// session hash -> (account, groups from the company sign-in, expiry)
-    sessions: HashMap<String, (String, Vec<String>, u64)>,
+    /// session hash -> (account, expiry)
+    sessions: HashMap<String, (String, u64)>,
     last_step: HashMap<String, u64>,
     fails: HashMap<String, (u32, u64)>,
 }
@@ -204,16 +209,12 @@ fn new_password() -> String {
 
 /// The account behind a "pfu_" session.
 pub fn session_user(st: &AppState, token: &str) -> Option<Account> {
-    let (name, groups) = {
+    let name = {
         let mut g = state().lock().unwrap();
         let n = now();
-        g.sessions.retain(|_, (_, _, e)| *e > n);
-        g.sessions.get(&sha256_hex(token)).map(|(u, gr, _)| (u.clone(), gr.clone()))
+        g.sessions.retain(|_, (_, e)| *e > n);
+        g.sessions.get(&sha256_hex(token)).map(|(u, _)| u.clone())
     }?;
-    // A person from the company: by today's rules (a rule removed, the access is gone).
-    if let Some(email) = name.strip_prefix("sso:") {
-        return crate::sso::account_of(st, email, &groups);
-    }
     st.settings.read().unwrap().accounts.iter().find(|a| a.name == name).cloned()
 }
 
@@ -242,7 +243,7 @@ pub fn login(st: &AppState, user: &str, password: &str, code: &str) -> Result<(S
         }
     }
     let acct = st.settings.read().unwrap().accounts.iter().find(|a| a.name == user).cloned();
-    let pass_ok = acct.as_ref().is_some_and(|a| secret_eq(&a.pass_hash, &pass_hash(&a.salt, password)));
+    let pass_ok = acct.as_ref().is_some_and(|a| password_ok(a, password));
     let mut g = state().lock().unwrap();
     let last = g.last_step.get(user).copied().unwrap_or(0);
     let step = acct.as_ref().and_then(|a| auth::decode_secret(&a.totp_secret)).and_then(|k| {
@@ -254,7 +255,7 @@ pub fn login(st: &AppState, user: &str, password: &str, code: &str) -> Result<(S
             g.last_step.insert(user.to_string(), s);
             g.fails.remove(user);
             let session = format!("pfu_{}", random_hex(32));
-            g.sessions.insert(sha256_hex(&session), (user.to_string(), vec![], n + SESSION_SECS));
+            g.sessions.insert(sha256_hex(&session), (user.to_string(), n + SESSION_SECS));
             drop(g);
             let mut set = st.settings.read().unwrap().clone();
             if let Some(a) = set.accounts.iter_mut().find(|a| a.name == user) {
@@ -277,15 +278,47 @@ pub fn login(st: &AppState, user: &str, password: &str, code: &str) -> Result<(S
 }
 
 fn drop_sessions(name: &str) {
-    state().lock().unwrap().sessions.retain(|_, (u, _, _)| u != name);
+    state().lock().unwrap().sessions.retain(|_, (u, _)| u != name);
 }
 
-/// A session for someone signed in another way (the company's accounts).
-pub fn open_session(name: &str, groups: &[String]) -> (String, u64) {
+/// A session for an account that just registered or signed in another way (SSO).
+pub fn open_session(name: &str) -> (String, u64) {
     let n = now();
     let session = format!("pfu_{}", random_hex(32));
-    state().lock().unwrap().sessions.insert(sha256_hex(&session), (name.to_string(), groups.to_vec(), n + SESSION_SECS));
+    state().lock().unwrap().sessions.insert(sha256_hex(&session), (name.to_string(), n + SESSION_SECS));
     (session, n + SESSION_SECS)
+}
+
+/// PBKDF2-HMAC-SHA256 for passwords people choose themselves.
+pub fn pbkdf2(password: &[u8], salt: &[u8], rounds: u32) -> [u8; 32] {
+    use hmac::{Hmac, Mac};
+    type H = Hmac<sha2::Sha256>;
+    let mut m = H::new_from_slice(password).expect("hmac key");
+    m.update(salt);
+    m.update(&1u32.to_be_bytes());
+    let mut u: [u8; 32] = m.finalize().into_bytes().into();
+    let mut t = u;
+    for _ in 1..rounds {
+        let mut m = H::new_from_slice(password).expect("hmac key");
+        m.update(&u);
+        u = m.finalize().into_bytes().into();
+        for (a, b) in t.iter_mut().zip(u.iter()) {
+            *a ^= b;
+        }
+    }
+    t
+}
+
+pub fn slow_hash(salt: &str, password: &str) -> String {
+    format!("pbkdf2${}", hex::encode(pbkdf2(password.as_bytes(), salt.as_bytes(), 100_000)))
+}
+
+fn password_ok(a: &Account, password: &str) -> bool {
+    if a.pass_hash.is_empty() {
+        return false;
+    }
+    let h = if a.pass_hash.starts_with("pbkdf2$") { slow_hash(&a.salt, password) } else { pass_hash(&a.salt, password) };
+    secret_eq(&a.pass_hash, &h)
 }
 
 pub fn logout(token: &str) {
@@ -330,6 +363,7 @@ pub async fn guard(axum::extract::State(st): axum::extract::State<Shared>, req: 
 #[derive(Serialize)]
 struct AccountView {
     name: String,
+    kind: String,
     role: String,
     nodes: Vec<String>,
     since: u64,
@@ -340,7 +374,14 @@ fn view(s: &settings::Settings) -> serde_json::Value {
     let v: Vec<AccountView> = s
         .accounts
         .iter()
-        .map(|a| AccountView { name: a.name.clone(), role: a.role.clone(), nodes: a.nodes.clone(), since: a.since, last_login: a.last_login })
+        .map(|a| AccountView {
+            name: a.name.clone(),
+            kind: a.kind.clone(),
+            role: a.role.clone(),
+            nodes: a.nodes.clone(),
+            since: a.since,
+            last_login: a.last_login,
+        })
         .collect();
     serde_json::json!({ "accounts": v, "roles": ROLES })
 }
@@ -367,7 +408,8 @@ pub struct AccountReq {
 pub async fn save(axum::extract::State(st): axum::extract::State<Shared>, headers: HeaderMap, Json(r): Json<AccountReq>) -> ApiResult<serde_json::Value> {
     require_admin(&st, &headers)?;
     let name = r.name.trim().to_lowercase();
-    if name.is_empty() || name.len() > 32 || !name.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) || name == "owner" {
+    let exists = st.settings.read().unwrap().accounts.iter().any(|a| a.name == name);
+    if !exists && (name.is_empty() || name.len() > 32 || !name.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) || name == "owner") {
         return Err(err(StatusCode::BAD_REQUEST, "the name: latin letters, digits, . _ - (not \"owner\")"));
     }
     if !ROLES.contains(&r.role.as_str()) {
@@ -383,6 +425,9 @@ pub async fn save(axum::extract::State(st): axum::extract::State<Shared>, header
         s.accounts.push(Account { name: name.clone(), since: now(), ..Default::default() });
     }
     let a = s.accounts.iter_mut().find(|a| a.name == name).unwrap();
+    if a.kind == "sso" && r.reset {
+        return Err(err(StatusCode::BAD_REQUEST, "this account signs in with the company's accounts: no password here"));
+    }
     a.role = r.role.clone();
     a.nodes = nodes;
     let mut secret = serde_json::Value::Null;
@@ -484,6 +529,9 @@ mod tests {
 
     #[test]
     fn passwords() {
+        // RFC 7914 / PBKDF2-HMAC-SHA256 test vector.
+        assert_eq!(hex::encode(pbkdf2(b"password", b"salt", 1)), "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b");
+        assert_eq!(hex::encode(pbkdf2(b"password", b"salt", 2)), "ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43");
         let p = new_password();
         assert_eq!(p.len(), 20);
         assert_ne!(pass_hash("a", &p), pass_hash("b", &p));

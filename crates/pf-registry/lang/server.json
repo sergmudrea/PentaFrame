@@ -85,6 +85,11 @@
   "where": "accounts.rs"
  },
  {
+  "en": "this account signs in with the company's accounts: no password here",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
   "en": "no such account",
   "ru": "",
   "where": "accounts.rs"
@@ -340,6 +345,81 @@
   "where": "files.rs"
  },
  {
+  "en": "the invitation has expired: ask for a new one",
+  "ru": "",
+  "where": "invites.rs"
+ },
+ {
+  "en": "the invitation was used up: ask for a new one",
+  "ru": "",
+  "where": "invites.rs"
+ },
+ {
+  "en": "too many wrong tokens: wait {1} s",
+  "ru": "",
+  "where": "invites.rs"
+ },
+ {
+  "en": "where it works: the panel, Telegram or both",
+  "ru": "",
+  "where": "invites.rs"
+ },
+ {
+  "en": "1 to 100 uses, 1 hour to 90 days",
+  "ru": "",
+  "where": "invites.rs"
+ },
+ {
+  "en": "200 invitations at most: delete old ones",
+  "ru": "",
+  "where": "invites.rs"
+ },
+ {
+  "en": "no such invitation",
+  "ru": "",
+  "where": "invites.rs"
+ },
+ {
+  "en": "a real e-mail address, please",
+  "ru": "",
+  "where": "invites.rs"
+ },
+ {
+  "en": "the password: 10 characters or more",
+  "ru": "",
+  "where": "invites.rs"
+ },
+ {
+  "en": "this e-mail is registered already: sign in",
+  "ru": "",
+  "where": "invites.rs"
+ },
+ {
+  "en": "too many registrations at once",
+  "ru": "",
+  "where": "invites.rs"
+ },
+ {
+  "en": "start the registration again",
+  "ru": "",
+  "where": "invites.rs"
+ },
+ {
+  "en": "the registration took too long: start again",
+  "ru": "",
+  "where": "invites.rs"
+ },
+ {
+  "en": "start again",
+  "ru": "",
+  "where": "invites.rs"
+ },
+ {
+  "en": "wrong code: check the phone's clock and try the next code",
+  "ru": "",
+  "where": "invites.rs"
+ },
+ {
   "en": "format {1} is not {2}",
   "ru": "",
   "where": "lang.rs"
@@ -471,16 +551,6 @@
  },
  {
   "en": "start again: no QR code is waiting",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "start again",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "wrong code: check the phone's clock and try the next code",
   "ru": "",
   "where": "main.rs"
  },
@@ -1190,6 +1260,11 @@
   "where": "sso.rs"
  },
  {
+  "en": "sign in with the company account again",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
   "en": "the provider's address must be https://",
   "ru": "",
   "where": "sso.rs"
@@ -1201,16 +1276,6 @@
  },
  {
   "en": "the provider calls itself by another address: use its issuer exactly",
-  "ru": "",
-  "where": "sso.rs"
- },
- {
-  "en": "a rule's role: admin, operator or viewer",
-  "ru": "",
-  "where": "sso.rs"
- },
- {
-  "en": "who: name@company.com, @company.com, group:name or *",
   "ru": "",
   "where": "sso.rs"
  },

@@ -1,8 +1,7 @@
 //! Sign-in with the company's accounts (OpenID Connect: Google Workspace, Microsoft Entra,
 //! Keycloak, Authentik, Okta…). The farm is a "confidential client" with the authorization
-//! code flow and PKCE. Who gets in, and as what, is decided by the owner's rules on the
-//! verified e-mail (a person, a whole domain) or a group from the token — checked on every
-//! call, so a rule removed takes the access away at once.
+//! code flow and PKCE. Only people with an account get in: the first time with an invitation
+//! token (its role and computers become the account's); removing the account ends the access.
 //!
 //! The ID token comes straight from the provider's token endpoint over TLS, with the farm's
 //! client secret: per OpenID Connect Core 3.1.3.7 the TLS check stands in for the signature;
@@ -13,16 +12,6 @@ use data_encoding::BASE64URL_NOPAD;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
-
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
-pub struct SsoRule {
-    /// "anna@corp.com", "@corp.com" (a whole domain), "group:farm-admins" or "*".
-    pub who: String,
-    pub role: String,
-    /// For operators: only these computers (empty: all).
-    #[serde(default)]
-    pub nodes: Vec<String>,
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct SsoSettings {
@@ -37,8 +26,6 @@ pub struct SsoSettings {
     /// The button: "Войти через Google".
     #[serde(default)]
     pub label: String,
-    #[serde(default)]
-    pub rules: Vec<SsoRule>,
 }
 
 impl SsoSettings {
@@ -47,41 +34,11 @@ impl SsoSettings {
     }
 }
 
-/// The rule for this person: the first that matches.
-pub fn rule_for<'a>(rules: &'a [SsoRule], email: &str, groups: &[String]) -> Option<&'a SsoRule> {
-    let email = email.to_lowercase();
-    rules.iter().find(|r| {
-        let w = r.who.trim().to_lowercase();
-        if let Some(g) = w.strip_prefix("group:") {
-            groups.iter().any(|x| x.to_lowercase() == g)
-        } else if w == "*" {
-            !email.is_empty()
-        } else if w.starts_with('@') {
-            email.ends_with(&w)
-        } else {
-            !email.is_empty() && email == w
-        }
-    })
-}
-
-/// The account a session of a person from the company stands for (by today's rules).
-pub fn account_of(st: &AppState, email: &str, groups: &[String]) -> Option<accounts::Account> {
-    let s = st.settings.read().unwrap();
-    if !s.sso.on() {
-        return None;
-    }
-    let r = rule_for(&s.sso.rules, email, groups)?;
-    Some(accounts::Account {
-        name: format!("sso:{email}"),
-        role: r.role.clone(),
-        nodes: if r.role == "operator" { r.nodes.clone() } else { vec![] },
-        ..Default::default()
-    })
-}
-
 // ---------- sign-ins waiting for the provider ----------
 
 struct Pending {
+    /// An invitation typed before going to the provider (a first sign-in).
+    invite: String,
     verifier: String,
     nonce: String,
     redirect: String,
@@ -143,6 +100,8 @@ pub fn redirect_uri(headers: &HeaderMap) -> Option<String> {
 pub struct StartQ {
     #[serde(default)]
     login_hint: String,
+    #[serde(default)]
+    invite: String,
 }
 
 /// "Sign in with …": off to the provider.
@@ -177,7 +136,7 @@ pub async fn start(State(st): State<Shared>, headers: HeaderMap, axum::extract::
         if g.len() > 500 {
             return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many sign-ins at once, try in a minute"));
         }
-        g.insert(state, Pending { verifier, nonce, redirect, at: n });
+        g.insert(state, Pending { invite: q.invite.trim().chars().take(80).collect(), verifier, nonce, redirect, at: n });
     }
     Ok(axum::response::Redirect::to(url.as_str()).into_response())
 }
@@ -277,17 +236,66 @@ pub async fn callback(State(st): State<Shared>, axum::extract::Query(q): axum::e
         Err(e) => return refused(&e),
     };
     let email = claims["email"].as_str().unwrap_or("").to_lowercase();
-    let groups: Vec<String> = claims["groups"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
-    let Some(acct) = account_of(&st, &email, &groups) else {
-        return refused(&format!(
-            "{} has no access to this farm: the owner adds it in Access → Company sign-in",
-            if email.is_empty() { "this account" } else { &email }
-        ));
-    };
-    let (session, _) = accounts::open_session(&acct.name, &groups);
-    tracing::warn!(user = %acct.name, role = %acct.role, "company sign-in");
-    audit::log(&st, &format!("panel:{}", acct.name), "in", "farm", &format!("signed in with the company account as {}", acct.role), Some(true), None);
+    if !invites::valid_email(&email) {
+        return refused("the provider gave no e-mail address");
+    }
+    let known = st.settings.read().unwrap().accounts.iter().any(|a| a.name == email);
+    if known {
+        return signed_in(&st, &email);
+    }
+    if !p.invite.is_empty() {
+        return match invites::sso_account(&st, &email, &p.invite) {
+            Ok(_) => signed_in(&st, &email),
+            Err(AppError(_, e)) => refused(&e),
+        };
+    }
+    // The first time without a token: ask for it (the e-mail is verified, kept 10 minutes).
+    let claim = rnd(24);
+    {
+        let mut g = claim_store().lock().unwrap();
+        let n = now();
+        g.retain(|_, (_, t)| *t + 600 > n);
+        g.insert(claim.clone(), (email.clone(), n));
+    }
+    let e = email.replace(['<', '>', '&', '"', '\''], " ");
+    page(&format!(
+        "<h2>{e}</h2><p>Первый вход: введите токен приглашения, который вам дали.<br>First sign-in: enter the invitation token you were given.</p>\
+         <form id=f><input id=t placeholder='pfi_…' style='width:100%;padding:10px;font:inherit' autocomplete=off><p><button style='padding:10px 18px;font:inherit'>OK</button></p></form><p id=m style='color:#b33'></p>\
+         <script>document.getElementById('f').onsubmit=async e=>{{e.preventDefault();const r=await fetch('/api/v1/sso/claim',{{method:'POST',headers:{{'content-type':'application/json'}},body:JSON.stringify({{claim:'{claim}',invite:document.getElementById('t').value.trim()}})}});const d=await r.json().catch(()=>({{}}));if(r.ok){{try{{sessionStorage.setItem('pf_token',d.session)}}catch(x){{}}location.replace('/')}}else document.getElementById('m').textContent=d.error||r.status}}</script>"
+    ))
+}
+
+fn claim_store() -> &'static Mutex<HashMap<String, (String, u64)>> {
+    static C: OnceLock<Mutex<HashMap<String, (String, u64)>>> = OnceLock::new();
+    C.get_or_init(Default::default)
+}
+
+fn signed_in(st: &AppState, email: &str) -> Response {
+    let (session, _) = accounts::open_session(email);
+    let role = st.settings.read().unwrap().accounts.iter().find(|a| a.name == email).map(|a| a.role.clone()).unwrap_or_default();
+    tracing::warn!(user = %email, %role, "company sign-in");
+    audit::log(st, &format!("panel:{email}"), "in", "farm", &format!("signed in with the company account as {role}"), Some(true), None);
     page(&format!("<p>…</p><script>try{{sessionStorage.setItem('pf_token','{session}')}}catch(e){{}}location.replace('/')</script>"))
+}
+
+#[derive(Deserialize)]
+pub struct ClaimReq {
+    claim: String,
+    invite: String,
+}
+
+/// The invitation for a first company sign-in.
+pub async fn claim(State(st): State<Shared>, Json(r): Json<ClaimReq>) -> ApiResult<serde_json::Value> {
+    let email = {
+        let g = claim_store().lock().unwrap();
+        g.get(&r.claim).filter(|(_, t)| *t + 600 > now()).map(|(e, _)| e.clone())
+    }
+    .ok_or_else(|| err(StatusCode::GONE, "sign in with the company account again"))?;
+    invites::sso_account(&st, &email, &r.invite)?;
+    claim_store().lock().unwrap().remove(&r.claim);
+    let (session, expires_at) = accounts::open_session(&email);
+    tracing::warn!(user = %email, "company account registered with an invitation");
+    Ok(Json(serde_json::json!({ "session": session, "expires_at": expires_at })))
 }
 
 // ---------- the owner's side ----------
@@ -295,7 +303,7 @@ pub async fn callback(State(st): State<Shared>, axum::extract::Query(q): axum::e
 fn view(s: &SsoSettings) -> serde_json::Value {
     serde_json::json!({
         "issuer": s.issuer, "client_id": s.client_id, "has_secret": !s.client_secret.is_empty(),
-        "label": s.label, "rules": s.rules, "on": s.on(),
+        "label": s.label, "on": s.on(),
     })
 }
 
@@ -318,8 +326,6 @@ pub struct ConfigReq {
     client_secret: String,
     #[serde(default)]
     label: String,
-    #[serde(default)]
-    rules: Vec<SsoRule>,
 }
 
 pub async fn set_config(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<ConfigReq>) -> ApiResult<serde_json::Value> {
@@ -338,26 +344,11 @@ pub async fn set_config(State(st): State<Shared>, headers: HeaderMap, Json(r): J
             return Err(err(StatusCode::BAD_REQUEST, "the provider calls itself by another address: use its issuer exactly"));
         }
     }
-    let mut rules = vec![];
-    for x in r.rules {
-        let who = x.who.trim().to_lowercase();
-        if who.is_empty() {
-            continue;
-        }
-        if !accounts::ROLES.contains(&x.role.as_str()) {
-            return Err(err(StatusCode::BAD_REQUEST, "a rule's role: admin, operator or viewer"));
-        }
-        let ok = who == "*" || who.starts_with("group:") || (who.contains('@') && !who.contains(char::is_whitespace));
-        if !ok {
-            return Err(err(StatusCode::BAD_REQUEST, "who: name@company.com, @company.com, group:name or *"));
-        }
-        rules.push(SsoRule { who, role: x.role, nodes: x.nodes.into_iter().map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect() });
-    }
     let mut s = st.settings.read().unwrap().clone();
     let secret = if r.client_secret.is_empty() { s.sso.client_secret.clone() } else { r.client_secret.trim().to_string() };
-    s.sso = SsoSettings { issuer, client_id: r.client_id.trim().to_string(), client_secret: secret, label: r.label.trim().chars().take(40).collect(), rules };
+    s.sso = SsoSettings { issuer, client_id: r.client_id.trim().to_string(), client_secret: secret, label: r.label.trim().chars().take(40).collect() };
     st.save_settings(s.clone())?;
-    tracing::warn!(on = s.sso.on(), rules = s.sso.rules.len(), "company sign-in saved");
+    tracing::warn!(on = s.sso.on(), "company sign-in saved");
     let mut v = view(&s.sso);
     v["redirect_uri"] = serde_json::json!(redirect_uri(&headers));
     Ok(Json(v))
@@ -372,17 +363,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_and_tokens() {
-        let rules = vec![
-            SsoRule { who: "boss@corp.com".into(), role: "admin".into(), nodes: vec![] },
-            SsoRule { who: "group:lab".into(), role: "operator".into(), nodes: vec!["lab1".into()] },
-            SsoRule { who: "@corp.com".into(), role: "viewer".into(), nodes: vec![] },
-        ];
-        assert_eq!(rule_for(&rules, "Boss@Corp.com", &[]).unwrap().role, "admin");
-        assert_eq!(rule_for(&rules, "ann@corp.com", &["lab".into()]).unwrap().role, "operator");
-        assert_eq!(rule_for(&rules, "ann@corp.com", &[]).unwrap().role, "viewer");
-        assert!(rule_for(&rules, "ann@corp.com.evil.io", &[]).is_none());
-        assert!(rule_for(&rules, "x@other.com", &[]).is_none());
+    fn tokens() {
         assert_eq!(pkce("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
         let c = serde_json::json!({"iss":"https://id.corp.com","aud":"farm","exp":2000,"nonce":"n1","email":"a@corp.com","email_verified":true});
         assert!(check_id_token(&jwt(c.clone()), "https://id.corp.com/", "farm", "n1", 1000).is_ok());

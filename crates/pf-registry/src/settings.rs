@@ -166,6 +166,12 @@ pub struct Settings {
     /// Sign-in with the company's accounts (OpenID Connect) and who gets in as what.
     #[serde(default)]
     pub sso: crate::sso::SsoSettings,
+    /// Invitation tokens (only hashes): the way in for everyone but the owner.
+    #[serde(default)]
+    pub invites: Vec<crate::invites::Invite>,
+    /// Telegram chats that came with an invitation: their name, role and computers.
+    #[serde(default)]
+    pub tg_members: std::collections::BTreeMap<String, crate::invites::TgMember>,
     /// SSH on farm computers asks for the 2FA code; which computers have it and for which secret.
     #[serde(default)]
     pub ssh_2fa: bool,
