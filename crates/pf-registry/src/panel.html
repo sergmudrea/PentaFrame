@@ -151,6 +151,9 @@
   legend { font-weight: 600; font-size: 14px; color: var(--ink); padding: 0; float: left; width: 100%; grid-column: 1 / -1; margin-bottom: 0; }
   legend + .note { grid-column: 1 / -1; margin: -6px 0 0; color: var(--muted); font-size: 12.5px; }
   fieldset label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--muted); font-weight: 500; }
+  /* A checkbox sits beside its words, not above them. */
+  form.job label:has(> input[type=checkbox]), fieldset label:has(> input[type=checkbox]) { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; color: var(--ink); }
+  input[type=checkbox] { width: 16px; height: 16px; padding: 0; flex: 0 0 auto; margin: 0; accent-color: var(--act); }
 
   details.add { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 12px; }
   details.add > summary { cursor: pointer; color: var(--act); font-weight: 600; list-style: none; display: inline-flex; align-items: center; gap: 6px; }
@@ -3827,6 +3830,7 @@ function go(v) {
   if (v === "devices" && token) renderFound();
   if (v === "farm" && token && lastNodes) api("/sessions").then(r => { lastSess = (r && r.sessions) || []; renderUnits(lastNodes, lastApps, lastSess); }).catch(() => renderUnits(lastNodes, lastApps, []));
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
+  window.scrollTo(0, 0);
 }
 function firstView() { let v = location.hash.slice(1); if (!v) { try { v = localStorage.getItem("pf_view") || ""; } catch (e) {} } return v; }
 $("menu").addEventListener("click", (ev) => { const a = ev.target.closest("a[data-go]"); if (!a) return; ev.preventDefault(); go(a.dataset.go); window.scrollTo(0, 0); });

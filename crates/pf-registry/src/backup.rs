@@ -241,6 +241,21 @@ fn computers(st: &AppState) -> Vec<String> {
         .collect()
 }
 
+/// This computer's name in the cluster: k3s keeps the name it was set up with, and the
+/// hostname may have changed since (the ready VM is renamed on its first start).
+pub(crate) fn kube_here() -> String {
+    std::fs::read_to_string(crate::brainwork::K3S_CONFIG)
+        .ok()
+        .and_then(|c| c.lines().find_map(|l| l.trim().strip_prefix("node-name:").map(|v| v.trim().trim_matches('"').trim_matches('\'').to_string())))
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(this_host)
+}
+
+/// Does this cluster node name mean this very computer?
+pub(crate) fn is_here(node: &str) -> bool {
+    node.eq_ignore_ascii_case(&kube_here()) || node.eq_ignore_ascii_case(&this_host())
+}
+
 pub(crate) fn this_host() -> String {
     std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_string()).ok().filter(|h| !h.is_empty()).unwrap_or_else(|| "main".into())
 }
@@ -582,7 +597,7 @@ pub async fn restore(State(st): State<Shared>, headers: HeaderMap, Json(r): Json
     let node = installed.and_then(|a| a.node.clone());
     let me = this_host();
     let (exec_node, host) = match &node {
-        Some(n) if !n.eq_ignore_ascii_case(&me) => (Some(n.clone()), n.clone()),
+        Some(n) if !is_here(n) => (Some(n.clone()), n.clone()),
         _ => (None, me.clone()),
     };
     let dir = format!("{}/{}", st.kube.data_root(), r.app);

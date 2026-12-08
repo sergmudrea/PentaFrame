@@ -195,10 +195,9 @@ async fn data_elsewhere(st: &AppState, app: &str) -> Option<(Option<String>, orc
     let statuses = st.kube.app_statuses(st.kube.catalog()).await.ok()?;
     let a = statuses.into_iter().find(|a| a.app.name == app && a.installed)?;
     let storage = st.storage();
-    let here = crate::backup::this_host();
     let elsewhere = std::env::var("PF_SHARE_VIA_POD").is_ok_and(|v| v == "1")
         || matches!(storage, orchestrator::Storage::Nfs { .. })
-        || a.node.as_deref().is_some_and(|n| !n.eq_ignore_ascii_case(&here));
+        || a.node.as_deref().is_some_and(|n| !crate::backup::is_here(n));
     elsewhere.then_some((a.node, storage))
 }
 

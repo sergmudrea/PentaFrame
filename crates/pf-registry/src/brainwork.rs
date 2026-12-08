@@ -604,7 +604,7 @@ pub(crate) async fn brain_exec(st: &AppState, node: Option<&str>, script: &str, 
     }
     let ok = st.db.lock().unwrap().list().map(|l| l.iter().any(|x| x.name == n && x.status == NodeStatus::Active && x.host.is_none())).unwrap_or(false);
     if !ok {
-        return (-1, format!("no active Linux node named {n}; see the node list"));
+        return (-1, format!("нет работающего компьютера @{n} / no running computer @{n}: /nodes"));
     }
     st.kube.exec_on_node(n, script, stdin, st.cfg.brain.command_timeout_secs).await.unwrap_or_else(|e| (-1, format!("could not run on {n}: {e:#}")))
 }

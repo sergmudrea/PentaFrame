@@ -223,7 +223,7 @@ pub fn dest(text: &str) -> String {
 /// An answer that only says something has begun: "🔄 Updating…", "💾 The backup started…".
 pub fn in_progress(text: &str) -> bool {
     let t = text.trim_start();
-    ["🔄", "⏳", "💾 Копия началась", "💾 The backup started", "Настраиваю", "Setting up"].iter().any(|p| t.starts_with(p))
+    ["🔄", "⏳", "💾 Копия началась", "💾 The backup started", "📦 Ставлю", "📦 Installing", "Настраиваю", "Setting up"].iter().any(|p| t.starts_with(p))
 }
 
 pub fn ok_of(text: &str) -> Option<bool> {
@@ -286,6 +286,12 @@ pub fn read_period(st: &AppState, limit: usize, q: &str, via: &str, since: u64, 
     let db = st.db.lock().unwrap();
     out.into_iter()
         .map(|e| {
+            // Entries written before the "in progress" state: "🔄 Updating…" was stored as done.
+            let mut e = e;
+            if e.dir == "out" && !e.pending && in_progress(&e.text) {
+                e.pending = true;
+                e.ok = None;
+            }
             let mut v = serde_json::to_value(&e).unwrap_or_default();
             if let Some(Ok(Some(t))) = e.task.as_deref().map(|id| db.brain_get(id)) {
                 v["task_status"] = serde_json::to_value(t.status).unwrap_or_default();

@@ -776,7 +776,8 @@ Progress: /jobs · everything together: /result name",
             let node_for = if node_for.is_empty() { String::new() } else { resolve_node(st, &node_for) };
             let cur = {
                 let s = st.settings.read().unwrap();
-                if node_for.is_empty() { s.tg_2fa.clone() } else { s.tg_2fa_nodes.get(&node_for).cloned().unwrap_or_else(|| s.tg_2fa.clone()) }
+                let all = if s.tg_2fa.is_empty() { "risky".to_string() } else { s.tg_2fa.clone() };
+                if node_for.is_empty() { all } else { s.tg_2fa_nodes.get(&node_for).cloned().unwrap_or(all) }
             };
             match mode {
                 // Loosening it from the chat itself would let a stolen Telegram account switch it off.
@@ -949,10 +950,13 @@ Turn off: /discover off",
                     None => say(&format!("⚠️ Нет компьютера «{who}». Список: /nodes"), &format!("⚠️ No computer \"{who}\". List: /nodes")),
                 }
             }
-            _ => say(
-                "Короткое имя компьютеру: /name pf-virtualbox-15704f laptop — дальше @laptop df -h. Убрать: /name laptop -",
-                "A short name for a computer: /name pf-virtualbox-15704f laptop — then @laptop df -h. Remove: /name laptop -",
-            ),
+            _ => {
+                let first = st.db.lock().unwrap().list().unwrap_or_default().into_iter().find(|n| n.status == NodeStatus::Active).map(|n| n.name).unwrap_or_else(|| "pc-long-name".into());
+                say(
+                    &format!("Короткое имя компьютеру: /name {first} laptop — дальше @laptop df -h. Убрать: /name laptop -"),
+                    &format!("A short name for a computer: /name {first} laptop — then @laptop df -h. Remove: /name laptop -"),
+                )
+            }
         }),
         "update" => {
             if args.first() == Some(&"log") {
@@ -3038,7 +3042,8 @@ async fn version_text(st: &AppState, ru: bool) -> String {
     }
     // The release publishes a VERSION file: "0.5.12 abc1234".
     let url = "https://github.com/sergmudrea/PentaFrame/releases/download/latest/VERSION";
-    let latest = match st.http.get(url).timeout(std::time::Duration::from_secs(10)).send().await {
+    // GitHub answers a release download with a redirect: the client that follows them.
+    let latest = match st.web.get(url).timeout(std::time::Duration::from_secs(10)).send().await {
         Ok(r) if r.status().is_success() => r.text().await.ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()),
         _ => None,
     };

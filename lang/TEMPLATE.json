@@ -13295,13 +13295,6 @@
       "where": "tgcmd.rs"
     },
     {
-      "en": "A short name for a computer: /name pf-virtualbox-15704f laptop — then @laptop df -h. Remove: /name laptop -",
-      "key": "A short name for a computer: /name pf-virtualbox-15704f laptop — then @laptop df -h. Remove: /name laptop -",
-      "ru": "Короткое имя компьютеру: /name pf-virtualbox-15704f laptop — дальше @laptop df -h. Убрать: /name laptop -",
-      "text": "",
-      "where": "tgcmd.rs"
-    },
-    {
       "en": "🔄 Updating from the latest release: the farm's programs restart by themselves; data and settings stay. Result: /update log in a couple of minutes.",
       "key": "🔄 Updating from the latest release: the farm's programs restart by themselves; data and settings stay. Result: /update log in a couple of minutes.",
       "ru": "🔄 Обновляюсь из последнего релиза: программы фермы перезапустятся сами, данные и настройки остаются. Итог: /update log через пару минут.",
