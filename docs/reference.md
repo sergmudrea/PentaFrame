@@ -578,3 +578,7 @@ Access → "Who runs the farm". For a colleague or a team, when the farm sits in
 | **viewer** | sees everything | changes anything; app passwords, Telegram, keys |
 
 The rules are checked in one place, in front of every API call. Everything an account does is in the log as `panel:<name>`. A new role or removing an account ends its sessions at once. Five wrong sign-ins: that account waits 10 minutes.
+
+**Company sign-in (SSO)** — Access → "Who runs the farm" → "Sign-in with company accounts". Any OpenID Connect provider: Google Workspace (`https://accounts.google.com`), Microsoft Entra (`https://login.microsoftonline.com/<tenant>/v2.0`), Keycloak (`https://<host>/realms/<realm>`), Authentik, Okta. At the provider create a web application with the redirect address the panel shows (`https://<farm>:7700/api/v1/sso/callback`), then paste the issuer, client ID and secret. The login page gets a "Sign in with …" button.
+
+Rules, top to bottom, the first that matches: `boss@company.com admin`, `group:farm-ops operator lab1,lab2` (the `groups` claim), `@company.com viewer`, `*` for anyone the provider lets in. Nobody matches: no access. The rules are checked on every call, so a rule removed takes the access away at once. The password and 2FA are the provider's; the farm checks the issuer, the audience, the expiry and a one-time nonce, uses PKCE and a one-time state, and keeps the client secret to itself.

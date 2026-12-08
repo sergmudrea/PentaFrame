@@ -337,6 +337,27 @@ curl -s -H "$A" "$R/api/v1/history?limit=80" > "$W/h"; grep -q 'panel:olga' "$W/
 [ "$(code -X DELETE $R/api/v1/accounts/vera)" = 200 ] && [ "$(m -H "$VA" $R/api/v1/nodes)" = 401 ] || fail "a removed account is out at once"
 pass "accounts: own password and 2FA, roles enforced in one place, some computers only, the log says who"
 
+echo "== company sign-in (OpenID Connect, fake provider)"
+python3 lab/e2e/fake-oidc.py 7813 & sleep 0.5
+[ "$(code -X POST -d '{"issuer":"http://127.0.0.1:7813","client_id":"farm","client_secret":"s3cret","label":"Corp","rules":[{"who":"boss@corp.com","role":"admin"},{"who":"group:lab","role":"operator","nodes":["lab1"]},{"who":"@corp.com","role":"viewer"}]}' $R/api/v1/sso-config)" = 200 ] || fail "SSO saved: $(cat $W/out)"
+! grep -q s3cret "$W/out" && grep -q '"has_secret":true' "$W/out" || fail "the client secret is not shown back"
+[ "$(code -X POST -d '{"issuer":"http://127.0.0.1:9","client_id":"farm"}' $R/api/v1/sso-config)" = 502 ] || fail "an unreachable provider is refused at once"
+curl -s $R/api/v1/auth | grep -q '"sso":"Corp"' || fail "the login page shows the button"
+sso() { # login_hint -> the farm's page after the provider
+  loc=$(curl -s -o /dev/null -w '%{redirect_url}' -H "Host: 127.0.0.1:7804" -H "X-Forwarded-Proto: http" "$R/api/v1/sso/start?login_hint=$1")
+  back=$(curl -s -o /dev/null -w '%{redirect_url}' "$loc")
+  echo "$back" > "$W/sso-back"; curl -s "$back"; }
+sso 'ann@corp.com%2Blab' > "$W/out"; TOK=$(grep -o 'pfu_[0-9a-f]*' "$W/out") || fail "ann signed in: $(cat $W/out)"
+[ "$(m -H "Authorization: Bearer $TOK" $R/api/v1/whoami)" = 200 ] && grep -q '"role":"operator"' "$W/out" && grep -q 'lab1' "$W/out" || fail "a group gives operator of lab1: $(cat $W/out)"
+curl -s "$(cat $W/sso-back)" | grep -q 'used already' || fail "a sign-in link works once"
+sso 'zed%40corp.com' > "$W/out"; TOK2=$(grep -o 'pfu_[0-9a-f]*' "$W/out") || fail "zed signed in"
+[ "$(m -H "Authorization: Bearer $TOK2" -X POST -d '{"text":"/status"}' $R/api/v1/console)" = 403 ] || fail "the domain rule gives view only"
+sso 'eve%40evil.io' | grep -q 'has no access' || fail "someone not in the rules is refused"
+sso 'bad-nonce%40corp.com' | grep -q 'does not belong' || fail "a wrong nonce is refused"
+[ "$(code -X POST -d '{"issuer":"http://127.0.0.1:7813","client_id":"farm","rules":[{"who":"boss@corp.com","role":"admin"}]}' $R/api/v1/sso-config)" = 200 ] || fail "rules changed"
+[ "$(m -H "Authorization: Bearer $TOK" $R/api/v1/nodes)" = 401 ] || fail "a rule removed takes the access away at once"
+pass "company sign-in: PKCE, one-time state, nonce, rules by person, domain and group, refusals, rules apply at once"
+
 if [ -n "${BROWSER_CMD:-}" ]; then
 echo "== 10. the brain's browser"
 [ "$(code -X POST -d '{"goal":"BROWSE: http://127.0.0.1:7808/form.html"}' $R/api/v1/brain/tasks)" = 200 ] || fail "browse task"

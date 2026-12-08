@@ -26,6 +26,7 @@ mod remote;
 mod rules;
 mod sessions;
 mod settings;
+mod sso;
 mod telegram;
 mod tgcmd;
 mod tls;
@@ -259,10 +260,24 @@ struct AuthInfo {
     pairing_code: bool,
     /// A personal computer without a farm: the panel shows only the brain and remote access.
     standalone: bool,
+    /// "Sign in with …" (company accounts): the button's text; empty: off.
+    sso: String,
 }
 
 async fn auth_info(State(st): State<Shared>) -> Json<AuthInfo> {
-    Json(AuthInfo { totp: st.totp_secret().is_some(), pairing_code: st.cfg.admin.require_pairing_code, standalone: st.cfg.standalone })
+    let sso = {
+        let s = st.settings.read().unwrap();
+        if s.sso.on() {
+            if s.sso.label.is_empty() {
+                "SSO".to_string()
+            } else {
+                s.sso.label.clone()
+            }
+        } else {
+            String::new()
+        }
+    };
+    Json(AuthInfo { totp: st.totp_secret().is_some(), pairing_code: st.cfg.admin.require_pairing_code, standalone: st.cfg.standalone, sso })
 }
 
 async fn login(State(st): State<Shared>, Json(req): Json<LoginRequest>) -> ApiResult<LoginReply> {
@@ -4938,6 +4953,9 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/accounts", get(accounts::list).post(accounts::save))
         .route("/api/v1/accounts/{name}", axum::routing::delete(accounts::remove))
         .route("/api/v1/whoami", get(accounts::whoami))
+        .route("/api/v1/sso-config", get(sso::get_config).post(sso::set_config))
+        .route("/api/v1/sso/start", get(sso::start))
+        .route("/api/v1/sso/callback", get(sso::callback))
         .route("/api/v1/family", get(family::get_family).post(family::set_family))
         .route("/api/v1/family/members", post(family::set_member))
         .route("/api/v1/family/members/{id}", axum::routing::delete(family::del_member))

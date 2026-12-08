@@ -1130,6 +1130,91 @@
   "where": "settings.rs"
  },
  {
+  "en": "the sign-in provider did not answer ({1}): {2}",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "the provider's settings are not JSON: {1}",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "the provider has no usable {1}",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "sign-in with company accounts is off",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "unknown farm address",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "bad authorization_endpoint",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "too many sign-ins at once, try in a minute",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "the ID token is from another issuer",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "the ID token is for another application",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "the ID token has expired",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "the ID token does not belong to this sign-in",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "the e-mail is not verified by the provider",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "the provider's address must be https://",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "the client ID from the provider is needed",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "the provider calls itself by another address: use its issuer exactly",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "a rule's role: admin, operator or viewer",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "who: name@company.com, @company.com, group:name or *",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
   "en": "🔐 Dangerous actions from Telegram need two-factor sign-in. Turn it on in the panel: Settings → Signing in. Until then, do it in the panel.",
   "ru": "🔐 Опасные действия из Telegram — только с двухфакторным входом. Включи его в панели: Настройки → Вход в панель. До тех пор это можно сделать в панели.",
   "where": "telegram.rs"

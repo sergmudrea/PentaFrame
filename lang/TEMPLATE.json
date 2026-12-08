@@ -1444,6 +1444,55 @@
       "where": "panel"
     },
     {
+      "en": "Sign in with {p}",
+      "key": "Войти через {p}",
+      "ru": "Войти через {p}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Sign-in with company accounts (SSO: Google Workspace, Microsoft, Keycloak, Authentik, Okta)",
+      "key": "Вход через аккаунты компании (SSO: Google Workspace, Microsoft, Keycloak, Authentik, Okta)",
+      "ru": "Вход через аккаунты компании (SSO: Google Workspace, Microsoft, Keycloak, Authentik, Okta)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Provider address (issuer)",
+      "key": "Адрес провайдера (issuer)",
+      "ru": "Адрес провайдера (issuer)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Button text",
+      "key": "Надпись на кнопке",
+      "ru": "Надпись на кнопке",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Rules: who, role, computers (one per line)",
+      "key": "Правила: кто — роль — компьютеры (по одному в строке)",
+      "ru": "Правила: кто — роль — компьютеры (по одному в строке)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Sign-in with company accounts: on ({i})",
+      "key": "Вход через аккаунты компании: включён ({i})",
+      "ru": "Вход через аккаунты компании: включён ({i})",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Checking the provider…",
+      "key": "Проверяю провайдера…",
+      "ru": "Проверяю провайдера…",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "user (empty for the owner)",
       "key": "пользователь — пусто для владельца",
       "ru": "пользователь — пусто для владельца",
@@ -8918,6 +8967,125 @@
       "ru": "Автосон рабочих компьютеров",
       "text": "",
       "where": "settings.rs"
+    },
+    {
+      "en": "the sign-in provider did not answer ({1}): {2}",
+      "key": "the sign-in provider did not answer ({1}): {2}",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "the provider's settings are not JSON: {1}",
+      "key": "the provider's settings are not JSON: {1}",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "the provider has no usable {1}",
+      "key": "the provider has no usable {1}",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "sign-in with company accounts is off",
+      "key": "sign-in with company accounts is off",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "unknown farm address",
+      "key": "unknown farm address",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "bad authorization_endpoint",
+      "key": "bad authorization_endpoint",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "too many sign-ins at once, try in a minute",
+      "key": "too many sign-ins at once, try in a minute",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "the ID token is from another issuer",
+      "key": "the ID token is from another issuer",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "the ID token is for another application",
+      "key": "the ID token is for another application",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "the ID token has expired",
+      "key": "the ID token has expired",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "the ID token does not belong to this sign-in",
+      "key": "the ID token does not belong to this sign-in",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "the e-mail is not verified by the provider",
+      "key": "the e-mail is not verified by the provider",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "the provider's address must be https://",
+      "key": "the provider's address must be https://",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "the client ID from the provider is needed",
+      "key": "the client ID from the provider is needed",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "the provider calls itself by another address: use its issuer exactly",
+      "key": "the provider calls itself by another address: use its issuer exactly",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "a rule's role: admin, operator or viewer",
+      "key": "a rule's role: admin, operator or viewer",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "who: name@company.com, @company.com, group:name or *",
+      "key": "who: name@company.com, @company.com, group:name or *",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
     },
     {
       "en": "🔐 Dangerous actions from Telegram need two-factor sign-in. Turn it on in the panel: Settings → Signing in. Until then, do it in the panel.",

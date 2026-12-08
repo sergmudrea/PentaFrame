@@ -163,6 +163,9 @@ pub struct Settings {
     /// People who run the farm with the owner: admin, operator, viewer (own password and 2FA).
     #[serde(default)]
     pub accounts: Vec<crate::accounts::Account>,
+    /// Sign-in with the company's accounts (OpenID Connect) and who gets in as what.
+    #[serde(default)]
+    pub sso: crate::sso::SsoSettings,
     /// SSH on farm computers asks for the 2FA code; which computers have it and for which secret.
     #[serde(default)]
     pub ssh_2fa: bool,

@@ -41,6 +41,7 @@ const OWNER_ONLY: &[&str] = &["/api/v1/auth/2fa"];
 /// Access and settings of the farm: the owner and admins.
 const ADMIN_ONLY: &[&str] = &[
     "/api/v1/accounts",
+    "/api/v1/sso-config",
     "/api/v1/settings/",
     "/api/v1/brain/settings",
     "/api/v1/brain/pull",
@@ -173,7 +174,8 @@ pub fn allowed(role: &str, nodes: &[String], method: &str, path: &str, body: &[u
 
 #[derive(Default)]
 struct State_ {
-    sessions: HashMap<String, (String, u64)>,
+    /// session hash -> (account, groups from the company sign-in, expiry)
+    sessions: HashMap<String, (String, Vec<String>, u64)>,
     last_step: HashMap<String, u64>,
     fails: HashMap<String, (u32, u64)>,
 }
@@ -202,12 +204,16 @@ fn new_password() -> String {
 
 /// The account behind a "pfu_" session.
 pub fn session_user(st: &AppState, token: &str) -> Option<Account> {
-    let name = {
+    let (name, groups) = {
         let mut g = state().lock().unwrap();
         let n = now();
-        g.sessions.retain(|_, (_, e)| *e > n);
-        g.sessions.get(&sha256_hex(token)).map(|(u, _)| u.clone())
+        g.sessions.retain(|_, (_, _, e)| *e > n);
+        g.sessions.get(&sha256_hex(token)).map(|(u, gr, _)| (u.clone(), gr.clone()))
     }?;
+    // A person from the company: by today's rules (a rule removed, the access is gone).
+    if let Some(email) = name.strip_prefix("sso:") {
+        return crate::sso::account_of(st, email, &groups);
+    }
     st.settings.read().unwrap().accounts.iter().find(|a| a.name == name).cloned()
 }
 
@@ -248,7 +254,7 @@ pub fn login(st: &AppState, user: &str, password: &str, code: &str) -> Result<(S
             g.last_step.insert(user.to_string(), s);
             g.fails.remove(user);
             let session = format!("pfu_{}", random_hex(32));
-            g.sessions.insert(sha256_hex(&session), (user.to_string(), n + SESSION_SECS));
+            g.sessions.insert(sha256_hex(&session), (user.to_string(), vec![], n + SESSION_SECS));
             drop(g);
             let mut set = st.settings.read().unwrap().clone();
             if let Some(a) = set.accounts.iter_mut().find(|a| a.name == user) {
@@ -271,7 +277,15 @@ pub fn login(st: &AppState, user: &str, password: &str, code: &str) -> Result<(S
 }
 
 fn drop_sessions(name: &str) {
-    state().lock().unwrap().sessions.retain(|_, (u, _)| u != name);
+    state().lock().unwrap().sessions.retain(|_, (u, _, _)| u != name);
+}
+
+/// A session for someone signed in another way (the company's accounts).
+pub fn open_session(name: &str, groups: &[String]) -> (String, u64) {
+    let n = now();
+    let session = format!("pfu_{}", random_hex(32));
+    state().lock().unwrap().sessions.insert(sha256_hex(&session), (name.to_string(), groups.to_vec(), n + SESSION_SECS));
+    (session, n + SESSION_SECS)
 }
 
 pub fn logout(token: &str) {
