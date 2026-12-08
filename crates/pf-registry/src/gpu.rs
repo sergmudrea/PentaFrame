@@ -122,7 +122,7 @@ pub async fn report(st: &AppState, ru: bool) -> String {
             ));
         }
         for c in cards {
-            let pct = if c.total_mb > 0 { c.used_mb * 100 / c.total_mb } else { 0 };
+            let pct = (c.used_mb * 100).checked_div(c.total_mb).unwrap_or(0);
             t.push_str(&format!("@{n} #{} {} — {}/{} MB ({pct}%), {}%\n", c.index, c.name, c.used_mb, c.total_mb, c.busy));
             for (who, mb) in &c.users {
                 t.push_str(&format!("   • {who}: {mb} MB\n"));
@@ -152,8 +152,7 @@ pub async fn nearly_full(st: &AppState) -> Vec<(String, Card, u64)> {
     let mut out = vec![];
     for n in gpu_nodes(st) {
         for c in cards_on(st, &n).await {
-            if c.total_mb > 0 && c.used_mb * 100 / c.total_mb >= ALERT_PCT {
-                let pct = c.used_mb * 100 / c.total_mb;
+            if let Some(pct) = (c.used_mb * 100).checked_div(c.total_mb).filter(|p| *p >= ALERT_PCT) {
                 out.push((n.clone(), c, pct));
             }
         }
