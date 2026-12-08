@@ -770,6 +770,41 @@
   "where": "main.rs"
  },
  {
+  "en": "server address, login and site name: letters, digits, dots and dashes only",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "the server was not set up (exit {1}): {2}",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "the tunnel is tailscale, headscale or cloudflare",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "the key is one line; the server address: letters, digits, dots, slashes",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "Headscale needs its address: https://headscale.example.org",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "Cloudflare Tunnel needs the token from the dashboard (Zero Trust → Networks → Tunnels → your tunnel → install)",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
+  "en": "Cloudflare Tunnel did not start (exit {1}): {2}",
+  "ru": "",
+  "where": "main.rs"
+ },
+ {
   "en": "turn on two-factor sign-in for the panel first (Settings → Panel sign-in): SSH uses the same code",
   "ru": "",
   "where": "main.rs"
@@ -1077,6 +1112,11 @@
  {
   "en": "the Key: line in /logs",
   "ru": "строка Key: в /logs",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "from anywhere (Tailscale): server",
+  "ru": "из любой сети (Tailscale): сервер",
   "where": "tgcmd.rs"
  },
  {
@@ -1695,8 +1735,8 @@
   "where": "tgcmd.rs"
  },
  {
-  "en": "/vpn use <file or nordvpn> farm|pentest [kill] — turn on (kill: no internet for the farm without the VPN)",
-  "ru": "/vpn use <файл или nordvpn> farm|pentest [kill] — включить (kill — без VPN фермы нет интернета)",
+  "en": "/vpn use <file, nordvpn or vless://…> farm|pentest [kill] — turn on (kill: no internet for the farm without the VPN)",
+  "ru": "/vpn use <файл, nordvpn или vless://…> farm|pentest [kill] — включить (kill — без VPN фермы нет интернета)",
   "where": "tgcmd.rs"
  },
  {
@@ -1707,6 +1747,61 @@
  {
   "en": "Your own WireGuard/AmneziaWG/OpenVPN file: in the panel, Access → Outside VPN.",
   "ru": "Свой файл WireGuard/AmneziaWG/OpenVPN — в панели: Доступ → Внешний VPN.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "The tunnel is off.",
+  "ru": "Туннель выключен.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🌐 Tailscale tunnel:",
+  "ru": "🌐 Туннель Tailscale:",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "sign in once —",
+  "ru": "войдите один раз по ссылке —",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Then from a phone or laptop with the Tailscale app (same account): the panel, SSH and RustDesk by name or 100.x address. State: /tunnel",
+  "ru": "Потом с телефона или ноутбука с приложением Tailscale (тот же аккаунт): панель, SSH и RustDesk по имени или адресу 100.x. Состояние: /tunnel",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🌐 The tunnel is off: from outside the farm is reached only through the VPN entrance with a forwarded port.",
+  "ru": "🌐 Туннель наружу выключен: снаружи ферма видна только через VPN-вход с пробросом порта.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/tunnel on — Tailscale on the main computer (free account; the sign-in link comes here)",
+  "ru": "/tunnel on — Tailscale на главном компьютере (бесплатный аккаунт; ссылка для входа придёт сюда)",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/tunnel on all — on every Linux computer of the farm",
+  "ru": "/tunnel on all — на всех Linux-компьютерах фермы",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Headscale and Cloudflare Tunnel: in the panel, Access → Tunnel.",
+  "ru": "Headscale и Cloudflare Tunnel — в панели: Доступ → Туннель наружу.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Tunnel",
+  "ru": "Туннель",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "sign in",
+  "ru": "войти",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Panel: https://{1}:7700 · SSH: ssh root@{2} · RustDesk: ID server {3}",
+  "ru": "Панель: https://{1}:7700 · SSH: ssh root@{2} · RustDesk: ID-сервер {3}",
   "where": "tgcmd.rs"
  },
  {
@@ -2305,6 +2400,11 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "Reach the farm from anywhere: Tailscale",
+  "ru": "Доступ из любой сети: Tailscale",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "All the farm's automation: what is on and off",
   "ru": "Вся автоматика фермы: что включено, что выключено",
   "where": "tgcmd.rs"
@@ -2641,6 +2741,31 @@
  },
  {
   "en": "the pentest point takes WireGuard or AmneziaWG (it lives in its own network namespace)",
+  "ru": "",
+  "where": "vpn.rs"
+ },
+ {
+  "en": "a sing-box outbound needs \"type\" and \"server\"",
+  "ru": "",
+  "where": "vpn.rs"
+ },
+ {
+  "en": "the link's user id (uuid) looks wrong",
+  "ru": "",
+  "where": "vpn.rs"
+ },
+ {
+  "en": "the server name looks wrong",
+  "ru": "",
+  "where": "vpn.rs"
+ },
+ {
+  "en": "this link uses xhttp, which only Xray itself speaks: switch the server's inbound to tcp (Reality), ws or grpc",
+  "ru": "",
+  "where": "vpn.rs"
+ },
+ {
+  "en": "transport \"{1}\" is not supported (tcp, ws, grpc, httpupgrade, http)",
   "ru": "",
   "where": "vpn.rs"
  }

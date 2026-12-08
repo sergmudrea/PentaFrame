@@ -1444,6 +1444,251 @@
       "where": "panel"
     },
     {
+      "en": "from any network (Tailscale): server {ip}",
+      "key": "из любой сети (Tailscale): сервер {ip}",
+      "ru": "из любой сети (Tailscale): сервер {ip}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Tunnel",
+      "key": "Туннель наружу",
+      "ru": "Туннель наружу",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The farm itself connects out to a tunnel service and gets a name there: the panel, SSH (with the farm's 2FA code), RustDesk and the apps open from any network, with no public IP and no forwarded ports. Phones and laptops need the Tailscale app on the same account.",
+      "key": "Ферма сама выходит к сервису туннеля и получает там имя: панель, SSH (с кодом 2FA фермы), RustDesk и приложения открываются из любой сети — без белого IP и проброса портов. На телефоне и ноутбуке нужно приложение Tailscale с тем же аккаунтом.",
+      "ru": "Ферма сама выходит к сервису туннеля и получает там имя: панель, SSH (с кодом 2FA фермы), RustDesk и приложения открываются из любой сети — без белого IP и проброса портов. На телефоне и ноутбуке нужно приложение Tailscale с тем же аккаунтом.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Through",
+      "key": "Через что",
+      "ru": "Через что",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Tailscale (free account)",
+      "key": "Tailscale (бесплатный аккаунт)",
+      "ru": "Tailscale (бесплатный аккаунт)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Your own Headscale",
+      "key": "Свой Headscale",
+      "ru": "Свой Headscale",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Auth key (optional)",
+      "key": "Ключ авторизации (необязательно)",
+      "ru": "Ключ авторизации (необязательно)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Headscale address",
+      "key": "Адрес Headscale",
+      "ru": "Адрес Headscale",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "On every Linux computer of the farm (each with its own name)",
+      "key": "На всех Linux-компьютерах фермы (у каждого своё имя)",
+      "ru": "На всех Linux-компьютерах фермы (у каждого своё имя)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Key: login.tailscale.com → Settings → Keys → Generate auth key. Without a key the farm shows a link: open it and sign in once.",
+      "key": "Ключ: login.tailscale.com → Settings → Keys → Generate auth key. Без ключа ферма покажет ссылку — откройте её и войдите один раз.",
+      "ru": "Ключ: login.tailscale.com → Settings → Keys → Generate auth key. Без ключа ферма покажет ссылку — откройте её и войдите один раз.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Turn the tunnel on",
+      "key": "Включить туннель",
+      "ru": "Включить туннель",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The tunnel is off.",
+      "key": "Туннель выключен.",
+      "ru": "Туннель выключен.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "waiting for sign-in",
+      "key": "ждёт входа",
+      "ru": "ждёт входа",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "sign in to Tailscale once",
+      "key": "войти в Tailscale один раз",
+      "ru": "войти в Tailscale один раз",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "From any network (with the Tailscale app): panel https://{h}:7700 · SSH: ssh root@{h} · RustDesk: ID server {ip}",
+      "key": "Из любой сети (с приложением Tailscale): панель https://{h}:7700 · SSH: ssh root@{h} · RustDesk: ID-сервер {ip}",
+      "ru": "Из любой сети (с приложением Tailscale): панель https://{h}:7700 · SSH: ssh root@{h} · RustDesk: ID-сервер {ip}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "the tunnel token from Cloudflare",
+      "key": "токен туннеля из Cloudflare",
+      "ru": "токен туннеля из Cloudflare",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "tskey-auth-… — empty: a sign-in link comes",
+      "key": "tskey-auth-… — пусто: придёт ссылка для входа",
+      "ru": "tskey-auth-… — пусто: придёт ссылка для входа",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Cloudflare: Zero Trust → Networks → Tunnels → Create → copy the token from the install command. Routes (panel → https://localhost:7700, SSH → ssh://localhost:22) are set there.",
+      "key": "Cloudflare: Zero Trust → Networks → Tunnels → Create → скопируйте токен из команды установки. Маршруты (панель → https://localhost:7700, SSH → ssh://localhost:22) задаются там же.",
+      "ru": "Cloudflare: Zero Trust → Networks → Tunnels → Create → скопируйте токен из команды установки. Маршруты (панель → https://localhost:7700, SSH → ssh://localhost:22) задаются там же.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Key: headscale preauthkeys create --user farm on your Headscale server.",
+      "key": "Ключ: headscale preauthkeys create --user farm на вашем сервере Headscale.",
+      "ru": "Ключ: headscale preauthkeys create --user farm на вашем сервере Headscale.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Turning the tunnel on… up to a minute",
+      "key": "Включаю туннель… до минуты",
+      "ru": "Включаю туннель… до минуты",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Open the link and sign in once",
+      "key": "Откройте ссылку и войдите один раз",
+      "ru": "Откройте ссылку и войдите один раз",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The tunnel is on",
+      "key": "Туннель включён",
+      "ru": "Туннель включён",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Installing Xray on the server… 1-3 minutes",
+      "key": "Ставлю Xray на сервер… 1–3 минуты",
+      "ru": "Ставлю Xray на сервер… 1–3 минуты",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The server is ready: the link is in the VPN form; pick what for and turn it on",
+      "key": "Сервер готов: ссылка вставлена в форму VPN — выберите, для чего, и включите",
+      "ru": "Сервер готов: ссылка вставлена в форму VPN — выберите, для чего, и включите",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Or paste the file's text or a vless:// link",
+      "key": "Или вставьте текст файла или ссылку vless://",
+      "ru": "Или вставьте текст файла или ссылку vless://",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Set up your own VLESS server on a VPS (Xray, Reality)",
+      "key": "Поднять свой VLESS-сервер на VPS (Xray, Reality)",
+      "ru": "Поднять свой VLESS-сервер на VPS (Xray, Reality)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Any VPS with Debian/Ubuntu abroad. The farm signs in over SSH once, installs Xray with Reality and puts the ready link into the field above. The password is not kept anywhere.",
+      "key": "Любой VPS с Debian/Ubuntu за границей. Ферма зайдёт на него по SSH один раз, поставит Xray с Reality и вставит готовую ссылку в поле выше. Пароль нигде не сохраняется.",
+      "ru": "Любой VPS с Debian/Ubuntu за границей. Ферма зайдёт на него по SSH один раз, поставит Xray с Reality и вставит готовую ссылку в поле выше. Пароль нигде не сохраняется.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Server address",
+      "key": "Адрес сервера",
+      "ru": "Адрес сервера",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "SSH port",
+      "key": "Порт SSH",
+      "ru": "Порт SSH",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Login",
+      "key": "Логин",
+      "ru": "Логин",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "SSH password",
+      "key": "Пароль SSH",
+      "ru": "Пароль SSH",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "VLESS port",
+      "key": "Порт VLESS",
+      "ru": "Порт VLESS",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Site to look like",
+      "key": "Под какой сайт маскироваться",
+      "ru": "Под какой сайт маскироваться",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Set up the server",
+      "key": "Поставить сервер",
+      "ru": "Поставить сервер",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "So the farm goes out to the internet through your VPN (NordVPN, Proton, Mullvad, Surfshark, your own server). Two points: the whole farm, or only Kali and Parrot, which then do not go out at all without the VPN. For networks with DPI (where WireGuard and OpenVPN are cut): an AmneziaWG file or a VLESS link (Xray, Reality).",
+      "key": "Чтобы ферма выходила в интернет через ваш VPN (NordVPN, Proton, Mullvad, Surfshark, свой сервер). Две точки: вся ферма — или только Kali и Parrot, которые без VPN тогда вообще не выходят в сеть. Для сетей с DPI (где WireGuard и OpenVPN режут) — файл AmneziaWG или ссылка VLESS (Xray, Reality).",
+      "ru": "Чтобы ферма выходила в интернет через ваш VPN (NordVPN, Proton, Mullvad, Surfshark, свой сервер). Две точки: вся ферма — или только Kali и Parrot, которые без VPN тогда вообще не выходят в сеть. Для сетей с DPI (где WireGuard и OpenVPN режут) — файл AmneziaWG или ссылка VLESS (Xray, Reality).",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Light: no memory requirement, small reservations",
       "key": "Облегчённо: без требований к памяти, с маленьким резервом",
       "ru": "Облегчённо: без требований к памяти, с маленьким резервом",
@@ -7695,6 +7940,55 @@
       "where": "main.rs"
     },
     {
+      "en": "server address, login and site name: letters, digits, dots and dashes only",
+      "key": "server address, login and site name: letters, digits, dots and dashes only",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "the server was not set up (exit {1}): {2}",
+      "key": "the server was not set up (exit {1}): {2}",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "the tunnel is tailscale, headscale or cloudflare",
+      "key": "the tunnel is tailscale, headscale or cloudflare",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "the key is one line; the server address: letters, digits, dots, slashes",
+      "key": "the key is one line; the server address: letters, digits, dots, slashes",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "Headscale needs its address: https://headscale.example.org",
+      "key": "Headscale needs its address: https://headscale.example.org",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "Cloudflare Tunnel needs the token from the dashboard (Zero Trust → Networks → Tunnels → your tunnel → install)",
+      "key": "Cloudflare Tunnel needs the token from the dashboard (Zero Trust → Networks → Tunnels → your tunnel → install)",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "Cloudflare Tunnel did not start (exit {1}): {2}",
+      "key": "Cloudflare Tunnel did not start (exit {1}): {2}",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
       "en": "turn on two-factor sign-in for the panel first (Settings → Panel sign-in): SSH uses the same code",
       "key": "turn on two-factor sign-in for the panel first (Settings → Panel sign-in): SSH uses the same code",
       "ru": "",
@@ -8125,6 +8419,13 @@
       "en": "the Key: line in /logs",
       "key": "the Key: line in /logs",
       "ru": "строка Key: в /logs",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "from anywhere (Tailscale): server",
+      "key": "from anywhere (Tailscale): server",
+      "ru": "из любой сети (Tailscale): сервер",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -8990,9 +9291,9 @@
       "where": "tgcmd.rs"
     },
     {
-      "en": "/vpn use <file or nordvpn> farm|pentest [kill] — turn on (kill: no internet for the farm without the VPN)",
-      "key": "/vpn use <file or nordvpn> farm|pentest [kill] — turn on (kill: no internet for the farm without the VPN)",
-      "ru": "/vpn use <файл или nordvpn> farm|pentest [kill] — включить (kill — без VPN фермы нет интернета)",
+      "en": "/vpn use <file, nordvpn or vless://…> farm|pentest [kill] — turn on (kill: no internet for the farm without the VPN)",
+      "key": "/vpn use <file, nordvpn or vless://…> farm|pentest [kill] — turn on (kill: no internet for the farm without the VPN)",
+      "ru": "/vpn use <файл, nordvpn или vless://…> farm|pentest [kill] — включить (kill — без VPN фермы нет интернета)",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -9007,6 +9308,83 @@
       "en": "Your own WireGuard/AmneziaWG/OpenVPN file: in the panel, Access → Outside VPN.",
       "key": "Your own WireGuard/AmneziaWG/OpenVPN file: in the panel, Access → Outside VPN.",
       "ru": "Свой файл WireGuard/AmneziaWG/OpenVPN — в панели: Доступ → Внешний VPN.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "The tunnel is off.",
+      "key": "The tunnel is off.",
+      "ru": "Туннель выключен.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🌐 Tailscale tunnel:",
+      "key": "🌐 Tailscale tunnel:",
+      "ru": "🌐 Туннель Tailscale:",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "sign in once —",
+      "key": "sign in once —",
+      "ru": "войдите один раз по ссылке —",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Then from a phone or laptop with the Tailscale app (same account): the panel, SSH and RustDesk by name or 100.x address. State: /tunnel",
+      "key": "Then from a phone or laptop with the Tailscale app (same account): the panel, SSH and RustDesk by name or 100.x address. State: /tunnel",
+      "ru": "Потом с телефона или ноутбука с приложением Tailscale (тот же аккаунт): панель, SSH и RustDesk по имени или адресу 100.x. Состояние: /tunnel",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🌐 The tunnel is off: from outside the farm is reached only through the VPN entrance with a forwarded port.",
+      "key": "🌐 The tunnel is off: from outside the farm is reached only through the VPN entrance with a forwarded port.",
+      "ru": "🌐 Туннель наружу выключен: снаружи ферма видна только через VPN-вход с пробросом порта.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/tunnel on — Tailscale on the main computer (free account; the sign-in link comes here)",
+      "key": "/tunnel on — Tailscale on the main computer (free account; the sign-in link comes here)",
+      "ru": "/tunnel on — Tailscale на главном компьютере (бесплатный аккаунт; ссылка для входа придёт сюда)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/tunnel on all — on every Linux computer of the farm",
+      "key": "/tunnel on all — on every Linux computer of the farm",
+      "ru": "/tunnel on all — на всех Linux-компьютерах фермы",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Headscale and Cloudflare Tunnel: in the panel, Access → Tunnel.",
+      "key": "Headscale and Cloudflare Tunnel: in the panel, Access → Tunnel.",
+      "ru": "Headscale и Cloudflare Tunnel — в панели: Доступ → Туннель наружу.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Tunnel",
+      "key": "Tunnel",
+      "ru": "Туннель",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "sign in",
+      "key": "sign in",
+      "ru": "войти",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Panel: https://{1}:7700 · SSH: ssh root@{2} · RustDesk: ID server {3}",
+      "key": "Panel: https://{1}:7700 · SSH: ssh root@{2} · RustDesk: ID server {3}",
+      "ru": "Панель: https://{1}:7700 · SSH: ssh root@{2} · RustDesk: ID-сервер {3}",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -9844,6 +10222,13 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "Reach the farm from anywhere: Tailscale",
+      "key": "Reach the farm from anywhere: Tailscale",
+      "ru": "Доступ из любой сети: Tailscale",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "All the farm's automation: what is on and off",
       "key": "All the farm's automation: what is on and off",
       "ru": "Вся автоматика фермы: что включено, что выключено",
@@ -10315,6 +10700,41 @@
     {
       "en": "the pentest point takes WireGuard or AmneziaWG (it lives in its own network namespace)",
       "key": "the pentest point takes WireGuard or AmneziaWG (it lives in its own network namespace)",
+      "ru": "",
+      "text": "",
+      "where": "vpn.rs"
+    },
+    {
+      "en": "a sing-box outbound needs \"type\" and \"server\"",
+      "key": "a sing-box outbound needs \"type\" and \"server\"",
+      "ru": "",
+      "text": "",
+      "where": "vpn.rs"
+    },
+    {
+      "en": "the link's user id (uuid) looks wrong",
+      "key": "the link's user id (uuid) looks wrong",
+      "ru": "",
+      "text": "",
+      "where": "vpn.rs"
+    },
+    {
+      "en": "the server name looks wrong",
+      "key": "the server name looks wrong",
+      "ru": "",
+      "text": "",
+      "where": "vpn.rs"
+    },
+    {
+      "en": "this link uses xhttp, which only Xray itself speaks: switch the server's inbound to tcp (Reality), ws or grpc",
+      "key": "this link uses xhttp, which only Xray itself speaks: switch the server's inbound to tcp (Reality), ws or grpc",
+      "ru": "",
+      "text": "",
+      "where": "vpn.rs"
+    },
+    {
+      "en": "transport \"{1}\" is not supported (tcp, ws, grpc, httpupgrade, http)",
+      "key": "transport \"{1}\" is not supported (tcp, ws, grpc, httpupgrade, http)",
       "ru": "",
       "text": "",
       "where": "vpn.rs"

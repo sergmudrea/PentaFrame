@@ -593,9 +593,22 @@
         <details><summary>iPhone / iPad</summary><p class="sub">Откройте ссылку на .cer в Safari → Разрешить → Настройки → Профиль загружен → Установить. Затем Основные → Об этом устройстве → Доверие сертификатам → включить «PENTAFRAME farm CA».</p></details>
         <details><summary>Firefox</summary><p class="sub">Firefox хранит свои сертификаты: Настройки → Приватность и защита → Сертификаты → Просмотр сертификатов → Центры сертификации → Импортировать → отметить «доверять при идентификации веб-сайтов».</p></details>
       </div>
+      <div class="block" id="tunnelBlock">
+        <div class="block-head"><h2>Туннель наружу</h2>
+          <p>Ферма сама выходит к сервису туннеля и получает там имя: панель, SSH (с кодом 2FA фермы), RustDesk и приложения открываются из любой сети — без белого IP и проброса портов. На телефоне и ноутбуке нужно приложение Tailscale с тем же аккаунтом.</p></div>
+        <div id="tunState"></div>
+        <form class="job" id="tunForm">
+          <label class="wide">Через что<select name="kind"><option value="tailscale">Tailscale (бесплатный аккаунт)</option><option value="headscale">Свой Headscale</option><option value="cloudflare">Cloudflare Tunnel</option></select></label>
+          <label class="wide" data-tun="key">Ключ авторизации (необязательно)<input name="key" type="password" autocomplete="new-password" placeholder="tskey-auth-… — пусто: придёт ссылка для входа"></label>
+          <label class="wide" data-tun="login" hidden>Адрес Headscale<input name="login_server" placeholder="https://headscale.example.org"></label>
+          <label class="wide" data-tun="all"><input type="checkbox" name="all_nodes"> На всех Linux-компьютерах фермы (у каждого своё имя)</label>
+          <p class="sub full" id="tunHint">Ключ: login.tailscale.com → Settings → Keys → Generate auth key. Без ключа ферма покажет ссылку — откройте её и войдите один раз.</p>
+          <div class="actions"><button class="primary" type="submit">Включить туннель</button></div>
+        </form>
+      </div>
       <div class="block" id="extVpn">
         <div class="block-head"><h2>Внешний VPN</h2>
-          <p>Чтобы ферма выходила в интернет через ваш VPN (NordVPN, Proton, Mullvad, Surfshark, свой сервер). Две точки: вся ферма — или только Kali и Parrot, которые без VPN тогда вообще не выходят в сеть. Для сетей с DPI (где WireGuard и OpenVPN режут) — файл AmneziaWG.</p></div>
+          <p>Чтобы ферма выходила в интернет через ваш VPN (NordVPN, Proton, Mullvad, Surfshark, свой сервер). Две точки: вся ферма — или только Kali и Parrot, которые без VPN тогда вообще не выходят в сеть. Для сетей с DPI (где WireGuard и OpenVPN режут) — файл AmneziaWG или ссылка VLESS (Xray, Reality).</p></div>
         <div id="vpnState"></div>
         <div class="row" style="justify-content:flex-start;gap:8px;margin:10px 0"><button type="button" id="vpnDetect">Найти VPN на главном компьютере</button></div>
         <div id="vpnFound"></div>
@@ -603,11 +616,23 @@
           <form class="job" id="vpnForm">
             <label class="wide">Для чего<select name="scope"><option value="farm">вся ферма</option><option value="pentest">только Kali и Parrot (отдельная точка)</option></select></label>
             <label class="wide">Файл (.conf WireGuard/AmneziaWG или .ovpn)<input type="file" id="vpnFile" accept=".conf,.ovpn,.txt"></label>
-            <label class="full">Или вставьте текст файла<textarea name="config" rows="5" class="code" placeholder="[Interface]&#10;PrivateKey = …&#10;Address = 10.5.0.2/32&#10;[Peer]&#10;Endpoint = …"></textarea></label>
+            <label class="full">Или вставьте текст файла или ссылку vless://<textarea name="config" rows="5" class="code" placeholder="[Interface]&#10;PrivateKey = …&#10;Address = 10.5.0.2/32&#10;[Peer]&#10;Endpoint = …&#10;&#10;или vless://uuid@server:443?security=reality&amp;pbk=…&amp;sid=…&amp;sni=…"></textarea></label>
             <label>Логин OpenVPN (если нужен)<input name="user" autocomplete="off"></label>
             <label>Пароль OpenVPN<input name="password" type="password" autocomplete="new-password"></label>
             <label class="wide"><input type="checkbox" name="kill_switch"> Без VPN у компьютеров фермы нет интернета (kill switch)</label>
             <div class="actions"><button class="primary" type="submit">Включить VPN</button></div>
+          </form>
+        </details>
+        <details class="add"><summary>Поднять свой VLESS-сервер на VPS (Xray, Reality)</summary>
+          <form class="job" id="xrayForm">
+            <p class="sub full">Любой VPS с Debian/Ubuntu за границей. Ферма зайдёт на него по SSH один раз, поставит Xray с Reality и вставит готовую ссылку в поле выше. Пароль нигде не сохраняется.</p>
+            <label class="wide">Адрес сервера<input name="host" placeholder="203.0.113.5" required></label>
+            <label>Порт SSH<input name="port" type="number" value="22"></label>
+            <label>Логин<input name="login" value="root"></label>
+            <label class="wide">Пароль SSH<input name="password" type="password" autocomplete="new-password"></label>
+            <label>Порт VLESS<input name="vless_port" type="number" value="443"></label>
+            <label class="wide">Под какой сайт маскироваться<input name="sni" value="www.microsoft.com"></label>
+            <div class="actions"><button class="primary" type="submit">Поставить сервер</button></div>
           </form>
         </details>
       </div>
@@ -827,7 +852,7 @@ const EN = {
   "Другие ИИ: по строке «имя адрес ключ» (OpenAI, OpenRouter, Groq, ещё один DeepSeek…)": "More AIs: one per line \"name address key\" (OpenAI, OpenRouter, Groq, another DeepSeek…)",
   "Цепочка исполнителей": "Worker chain", "Цепочка проверяющих": "Verifier chain",
   "Другие фермы для поручений: по строке «имя адрес токен»": "Other farms to hand work to: one per line \"name address token\"",
-  "Сертификат тех ферм (PEM), если у них свой центр сертификатов": "Those farms' certificate (PEM) if they have their own CA", "Каждая ферма сама создаёт свой центр сертификатов при первом запуске. Сертификат этой фермы:": "Every farm creates its own certificate authority on first start. This farm's certificate:", "скачать": "download", "скопировать": "copy", "— вставьте его в это поле на другой ферме. С другой фермы возьмите так же: её панель → Доступ или https://её-адрес/ca.crt.": "— paste it into this field on the other farm. Take the other farm's the same way: its panel → Access, or https://its-address/ca.crt.", "скопировано ✓": "copied ✓", "Облегчённо: без требований к памяти, с маленьким резервом": "Light: no memory requirement, small reservations", "Установить облегчённо": "Install light", "Опции не загрузились:": "Options did not load:", "Повторить": "Retry", "Ферма ещё запускается — вхожу сама через 5 секунд…": "The farm is still starting: signing in by itself in 5 seconds…", "ферма ещё не запустилась — подождите минуту": "the farm has not started yet: wait a minute", "кластер фермы (k3s) пока не отвечает — изменения подождут, смотреть можно. После включения это 1–3 минуты; дольше — смотрите /status и журнал k3s (journalctl -u k3s)": "the farm's cluster (k3s) is not answering yet: changes wait, reading works. After power-on 1-3 minutes; longer: see /status and the k3s journal (journalctl -u k3s)", "Ферма не отвечает: её компьютер выключен, перезагружается или пропала сеть. Панель сама продолжит, когда он вернётся.": "The farm does not answer: its computer is off, restarting or offline. The panel carries on when it is back.", "новое с прошлой выгрузки": "new since the last download", "сегодня": "today", "24 часа": "24 hours", "7 дней": "7 days", "за день…": "a day…", "всё время": "all time", "За какое время показывать и выгружать": "Which period to show and download", "Нового с прошлой выгрузки нет — выберите «всё время» или день": "Nothing new since the last download: pick all time or a day", "не получилось — нажмите «скачать»": "did not work: use download",
+  "Сертификат тех ферм (PEM), если у них свой центр сертификатов": "Those farms' certificate (PEM) if they have their own CA", "Каждая ферма сама создаёт свой центр сертификатов при первом запуске. Сертификат этой фермы:": "Every farm creates its own certificate authority on first start. This farm's certificate:", "скачать": "download", "скопировать": "copy", "— вставьте его в это поле на другой ферме. С другой фермы возьмите так же: её панель → Доступ или https://её-адрес/ca.crt.": "— paste it into this field on the other farm. Take the other farm's the same way: its panel → Access, or https://its-address/ca.crt.", "скопировано ✓": "copied ✓", "из любой сети (Tailscale): сервер {ip}": "from any network (Tailscale): server {ip}", "Туннель наружу": "Tunnel", "Ферма сама выходит к сервису туннеля и получает там имя: панель, SSH (с кодом 2FA фермы), RustDesk и приложения открываются из любой сети — без белого IP и проброса портов. На телефоне и ноутбуке нужно приложение Tailscale с тем же аккаунтом.": "The farm itself connects out to a tunnel service and gets a name there: the panel, SSH (with the farm's 2FA code), RustDesk and the apps open from any network, with no public IP and no forwarded ports. Phones and laptops need the Tailscale app on the same account.", "Через что": "Through", "Tailscale (бесплатный аккаунт)": "Tailscale (free account)", "Свой Headscale": "Your own Headscale", "Ключ авторизации (необязательно)": "Auth key (optional)", "Адрес Headscale": "Headscale address", "На всех Linux-компьютерах фермы (у каждого своё имя)": "On every Linux computer of the farm (each with its own name)", "Ключ: login.tailscale.com → Settings → Keys → Generate auth key. Без ключа ферма покажет ссылку — откройте её и войдите один раз.": "Key: login.tailscale.com → Settings → Keys → Generate auth key. Without a key the farm shows a link: open it and sign in once.", "Включить туннель": "Turn the tunnel on", "Туннель выключен.": "The tunnel is off.", "ждёт входа": "waiting for sign-in", "войти в Tailscale один раз": "sign in to Tailscale once", "Из любой сети (с приложением Tailscale): панель https://{h}:7700 · SSH: ssh root@{h} · RustDesk: ID-сервер {ip}": "From any network (with the Tailscale app): panel https://{h}:7700 · SSH: ssh root@{h} · RustDesk: ID server {ip}", "токен туннеля из Cloudflare": "the tunnel token from Cloudflare", "tskey-auth-… — пусто: придёт ссылка для входа": "tskey-auth-… — empty: a sign-in link comes", "Cloudflare: Zero Trust → Networks → Tunnels → Create → скопируйте токен из команды установки. Маршруты (панель → https://localhost:7700, SSH → ssh://localhost:22) задаются там же.": "Cloudflare: Zero Trust → Networks → Tunnels → Create → copy the token from the install command. Routes (panel → https://localhost:7700, SSH → ssh://localhost:22) are set there.", "Ключ: headscale preauthkeys create --user farm на вашем сервере Headscale.": "Key: headscale preauthkeys create --user farm on your Headscale server.", "Включаю туннель… до минуты": "Turning the tunnel on… up to a minute", "Откройте ссылку и войдите один раз": "Open the link and sign in once", "Туннель включён": "The tunnel is on", "Ставлю Xray на сервер… 1–3 минуты": "Installing Xray on the server… 1-3 minutes", "Сервер готов: ссылка вставлена в форму VPN — выберите, для чего, и включите": "The server is ready: the link is in the VPN form; pick what for and turn it on", "Или вставьте текст файла или ссылку vless://": "Or paste the file's text or a vless:// link", "Поднять свой VLESS-сервер на VPS (Xray, Reality)": "Set up your own VLESS server on a VPS (Xray, Reality)", "Любой VPS с Debian/Ubuntu за границей. Ферма зайдёт на него по SSH один раз, поставит Xray с Reality и вставит готовую ссылку в поле выше. Пароль нигде не сохраняется.": "Any VPS with Debian/Ubuntu abroad. The farm signs in over SSH once, installs Xray with Reality and puts the ready link into the field above. The password is not kept anywhere.", "Адрес сервера": "Server address", "Порт SSH": "SSH port", "Логин": "Login", "Пароль SSH": "SSH password", "Порт VLESS": "VLESS port", "Под какой сайт маскироваться": "Site to look like", "Поставить сервер": "Set up the server", "Чтобы ферма выходила в интернет через ваш VPN (NordVPN, Proton, Mullvad, Surfshark, свой сервер). Две точки: вся ферма — или только Kali и Parrot, которые без VPN тогда вообще не выходят в сеть. Для сетей с DPI (где WireGuard и OpenVPN режут) — файл AmneziaWG или ссылка VLESS (Xray, Reality).": "So the farm goes out to the internet through your VPN (NordVPN, Proton, Mullvad, Surfshark, your own server). Two points: the whole farm, or only Kali and Parrot, which then do not go out at all without the VPN. For networks with DPI (where WireGuard and OpenVPN are cut): an AmneziaWG file or a VLESS link (Xray, Reality).", "Облегчённо: без требований к памяти, с маленьким резервом": "Light: no memory requirement, small reservations", "Установить облегчённо": "Install light", "Опции не загрузились:": "Options did not load:", "Повторить": "Retry", "Ферма ещё запускается — вхожу сама через 5 секунд…": "The farm is still starting: signing in by itself in 5 seconds…", "ферма ещё не запустилась — подождите минуту": "the farm has not started yet: wait a minute", "кластер фермы (k3s) пока не отвечает — изменения подождут, смотреть можно. После включения это 1–3 минуты; дольше — смотрите /status и журнал k3s (journalctl -u k3s)": "the farm's cluster (k3s) is not answering yet: changes wait, reading works. After power-on 1-3 minutes; longer: see /status and the k3s journal (journalctl -u k3s)", "Ферма не отвечает: её компьютер выключен, перезагружается или пропала сеть. Панель сама продолжит, когда он вернётся.": "The farm does not answer: its computer is off, restarting or offline. The panel carries on when it is back.", "новое с прошлой выгрузки": "new since the last download", "сегодня": "today", "24 часа": "24 hours", "7 дней": "7 days", "за день…": "a day…", "всё время": "all time", "За какое время показывать и выгружать": "Which period to show and download", "Нового с прошлой выгрузки нет — выберите «всё время» или день": "Nothing new since the last download: pick all time or a day", "не получилось — нажмите «скачать»": "did not work: use download",
   "Окна чата: Open WebUI, LibreChat, Chatbox, Telegram": "Chat windows: Open WebUI, LibreChat, Chatbox, Telegram",
   "Имя ключа": "Key name", "Создать ключ для чата": "Create a chat key", "Токен бота Telegram (от @BotFather)": "Telegram bot token (from @BotFather)", "Подключить бота": "Connect the bot",
   "Ответить или уточнить…": "Reply or add details…",
@@ -1337,7 +1362,19 @@ async function loadAppKey(a) {
     if (m) for (const el of document.querySelectorAll(`[data-connect="${a.name}"]`)) el.textContent = el.textContent.replace("…", m[1]);
   } catch (e) { delete appKeys[a.name]; }
 }
+// The main computer in the tunnel (Tailscale): links that work from anywhere.
+let tunHost = null;
+async function loadTunHost() {
+  if (tunHost !== null) return;
+  tunHost = "";
+  try {
+    const r = await api("/tunnel?cached=true");
+    const n = Object.values((r.tunnel || {}).nodes || {}).find(x => x.ip);
+    if (n) { tunHost = { name: n.name || n.ip, ip: n.ip }; refresh?.(); }
+  } catch (e) {}
+}
 function renderApps(apps) {
+  loadTunHost();
   for (const a of apps) if (a.no_web && a.installed && a.ready) loadAppKey(a);
   $("apps").innerHTML = apps.map(a => {
     const url = `${a.tls ? "https" : "http"}://${location.hostname}:${a.node_port}`;
@@ -1369,6 +1406,7 @@ function renderApps(apps) {
       ${a.secrets ? Object.entries(a.secrets).map(([k, v]) => `<div class="sub mono">${esc(k.toLowerCase() === "password" ? t("пароль") : k)}: <span class="secret" title="${t("нажмите, чтобы показать")}">${esc(v)}</span></div>`).join("") : ""}
       ${a.no_web ? (a.installed ? `<p class="sub" data-connect="${esc(a.name)}">${esc((lang === "ru" && a.connect_ru ? a.connect_ru : a.connect || "").replaceAll("{host}", location.hostname).replaceAll("{key}", appKeys[a.name] || "…"))}</p>` : "")
         : a.installed && a.ready ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>` : a.installed ? `<span class="sub mono">${esc(url)} — ${t("откроется, когда запустится")}</span>` : ""}
+      ${a.installed && a.ready && tunHost ? (a.no_web ? `<p class="sub">🌐 ${esc(t("из любой сети (Tailscale): сервер {ip}", { ip: tunHost.ip }))}</p>` : `<p class="sub">🌐 <a href="${esc(url.replace(location.hostname, tunHost.name))}" target="_blank" rel="noopener">${esc(url.replace(location.hostname, tunHost.name))}</a></p>`) : ""}
     </div>`;
   }).join("");
 }
@@ -2191,6 +2229,61 @@ $("vpnForm").addEventListener("submit", async (ev) => {
   renderVpn();
 });
 
+
+// ---------- Tunnel: the farm reachable from anywhere ----------
+async function renderTunnel() {
+  let r; try { r = await api("/tunnel"); } catch (e) { $("tunState").innerHTML = ""; return; }
+  const tn = r.tunnel || {};
+  if (!tn.kind) { $("tunState").innerHTML = `<p class="sub">${esc(t("Туннель выключен."))}</p>`; return; }
+  const rows = Object.entries(tn.nodes || {}).map(([name, n]) => `<div class="opt"><span class="badge ${n.state === "Running" ? "s-active" : "s-pending"}">${esc(n.state || "…")}</span>
+    <div><b>${esc(name)}</b><p class="sub mono">${esc([n.ip, n.name].filter(Boolean).join(" · ") || t("ждёт входа"))}</p></div><span></span></div>`).join("");
+  const links = (r.links || []).map(l => `<p>🔑 ${esc(l.node)}: <a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(t("войти в Tailscale один раз"))}</a></p>`).join("");
+  const main = Object.values(tn.nodes || {}).find(n => n.ip);
+  const how = main ? `<p class="sub">${esc(t("Из любой сети (с приложением Tailscale): панель https://{h}:7700 · SSH: ssh root@{h} · RustDesk: ID-сервер {ip}", { h: main.name || main.ip, ip: main.ip }))}</p>` : "";
+  $("tunState").innerHTML = `<div class="row" style="justify-content:space-between;align-items:center"><b>${esc(tn.kind)}</b><button type="button" class="danger" id="tunOff">${esc(t("Выключить"))}</button></div>${rows}${links}${how}`;
+}
+document.addEventListener("change", (ev) => {
+  if (ev.target.name !== "kind" || ev.target.form?.id !== "tunForm") return;
+  const k = ev.target.value, f = ev.target.form;
+  f.querySelector('[data-tun="login"]').hidden = k !== "headscale";
+  f.querySelector('[data-tun="all"]').hidden = k === "cloudflare";
+  f.elements.key.placeholder = k === "cloudflare" ? t("токен туннеля из Cloudflare") : t("tskey-auth-… — пусто: придёт ссылка для входа");
+  $("tunHint").textContent = k === "cloudflare"
+    ? t("Cloudflare: Zero Trust → Networks → Tunnels → Create → скопируйте токен из команды установки. Маршруты (панель → https://localhost:7700, SSH → ssh://localhost:22) задаются там же.")
+    : k === "headscale" ? t("Ключ: headscale preauthkeys create --user farm на вашем сервере Headscale.")
+    : t("Ключ: login.tailscale.com → Settings → Keys → Generate auth key. Без ключа ферма покажет ссылку — откройте её и войдите один раз.");
+});
+$("tunForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const body = { kind: f.get("kind"), key: f.get("key") || "", login_server: f.get("login_server") || "", all_nodes: !!f.get("all_nodes") };
+  toast(t("Включаю туннель… до минуты"));
+  try {
+    const r = await api("/tunnel", { method: "POST", body: JSON.stringify(body) });
+    toast(r.links && r.links.length ? t("Откройте ссылку и войдите один раз") : t("Туннель включён"));
+    ev.target.elements.key.value = "";
+  } catch (e) { toast(e.message, true); }
+  renderTunnel();
+});
+document.addEventListener("click", async (ev) => {
+  if (ev.target.id !== "tunOff") return;
+  try { await api("/tunnel", { method: "DELETE" }); toast(t("Туннель выключен.")); } catch (e) { toast(e.message, true); }
+  renderTunnel();
+});
+$("xrayForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const body = { host: f.get("host"), port: +f.get("port") || 22, login: f.get("login") || "root", password: f.get("password") || "", vless_port: +f.get("vless_port") || 443, sni: f.get("sni") || "" };
+  toast(t("Ставлю Xray на сервер… 1–3 минуты"));
+  try {
+    const r = await api("/vpn/xray-server", { method: "POST", body: JSON.stringify(body) });
+    $("vpnForm").elements.config.value = r.link;
+    $("vpnForm").closest("details").open = true;
+    ev.target.elements.password.value = "";
+    toast(t("Сервер готов: ссылка вставлена в форму VPN — выберите, для чего, и включите"));
+  } catch (e) { toast(e.message, true); }
+});
+
 // ---------- Options: what the farm does by itself ----------
 async function renderOptions() {
   let o; try { o = await api("/options"); } catch (e) {
@@ -2781,7 +2874,7 @@ function go(v) {
   if (v === "assistant" && token) renderPrograms(); else if (v !== "assistant") clearInterval(progTimer);
   if (v === "log" && token) renderLog();
   if (v === "options" && token) renderOptions();
-  if (v === "access" && token) { renderVpn(); renderCa(); }
+  if (v === "access" && token) { renderVpn(); renderCa(); renderTunnel(); }
   if (v === "devices" && token) renderFound();
   if (v === "farm" && token && lastNodes) api("/sessions").then(r => { lastSess = (r && r.sessions) || []; renderUnits(lastNodes, lastApps, lastSess); }).catch(() => renderUnits(lastNodes, lastApps, []));
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);

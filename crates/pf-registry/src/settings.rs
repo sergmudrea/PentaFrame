@@ -151,6 +151,9 @@ pub struct Settings {
     /// Outside VPNs the farm goes out through (the farm point, the pentest point).
     #[serde(default)]
     pub vpn: crate::vpn::VpnSettings,
+    /// The way in from anywhere (Tailscale, Headscale, Cloudflare Tunnel).
+    #[serde(default)]
+    pub tunnel: crate::tunnel::TunnelSettings,
     /// SSH on farm computers asks for the 2FA code; which computers have it and for which secret.
     #[serde(default)]
     pub ssh_2fa: bool,

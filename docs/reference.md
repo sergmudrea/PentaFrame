@@ -535,3 +535,16 @@ The panel runs on HTTPS with the farm's own certificate authority (made once, `/
 - **The panel's certificate covers** `pentaframe.local`, `<hostname>.local`, the hostname, `localhost` and **every address of the computer**; when the VM moves to another network and gets a new address, the certificate is reissued within 30 seconds, no restart. `GET /api/v1/tls` lists the names and the CA fingerprint; Access shows when the address the panel was opened on is not in it yet.
 - Install the CA only on your own devices, and keep `/etc/pf/ca.key` secret: whoever has it can issue certificates your devices trust.
 
+## 22. Tunnel: the farm from anywhere, and VLESS
+
+**Tunnel** (Access → "Tunnel", `/tunnel` in Telegram). The farm connects out to a tunnel service and gets a name there, so the panel, SSH, RustDesk and the apps open from any network — a hotel, mobile data — without a public IP and without forwarding ports.
+
+- **Tailscale** (default, free account): leave the key empty and the farm shows a sign-in link (in the panel and in Telegram after `/tunnel on`); open it once. Or paste an auth key from login.tailscale.com → Settings → Keys. *On every Linux computer* gives each its own name. On your phone and laptop: the Tailscale app, same account.
+- **Headscale**: the same with your own server (its address and `headscale preauthkeys create --user farm`).
+- **Cloudflare Tunnel**: the token from Zero Trust → Networks → Tunnels; the routes (panel → `https://localhost:7700`, SSH → `ssh://localhost:22`) are set in Cloudflare.
+- Then: panel `https://<name>:7700`, SSH `ssh root@<name>` (still with the farm's 2FA code: Tailscale's own SSH is not used), RustDesk — ID server = the farm's 100.x address; `/apps` and the panel show a 🌐 link for every running app.
+- Keys and tokens are used once and not kept.
+
+**VLESS** (Access → Outside VPN, or `/vpn use vless://… farm|pentest`): a `vless://` link (Reality, XTLS-Vision, WebSocket, gRPC, HTTPUpgrade) or a sing-box outbound in JSON goes in the same field as a WireGuard file. The farm runs it through sing-box (pinned version, installed by itself) with a TUN interface: the whole farm (with kill switch) or only Kali and Parrot (the TUN lives in their own namespace, so without the tunnel they have no network). xhttp links are Xray-only: switch the server's inbound to tcp/ws/grpc.
+
+**Your own VLESS server**: "Set up your own VLESS server on a VPS" — the address, SSH login and password of any Debian/Ubuntu VPS; the farm signs in once, installs Xray with Reality (`xtls-rprx-vision`, looking like www.microsoft.com by default), and puts the ready link into the form. The password is not kept.

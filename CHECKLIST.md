@@ -156,6 +156,8 @@
 ### Осталось проверить на железе
 - [~] После обновления до 0.5.x: «Просмотр камер» → Add → FFmpeg Devices (USB) показывает камеру; NAS создаёт папки и меняет пароль; AdGuard после мастера настройки; Uptime Kuma 2
 - [~] RustDesk: клиенты на компьютерах и телефоне подключаются к своему серверу (ID-сервер, ключ из логов)
+- [~] Туннель Tailscale на ВМ: `/tunnel on`, вход по ссылке, панель/SSH/RustDesk по имени из другой сети; Headscale; Cloudflare Tunnel
+- [~] VLESS: своя ссылка или свой сервер на VPS; «вся ферма» и «только Kali и Parrot» (`curl ifconfig.me` = адрес сервера)
 - [~] SSH с 2FA на ВМ и на настоящих компьютерах фермы
 - [~] VPN-вход: устройство с QR, подключение снаружи через роутер (UDP 51830)
 - [~] Внешний VPN: загрузить файл, «вся ферма» и «только Kali и Parrot» (`/shell kali` → `curl ifconfig.me` = адрес VPN); AmneziaWG
@@ -177,11 +179,13 @@
 ## 3. To-do: следующие шаги
 
 ### VLESS / Xray и устойчивость к DPI и СОРМ
-- [ ] **Выход фермы через VLESS/Xray**: принимать ссылки `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://` и JSON Xray; запуск через sing-box (TUN); обе точки — вся ферма и Kali/Parrot; kill switch
+- [x] **Выход фермы через VLESS (Xray, Reality, Vision, WebSocket, gRPC)**: ссылка `vless://` или JSON-outbound sing-box; запуск через sing-box (TUN) в обеих точках — вся ферма (kill switch) и Kali/Parrot (TUN прямо в пространстве `pfpt`); CI проверяет конфиги `sing-box check`
+- [x] **Свой сервер VLESS на VPS одной кнопкой**: ферма по SSH ставит Xray с Reality и вставляет готовую ссылку (Доступ → Внешний VPN)
+- [ ] Ещё протоколы через sing-box: `vmess://`, `trojan://`, `ss://`, `hysteria2://`
 - [ ] **Свой вход в ферму по VLESS + Reality** на порту 443 вместе с WireGuard: ссылка и QR на каждое устройство для Hiddify, v2rayNG, Streisand
 - [ ] Свой вход в ферму по **AmneziaWG** (для телефона — AmneziaVPN)
 - [ ] Выбор протокола входа: WireGuard / AmneziaWG / VLESS-Reality / Hysteria2
-- [ ] Серый IP дома: внешний сервер-посредник для входа
+- [x] **Серый IP дома / отель: туннель наружу** — Tailscale (по умолчанию), свой Headscale или Cloudflare Tunnel (Доступ → Туннель наружу, `/tunnel on [all]`): панель, SSH (с 2FA фермы), RustDesk и приложения по имени из любой сети
 - [ ] Проверка в CI: поддельный сервер VLESS в отдельном сетевом пространстве
 
 ### Развернуть другую систему на компьютере фермы одной командой

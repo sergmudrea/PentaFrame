@@ -255,6 +255,13 @@ pass "remote MCP over HTTP: token kept and hidden, tools listed and called"
 code -X POST -d '{"text":"/mcps check"}' $R/api/v1/console/text >/dev/null
 grep -q "cloudtools: .*make_image" "$W/out" || fail "/mcps check lists the tools: $(cat $W/out)"
 pass "/mcps check: each tool server answers with its tools"
+[ "$(code $R/api/v1/tunnel?cached=true)" = 200 ] && grep -q '"kind":""' "$W/out" || fail "tunnel off by default: $(cat $W/out)"
+[ "$(code -X POST -d '{"kind":"ngrok"}' $R/api/v1/tunnel)" = 400 ] || fail "unknown tunnel kinds are refused"
+[ "$(code -X POST -d '{"kind":"headscale","login_server":"x"}' $R/api/v1/tunnel)" = 400 ] || fail "headscale needs its address"
+[ "$(code -X POST -d '{"kind":"cloudflare","key":"short"}' $R/api/v1/tunnel)" = 400 ] || fail "cloudflare needs its token"
+[ "$(code -X PUT -d '{"config":"vless://b831381d-6324-4d53-ad4f-8cda48b30811@x.org:443?type=xhttp"}' $R/api/v1/vpn/farm)" = 400 ] && grep -q xhttp "$W/out" || fail "an xhttp link is refused with the reason"
+[ "$(code -X POST -d '{"host":"x.org;rm","password":"p"}' $R/api/v1/vpn/xray-server)" = 400 ] || fail "the VPS address is checked"
+pass "tunnel and VLESS: off by default, wrong input refused with a reason"
 
 if [ -n "${BROWSER_CMD:-}" ]; then
 echo "== 10. the brain's browser"

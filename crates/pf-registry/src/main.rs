@@ -26,6 +26,7 @@ mod settings;
 mod telegram;
 mod tgcmd;
 mod tls;
+mod tunnel;
 mod vpn;
 
 use anyhow::Context;
@@ -69,6 +70,9 @@ struct Cli {
     /// effect at the registry's next start: `pf-registry --reset-2fa && systemctl restart pf-registry`.
     #[arg(long)]
     reset_2fa: bool,
+    /// Print the sing-box config the farm makes of a VLESS link for a point (farm|pentest), and exit.
+    #[arg(long, num_args = 2, value_names = ["LINK", "SCOPE"])]
+    vless_config: Option<Vec<String>>,
     /// Print the language-pack template (every text to translate) and exit.
     #[arg(long)]
     lang_template: bool,
@@ -3539,6 +3543,9 @@ async fn vpn_up(st: &AppState, scope: &str, r: VpnReq) -> Result<String, AppErro
             r.config.clone()
         };
         let kind = vpn::validate(&text, scope).map_err(|e| err(StatusCode::BAD_REQUEST, &e))?;
+        if kind == "vless" || kind == "singbox" {
+            return vless_up(st, scope, &text, kind, &r, node).await;
+        }
         let mut conf = vpn::clean(&text, kind);
         let mut env = String::new();
         if kind != "openvpn" {
@@ -3585,6 +3592,241 @@ async fn vpn_up(st: &AppState, scope: &str, r: VpnReq) -> Result<String, AppErro
     st.save_settings(s)?;
     tracing::warn!(scope, kind, "outside VPN on");
     Ok(out)
+}
+
+/// A VLESS link (or sing-box outbound) as a VPN point, through sing-box.
+async fn vless_up(st: &AppState, scope: &str, text: &str, kind: &str, r: &VpnReq, node: String) -> Result<String, AppError> {
+    let outbound = vpn::outbound_of(text).map_err(|e| err(StatusCode::BAD_REQUEST, &e))?;
+    let kill = r.kill_switch && scope == "farm";
+    let conf = vpn::singbox_config(&outbound, scope, kill);
+    let stdin = format!("{}\n---\n{}\n", text.trim().replace('\n', " "), serde_json::to_string_pretty(&conf).unwrap_or_default());
+    let env = format!("SCOPE={scope} KILL={} SBV={}", if kill { 1 } else { 0 }, vpn::SINGBOX_VERSION);
+    let (code, out) = brain_exec(st, None, &format!("export {env}\n{}", vpn::SINGBOX_UP), Some(&stdin)).await;
+    if code != 0 {
+        return Err(AppError(StatusCode::BAD_GATEWAY, format!("the VPN did not come up (exit {code}): {}", brain::tail(&out, 800))));
+    }
+    let name = if !r.name.is_empty() && safe_env(&r.name) {
+        r.name.clone()
+    } else {
+        outbound["server"].as_str().map(|h| format!("{kind} {h}")).unwrap_or_else(|| kind.to_string())
+    };
+    let mut s = st.settings.read().unwrap().clone();
+    let used = vpn::VpnUse { kind: kind.into(), name, node, kill_switch: kill, since: now() };
+    if scope == "farm" {
+        s.vpn.farm = Some(used);
+    } else {
+        s.vpn.pentest = Some(used);
+    }
+    st.save_settings(s)?;
+    tracing::warn!(scope, kind, "outside VPN on (sing-box)");
+    Ok(out)
+}
+
+#[derive(Deserialize)]
+struct XrayServerReq {
+    host: String,
+    #[serde(default)]
+    port: Option<u16>,
+    #[serde(default)]
+    login: String,
+    #[serde(default)]
+    password: String,
+    #[serde(default)]
+    vless_port: Option<u16>,
+    #[serde(default)]
+    sni: String,
+}
+
+/// Sets up an Xray VLESS + Reality server on the owner's VPS over SSH and returns its link.
+/// The password is used once and not kept.
+async fn xray_server(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<XrayServerReq>) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let login = if r.login.is_empty() { "root".to_string() } else { r.login.clone() };
+    let sni = if r.sni.is_empty() { "www.microsoft.com".to_string() } else { r.sni.clone() };
+    let host_ok = !r.host.is_empty() && r.host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c));
+    let login_ok = login.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+    let sni_ok = sni.chars().all(|c| c.is_ascii_alphanumeric() || ".-".contains(c));
+    if !host_ok || !login_ok || !sni_ok || r.password.contains('\n') {
+        return Err(err(StatusCode::BAD_REQUEST, "server address, login and site name: letters, digits, dots and dashes only"));
+    }
+    let env = format!("HOST='{}' PORT='{}' LOGIN='{login}' VPORT='{}' SNI='{sni}'", r.host, r.port.unwrap_or(22), r.vless_port.unwrap_or(443));
+    let stdin = format!("{}\n{}", r.password, vpn::XRAY_SERVER);
+    let (code, out) = brain_exec(&st, None, &format!("export {env}\n{}", vpn::XRAY_OVER_SSH), Some(&stdin)).await;
+    let link = out.lines().find_map(|l| l.strip_prefix("LINK ")).map(str::trim).map(String::from);
+    match (code, link) {
+        (0, Some(link)) => {
+            tracing::warn!(host = %r.host, "VLESS server set up on the owner's VPS");
+            Ok(Json(serde_json::json!({ "link": link })))
+        }
+        _ => Err(AppError(StatusCode::BAD_GATEWAY, format!("the server was not set up (exit {code}): {}", brain::tail(&out, 900)))),
+    }
+}
+
+/// The computers a tunnel runs on: the main one, and with `all` every working Linux one.
+fn tunnel_targets(st: &AppState, all: bool) -> Vec<(Option<String>, String)> {
+    let rows = st.db.lock().unwrap().list().unwrap_or_default();
+    let labels = st.settings.read().unwrap().node_labels.clone();
+    let main = rows.iter().find(|n| n.control_actual).map(|n| n.name.clone()).unwrap_or_else(|| sessions::default_node(st));
+    // The tailnet name follows the short name (@pc → pentaframe-pc) when there is one.
+    let shown = |n: &str| rows.iter().find(|r| r.name == n).and_then(|r| labels.get(&r.node_id).cloned()).unwrap_or_else(|| n.to_string());
+    let mut out = vec![(None, shown(&main))];
+    if all {
+        for n in rows.iter().filter(|n| n.status == NodeStatus::Active && n.host.is_none() && !n.asleep && n.name != main) {
+            out.push((Some(n.name.clone()), shown(&n.name)));
+        }
+    }
+    out
+}
+
+#[derive(Deserialize, Default)]
+struct TunnelReq {
+    /// tailscale | headscale | cloudflare
+    #[serde(default)]
+    kind: String,
+    /// Tailscale/Headscale auth key, or the Cloudflare tunnel token. Not kept.
+    #[serde(default)]
+    key: String,
+    #[serde(default)]
+    login_server: String,
+    #[serde(default)]
+    all_nodes: bool,
+}
+
+/// Brings the tunnel up; returns the sign-in links (Tailscale without a key) and what each
+/// computer got.
+async fn tunnel_up(st: &AppState, r: TunnelReq) -> Result<serde_json::Value, AppError> {
+    let kind = if r.kind.is_empty() { "tailscale".to_string() } else { r.kind.to_lowercase() };
+    if !["tailscale", "headscale", "cloudflare"].contains(&kind.as_str()) {
+        return Err(err(StatusCode::BAD_REQUEST, "the tunnel is tailscale, headscale or cloudflare"));
+    }
+    if r.key.contains('\n') || !safe_env(&r.login_server) {
+        return Err(err(StatusCode::BAD_REQUEST, "the key is one line; the server address: letters, digits, dots, slashes"));
+    }
+    if kind == "headscale" && !r.login_server.starts_with("https://") && !r.login_server.starts_with("http://") {
+        return Err(err(StatusCode::BAD_REQUEST, "Headscale needs its address: https://headscale.example.org"));
+    }
+    if kind == "cloudflare" && r.key.len() < 20 {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "Cloudflare Tunnel needs the token from the dashboard (Zero Trust → Networks → Tunnels → your tunnel → install)",
+        ));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    // Switching kind: the old one goes away first.
+    if !s.tunnel.kind.is_empty() && s.tunnel.kind != kind {
+        let _ = tunnel_down(st).await;
+        s = st.settings.read().unwrap().clone();
+    }
+    let mut links = vec![];
+    let mut results = vec![];
+    let mut nodes = std::collections::BTreeMap::new();
+    if kind == "cloudflare" {
+        let (code, out) = brain_exec(st, None, tunnel::CF_UP, Some(&format!("{}\n", r.key))).await;
+        if code != 0 {
+            return Err(AppError(StatusCode::BAD_GATEWAY, format!("Cloudflare Tunnel did not start (exit {code}): {}", brain::tail(&out, 600))));
+        }
+        let (n, _) = tunnel::parse_status(&out);
+        nodes.insert(tunnel_targets(st, false)[0].1.clone(), n);
+    } else {
+        let login = if kind == "headscale" { r.login_server.trim_end_matches('/').to_string() } else { String::new() };
+        for (target, name) in tunnel_targets(st, r.all_nodes) {
+            let hn = tunnel::ts_hostname(&name);
+            let env = format!("HN='{hn}' LOGIN='{login}'");
+            let (code, out) = brain_exec(st, target.as_deref(), &format!("export {env}\n{}", tunnel::TS_UP), Some(&format!("{}\n", r.key))).await;
+            let (_, st_out) = brain_exec(st, target.as_deref(), tunnel::TS_STATUS, None).await;
+            let (n, url) = tunnel::parse_status(&format!("{out}\n{st_out}"));
+            if let Some(u) = url {
+                links.push(serde_json::json!({ "node": name, "url": u }));
+            }
+            results.push(format!(
+                "{name}: {}",
+                if code != 0 {
+                    brain::tail(out.trim(), 200)
+                } else if n.ip.is_empty() {
+                    n.state.clone()
+                } else {
+                    format!("{} {}", n.ip, n.name)
+                }
+            ));
+            nodes.insert(name, n);
+        }
+    }
+    s.tunnel = tunnel::TunnelSettings { kind: kind.clone(), login_server: r.login_server.clone(), all_nodes: r.all_nodes, since: now(), nodes };
+    st.save_settings(s.clone())?;
+    tracing::warn!(kind = %kind, all = r.all_nodes, "tunnel on");
+    Ok(serde_json::json!({ "tunnel": s.tunnel, "links": links, "results": results }))
+}
+
+async fn tunnel_down(st: &AppState) -> Result<String, AppError> {
+    let mut s = st.settings.read().unwrap().clone();
+    let kind = s.tunnel.kind.clone();
+    let mut out = String::new();
+    if kind == "cloudflare" {
+        out = brain_exec(st, None, tunnel::CF_DOWN, None).await.1;
+    } else if !kind.is_empty() {
+        for (target, _) in tunnel_targets(st, s.tunnel.all_nodes) {
+            out.push_str(&brain_exec(st, target.as_deref(), tunnel::TS_DOWN, None).await.1);
+        }
+    }
+    s.tunnel = tunnel::TunnelSettings::default();
+    st.save_settings(s)?;
+    tracing::warn!("tunnel off");
+    Ok(out)
+}
+
+/// The tunnel as it is now on each computer (asked there), saved.
+async fn tunnel_refresh(st: &AppState) -> (tunnel::TunnelSettings, Vec<serde_json::Value>) {
+    let mut s = st.settings.read().unwrap().clone();
+    let mut links = vec![];
+    if s.tunnel.kind.is_empty() {
+        return (s.tunnel, links);
+    }
+    let mut nodes = std::collections::BTreeMap::new();
+    if s.tunnel.kind == "cloudflare" {
+        let (_, out) = brain_exec(st, None, tunnel::CF_STATUS, None).await;
+        nodes.insert(tunnel_targets(st, false)[0].1.clone(), tunnel::parse_status(&out).0);
+    } else {
+        for (target, name) in tunnel_targets(st, s.tunnel.all_nodes) {
+            let (_, out) = brain_exec(st, target.as_deref(), tunnel::TS_STATUS, None).await;
+            let (n, url) = tunnel::parse_status(&out);
+            if let Some(u) = url {
+                links.push(serde_json::json!({ "node": name, "url": u }));
+            }
+            nodes.insert(name, n);
+        }
+    }
+    if nodes != s.tunnel.nodes {
+        s.tunnel.nodes = nodes;
+        let _ = st.save_settings(s.clone());
+    }
+    (s.tunnel, links)
+}
+
+#[derive(Deserialize, Default)]
+struct TunnelQ {
+    /// Only what is saved, without asking the computers (fast, for links in lists).
+    #[serde(default)]
+    cached: bool,
+}
+
+async fn get_tunnel(State(st): State<Shared>, headers: HeaderMap, Query(q): Query<TunnelQ>) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    if q.cached {
+        return Ok(Json(serde_json::json!({ "tunnel": st.settings.read().unwrap().tunnel, "links": [] })));
+    }
+    let (t, links) = tunnel_refresh(&st).await;
+    Ok(Json(serde_json::json!({ "tunnel": t, "links": links })))
+}
+
+async fn set_tunnel(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<TunnelReq>) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    Ok(Json(tunnel_up(&st, r).await?))
+}
+
+async fn stop_tunnel(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let out = tunnel_down(&st).await?;
+    Ok(Json(serde_json::json!({ "output": out })))
 }
 
 async fn vpn_down(st: &AppState, scope: &str) -> Result<String, AppError> {
@@ -3704,6 +3946,7 @@ async fn vpn_loop(st: Shared) {
             let (_, alive) = brain_exec(&st, None, &format!("export CLIENT_IF='{client_if}'\n{}", vpn::FARM_ALIVE), None).await;
             if alive.trim() != "up" {
                 let saved = match f.kind.as_str() {
+                    "vless" | "singbox" => "/etc/pf/vpn/pfvpn.vless",
                     "openvpn" => "/etc/pf/vpn/pfvpn.ovpn",
                     "amneziawg" => "/etc/amnezia/amneziawg/pfvpn.conf",
                     _ => "/etc/wireguard/pfvpn.conf",
@@ -3727,7 +3970,8 @@ async fn vpn_loop(st: Shared) {
         if let Some(p) = &s.vpn.pentest {
             let (_, alive) = brain_exec(&st, None, vpn::PENTEST_ALIVE, None).await;
             if alive.trim() != "up" {
-                let conf = std::fs::read_to_string("/etc/pf/vpn/pfpt.conf").unwrap_or_default();
+                let saved = if p.kind == "vless" || p.kind == "singbox" { "/etc/pf/vpn/pfpt.vless" } else { "/etc/pf/vpn/pfpt.conf" };
+                let conf = std::fs::read_to_string(saved).unwrap_or_default();
                 if let Err(AppError(_, e)) = vpn_up(&st, "pentest", VpnReq { config: conf, name: p.name.clone(), ..Default::default() }).await {
                     tracing::warn!("pentest VPN is down and did not come back (Kali/Parrot stay cut off): {e}");
                 }
@@ -4464,6 +4708,8 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/found", get(list_found))
         .route("/api/v1/vpn", get(get_vpn))
         .route("/api/v1/vpn/detect", post(detect_vpn))
+        .route("/api/v1/vpn/xray-server", post(xray_server))
+        .route("/api/v1/tunnel", get(get_tunnel).post(set_tunnel).delete(stop_tunnel))
         .route("/api/v1/vpn/{scope}", axum::routing::put(set_vpn).delete(stop_vpn))
         .route("/api/v1/ssh2fa", axum::routing::put(set_ssh_2fa))
         .route("/api/v1/found/{key}/adopt", post(adopt_found_api))
@@ -4498,6 +4744,11 @@ async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     if cli.lang_template {
         println!("{}", serde_json::to_string_pretty(&lang::template_json(None))?);
+        return Ok(());
+    }
+    if let Some(v) = &cli.vless_config {
+        let o = vpn::outbound_of(&v[0]).map_err(|e| anyhow::anyhow!(e))?;
+        println!("{}", serde_json::to_string_pretty(&vpn::singbox_config(&o, &v[1], true))?);
         return Ok(());
     }
     let (cfg, cfg_text) = Config::load(&cli.config)?;

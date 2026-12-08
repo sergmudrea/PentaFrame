@@ -16,6 +16,7 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("found", "Новые устройства в сети фермы: камеры, NAS, принтеры", "New devices on the farm network: cameras, NAS, printers"),
     ("discover", "Поиск устройств в сети: вкл. только для своей сети", "Finding devices: on only for your own network"),
     ("version", "Версия фермы, компьютеров и последняя на GitHub", "Versions: the farm, its computers, the latest on GitHub"),
+    ("tunnel", "Доступ из любой сети: Tailscale", "Reach the farm from anywhere: Tailscale"),
     ("options", "Вся автоматика фермы: что включено, что выключено", "All the farm's automation: what is on and off"),
     ("vpn", "Внешний VPN: вся ферма или только Kali/Parrot", "Outside VPN: the whole farm or only Kali/Parrot"),
     ("ssh2fa", "SSH с кодом 2FA на компьютерах фермы", "SSH with a 2FA code on farm computers"),
@@ -199,6 +200,8 @@ pub enum Danger {
     Split(Box<orchestrator::JobRequest>),
     /// Turning two-factor SSH off lowers protection: a fresh code in Telegram.
     Ssh2faOff,
+    /// Opening a way in from anywhere (Tailscale): on the main computer or every one.
+    TunnelOn(bool),
 }
 
 impl Danger {
@@ -222,6 +225,8 @@ impl Danger {
             (Danger::Split(j), false) => format!("split over the farm \"{}\"", j.shell),
             (Danger::Ssh2faOff, true) => "выключить двухфакторный SSH".to_string(),
             (Danger::Ssh2faOff, false) => "turn two-factor SSH off".to_string(),
+            (Danger::TunnelOn(_), true) => "открыть туннель Tailscale к ферме".to_string(),
+            (Danger::TunnelOn(_), false) => "open a Tailscale tunnel to the farm".to_string(),
         }
     }
 }
@@ -488,6 +493,16 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
                     (Some(x), Some(h)) if x.ready => format!("\n   🔗 {}://{h}:{}", if a.tls { "https" } else { "http" }, a.node_port),
                     _ => String::new(),
                 };
+                // From anywhere, through the tunnel (Tailscale).
+                let open = match (s, tunnel_host(st)) {
+                    (Some(x), Some((_, ip))) if x.ready && a.no_web => {
+                        format!("{open}\n   🌐 {} {ip}", if ru { "из любой сети (Tailscale): сервер" } else { "from anywhere (Tailscale): server" })
+                    }
+                    (Some(x), Some((name, _))) if x.ready => {
+                        format!("{open}\n   🌐 {}://{name}:{}", if a.tls { "https" } else { "http" }, a.node_port)
+                    }
+                    _ => open,
+                };
                 out.push(format!("{mark} {} — {title}{why}{open}", a.name));
             }
             out.push(say(
@@ -645,6 +660,14 @@ Progress: /jobs · everything together: /result name",
         "found" => plain(found_text(st, ru)),
         "options" => Some(options_reply(st, ru)),
         "version" | "v" => plain(version_text(st, ru).await),
+        "tunnel" if matches!(args.first().map(|x| x.to_lowercase()).as_deref(), Some("on") | Some("tailscale")) => Some(Reply {
+            text: String::new(),
+            secret: false,
+            keyboard: None,
+            danger: Some(Danger::TunnelOn(args.iter().any(|x| x.eq_ignore_ascii_case("all")))),
+            open: None,
+        }),
+        "tunnel" => plain(tunnel_cmd(st, &args, ru).await),
         "2fa" => {
             let (node_for, rest) = at_node(&args);
             let args: Vec<&str> = rest.split_whitespace().collect();
@@ -1852,7 +1875,7 @@ pub fn needs_code(d: &Danger, mode: &str) -> bool {
         _ => match d {
             Danger::Shell { command, .. } | Danger::Run { command, .. } => changes_system(command),
             Danger::Split(j) => changes_system(&j.shell),
-            Danger::Approve(_) | Danger::RemoveApp(_) | Danger::Ssh2faOff => true,
+            Danger::Approve(_) | Danger::RemoveApp(_) | Danger::Ssh2faOff | Danger::TunnelOn(_) => true,
         },
     }
 }
@@ -1962,6 +1985,7 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
                 (Err(e), _) => format!("⚠️ {e}"),
             }
         }
+        Danger::TunnelOn(all) => tunnel_on_text(st, all, ru).await,
         Danger::Ssh2faOff => match ssh_2fa_switch(st, false).await {
             Ok(r) => format!("{}\n{}", if ru { "🔓 Двухфакторный SSH выключен:" } else { "🔓 Two-factor SSH is off:" }, r.join("\n")),
             Err(AppError(_, e)) => format!("⚠️ {e}"),
@@ -2138,6 +2162,7 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
+    "tunnel",
     "version",
     "v",
     "split",
@@ -2842,6 +2867,12 @@ async fn version_text(st: &AppState, ru: bool) -> String {
     out.join("\n")
 }
 
+/// The main computer in the tunnel: (name or address, address), when the tunnel is up.
+fn tunnel_host(st: &AppState) -> Option<(String, String)> {
+    let t = st.settings.read().unwrap().tunnel.clone();
+    t.nodes.values().find(|n| !n.ip.is_empty()).map(|n| (if n.name.is_empty() { n.ip.clone() } else { n.name.clone() }, n.ip.clone()))
+}
+
 /// The farm's address for links: the advertised one, else the control computer's.
 fn farm_host(st: &AppState) -> Option<String> {
     if let Some(u) = &st.election.url {
@@ -2940,7 +2971,9 @@ async fn vpn_cmd(st: &Shared, args: &[&str], ru: bool) -> String {
                 };
             };
             let kill = a.iter().any(|x| x == "kill");
-            let r = if what.starts_with('/') {
+            let r = if what.starts_with("vless://") {
+                crate::VpnReq { config: what.clone(), kill_switch: kill, ..Default::default() }
+            } else if what.starts_with('/') {
                 crate::VpnReq { path: what.clone(), kill_switch: kill, ..Default::default() }
             } else {
                 crate::VpnReq { client: what.clone(), kill_switch: kill, ..Default::default() }
@@ -2967,10 +3000,92 @@ async fn vpn_cmd(st: &Shared, args: &[&str], ru: bool) -> String {
             let v = st.settings.read().unwrap().vpn.clone();
             let show = |x: &Option<vpn::VpnUse>| x.as_ref().map(|u| format!("✅ {} ({})", u.name, u.kind)).unwrap_or_else(|| "⛔".into());
             if ru {
-                format!("🛡 Внешний VPN\nВся ферма: {}\nТочка для Kali/Parrot: {}\n\n/vpn detect — найти VPN на главном компьютере\n/vpn use <файл или nordvpn> farm|pentest [kill] — включить (kill — без VPN фермы нет интернета)\n/vpn off farm|pentest — выключить\nСвой файл WireGuard/AmneziaWG/OpenVPN — в панели: Доступ → Внешний VPN.", show(&v.farm), show(&v.pentest))
+                format!("🛡 Внешний VPN\nВся ферма: {}\nТочка для Kali/Parrot: {}\n\n/vpn detect — найти VPN на главном компьютере\n/vpn use <файл, nordvpn или vless://…> farm|pentest [kill] — включить (kill — без VPN фермы нет интернета)\n/vpn off farm|pentest — выключить\nСвой файл WireGuard/AmneziaWG/OpenVPN — в панели: Доступ → Внешний VPN.", show(&v.farm), show(&v.pentest))
             } else {
-                format!("🛡 Outside VPN\nWhole farm: {}\nKali/Parrot point: {}\n\n/vpn detect — find VPNs on the main computer\n/vpn use <file or nordvpn> farm|pentest [kill] — turn on (kill: no internet for the farm without the VPN)\n/vpn off farm|pentest — turn off\nYour own WireGuard/AmneziaWG/OpenVPN file: in the panel, Access → Outside VPN.", show(&v.farm), show(&v.pentest))
+                format!("🛡 Outside VPN\nWhole farm: {}\nKali/Parrot point: {}\n\n/vpn detect — find VPNs on the main computer\n/vpn use <file, nordvpn or vless://…> farm|pentest [kill] — turn on (kill: no internet for the farm without the VPN)\n/vpn off farm|pentest — turn off\nYour own WireGuard/AmneziaWG/OpenVPN file: in the panel, Access → Outside VPN.", show(&v.farm), show(&v.pentest))
             }
+        }
+    }
+}
+
+/// "/tunnel": the way in from anywhere. on [all] — Tailscale (a sign-in link comes back),
+/// off, or the state.
+async fn tunnel_cmd(st: &Shared, args: &[&str], ru: bool) -> String {
+    let a: Vec<String> = args.iter().map(|x| x.to_lowercase()).collect();
+    match a.first().map(String::as_str) {
+        Some("on") | Some("tailscale") => tunnel_on_text(st, a.iter().any(|x| x == "all"), ru).await,
+        Some("off") => match crate::tunnel_down(st).await {
+            Ok(_) => (if ru { "Туннель выключен." } else { "The tunnel is off." }).into(),
+            Err(AppError(_, e)) => format!("⚠️ {e}"),
+        },
+        _ => tunnel_state_text(st, ru).await,
+    }
+}
+
+async fn tunnel_on_text(st: &Shared, all: bool, ru: bool) -> String {
+    {
+        {
+            let r = crate::TunnelReq { kind: "tailscale".into(), all_nodes: all, ..Default::default() };
+            match crate::tunnel_up(st, r).await {
+                Ok(v) => {
+                    let mut out = vec![if ru { "🌐 Туннель Tailscale:".to_string() } else { "🌐 Tailscale tunnel:".to_string() }];
+                    for l in v["links"].as_array().into_iter().flatten() {
+                        out.push(format!(
+                            "🔑 {}: {} {}",
+                            l["node"].as_str().unwrap_or(""),
+                            if ru { "войдите один раз по ссылке —" } else { "sign in once —" },
+                            l["url"].as_str().unwrap_or("")
+                        ));
+                    }
+                    for r in v["results"].as_array().into_iter().flatten() {
+                        out.push(format!("• {}", r.as_str().unwrap_or("")));
+                    }
+                    out.push(if ru {
+                        "Потом с телефона или ноутбука с приложением Tailscale (тот же аккаунт): панель, SSH и RustDesk по имени или адресу 100.x. Состояние: /tunnel".into()
+                    } else {
+                        "Then from a phone or laptop with the Tailscale app (same account): the panel, SSH and RustDesk by name or 100.x address. State: /tunnel".into()
+                    });
+                    out.join("\n")
+                }
+                Err(AppError(_, e)) => format!("⚠️ {e}"),
+            }
+        }
+    }
+}
+
+async fn tunnel_state_text(st: &Shared, ru: bool) -> String {
+    {
+        {
+            let (t, links) = crate::tunnel_refresh(st).await;
+            if t.kind.is_empty() {
+                return if ru {
+                    "🌐 Туннель наружу выключен: снаружи ферма видна только через VPN-вход с пробросом порта.\n/tunnel on — Tailscale на главном компьютере (бесплатный аккаунт; ссылка для входа придёт сюда)\n/tunnel on all — на всех Linux-компьютерах фермы\nHeadscale и Cloudflare Tunnel — в панели: Доступ → Туннель наружу.".into()
+                } else {
+                    "🌐 The tunnel is off: from outside the farm is reached only through the VPN entrance with a forwarded port.\n/tunnel on — Tailscale on the main computer (free account; the sign-in link comes here)\n/tunnel on all — on every Linux computer of the farm\nHeadscale and Cloudflare Tunnel: in the panel, Access → Tunnel.".into()
+                };
+            }
+            let mut out = vec![format!("🌐 {}: {}", if ru { "Туннель" } else { "Tunnel" }, t.kind)];
+            for (name, n) in &t.nodes {
+                out.push(format!(
+                    "{} {name}: {}{}",
+                    if n.state == "Running" { "✅" } else { "⏳" },
+                    if n.ip.is_empty() { n.state.clone() } else { n.ip.clone() },
+                    if n.name.is_empty() { String::new() } else { format!(" · {}", n.name) }
+                ));
+            }
+            for l in &links {
+                out.push(format!("🔑 {}: {}", if ru { "войти" } else { "sign in" }, l["url"].as_str().unwrap_or("")));
+            }
+            if let Some(main) = t.nodes.values().find(|n| !n.ip.is_empty()) {
+                let host = if main.name.is_empty() { main.ip.clone() } else { main.name.clone() };
+                out.push(if ru {
+                    format!("Панель: https://{host}:7700 · SSH: ssh root@{host} · RustDesk: ID-сервер {}", main.ip)
+                } else {
+                    format!("Panel: https://{host}:7700 · SSH: ssh root@{host} · RustDesk: ID server {}", main.ip)
+                });
+            }
+            out.push("/tunnel off".into());
+            out.join("\n")
         }
     }
 }
