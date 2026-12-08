@@ -36,7 +36,13 @@
   /* ---------- frame: side navigation + content ---------- */
   #app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
   .side { background: var(--side); border-right: 1px solid var(--line); position: sticky; top: 0; height: 100vh;
-          display: flex; flex-direction: column; padding: 18px 12px; gap: 18px; }
+          display: flex; flex-direction: column; padding: 18px 12px; gap: 18px;
+          /* The menu has grown: on a laptop screen it scrolls by itself instead of being cut off. */
+          overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  @media (min-width: 861px) and (max-height: 820px) {
+    .side { padding: 12px 10px; gap: 10px; }
+    nav.menu a { padding: 6px 10px; }
+  }
   .brand { font-weight: 700; font-size: 17px; letter-spacing: .06em; padding: 0 10px; }
   .brand b { color: var(--act); font-weight: 700; }
   .farmstate { padding: 0 10px; font-size: 12px; color: var(--muted); line-height: 1.45; }
@@ -288,7 +294,7 @@
   @media (max-width: 860px) {
     #app { grid-template-columns: minmax(0, 1fr); }
     .side { position: sticky; top: 0; z-index: 3; height: auto; flex-direction: row; align-items: center; padding: 8px 10px; gap: 10px;
-            border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+            border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
     .farmstate, .side .foot .sub { display: none; }
     nav.menu { flex-direction: row; }
     nav.menu a { padding: 6px 9px; white-space: nowrap; }
