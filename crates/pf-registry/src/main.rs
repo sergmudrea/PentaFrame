@@ -30,6 +30,7 @@ mod leader;
 mod live;
 mod mailoauth;
 mod mcp;
+mod micro;
 mod nodes;
 mod options;
 mod orchestrator;
@@ -1743,6 +1744,13 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/console", post(console::run).get(console::words))
         .route("/api/v1/console/live", get(live::api))
         .route("/api/v1/serial", get(serial::api))
+        .route("/api/v1/micro/hello", post(micro::api_hello))
+        .route("/api/v1/micro/poll", post(micro::api_poll))
+        .route("/api/v1/micro", get(micro::api_list))
+        .route("/api/v1/micro/code", post(micro::api_code))
+        .route("/api/v1/micro/tasks", post(micro::api_task))
+        .route("/api/v1/micro/tasks/{id}", get(micro::api_task_state))
+        .route("/api/v1/micro/device/{name}", axum::routing::delete(micro::api_remove))
         .route("/api/v1/ipmi", get(ipmi::api_list).post(ipmi::api_add))
         .route("/api/v1/ipmi/{name}", axum::routing::delete(ipmi::api_remove))
         .route("/api/v1/ipmi/{name}/{action}", post(ipmi::api_action))

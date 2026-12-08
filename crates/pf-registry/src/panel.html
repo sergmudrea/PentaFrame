@@ -660,6 +660,17 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
           </form>
         </details>
       </div>
+      <div class="block" id="microBlock">
+        <div class="block-head"><h2>Микро-устройства</h2>
+          <p>ESP32, роутер, Raspberry Pi Zero, старый телефон, умная розетка по MQTT: слишком малы для фермы, но каждое сообщает, что умеет (паспорт), и ферма сама выбирает, кому отдать задачу. Программы для них — в папке agents/micro.</p></div>
+        <div id="microList" class="sub">…</div>
+        <div class="row" style="margin-top:8px"><button data-act="microcode">Код подключения</button> <span id="microCode" class="mono"></span></div>
+        <form id="microTask" class="row" style="margin-top:8px">
+          <input id="mtCap" placeholder="relay" size="10" required> <input id="mtPlace" placeholder="место (kitchen)" size="12"> <input id="mtArgs" placeholder='{"on":true}' size="16">
+          <button>Отдать задачу</button>
+        </form>
+        <div id="microOut" class="sub mono"></div>
+      </div>
       <div class="block" id="serialBlock">
         <div class="block-head"><h2>Консоли через USB-serial</h2>
           <p>Консольный порт роутера, свитча, сервера или платы (ESP32, Raspberry Pi) через USB-serial адаптер, вставленный в компьютер фермы: окно, в котором можно печатать, как в терминале. Выйти: Ctrl-A, потом Ctrl-X.</p></div>
@@ -1229,6 +1240,7 @@ const EN = {
   "Устройство раздаётся — подключите его командой из таблицы": "The device is shared — attach it with the command in the table", "Устройство больше не раздаётся": "The device is no longer shared",
   "Адрес фермы сохранён": "Farm address saved", "Устройство отключено от VPN": "Device disconnected from the VPN", "Письмо отправлено — проверьте почту": "Email sent — check your inbox",
   "Устройство отключено": "Device disconnected", "Приложение убрано из каталога": "App removed from the catalog", "Узел перезагрузится и установит систему заново": "The node reboots and installs again",
+  "Микро-устройства": "Micro devices", "ESP32, роутер, Raspberry Pi Zero, старый телефон, умная розетка по MQTT: слишком малы для фермы, но каждое сообщает, что умеет (паспорт), и ферма сама выбирает, кому отдать задачу. Программы для них — в папке agents/micro.": "An ESP32, a router, a Raspberry Pi Zero, an old phone, a smart plug over MQTT: too small for the farm, but each says what it can do (its passport) and the farm picks who gets a task. Their programs are in agents/micro.", "Код подключения": "Join code", "место (kitchen)": "place (kitchen)", "Отдать задачу": "Give a task", "Устройств пока нет. Нажмите «Код подключения» и запустите на устройстве micro_agent.py (Linux) или agents/micro/esp32 (ESP32).": "No devices yet. Press Join code and run micro_agent.py (Linux) or agents/micro/esp32 (ESP32) on the device.", "{c} — на час, один раз": "{c}: for an hour, once", "Отключить {n}? Его ключ перестанет действовать.": "Remove {n}? Its key stops working.", "Аргументы — JSON, например {\"on\":true}": "Arguments are JSON, e.g. {\"on\":true}", "Задача отдана устройству {d}…": "Task given to {d}…",
   "Переустановить {n}": "Reinstall {n}", "Что поставить": "What to install", "Систему фермы заново (компьютер останется в ферме)": "The farm system again (the computer stays in the farm)", "Debian 13 — обычная установка, компьютер уходит из фермы": "Debian 13, a plain install: the computer leaves the farm", "Kali Linux — компьютер уходит из фермы": "Kali Linux: the computer leaves the farm", "netboot.xyz — меню из десятков систем, компьютер уходит из фермы": "netboot.xyz, a menu of dozens of systems: the computer leaves the farm", "⚠️ Весь диск этого компьютера будет стёрт. Вернуть данные будет нельзя.": "⚠️ This computer's whole disk is erased. Its data cannot be brought back.", "Чтобы подтвердить, впишите имя компьютера (": "To confirm, type the computer's name (", "Установщик другой системы задаёт свои вопросы на экране компьютера: нужен человек рядом с ним. Ферма больше не будет им управлять.": "The other system's installer asks its own questions on the computer's screen: someone has to be at it. The farm no longer manages it.", "Стереть диск и переустановить": "Erase the disk and reinstall", "Стереть диск {n} и поставить систему фермы заново?": "Erase the disk of {n} and install the farm system again?", "Компьютер перезагрузится в установщик выбранной системы и уйдёт из фермы": "The computer reboots into the chosen system's installer and leaves the farm", "Стереть диск и поставить по сети систему фермы заново или другую систему": "Erase the disk and install over the network the farm system again, or another system",
   "Работа переехала на другие узлы, узел выключается": "Work moved to other nodes, the node is powering off", "Отправлен сигнал Wake-on-LAN": "Wake-on-LAN sent",
   "Логи: {a}": "Logs: {a}", "Ошибка: {e}": "Error: {e}",
@@ -2538,6 +2550,38 @@ $("ipmiForm")?.addEventListener("submit", async (ev) => {
   try { await api("/ipmi", { method: "POST", body: JSON.stringify(f) }); ev.target.reset(); toast(t("Сервер добавлен")); renderIpmi(); } catch (e) { toast(e.message, true); }
 });
 /** USB-serial adapters on the farm's computers, each with a button that opens its console. */
+async function renderMicro() {
+  const box = $("microList"); if (!box) return;
+  let list = []; try { list = await api("/micro?lang=" + (lang === "ru" ? "ru" : "en")); } catch (e) { box.textContent = e.message; return; }
+  if (!list.length) { box.innerHTML = `<p class="sub">${esc(t("Устройств пока нет. Нажмите «Код подключения» и запустите на устройстве micro_agent.py (Linux) или agents/micro/esp32 (ESP32)."))}</p>`; return; }
+  box.innerHTML = list.map(d => `<div class="row"><span>${d.online ? "🟢" : "⚪"} <b>${esc(d.name)}</b> <span class="sub">${esc(d.passport.board || "")}${d.passport.tags.length ? " @" + esc(d.passport.tags.join(",")) : ""}</span></span>
+    <span class="mono">${esc(d.passport.caps.join(", "))}</span>
+    <span class="mono">${Object.entries(d.readings).map(([k, v]) => esc(k + "=" + v)).join(" ")}</span>
+    <button class="ghost danger" data-act="microdel" data-name="${esc(d.name)}">${esc(t("Отключить"))}</button>
+    ${d.uses.length ? `<div class="sub" style="flex-basis:100%">${esc(d.uses.join(" · "))}</div>` : ""}</div>`).join("");
+}
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button[data-act='microcode'],button[data-act='microdel']"); if (!b) return;
+  try {
+    if (b.dataset.act === "microcode") { const r = await api("/micro/code", { method: "POST" }); $("microCode").textContent = t("{c} — на час, один раз", { c: r.code }); }
+    else { if (!confirm(t("Отключить {n}? Его ключ перестанет действовать.", { n: b.dataset.name }))) return; await api("/micro/device/" + encodeURIComponent(b.dataset.name), { method: "DELETE" }); renderMicro(); }
+  } catch (e) { toast(e.message, true); }
+});
+document.addEventListener("submit", async (ev) => {
+  if (!ev.target || ev.target.id !== "microTask") return;
+  ev.preventDefault();
+  let args = null; const raw = $("mtArgs").value.trim();
+  if (raw) { try { args = JSON.parse(raw); } catch (e) { toast(t("Аргументы — JSON, например {\"on\":true}"), true); return; } }
+  try {
+    const r = await api("/micro/tasks", { method: "POST", body: JSON.stringify({ cap: $("mtCap").value.trim(), place: $("mtPlace").value.trim(), args }) });
+    $("microOut").textContent = t("Задача отдана устройству {d}…", { d: r.device });
+    for (let i = 0; i < 30; i++) {
+      await new Promise(f => setTimeout(f, 1000));
+      const s = await api("/micro/tasks/" + r.id);
+      if (s.state !== "waiting") { $("microOut").textContent = (s.state === "done" ? "✅ " : "❌ ") + r.device + ": " + (s.output || s.state); renderMicro(); return; }
+    }
+  } catch (e) { $("microOut").textContent = "❌ " + e.message; }
+});
 async function renderSerial() {
   const box = $("serialList"); if (!box) return;
   let list = []; try { list = await api("/serial"); } catch (e) { box.textContent = e.message; return; }
@@ -3949,7 +3993,7 @@ function go(v) {
   if (v === "access" && token) { renderVpn(); renderCa(); renderTunnel(); renderEntry(); }
   if (v === "family" && token) renderFamily();
   if (v === "access" && token) { renderAccounts(); renderSso(); renderAcme(); renderBackup(); renderShares(); }
-  if (v === "devices" && token) { renderFound(); renderSerial(); renderIpmi(); }
+  if (v === "devices" && token) { renderFound(); renderMicro(); renderSerial(); renderIpmi(); }
   if (v === "farm" && token && lastNodes) api("/sessions").then(r => { lastSess = (r && r.sessions) || []; renderUnits(lastNodes, lastApps, lastSess); }).catch(() => renderUnits(lastNodes, lastApps, []));
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
   window.scrollTo(0, 0);

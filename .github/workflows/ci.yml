@@ -80,7 +80,7 @@ jobs:
           python3 -m playwright install --with-deps chromium
       - name: Spider mode (providers, chat API, Telegram, voice, schedules, memory, browser, standalone agent)
         run: |
-          sudo apt-get install -y -qq restic >/dev/null
+          sudo apt-get install -y -qq restic mosquitto mosquitto-clients >/dev/null && python3 -m pip install --quiet --break-system-packages paho-mqtt
           B=target/debug bash lab/e2e/spider-e2e.sh
       - name: Devices found on the farm network (cameras, printers, NAS)
         run: B=target/debug bash lab/e2e/discovery-e2e.sh

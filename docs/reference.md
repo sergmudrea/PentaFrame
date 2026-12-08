@@ -369,6 +369,7 @@ Everything the panel does: `Authorization: Bearer <admin_token>` (or a session t
 | Method and path | What it does |
 |---|---|
 | `GET /api/v1/nodes` | Computers. `POST …/{id}/approve\|retire\|promote\|demote\|sleep\|wake\|reinstall\|role\|usb`, `PUT …/{id}/label`. `reinstall` takes `{"system":"farm\|debian\|kali\|netboot","confirm":"<computer name>"}` |
+| `GET /api/v1/micro` | Micro-agents (small devices with a capability passport). `POST /api/v1/micro/code`, `POST /api/v1/micro/tasks {cap,args,place?,device?}`, `GET /api/v1/micro/tasks/{id}`, `DELETE /api/v1/micro/device/{name}`; devices: `POST /api/v1/micro/hello`, `/poll`. See `agents/micro/README.md`. |
 | `GET /api/v1/apps` | Apps. `POST /api/v1/apps/{name}/install?lite=true&node=pc1`, `…/remove`, `GET …/logs` |
 | `POST /api/v1/console` | A console line `{text}` → the answer (section 4). `GET`: the router's words. |
 | `GET /api/v1/sessions` | Program windows. `POST` starts `{node, distro, command, title}`; `GET/DELETE /api/v1/sessions/{node}/{id}`; `POST …/input` |

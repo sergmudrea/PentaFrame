@@ -275,6 +275,52 @@ code -X POST -d '{"text":"/ipmi add r641 127.0.0.1 ADMIN Other-pw-2"}' $R/api/v1
 [ "$(code "$R/api/v1/history?limit=20")" = 200 ] && ! grep -q "Other-pw-2" "$W/out" || fail "the IPMI password stays out of the log"
 [ "$(code -X DELETE $R/api/v1/ipmi/r641)" = 204 ] && [ "$(code -X DELETE $R/api/v1/ipmi/r640)" = 204 ] || fail "IPMI servers are removed"
 pass "IPMI: servers added and removed, passwords never shown or logged"
+# Micro-agents: a small device joins with a code, says what it can do, the farm picks it for a task.
+MA="python3 $PWD/agents/micro/micro_agent.py --farm $R --state $W/micro.json"
+[ "$(code -X POST $R/api/v1/micro/code)" = 200 ] || fail "a join code: $(cat $W/out)"
+MC=$(python3 -c "import json; print(json.load(open('$W/out'))['code'])")
+$MA --code "$MC" --name pi-kitchen --board rpi-zero --tags kitchen --every 5 --once \
+  --run relay='echo switched $PF_ON' --read temperature='echo 21.5' > "$W/micro.log" 2>&1 || fail "the micro-agent joins: $(cat $W/micro.log)"
+[ "$(stat -c %a $W/micro.json)" = 600 ] || fail "the device key is readable only by its owner"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "$J" -d '{"code":"'$MC'","name":"again","passport":{"caps":["x"]}}' $R/api/v1/micro/hello)" = 403 ] || fail "a join code works once"
+[ "$(code $R/api/v1/micro)" = 200 ] || fail "the device list"
+python3 -c "
+import json; d=json.load(open('$W/out'))[0]
+assert d['name']=='pi-kitchen' and d['online'] and d['passport']['caps']==['relay','temperature'] and d['passport']['tags']==['kitchen'], d
+assert d['readings']['temperature']==21.5, d
+assert any(u.startswith('relay:') for u in d['uses']), d" || fail "passport, readings and uses: $(cat $W/out)"
+[ "$(code -X POST -d '{"cap":"camera"}' $R/api/v1/micro/tasks)" = 409 ] && grep -q 'no device can do' "$W/out" || fail "no device for a camera"
+[ "$(code -X POST -d '{"cap":"relay","place":"garage"}' $R/api/v1/micro/tasks)" = 409 ] || fail "no relay in the garage"
+[ "$(code -X POST -d '{"cap":"relay","place":"kitchen","args":{"on":true}}' $R/api/v1/micro/tasks)" = 200 ] && grep -q '"device":"pi-kitchen"' "$W/out" || fail "the farm picks the kitchen device: $(cat $W/out)"
+TID=$(python3 -c "import json; print(json.load(open('$W/out'))['id'])")
+$MA --once --run relay='echo switched $PF_ON' --read temperature='echo 21.5' >> "$W/micro.log" 2>&1 || fail "the device takes its task: $(cat $W/micro.log)"
+[ "$(code $R/api/v1/micro/tasks/$TID)" = 200 ] && grep -q '"state":"done"' "$W/out" && grep -q 'switched true' "$W/out" || fail "the task is done with its output: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/micro"}' $R/api/v1/console)" = 200 ] && grep -q "pi-kitchen" "$W/out" && grep -q "temperature=21.5" "$W/out" || fail "/micro lists it: $(cat $W/out)"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer pfm_wrong" -H "$J" -d '{}' $R/api/v1/micro/poll)" = 401 ] || fail "a wrong device key is refused"
+[ "$(code -X DELETE $R/api/v1/micro/device/pi-kitchen)" = 204 ] || fail "the device is removed"
+$MA --once >> "$W/micro.log" 2>&1 && fail "a removed device's key must stop working"
+grep -q "401" "$W/micro.log" || fail "the removed device hears 401: $(tail -2 $W/micro.log)"
+pass "micro-agent: joins once with a code, passport and readings shown, the farm picks it by place and capability, its key ends on removal"
+if command -v mosquitto >/dev/null && command -v mosquitto_pub >/dev/null && python3 -c "import paho.mqtt" 2>/dev/null; then
+  mosquitto -p 18830 > "$W/mqtt.log" 2>&1 &
+  sleep 1
+  mosquitto_sub -p 18830 -t cmnd/plug1/POWER -C 1 > "$W/mqtt-got" 2>&1 &
+  [ "$(code -X POST $R/api/v1/micro/code)" = 200 ] || fail "a code for the MQTT plug"
+  MC=$(python3 -c "import json; print(json.load(open('$W/out'))['code'])")
+  python3 agents/micro/micro_agent.py --farm $R --state $W/plug.json --code "$MC" --name plug1 --mqtt 127.0.0.1:18830 \
+    --mqtt-pub relay=cmnd/plug1/POWER --mqtt-sub power=tele/plug1/SENSOR --every 2 > "$W/plug.log" 2>&1 &
+  PLUG=$!
+  sleep 2; mosquitto_pub -p 18830 -t tele/plug1/SENSOR -m '{"ENERGY":{"Power":42}}'
+  for i in $(seq 1 20); do code $R/api/v1/micro >/dev/null; grep -q '"power_energy_power":42' "$W/out" && break; sleep 0.5; done
+  grep -q '"power_energy_power":42' "$W/out" || fail "an MQTT reading reaches the farm: $(cat $W/out) $(cat $W/plug.log)"
+  [ "$(code -X POST -d '{"text":"/micro do relay {\"on\":true}"}' $R/api/v1/console)" = 200 ] && grep -q "plug1" "$W/out" || fail "/micro do relay: $(cat $W/out)"
+  for i in $(seq 1 20); do grep -q ON "$W/mqtt-got" && break; sleep 0.5; done
+  grep -qx ON "$W/mqtt-got" || fail "the plug gets ON over MQTT: $(cat $W/mqtt-got)"
+  kill $PLUG 2>/dev/null; code -X DELETE $R/api/v1/micro/device/plug1 >/dev/null
+  pass "micro-agent over MQTT: a Tasmota-style plug reports power and is switched by /micro do relay"
+else
+  echo "SKIP  micro-agent over MQTT (no mosquitto or paho-mqtt here)"
+fi
 [ "$(code $R/api/v1/tunnel?cached=true)" = 200 ] && grep -q '"kind":""' "$W/out" || fail "tunnel off by default: $(cat $W/out)"
 [ "$(code -X POST -d '{"kind":"ngrok"}' $R/api/v1/tunnel)" = 400 ] || fail "unknown tunnel kinds are refused"
 [ "$(code -X POST -d '{"kind":"headscale","login_server":"x"}' $R/api/v1/tunnel)" = 400 ] || fail "headscale needs its address"

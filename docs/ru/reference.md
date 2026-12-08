@@ -407,6 +407,7 @@ curl -sfL http://<главный>:8080/install-node.sh | sudo sh
 | Метод и путь | Что делает |
 |---|---|
 | `GET /api/v1/nodes` | Компьютеры. `POST …/{id}/approve\|retire\|promote\|demote\|sleep\|wake\|reinstall\|role\|usb`, `PUT …/{id}/label`. `reinstall` принимает `{"system":"farm\|debian\|kali\|netboot","confirm":"<имя компьютера>"}` |
+| `GET /api/v1/micro` | Микро-агенты (малые устройства с паспортом возможностей). `POST /api/v1/micro/code`, `POST /api/v1/micro/tasks {cap,args,place?,device?}`, `GET /api/v1/micro/tasks/{id}`, `DELETE /api/v1/micro/device/{name}`; устройства: `POST /api/v1/micro/hello`, `/poll`. Подробно: `agents/micro/README.md`. |
 | `GET /api/v1/apps` | Приложения. `POST /api/v1/apps/{имя}/install?lite=true&node=pc1`, `…/remove`, `GET …/logs` |
 | `POST /api/v1/console` | Строка консоли `{text}` → ответ (правила раздела 4). `GET` — слова маршрутизатора. |
 | `GET /api/v1/sessions` | Окна программ. `POST` — запустить `{node, distro, command, title}`; `GET/DELETE /api/v1/sessions/{node}/{id}`; `POST …/input` |

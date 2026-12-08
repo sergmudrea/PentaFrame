@@ -94,6 +94,7 @@ pub fn help(ru: bool) -> String {
              Камеры: /recorder — видеорегистратор (место, режим, камеры).\n\
              Флешки: /usb — список; /usb mount sdb1 — подключить (для копий и файлов); /usb eject sdb1 — отключить.\n\
              Консоль устройства (роутер, свитч, сервер, ESP32) через USB-serial: /serial — адаптеры; /serial ttyUSB0 115200 — окно консоли.\n\
+             Микро-устройства (ESP32, роутер, Pi Zero, телефон): /micro — список и показания; /micro code — код подключения; /micro do relay kitchen {{\"on\":true}} — ферма сама выберет устройство по паспорту.\n\
              Видеокарты: /gpu — карты, память и кто её занял (карта общая для всех GPU-приложений компьютера); /gpu ai 1 — закрепить карту за приложением.\n\
              Серверы с IPMI (iDRAC, iLO, XClarity, Supermicro): /ipmi — список и питание; /ipmi имя on|off|cycle|reset — питание (из Telegram с кодом); /ipmi имя sensors; /ipmi имя sol — консоль.\n\
              🔐 Опасное (команды компьютерам, разрешить шаг, /remove) — в Telegram только с двухфакторным входом: каждый раз спрошу код из приложения.\n\n\
@@ -131,6 +132,7 @@ pub fn help(ru: bool) -> String {
              Cameras: /recorder — the camera recorder (space, mode, cameras).\n\
              Flash drives: /usb lists them; /usb mount sdb1 mounts one (for backups and files); /usb eject sdb1 lets it go.\n\
              A device's console (router, switch, server, ESP32) through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens a console window.\n\
+             Micro devices (ESP32, router, Pi Zero, phone): /micro lists them with readings; /micro code — a join code; /micro do relay kitchen {{\"on\":true}} — the farm picks the device by its passport.\n\
              Graphics cards: /gpu — cards, memory and who holds it (a card is shared by every GPU app of its computer); /gpu ai 1 — pin a card to an app.\n\
              IPMI servers (iDRAC, iLO, XClarity, Supermicro): /ipmi lists them with their power; /ipmi name on|off|cycle|reset (with a code from Telegram); /ipmi name sensors; /ipmi name sol — the console.\n\
              🔐 Dangerous things (commands for computers, allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.\n\n\
@@ -714,6 +716,7 @@ Progress: /jobs · everything together: /result name",
         "options" => Some(options_reply(st, ru)),
         "version" | "v" => plain(version_text(st, ru).await),
         "backup" | "backups" => plain(backup_text(st, &args, ru).await),
+        "micro" => plain(crate::micro::command(st, &args, ru).await),
         "gpu" | "gpus" => {
             match args.as_slice() {
                 [] => plain(crate::gpu::report(st, ru).await),
@@ -2498,6 +2501,7 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
+    "micro",
     "gpu",
     "gpus",
     "ipmi",

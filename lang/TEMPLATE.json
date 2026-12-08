@@ -4566,6 +4566,76 @@
       "where": "panel"
     },
     {
+      "en": "Micro devices",
+      "key": "Микро-устройства",
+      "ru": "Микро-устройства",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "An ESP32, a router, a Raspberry Pi Zero, an old phone, a smart plug over MQTT: too small for the farm, but each says what it can do (its passport) and the farm picks who gets a task. Their programs are in agents/micro.",
+      "key": "ESP32, роутер, Raspberry Pi Zero, старый телефон, умная розетка по MQTT: слишком малы для фермы, но каждое сообщает, что умеет (паспорт), и ферма сама выбирает, кому отдать задачу. Программы для них — в папке agents/micro.",
+      "ru": "ESP32, роутер, Raspberry Pi Zero, старый телефон, умная розетка по MQTT: слишком малы для фермы, но каждое сообщает, что умеет (паспорт), и ферма сама выбирает, кому отдать задачу. Программы для них — в папке agents/micro.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Join code",
+      "key": "Код подключения",
+      "ru": "Код подключения",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "place (kitchen)",
+      "key": "место (kitchen)",
+      "ru": "место (kitchen)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Give a task",
+      "key": "Отдать задачу",
+      "ru": "Отдать задачу",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "No devices yet. Press Join code and run micro_agent.py (Linux) or agents/micro/esp32 (ESP32) on the device.",
+      "key": "Устройств пока нет. Нажмите «Код подключения» и запустите на устройстве micro_agent.py (Linux) или agents/micro/esp32 (ESP32).",
+      "ru": "Устройств пока нет. Нажмите «Код подключения» и запустите на устройстве micro_agent.py (Linux) или agents/micro/esp32 (ESP32).",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "{c}: for an hour, once",
+      "key": "{c} — на час, один раз",
+      "ru": "{c} — на час, один раз",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Remove {n}? Its key stops working.",
+      "key": "Отключить {n}? Его ключ перестанет действовать.",
+      "ru": "Отключить {n}? Его ключ перестанет действовать.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Arguments are JSON, e.g. {\"on\":true}",
+      "key": "Аргументы — JSON, например {\"on\":true}",
+      "ru": "Аргументы — JSON, например {\"on\":true}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Task given to {d}…",
+      "key": "Задача отдана устройству {d}…",
+      "ru": "Задача отдана устройству {d}…",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Reinstall {n}",
       "key": "Переустановить {n}",
       "ru": "Переустановить {n}",
@@ -10978,6 +11048,251 @@
       "where": "mcp.rs"
     },
     {
+      "en": "📟 No micro devices. To add one: /micro code for a one-time code, then agents/micro on the device (ESP32, router, Raspberry Pi Zero, phone).",
+      "key": "📟 No micro devices. To add one: /micro code for a one-time code, then agents/micro on the device (ESP32, router, Raspberry Pi Zero, phone).",
+      "ru": "📟 Микро-устройств нет. Подключить: /micro code — одноразовый код, потом на устройстве agents/micro (ESP32, роутер, Raspberry Pi Zero, телефон).",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "📟 Micro devices",
+      "key": "📟 Micro devices",
+      "ru": "📟 Микро-устройства",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "A task: /micro do relay kitchen {\"on\":true}: the farm picks the device",
+      "key": "A task: /micro do relay kitchen {\"on\":true}: the farm picks the device",
+      "ru": "Задача: /micro do relay kitchen {\"on\":true} — ферма сама выберет устройство",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "🔑 A one-time code to join a device (one hour): {1}",
+      "key": "🔑 A one-time code to join a device (one hour): {1}",
+      "ru": "🔑 Код для подключения устройства (на час, один раз): {1}",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "On the device: python3 micro_agent.py --farm https://ADDRESS:7700 --code {2} --name NAME --caps temperature,relay",
+      "key": "On the device: python3 micro_agent.py --farm https://ADDRESS:7700 --code {2} --name NAME --caps temperature,relay",
+      "ru": "На устройстве: python3 micro_agent.py --farm https://АДРЕС:7700 --code {2} --name имя --caps temperature,relay",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "Usage: /micro do CAPABILITY [place] [{json}]",
+      "key": "Usage: /micro do CAPABILITY [place] [{json}]",
+      "ru": "Как: /micro do ВОЗМОЖНОСТЬ [место] [{json}]",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "⏳ Task {1} given to {2}; no answer yet (the device may be asleep)",
+      "key": "⏳ Task {1} given to {2}; no answer yet (the device may be asleep)",
+      "ru": "⏳ Задача {1} отдана устройству {2}; ответа пока нет (устройство может спать)",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "❌ No device {1}",
+      "key": "❌ No device {1}",
+      "ru": "❌ Нет устройства {1}",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "🗑 {1} removed (its key no longer works)",
+      "key": "🗑 {1} removed (its key no longer works)",
+      "ru": "🗑 {1} отключено (его ключ больше не действует)",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "Usage: /micro · /micro code · /micro do CAPABILITY [place] [{json}] · /micro rm NAME",
+      "key": "Usage: /micro · /micro code · /micro do CAPABILITY [place] [{json}] · /micro rm NAME",
+      "ru": "Как: /micro · /micro code · /micro do ВОЗМОЖНОСТЬ [место] [{json}] · /micro rm ИМЯ",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "a chart and an alert when too hot",
+      "key": "a chart and an alert when too hot",
+      "ru": "график и тревога при перегреве",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "a humidity chart",
+      "key": "a humidity chart",
+      "ru": "график влажности",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "a motion alert when nobody is home",
+      "key": "a motion alert when nobody is home",
+      "ru": "тревога по движению, когда никого нет дома",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "a door-open alert",
+      "key": "a door-open alert",
+      "ru": "тревога «дверь открыта»",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "a panel button and /micro do relay",
+      "key": "a panel button and /micro do relay",
+      "ru": "кнопка в панели и команда /micro do relay",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "a snapshot on request or on an alert",
+      "key": "a snapshot on request or on an alert",
+      "ru": "снимок по запросу или по тревоге",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "the farm's spoken alerts",
+      "key": "the farm's spoken alerts",
+      "ru": "голосовые оповещения фермы",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "a status board: the farm, weather, messages",
+      "key": "a status board: the farm, weather, messages",
+      "ru": "табло: статус фермы, погода, сообщения",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "an alarm beep",
+      "key": "an alarm beep",
+      "ru": "звуковой сигнал тревоги",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "the farm's power use",
+      "key": "the farm's power use",
+      "ru": "учёт электричества фермы",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "small farm jobs: ping, checks, scripts",
+      "key": "small farm jobs: ping, checks, scripts",
+      "ru": "мелкие задачи фермы: ping, проверки, скрипты",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "wakes farm computers from another network",
+      "key": "wakes farm computers from another network",
+      "ru": "будит компьютеры фермы из другой сети",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "the passport names no capability (caps)",
+      "key": "the passport names no capability (caps)",
+      "ru": "",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "too many caps or tags",
+      "key": "too many caps or tags",
+      "ru": "",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "bad capability or tag: {1}",
+      "key": "bad capability or tag: {1}",
+      "ru": "",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "bad board",
+      "key": "bad board",
+      "ru": "",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "bad capability",
+      "key": "bad capability",
+      "ru": "",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "{1} has {2} tasks waiting already",
+      "key": "{1} has {2} tasks waiting already",
+      "ru": "",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "name: letters, digits, - _ . (up to 40)",
+      "key": "name: letters, digits, - _ . (up to 40)",
+      "ru": "",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "the join code is wrong, used or expired: make a new one in the panel",
+      "key": "the join code is wrong, used or expired: make a new one in the panel",
+      "ru": "",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "a device with this name has joined already: remove it in the panel first, or pick another name",
+      "key": "a device with this name has joined already: remove it in the panel first, or pick another name",
+      "ru": "",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "device token required",
+      "key": "device token required",
+      "ru": "",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "unknown device: join again",
+      "key": "unknown device: join again",
+      "ru": "",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "too much at once",
+      "key": "too much at once",
+      "ru": "",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "no such device",
+      "key": "no such device",
+      "ru": "",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
       "en": "node has no identity key: update pf-agent",
       "key": "node has no identity key: update pf-agent",
       "ru": "",
@@ -11386,13 +11701,6 @@
     {
       "en": "remote access is off",
       "key": "remote access is off",
-      "ru": "",
-      "text": "",
-      "where": "remote_api.rs"
-    },
-    {
-      "en": "no such device",
-      "key": "no such device",
       "ru": "",
       "text": "",
       "where": "remote_api.rs"
@@ -11933,6 +12241,13 @@
       "en": "A device's console (router, switch, server, ESP32) through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens a console window.",
       "key": "A device's console (router, switch, server, ESP32) through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens a console window.",
       "ru": "Консоль устройства (роутер, свитч, сервер, ESP32) через USB-serial: /serial — адаптеры; /serial ttyUSB0 115200 — окно консоли.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Micro devices (ESP32, router, Pi Zero, phone): /micro lists them with readings; /micro code — a join code; /micro do relay kitchen {\"on\":true} — the farm picks the device by its passport.",
+      "key": "Micro devices (ESP32, router, Pi Zero, phone): /micro lists them with readings; /micro code — a join code; /micro do relay kitchen {\"on\":true} — the farm picks the device by its passport.",
+      "ru": "Микро-устройства (ESP32, роутер, Pi Zero, телефон): /micro — список и показания; /micro code — код подключения; /micro do relay kitchen {\"on\":true} — ферма сама выберет устройство по паспорту.",
       "text": "",
       "where": "tgcmd.rs"
     },

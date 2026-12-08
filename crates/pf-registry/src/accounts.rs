@@ -65,6 +65,8 @@ pub const ROLES: &[&str] = &["admin", "operator", "viewer"];
 const OWNER_ONLY: &[&str] = &["/api/v1/auth/2fa", "/api/v1/forensic", "/api/v1/backup/key", "/api/v1/farm-guests"];
 /// Access and settings of the farm: the owner and admins.
 const ADMIN_ONLY: &[&str] = &[
+    "/api/v1/micro/code",
+    "/api/v1/micro/device",
     "/api/v1/ipmi",
     "/api/v1/accounts",
     "/api/v1/backup",
@@ -95,6 +97,7 @@ const ADMIN_WRITE: &[&str] = &["/api/v1/update", "/api/v1/options"];
 const NODE_ADMIN: &[&str] = &["approve", "retire", "promote", "demote", "role", "2fa", "reinstall"];
 /// Console and Telegram commands that change access or settings.
 const ADMIN_CMDS: &[&str] = &[
+    "micro",
     "ipmi",
     "usb",
     "tunnel",

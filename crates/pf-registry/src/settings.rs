@@ -218,6 +218,9 @@ pub struct Settings {
     /// Apps pinned to one graphics card of their computer: app → card number.
     #[serde(default)]
     pub gpu_cards: std::collections::BTreeMap<String, u32>,
+    /// Micro-agents: small devices with a capability passport.
+    #[serde(default)]
+    pub micro: Vec<crate::micro::MicroDevice>,
     /// Servers with a management controller (IPMI): power and console.
     #[serde(default)]
     pub ipmi: Vec<crate::ipmi::IpmiHost>,
