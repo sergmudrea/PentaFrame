@@ -79,6 +79,7 @@
   .tile .k { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
   .tile.alert { box-shadow: inset 4px 0 0 var(--warn); }
   .tile.alert .v { color: var(--warn); }
+  .sp-item:hover { background: color-mix(in srgb, var(--accent, #4a9) 14%, transparent); }
   .hint { background: color-mix(in srgb, var(--warn) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line));
           border-radius: var(--r); padding: 10px 14px; margin: 0 0 18px; font-size: 13px; }
 
@@ -866,7 +867,11 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
         <div class="block-head"><h2>Передать файл по ссылке</h2>
           <p>Одноразовая ссылка на файл или папку с фермы для кого-то снаружи: работает несколько минут и заданное число раз (папка придёт архивом). Ссылка открывает только этот файл, не панель: временный туннель Cloudflare без аккаунта, который сам закрывается, когда последняя ссылка кончилась. Каждое скачивание — в скрытом журнале с адресом и сообщением вам.</p></div>
         <form class="job" id="shareForm">
-          <label class="full">Файл или папка<input name="path" required placeholder="files/отчёт.pdf · files/фото-отпуск · полный путь в данных фермы"></label>
+          <label class="full">Файл или папка<span class="row" style="gap:6px;flex-wrap:nowrap"><input name="path" required placeholder="files/отчёт.pdf · files/фото-отпуск · полный путь в данных фермы" style="flex:1"><button type="button" id="sharePick">Выбрать…</button></span></label>
+          <div class="full" id="sharePicker" hidden style="border:1px solid var(--line);border-radius:8px;padding:8px;max-height:340px;overflow:auto">
+            <div class="row" style="gap:6px;justify-content:flex-start;flex-wrap:wrap"><button type="button" class="ghost" id="spUp">↑ Выше</button><span class="mono" id="spWhere"></span><span style="flex:1"></span><button type="button" id="spThis">Выбрать эту папку</button><button type="button" class="ghost" id="spClose">Закрыть</button></div>
+            <div id="spList" style="margin-top:6px"></div>
+          </div>
           <label>Минут<select name="minutes"><option>5</option><option selected>10</option><option>30</option><option>60</option><option value="1440">24 ч</option></select></label>
           <label>Раз<input name="uses" type="number" min="1" max="50" value="1"></label>
           <label class="wide"><input type="checkbox" name="public" checked> Через интернет (иначе — только в сети фермы)</label>
@@ -1240,6 +1245,7 @@ const EN = {
   "Устройство раздаётся — подключите его командой из таблицы": "The device is shared — attach it with the command in the table", "Устройство больше не раздаётся": "The device is no longer shared",
   "Адрес фермы сохранён": "Farm address saved", "Устройство отключено от VPN": "Device disconnected from the VPN", "Письмо отправлено — проверьте почту": "Email sent — check your inbox",
   "Устройство отключено": "Device disconnected", "Приложение убрано из каталога": "App removed from the catalog", "Узел перезагрузится и установит систему заново": "The node reboots and installs again",
+  "Выбрать…": "Choose…", "↑ Выше": "↑ Up", "Выбрать эту папку": "Choose this folder", "Данные фермы": "The farm's data", "Пусто.": "Empty.", "Файлы ИИ": "AI files", "на компьютере {n}": "on the computer {n}", "Показаны первые 1000.": "The first 1000 are shown.",
   "Микро-устройства": "Micro devices", "ESP32, роутер, Raspberry Pi Zero, старый телефон, умная розетка по MQTT: слишком малы для фермы, но каждое сообщает, что умеет (паспорт), и ферма сама выбирает, кому отдать задачу. Программы для них — в папке agents/micro.": "An ESP32, a router, a Raspberry Pi Zero, an old phone, a smart plug over MQTT: too small for the farm, but each says what it can do (its passport) and the farm picks who gets a task. Their programs are in agents/micro.", "Код подключения": "Join code", "место (kitchen)": "place (kitchen)", "Отдать задачу": "Give a task", "Устройств пока нет. Нажмите «Код подключения» и запустите на устройстве micro_agent.py (Linux) или agents/micro/esp32 (ESP32).": "No devices yet. Press Join code and run micro_agent.py (Linux) or agents/micro/esp32 (ESP32) on the device.", "{c} — на час, один раз": "{c}: for an hour, once", "Отключить {n}? Его ключ перестанет действовать.": "Remove {n}? Its key stops working.", "Аргументы — JSON, например {\"on\":true}": "Arguments are JSON, e.g. {\"on\":true}", "Задача отдана устройству {d}…": "Task given to {d}…",
   "Переустановить {n}": "Reinstall {n}", "Что поставить": "What to install", "Систему фермы заново (компьютер останется в ферме)": "The farm system again (the computer stays in the farm)", "Debian 13 — обычная установка, компьютер уходит из фермы": "Debian 13, a plain install: the computer leaves the farm", "Kali Linux — компьютер уходит из фермы": "Kali Linux: the computer leaves the farm", "netboot.xyz — меню из десятков систем, компьютер уходит из фермы": "netboot.xyz, a menu of dozens of systems: the computer leaves the farm", "⚠️ Весь диск этого компьютера будет стёрт. Вернуть данные будет нельзя.": "⚠️ This computer's whole disk is erased. Its data cannot be brought back.", "Чтобы подтвердить, впишите имя компьютера (": "To confirm, type the computer's name (", "Установщик другой системы задаёт свои вопросы на экране компьютера: нужен человек рядом с ним. Ферма больше не будет им управлять.": "The other system's installer asks its own questions on the computer's screen: someone has to be at it. The farm no longer manages it.", "Стереть диск и переустановить": "Erase the disk and reinstall", "Стереть диск {n} и поставить систему фермы заново?": "Erase the disk of {n} and install the farm system again?", "Компьютер перезагрузится в установщик выбранной системы и уйдёт из фермы": "The computer reboots into the chosen system's installer and leaves the farm", "Стереть диск и поставить по сети систему фермы заново или другую систему": "Erase the disk and install over the network the farm system again, or another system",
   "Работа переехала на другие узлы, узел выключается": "Work moved to other nodes, the node is powering off", "Отправлен сигнал Wake-on-LAN": "Wake-on-LAN sent",
@@ -2682,6 +2688,29 @@ async function renderShares() {
   const left = (x) => Math.max(0, Math.round((x - Date.now() / 1000) / 60));
   $("shareList").innerHTML = r.shares.length ? `<p class="sub">${esc(t("Действующие ссылки:"))}</p>` + r.shares.map(x => `<div class="row" style="justify-content:space-between;align-items:center"><span>${x.dir ? "📁" : "📄"} ${esc(x.name)}${x.on ? ` <span class="sub">(${esc(x.on)})</span>` : ""} <span class="sub">· ${esc(t("ещё {m} мин, {u} раз, скачано {d}", { m: left(x.expires), u: x.uses_left, d: x.downloads }))}</span></span><button type="button" class="danger" data-share-off="${esc(x.id)}">${esc(t("Отозвать"))}</button></div>`).join("") : "";
 }
+// The file picker of "Send a file by link": the farm's data folders, folder by folder.
+let spPath = "", spParent = null;
+const spSize = (b) => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1) + " MB" : b >= 1e3 ? Math.round(b / 1e3) + " KB" : b + " B";
+async function spOpen(path) {
+  const box = $("spList"); box.innerHTML = `<p class="sub">…</p>`;
+  let r; try { r = await api("/shares/browse?path=" + encodeURIComponent(path)); } catch (e) { box.innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
+  spPath = r.path; spParent = r.parent;
+  $("spWhere").textContent = r.path || t("Данные фермы");
+  $("spUp").disabled = r.parent === null; $("spThis").disabled = !r.path;
+  if (!r.entries.length) { box.innerHTML = `<p class="sub">${esc(t("Пусто."))}</p>`; return; }
+  box.innerHTML = r.entries.map(e => `<div class="row sp-item" data-sp="${esc(e.path)}" data-dir="${e.dir ? 1 : 0}" data-else="${esc(e.elsewhere || "")}" style="cursor:pointer;justify-content:flex-start;gap:8px;padding:3px 4px;border-radius:6px">
+    <span>${e.dir ? "📁" : "📄"}</span><span style="flex:1">${esc(e.name === "AI files" ? t("Файлы ИИ") : e.name)}${e.elsewhere ? ` <span class="sub">(${esc(t("на компьютере {n}", { n: e.elsewhere }))})</span>` : ""}</span>
+    <span class="sub mono">${e.dir ? "" : spSize(e.size)}</span><span class="sub mono hide-sm">${e.mtime ? new Date(e.mtime * 1000).toLocaleDateString(LOC()) : ""}</span></div>`).join("") + (r.truncated ? `<p class="sub">${esc(t("Показаны первые 1000."))}</p>` : "");
+}
+function spChoose(path) { $("shareForm").elements.path.value = path; $("sharePicker").hidden = true; }
+$("sharePick").addEventListener("click", () => { const b = $("sharePicker"); b.hidden = !b.hidden; if (!b.hidden) { const cur = $("shareForm").elements.path.value.trim(); spOpen(cur && !cur.includes(".") ? cur : ""); } });
+$("spClose").addEventListener("click", () => { $("sharePicker").hidden = true; });
+$("spUp").addEventListener("click", () => { if (spParent !== null) spOpen(spParent); });
+$("spThis").addEventListener("click", () => { if (spPath) spChoose(spPath); });
+$("spList").addEventListener("click", (ev) => {
+  const it = ev.target.closest(".sp-item"); if (!it) return;
+  if (it.dataset.dir === "1" && !it.dataset.else) spOpen(it.dataset.sp); else spChoose(it.dataset.sp);
+});
 $("shareForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target, btn = f.querySelector("button[type=submit]");

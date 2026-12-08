@@ -377,7 +377,7 @@ pub(crate) async fn heartbeat(
     });
     let exec = if hb.accepts_commands { st.exec_queue.lock().unwrap().remove(&node_id).unwrap_or_default() } else { vec![] };
     let net_tune = Some(st.settings.read().unwrap().options.net_tune);
-    Ok(Json(HeartbeatReply { directive, registries, usb_share, exec, net_tune, usb_attach }))
+    Ok(Json(HeartbeatReply { directive, registries, usb_share, exec, net_tune, usb_attach, gateways: None }))
 }
 
 /// This computer's address in its network: a private IPv4 that is not the cluster's own

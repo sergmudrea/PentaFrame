@@ -1820,6 +1820,16 @@
   "where": "shares.rs"
  },
  {
+  "en": "no such folder",
+  "ru": "",
+  "where": "shares.rs"
+ },
+ {
+  "en": "only the farm's data folders can be looked into",
+  "ru": "",
+  "where": "shares.rs"
+ },
+ {
   "en": "cloudflared is not available: {1}",
   "ru": "",
   "where": "shares.rs"

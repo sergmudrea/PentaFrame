@@ -10,6 +10,7 @@
 
 mod apply;
 mod host;
+mod links;
 mod net;
 mod passport;
 mod platform;
@@ -355,6 +356,7 @@ impl Agent {
             } else {
                 None
             },
+            links: if self.host.is_none() { Some(links::list()) } else { None },
             battery: if self.host.is_none() { passport::battery_state(std::path::Path::new("/sys/class/power_supply")) } else { None },
             gpus_ready: self.host.is_none().then(|| passport::gpus_ready(std::path::Path::new("/"))),
             rustdesk_id: platform::rustdesk_id(),
@@ -553,6 +555,9 @@ async fn main() -> Result<()> {
                             if let Err(e) = usb::reconcile_windows(&agent.sys, want).await {
                                 tracing::warn!("USB sharing (usbipd-win): {e:#}");
                             }
+                        }
+                        if let (Some(want), true, true) = (&reply.gateways, agent.host.is_none(), cfg!(target_os = "linux")) {
+                            links::reconcile(&agent.sys, want, &links::list()).await;
                         }
                         if let (Some(a), true) = (&reply.usb_attach, agent.host.is_none()) {
                             if let Err(e) = usb::attach_from(&agent.sys, &a.host, &a.busids).await {

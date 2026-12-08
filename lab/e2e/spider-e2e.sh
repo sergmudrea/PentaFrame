@@ -657,6 +657,13 @@ curl -s $R/s/$TOK | tar -tzf - | grep -q 'album/1.jpg' || fail "a folder comes a
 [ "$(code $R/api/v1/shares)" = 200 ] && grep -q '"uses_left":1' "$W/out" && ! grep -q "$TOK" "$W/out" || fail "the list, without the token: $(cat $W/out)"
 [ "$(code -X DELETE $R/api/v1/shares/$SID)" = 204 ] && [ "$(curl -s -o /dev/null -w '%{http_code}' $R/s/$TOK)" = 410 ] || fail "a revoked link stops"
 case "$(m -H "$OA" -X POST -d '{"path":"files/doc.txt","public":false}' $R/api/v1/shares)" in 401|403) ;; *) fail "operators make no links";; esac
+[ "$(code "$R/api/v1/shares/browse")" = 200 ] && grep -q '"path":"files"' "$W/out" || fail "the picker starts with the apps' folders: $(cat $W/out)"
+[ "$(code "$R/api/v1/shares/browse?path=files")" = 200 ] && grep -q '"name":"doc.txt"' "$W/out" || fail "the picker lists a folder: $(cat $W/out)"
+python3 -c "import json; d=json.load(open('$W/out')); e=d['entries']; assert e[0]['dir'], e; assert d['parent']=='', d; assert any(x['path']=='files/doc.txt' and x['size']>0 for x in e), e" || fail "folders first, sizes, the way up: $(cat $W/out)"
+case "$(code "$R/api/v1/shares/browse?path=files/../..")" in 400|404) ;; *) false;; esac || fail "the picker stays inside the farm's data"
+[ "$(code "$R/api/v1/shares/browse?path=/etc")" = 400 ] || fail "nor a full path elsewhere"
+case "$(m -H "$OA" "$R/api/v1/shares/browse")" in 401|403) ;; *) fail "operators do not browse";; esac
+pass "share file picker: starting places, a folder with sizes, never outside the farm's data"
 code -X POST -d '{"text":"/share","lang":"en"}' $R/api/v1/console >/dev/null; grep -q 'one-time download link' "$W/out" || fail "/share explains itself"
 code -X POST -d '{"text":"/share files/doc.txt 5","lang":"en"}' $R/api/v1/console >/dev/null; grep -q '/s/' "$W/out" || fail "/share in the console: $(cat $W/out)"
 pass "one-time links: a file or a folder, N times, then gone; only the farm's data; revoke; /share"

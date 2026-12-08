@@ -55,6 +55,9 @@ pub struct Passport {
     /// CPU architecture: "x86_64", "aarch64".
     #[serde(default)]
     pub arch: String,
+    /// Channels devices can reach the farm through (updated with heartbeats).
+    #[serde(default)]
+    pub links: Vec<Link>,
     /// Graphics/compute cards: "nvidia", "amd", "intel" (one entry per card).
     #[serde(default)]
     pub gpus: Vec<String>,
@@ -78,6 +81,44 @@ pub struct UsbDevice {
     /// "0781:5583"
     pub id: String,
     pub name: String,
+}
+
+/// A channel a device can reach the farm through, ending on this computer:
+/// "usb-net" (a board or phone as a USB network card), "thunderbolt", "bluetooth-pan",
+/// "bluetooth" (an adapter that can serve PAN), "serial" (UART/RS-232/RS-485 adapter),
+/// "can", "jtag" (a JTAG/SWD probe), "pcie" (an accelerator or FPGA card inside).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Link {
+    pub kind: String,
+    /// Interface, port or bus id: "usb0", "ttyUSB0", "can0", "1-1.3", "0000:03:00.0".
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub driver: String,
+}
+
+/// The farm computer becomes the gateway of a device on one of its links.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Gateway {
+    pub kind: String,
+    pub id: String,
+    /// "10.79.N.0/29": the computer takes .1, the device gets .2 (DHCP or PPP).
+    #[serde(default)]
+    pub subnet: String,
+    /// The device may reach the internet too (off: only the farm's own networks).
+    #[serde(default)]
+    pub internet: bool,
+    /// Serial baud rate or CAN bitrate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<u32>,
+    /// JTAG: the target chip's OpenOCD config, e.g. "stm32f1x".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub target: String,
+}
+
+/// Link ids are interface or device names and command arguments.
+pub fn valid_link_id(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 32 && !s.starts_with('-') && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | ':' | '_'))
 }
 
 /// Bus ids are path components and command arguments: digits, '-' and '.' only.
@@ -254,6 +295,9 @@ pub struct Heartbeat {
     /// USB devices plugged in now (Linux nodes).
     #[serde(default)]
     pub usb: Option<Vec<UsbDevice>>,
+    /// Channels for devices on this computer now (Linux nodes).
+    #[serde(default)]
+    pub links: Option<Vec<Link>>,
     /// Laptops: charge and whether mains power is there.
     #[serde(default)]
     pub battery: Option<Battery>,
@@ -424,6 +468,9 @@ pub struct HeartbeatReply {
     /// A farm VM: the USB devices its own host shares (usbipd-win), to attach here.
     #[serde(default)]
     pub usb_attach: Option<UsbAttach>,
+    /// Links this computer is the gateway of; everything else is let go. None: leave them alone.
+    #[serde(default)]
+    pub gateways: Option<Vec<Gateway>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]

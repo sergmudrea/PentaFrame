@@ -126,6 +126,7 @@ pub fn collect() -> Passport {
         os_version: read("/etc/debian_version").map(|v| format!("Debian {v}")).unwrap_or_default(),
         vm_backend: None,
         usb: crate::usb::list(),
+        links: crate::links::list(),
         form: form(read(dmi.join("chassis_type")).as_deref(), dt_model.is_some(), &product_name.unwrap_or_default()),
         arch: std::env::consts::ARCH.into(),
         gpus: gpus(Path::new("/sys/bus/pci/devices")),

@@ -4566,6 +4566,62 @@
       "where": "panel"
     },
     {
+      "en": "Choose…",
+      "key": "Выбрать…",
+      "ru": "Выбрать…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "↑ Up",
+      "key": "↑ Выше",
+      "ru": "↑ Выше",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Choose this folder",
+      "key": "Выбрать эту папку",
+      "ru": "Выбрать эту папку",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The farm's data",
+      "key": "Данные фермы",
+      "ru": "Данные фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Empty.",
+      "key": "Пусто.",
+      "ru": "Пусто.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "AI files",
+      "key": "Файлы ИИ",
+      "ru": "Файлы ИИ",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "on the computer {n}",
+      "key": "на компьютере {n}",
+      "ru": "на компьютере {n}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The first 1000 are shown.",
+      "key": "Показаны первые 1000.",
+      "ru": "Показаны первые 1000.",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Micro devices",
       "key": "Микро-устройства",
       "ru": "Микро-устройства",
@@ -11792,6 +11848,20 @@
     {
       "en": "only files from the farm's data folders (apps' data, the AI's files) can be shared",
       "key": "only files from the farm's data folders (apps' data, the AI's files) can be shared",
+      "ru": "",
+      "text": "",
+      "where": "shares.rs"
+    },
+    {
+      "en": "no such folder",
+      "key": "no such folder",
+      "ru": "",
+      "text": "",
+      "where": "shares.rs"
+    },
+    {
+      "en": "only the farm's data folders can be looked into",
+      "key": "only the farm's data folders can be looked into",
       "ru": "",
       "text": "",
       "where": "shares.rs"

@@ -1676,6 +1676,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/history", get(audit::api))
         .route("/api/v1/forensic", get(forensic::api))
         .route("/api/v1/shares", get(shares::list).post(shares::create))
+        .route("/api/v1/shares/browse", get(shares::browse))
         .route("/api/v1/shares/{id}", axum::routing::delete(shares::revoke))
         .route("/s/{token}", get(shares::download))
         .route("/api/v1/farm-guests/{name}/onward", axum::routing::put(farms::set_onward))

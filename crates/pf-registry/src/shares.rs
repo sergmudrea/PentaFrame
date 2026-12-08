@@ -63,6 +63,81 @@ pub fn resolve(st: &AppState, p: &str) -> Result<std::path::PathBuf, &'static st
     Ok(real)
 }
 
+#[derive(Deserialize, Default)]
+pub struct BrowseQ {
+    #[serde(default)]
+    path: String,
+}
+
+/// What can be shared, folder by folder, for the panel's file picker. "" lists the starting
+/// places: the apps' data folders here, the AI's files, and apps whose data is on another computer.
+pub async fn browse(State(st): State<Shared>, headers: HeaderMap, Query(q): Query<BrowseQ>) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let p = q.path.trim().trim_end_matches('/').to_string();
+    let entry = |name: String, path: String, m: Option<std::fs::Metadata>| {
+        let dir = m.as_ref().is_some_and(|m| m.is_dir());
+        let size = m.as_ref().filter(|m| !m.is_dir()).map(|m| m.len()).unwrap_or(0);
+        let mtime = m.and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+        serde_json::json!({ "name": name, "path": path, "dir": dir, "size": size, "mtime": mtime })
+    };
+    let hidden = |n: &str| n.starts_with('.') || n.starts_with("lost+found");
+    if p.is_empty() {
+        let mut out = vec![];
+        let root = std::path::Path::new(st.kube.data_root());
+        let mut here: Vec<String> = vec![];
+        if let Ok(rd) = std::fs::read_dir(root) {
+            for e in rd.flatten() {
+                let n = e.file_name().to_string_lossy().to_string();
+                if hidden(&n) || app_and_sub(&n).is_none() {
+                    continue;
+                }
+                here.push(n.clone());
+                out.push(entry(n.clone(), n, e.metadata().ok()));
+            }
+        }
+        let ai = files::root(&st);
+        if ai.is_dir() {
+            out.push(entry("AI files".into(), ai.to_string_lossy().to_string(), std::fs::metadata(&ai).ok()));
+        }
+        // Apps whose data is on another computer or the NAS: the folder can be shared, not opened here.
+        if let Ok(statuses) = st.kube.app_statuses(st.kube.catalog()).await {
+            for a in statuses.into_iter().filter(|a| a.installed && a.app.data_path.is_some() && !here.contains(&a.app.name)) {
+                if let Some((node, _)) = data_elsewhere(&st, &a.app.name).await {
+                    out.push(serde_json::json!({ "name": a.app.name, "path": a.app.name, "dir": true, "size": 0, "mtime": 0, "elsewhere": node.unwrap_or_else(|| "NAS".into()) }));
+                }
+            }
+        }
+        out.sort_by_key(|e| e["name"].as_str().unwrap_or("").to_lowercase());
+        return Ok(Json(serde_json::json!({ "path": "", "parent": null, "entries": out, "truncated": false })));
+    }
+    let cand = if p.starts_with('/') { std::path::PathBuf::from(&p) } else { std::path::Path::new(st.kube.data_root()).join(&p) };
+    let real = cand.canonicalize().map_err(|_| err(StatusCode::NOT_FOUND, "no such folder"))?;
+    if !roots(&st).iter().any(|r| real.starts_with(r)) || !real.is_dir() {
+        return Err(err(StatusCode::BAD_REQUEST, "only the farm's data folders can be looked into"));
+    }
+    let mut out = vec![];
+    let mut truncated = false;
+    if let Ok(rd) = std::fs::read_dir(&real) {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if hidden(&n) {
+                continue;
+            }
+            if out.len() >= 1000 {
+                truncated = true;
+                break;
+            }
+            let meta = std::fs::metadata(e.path()).ok();
+            out.push(entry(n.clone(), format!("{p}/{n}"), meta));
+        }
+    }
+    out.sort_by_key(|e| (!e["dir"].as_bool().unwrap_or(false), e["name"].as_str().unwrap_or("").to_lowercase()));
+    // Going up stops at the starting places.
+    let parent =
+        if roots(&st).iter().any(|r| r == &real) { Some(String::new()) } else { p.rsplit_once('/').map(|(a, _)| a.to_string()).or(Some(String::new())) };
+    Ok(Json(serde_json::json!({ "path": p, "parent": parent, "entries": out, "truncated": truncated })))
+}
+
 fn dir_size(p: &std::path::Path) -> u64 {
     let Ok(m) = std::fs::symlink_metadata(p) else { return 0 };
     if m.is_dir() {
