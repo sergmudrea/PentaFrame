@@ -251,6 +251,9 @@ pub(crate) async fn heartbeat(
         return Err(err(StatusCode::GONE, "node retired"));
     }
     let ip = client_ip(&st, &headers, peer);
+    // The computer the farm runs on talks to it over 127.0.0.1: its address for people is its
+    // own address in the network (SSH to a VM, /status, links for other farms).
+    let ip = if ip.parse::<std::net::IpAddr>().is_ok_and(|a| a.is_loopback()) { lan_ip().unwrap_or(ip) } else { ip };
     let was_asleep = node.asleep;
     db.touch(&node_id, now(), hb.load1, hb.mem_available_mb, hb.control, &ip, hb.temp_c)?;
     if let Some(usb) = &hb.usb {
@@ -363,4 +366,16 @@ pub(crate) async fn heartbeat(
         node.host.is_none().then(|| st.settings.read().unwrap().usb_shares.iter().filter(|u| u.node_id == node_id).map(|u| u.busid.clone()).collect());
     let exec = if hb.accepts_commands { st.exec_queue.lock().unwrap().remove(&node_id).unwrap_or_default() } else { vec![] };
     Ok(Json(HeartbeatReply { directive, registries, usb_share, exec }))
+}
+
+/// This computer's address in its network: a private IPv4 that is not the cluster's own
+/// (10.42/10.43), not a VPN or tunnel (10.77, 10.78, 100.64/10) and not loopback.
+fn lan_ip() -> Option<String> {
+    let ips = crate::tls::local_ipv4s();
+    let usable = |ip: &&String| {
+        let Ok(a) = ip.parse::<std::net::Ipv4Addr>() else { return false };
+        let o = a.octets();
+        !a.is_loopback() && !(o[0] == 10 && matches!(o[1], 42 | 43 | 77 | 78)) && !(o[0] == 100 && (64..128).contains(&o[1])) && a.is_private()
+    };
+    ips.iter().find(usable).cloned()
 }
