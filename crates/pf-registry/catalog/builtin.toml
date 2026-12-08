@@ -7,19 +7,43 @@
 name = "files"
 title = "Files (NAS)"
 title_ru = "Файловое хранилище (NAS)"
-description = "File Browser: the farm's files in the browser, upload and share"
-description_ru = "File Browser: файлы фермы через браузер, загрузка и раздача"
-image = "filebrowser/filebrowser:v2"
+description = "FileBrowser Quantum: the farm's files in the browser, upload, search and share. Login: admin and the password shown in the panel"
+description_ru = "FileBrowser Quantum: файлы фермы через браузер, загрузка, поиск и раздача. Вход: admin и пароль из панели"
+# File Browser (filebrowser/filebrowser) was archived on 1 September 2026 with security bugs that
+# will never be fixed; FileBrowser Quantum is its maintained fork (Apache-2.0), stable 2.x.
+image = "gtstef/filebrowser:2-stable-slim"
 container_port = 80
 node_port = 30080
+# The files themselves: the same folder as before, so nothing moves.
 data_path = "/srv"
-# Its user list is kept too (a changed password survives a restart).
-extra_data = ["/database"]
+# Its config, database and cache (the old File Browser database stays there, unused).
+extra_data = ["/home/filebrowser/data"]
+init_dir = "/home/filebrowser/data"
 data_uid = 1000
+# Reapplied on every start: the password in the panel always works.
+secret_env = ["FILEBROWSER_ADMIN_PASSWORD"]
 cpu_millis = 100
 mem_mb = 128
 min_node_ram_gb = 0
 prefer_role = "storage"
+[app.env]
+FILEBROWSER_CONFIG = "/home/filebrowser/data/config.yaml"
+[app.init_files]
+"config.yaml" = """
+# PENTAFRAME: FileBrowser Quantum. The farm's files are in /srv.
+# Login: admin and the password shown in the panel (Apps). Edit this file, then restart the app.
+server:
+  cacheDir: /home/filebrowser/data/tmp
+  sources:
+    - path: /srv
+      config:
+        defaultEnabled: true
+auth:
+  adminUsername: admin
+  methods:
+    password:
+      enabled: true
+"""
 
 [[app]]
 name = "media"

@@ -262,7 +262,7 @@ In a window: output (up to 5000 lines), a line of input, keys Enter/Ctrl-C/Ctrl-
 
 | App | What it is | Port | Memory from |
 |---|---|---|---|
-| File storage | File Browser: the farm's files in a browser | 30080 | any |
+| File storage | FileBrowser Quantum: the farm's files in a browser (login: admin and the password from the panel; File Browser was archived in September 2026) | 30080 | any |
 | Media server | Jellyfin: films and music | 30096 | 2 GB |
 | Monitoring | Uptime Kuma: are sites and services alive | 30301 | any |
 | Local AI | Ollama: your own AI without the internet | 31434 | 8 GB |

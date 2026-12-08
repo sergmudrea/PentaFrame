@@ -25,7 +25,7 @@ Manifests are built as JSON objects in code, not templates, so user input cannot
 
 | Service | What it is | Requires | Prefers | Port |
 |---|---|---|---|---|
-| Files | File Browser | 2 GB RAM | storage | 30080 |
+| Files | FileBrowser Quantum | 2 GB RAM | storage | 30080 |
 | Media server | Jellyfin | 4 GB RAM | storage | 30096 |
 | Monitoring | Uptime Kuma | 2 GB RAM | — | 30301 |
 | Local AI | Ollama | 8 GB RAM | heavy | 31434 |

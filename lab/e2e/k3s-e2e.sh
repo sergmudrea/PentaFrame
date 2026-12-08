@@ -110,6 +110,32 @@ kubectl -n pf-apps get deploy monitor -o jsonpath='{.spec.template.spec.containe
 kubectl -n pf-apps rollout status deploy/monitor --timeout=240s
 pass "app updated (a fresh pull, a restart, the data stays)"
 
+echo "== 3a. Files: FileBrowser Quantum (File Browser was archived), login with the panel's password"
+curl -sf -X POST -H "$A" https://127.0.0.1:7701/api/v1/apps/files/install >/dev/null || fail "install files"
+kubectl -n pf-apps rollout status deploy/files --timeout=300s || { kubectl -n pf-apps describe pod -l app.kubernetes.io/name=files | tail -30; kubectl -n pf-apps logs deploy/files --all-containers | tail -30; fail "files did not start"; }
+sudo sh -c "echo 'farm file' > $W/data/files/hello-from-farm.txt"
+FPW=$(curl -s -H "$A" https://127.0.0.1:7701/api/v1/apps | python3 -c 'import sys,json;a={x["name"]:x for x in json.load(sys.stdin)};print(a["files"]["secrets"]["FILEBROWSER_ADMIN_PASSWORD"])')
+[ -n "$FPW" ] || fail "the panel shows the Files password"
+for i in $(seq 1 40); do
+  TOK=$(curl -s -X POST -H "X-Password: $FPW" "127.0.0.1:30080/api/auth/login?username=admin" || true)
+  case "$TOK" in eyJ*) break;; esac
+  TOK=$(curl -s -H "X-Password: $FPW" "127.0.0.1:30080/api/auth/login?username=admin" || true)
+  case "$TOK" in eyJ*) break;; esac
+  sleep 3
+done
+case "$TOK" in eyJ*) ;; *) kubectl -n pf-apps logs deploy/files | tail -30; fail "admin logs in with the panel's password: $TOK";; esac
+BAD=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "X-Password: wrong-$FPW" "127.0.0.1:30080/api/auth/login?username=admin")
+[ "$BAD" != 200 ] || fail "a wrong password must not log in"
+sudo test -s $W/data/files-2/config.yaml || fail "its config is in its own folder, not among the files"
+sudo test ! -e $W/data/files/config.yaml || fail "no config among the user's files"
+for i in $(seq 1 20); do
+  LS=$(curl -s -H "Authorization: Bearer $TOK" "127.0.0.1:30080/api/resources?path=/&source=srv" ; curl -s -H "Authorization: Bearer $TOK" "127.0.0.1:30080/api/resources?path=/")
+  echo "$LS" | grep -q hello-from-farm.txt && break; sleep 3
+done
+echo "$LS" | grep -q hello-from-farm.txt || fail "the farm's file is listed: $(echo "$LS" | head -c 400)"
+pass "Files: FileBrowser Quantum runs, admin logs in with the panel's password, the farm's files are there"
+curl -sf -X POST -H "$A" https://127.0.0.1:7701/api/v1/apps/files/remove >/dev/null
+
 echo "== 3b. a download link served from the computer that has the data (a share pod with its own tunnel)"
 sudo sh -c "echo 'from the node' > $W/data/monitor/share-test.txt"
 R=$(curl -s -X POST -H "$A" -H "$J" -d '{"path":"monitor/share-test.txt","minutes":5}' https://127.0.0.1:7701/api/v1/shares)

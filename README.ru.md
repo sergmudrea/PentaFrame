@@ -180,7 +180,7 @@ irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm
 
   | Сервис | Что это | Порт |
   |---|---|---|
-  | Файловое хранилище | File Browser | 30080 |
+  | Файловое хранилище | FileBrowser Quantum (вход: admin и пароль из панели) | 30080 |
   | Медиасервер | Jellyfin | 30096 |
   | Мониторинг | Uptime Kuma 2 | 30301 |
   | Локальная нейросеть | Ollama | 31434 |

@@ -1335,63 +1335,38 @@
   "where": "micro.rs"
  },
  {
-  "en": "a chart and an alert when too hot",
-  "ru": "график и тревога при перегреве",
+  "en": "readings in the panel and in /micro",
+  "ru": "показания в панели и в /micro",
   "where": "micro.rs"
  },
  {
-  "en": "a humidity chart",
-  "ru": "график влажности",
+  "en": "a reading in the panel and in /micro",
+  "ru": "показание в панели и в /micro",
   "where": "micro.rs"
  },
  {
-  "en": "a motion alert when nobody is home",
-  "ru": "тревога по движению, когда никого нет дома",
+  "en": "switch it: /micro do relay {\"on\":true}",
+  "ru": "включить/выключить: /micro do relay {\"on\":true}",
   "where": "micro.rs"
  },
  {
-  "en": "a door-open alert",
-  "ru": "тревога «дверь открыта»",
+  "en": "switch it: /micro do led {\"on\":true}",
+  "ru": "включить/выключить: /micro do led {\"on\":true}",
   "where": "micro.rs"
  },
  {
-  "en": "a panel button and /micro do relay",
-  "ru": "кнопка в панели и команда /micro do relay",
+  "en": "a beep: /micro do buzzer {\"ms\":300}",
+  "ru": "сигнал: /micro do buzzer {\"ms\":300}",
   "where": "micro.rs"
  },
  {
-  "en": "a snapshot on request or on an alert",
-  "ru": "снимок по запросу или по тревоге",
+  "en": "speak: /micro do say {\"text\":\"…\"}",
+  "ru": "сказать вслух: /micro do say {\"text\":\"…\"}",
   "where": "micro.rs"
  },
  {
-  "en": "the farm's spoken alerts",
-  "ru": "голосовые оповещения фермы",
-  "where": "micro.rs"
- },
- {
-  "en": "a status board: the farm, weather, messages",
-  "ru": "табло: статус фермы, погода, сообщения",
-  "where": "micro.rs"
- },
- {
-  "en": "an alarm beep",
-  "ru": "звуковой сигнал тревоги",
-  "where": "micro.rs"
- },
- {
-  "en": "the farm's power use",
-  "ru": "учёт электричества фермы",
-  "where": "micro.rs"
- },
- {
-  "en": "small farm jobs: ping, checks, scripts",
-  "ru": "мелкие задачи фермы: ping, проверки, скрипты",
-  "where": "micro.rs"
- },
- {
-  "en": "wakes farm computers from another network",
-  "ru": "будит компьютеры фермы из другой сети",
+  "en": "a command on the device: /micro do shell {…}",
+  "ru": "команда на устройстве: /micro do shell {…}",
   "where": "micro.rs"
  },
  {

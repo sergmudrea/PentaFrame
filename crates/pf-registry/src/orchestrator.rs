@@ -116,7 +116,10 @@ pub struct App {
     /// (a starter config the user edits later).
     #[serde(default)]
     pub init_files: std::collections::BTreeMap<String, String>,
-    /// The image runs as this user id (File Browser: 1000): its data folders are handed to
+    /// Where init_files go: one of data_path / extra_data (default: data_path).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub init_dir: Option<String>,
+    /// The image runs as this user id (FileBrowser Quantum: 1000): its data folders are handed to
     /// it once, or it may not create anything there ("403 Forbidden").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data_uid: Option<u32>,
@@ -389,7 +392,8 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
             let enc = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, body);
             script.push_str(&format!("[ -e '/pf-data/{name}' ] || echo '{enc}' | base64 -d > '/pf-data/{name}'; "));
         }
-        let data_mount = mounts.iter().find(|m| m["name"] == "data").cloned().unwrap_or_default();
+        let target = app.init_dir.as_deref().or(app.data_path.as_deref()).unwrap_or_default();
+        let data_mount = mounts.iter().find(|m| m["mountPath"] == target).or_else(|| mounts.iter().find(|m| m["name"] == "data")).cloned().unwrap_or_default();
         let mut m = data_mount;
         m["mountPath"] = json!("/pf-data");
         init.push(json!({ "name": "pf-init-files", "image": "busybox:1.36", "command": ["sh", "-c", script], "volumeMounts": [m] }));
@@ -1326,10 +1330,17 @@ mod tests {
     fn files_hands_its_folders_to_its_user() {
         let cat = load_catalog(None).unwrap();
         let m = app_manifests(cat.iter().find(|a| a.name == "files").unwrap(), "/var/lib/pf-data", &Storage::Local);
-        let init = &m[1]["spec"]["template"]["spec"]["initContainers"][0];
+        let init = &m[1]["spec"]["template"]["spec"]["initContainers"][1];
         assert_eq!(init["name"], "pf-data-owner");
         let sh = init["command"][2].as_str().unwrap();
         assert!(sh.contains("chown -R 1000:1000 /pf-own/0") && sh.contains("/pf-own/1"), "{sh}");
+        // FileBrowser Quantum: its starter config goes into its data folder (files-2), not among the user's files.
+        let fspec = &m[1]["spec"]["template"]["spec"];
+        let fi = &fspec["initContainers"][0];
+        assert_eq!(fi["name"], "pf-init-files");
+        assert_eq!(fi["volumeMounts"][0]["name"], "data2", "{fi}");
+        assert!(fi["command"][2].as_str().unwrap().contains("/pf-data/config.yaml"));
+        assert!(fspec["containers"][0]["image"].as_str().unwrap().starts_with("gtstef/filebrowser:2"));
         let dns = app_manifests(cat.iter().find(|a| a.name == "dns").unwrap(), "/var/lib/pf-data", &Storage::Local);
         assert!(dns[1]["spec"]["template"]["spec"]["containers"][0]["command"].to_string().contains("3000"));
         let cam = app_manifests(cat.iter().find(|a| a.name == "cameras").unwrap(), "/var/lib/pf-data", &Storage::Local);

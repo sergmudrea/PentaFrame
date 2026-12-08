@@ -180,7 +180,7 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 
   | Service | What | Port |
   |---|---|---|
-  | Files | File Browser | 30080 |
+  | Files | FileBrowser Quantum (login: admin and the password from the panel) | 30080 |
   | Media server | Jellyfin | 30096 |
   | Monitoring | Uptime Kuma 2 | 30301 |
   | Local AI | Ollama | 31434 |
