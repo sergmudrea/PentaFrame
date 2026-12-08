@@ -1426,7 +1426,7 @@ static TLS_RESOLVER: std::sync::OnceLock<std::sync::Arc<tls::SniResolver>> = std
 
 /// Reissues the panel's certificate when this computer's addresses change, and takes up the
 /// public certificate (Let's Encrypt) when it appears or is renewed.
-async fn tls_watch() {
+async fn tls_watch(st: Shared) {
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));
     let mut public_seen: Option<std::time::SystemTime> = None;
     loop {
@@ -1448,7 +1448,19 @@ async fn tls_watch() {
                 }
             }
         }
-        let ips = tls::local_ipv4s();
+        let mut ips = tls::local_ipv4s();
+        // The tunnel's name for this computer (pc.tail1234.ts.net): the panel opens by it too.
+        let tunnel_names: Vec<String> = st
+            .settings
+            .read()
+            .unwrap()
+            .tunnel
+            .nodes
+            .values()
+            .filter(|n| !n.name.is_empty() && ips.contains(&n.ip))
+            .map(|n| n.name.trim_end_matches('.').to_string())
+            .collect();
+        ips.extend(tunnel_names);
         let mut names = TLS_NAMES.lock().unwrap().clone();
         let missing: Vec<String> = ips.into_iter().filter(|ip| !names.contains(ip)).collect();
         if missing.is_empty() {
@@ -1896,6 +1908,7 @@ async fn main() -> anyhow::Result<()> {
             }
         });
     }
+    let st_tls = state.clone();
     let make = app(state).into_make_service_with_connect_info::<SocketAddr>();
     match server_tls {
         Some((t, _)) => {
@@ -1905,7 +1918,7 @@ async fn main() -> anyhow::Result<()> {
             });
             let _ = TLS_RESOLVER.set(resolver.clone());
             let rcfg = axum_server::tls_rustls::RustlsConfig::from_config(std::sync::Arc::new(tls::server_config(resolver)));
-            tokio::spawn(tls_watch());
+            tokio::spawn(tls_watch(st_tls.clone()));
             let addr: SocketAddr = listen.parse().context("listen must be ip:port")?;
             let handle = axum_server::Handle::new();
             let h = handle.clone();
