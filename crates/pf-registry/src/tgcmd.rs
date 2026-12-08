@@ -29,6 +29,7 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("shell", "Консоль Kali, Ubuntu, Fedora…: /shell kali", "A Kali, Ubuntu, Fedora… console: /shell kali"),
     ("recorder", "Видеорегистратор: камеры, место, режим", "Camera recorder: cameras, space, mode"),
     ("usb", "Флешки и USB-диски: подключить, отключить", "Flash drives and USB disks: mount, let go"),
+    ("serial", "Консоль устройства через USB-serial: /serial ttyUSB0 115200", "A device's console through USB-serial: /serial ttyUSB0 115200"),
     ("apps", "Приложения: что стоит, что можно поставить", "Apps: installed and available"),
     ("ais", "Подключённые ИИ", "Connected AIs"),
     ("mcps", "Инструменты MCP", "MCP tools"),
@@ -90,6 +91,7 @@ pub fn help(ru: bool) -> String {
              Программы: /run команда — в окне; /run kali: команда или /shell kali — внутри Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — окна; /programs id — экран; /kill id — закрыть; /sh команда — выполнить разово. На другом компьютере: @pc1 /run htop.\n\
              Камеры: /recorder — видеорегистратор (место, режим, камеры).\n\
              Флешки: /usb — список; /usb mount sdb1 — подключить (для копий и файлов); /usb eject sdb1 — отключить.\n\
+             Консоль устройства (роутер, свитч, сервер, ESP32) через USB-serial: /serial — адаптеры; /serial ttyUSB0 115200 — окно консоли.\n\
              🔐 Опасное (команды компьютерам, разрешить шаг, /remove) — в Telegram только с двухфакторным входом: каждый раз спрошу код из приложения.\n\n\
              🤖 ИИ — проще всего по шагам: /ai без параметров (я спрошу сервис, ключ и модель; сообщение с ключом сотру).\n\
              Или одной строкой:\n\
@@ -124,6 +126,7 @@ pub fn help(ru: bool) -> String {
              Programs: /run command in a window; /run kali: command or /shell kali — inside Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh command — run once. On another computer: @pc1 /run htop.\n\
              Cameras: /recorder — the camera recorder (space, mode, cameras).\n\
              Flash drives: /usb lists them; /usb mount sdb1 mounts one (for backups and files); /usb eject sdb1 lets it go.\n\
+             A device's console (router, switch, server, ESP32) through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens a console window.\n\
              🔐 Dangerous things (commands for computers, allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.\n\n\
              🤖 AI — easiest step by step: /ai alone (I ask for the service, key and model; I delete the key message).\n\
              Or in one line:\n\
@@ -692,6 +695,31 @@ Progress: /jobs · everything together: /result name",
         "options" => Some(options_reply(st, ru)),
         "version" | "v" => plain(version_text(st, ru).await),
         "backup" | "backups" => plain(backup_text(st, &args, ru).await),
+        "serial" => {
+            let (node, rest) = at_node(&args);
+            let node = if node.is_empty() { String::new() } else { resolve_node(st, &node) };
+            let w: Vec<&str> = rest.split_whitespace().collect();
+            match w.as_slice() {
+                [] | ["list"] => plain(crate::serial::list(st, &node, ru).await),
+                [port, rest @ ..] if crate::serial::valid_port(port) => {
+                    let speed = rest.first().and_then(|s| s.parse::<u32>().ok()).unwrap_or(115200);
+                    if !crate::serial::SPEEDS.contains(&speed) {
+                        return plain(say(&format!("⚠️ Скорость {speed}? Обычные: 9600, 115200"), &format!("⚠️ Speed {speed}? Usual ones: 9600, 115200")));
+                    }
+                    Some(Reply {
+                        text: String::new(),
+                        secret: false,
+                        keyboard: None,
+                        danger: Some(Danger::Run { node, distro: String::new(), command: crate::serial::console_command(port, speed) }),
+                        open: None,
+                    })
+                }
+                _ => plain(say(
+                    "Консоль через USB-serial: /serial — адаптеры; /serial ttyUSB0 115200 — открыть. На другом компьютере: @pc1 /serial.",
+                    "A console through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens one. On another computer: @pc1 /serial.",
+                )),
+            }
+        }
         "usb" => {
             let (node, rest) = at_node(&args);
             let node = if node.is_empty() { String::new() } else { resolve_node(st, &node) };
@@ -2357,6 +2385,7 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
+    "serial",
     "usb",
     "backup",
     "share",

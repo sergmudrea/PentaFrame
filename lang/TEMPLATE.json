@@ -6190,6 +6190,34 @@
       "where": "panel"
     },
     {
+      "en": "Consoles through USB-serial",
+      "key": "Консоли через USB-serial",
+      "ru": "Консоли через USB-serial",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The console port of a router, switch, server or board (ESP32, Raspberry Pi) through a USB-serial adapter plugged into a farm computer: a window you type into like a terminal. Leave: Ctrl-A, then Ctrl-X.",
+      "key": "Консольный порт роутера, свитча, сервера или платы (ESP32, Raspberry Pi) через USB-serial адаптер, вставленный в компьютер фермы: окно, в котором можно печатать, как в терминале. Выйти: Ctrl-A, потом Ctrl-X.",
+      "ru": "Консольный порт роутера, свитча, сервера или платы (ESP32, Raspberry Pi) через USB-serial адаптер, вставленный в компьютер фермы: окно, в котором можно печатать, как в терминале. Выйти: Ctrl-A, потом Ctrl-X.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "No adapters. Plug a USB-serial adapter into a farm computer (in a virtual machine: Devices → USB).",
+      "key": "Адаптеров нет. Вставьте USB-serial адаптер в компьютер фермы (в виртуальной машине: Устройства → USB).",
+      "ru": "Адаптеров нет. Вставьте USB-serial адаптер в компьютер фермы (в виртуальной машине: Устройства → USB).",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Open the console",
+      "key": "Открыть консоль",
+      "ru": "Открыть консоль",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "log: {w}, running",
       "key": "лог: {w} — идёт",
       "ru": "лог: {w} — идёт",
@@ -11083,6 +11111,27 @@
       "where": "remote_api.rs"
     },
     {
+      "en": "🔌 No USB-serial adapters. Plug one in (in a virtual machine: Devices → USB) and try again: {1}/serial",
+      "key": "🔌 No USB-serial adapters. Plug one in (in a virtual machine: Devices → USB) and try again: {1}/serial",
+      "ru": "🔌 USB-serial адаптеров нет. Вставьте адаптер (в виртуальной машине: Устройства → USB) и повторите: {1}/serial",
+      "text": "",
+      "where": "serial.rs"
+    },
+    {
+      "en": "🔌 Consoles through USB-serial:",
+      "key": "🔌 Consoles through USB-serial:",
+      "ru": "🔌 Консоли через USB-serial:",
+      "text": "",
+      "where": "serial.rs"
+    },
+    {
+      "en": "Speed: 9600 (older devices, Cisco), 115200 (routers, Linux, ESP32). Leave the console: Ctrl-A, then Ctrl-X.",
+      "key": "Speed: 9600 (older devices, Cisco), 115200 (routers, Linux, ESP32). Leave the console: Ctrl-A, then Ctrl-X.",
+      "ru": "Скорость: 9600 (старые устройства, Cisco), 115200 (роутеры, Linux, ESP32). Выйти из консоли: Ctrl-A, потом Ctrl-X.",
+      "text": "",
+      "where": "serial.rs"
+    },
+    {
       "en": "unknown system {1}: {2}",
       "key": "unknown system {1}: {2}",
       "ru": "",
@@ -11576,6 +11625,13 @@
       "en": "Flash drives: /usb lists them; /usb mount sdb1 mounts one (for backups and files); /usb eject sdb1 lets it go.",
       "key": "Flash drives: /usb lists them; /usb mount sdb1 mounts one (for backups and files); /usb eject sdb1 lets it go.",
       "ru": "Флешки: /usb — список; /usb mount sdb1 — подключить (для копий и файлов); /usb eject sdb1 — отключить.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "A device's console (router, switch, server, ESP32) through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens a console window.",
+      "key": "A device's console (router, switch, server, ESP32) through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens a console window.",
+      "ru": "Консоль устройства (роутер, свитч, сервер, ESP32) через USB-serial: /serial — адаптеры; /serial ttyUSB0 115200 — окно консоли.",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -13211,6 +13267,13 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "A console through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens one. On another computer: @pc1 /serial.",
+      "key": "A console through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens one. On another computer: @pc1 /serial.",
+      "ru": "Консоль через USB-serial: /serial — адаптеры; /serial ttyUSB0 115200 — открыть. На другом компьютере: @pc1 /serial.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "Flash drives and USB disks: /usb lists them; /usb mount sdb1 mounts one; /usb eject sdb1 lets it go. On another computer: @pc1 /usb.",
       "key": "Flash drives and USB disks: /usb lists them; /usb mount sdb1 mounts one; /usb eject sdb1 lets it go. On another computer: @pc1 /usb.",
       "ru": "Флешки и USB-диски: /usb — список; /usb mount sdb1 — подключить; /usb eject sdb1 — отключить. На другом компьютере: @pc1 /usb.",
@@ -13788,6 +13851,13 @@
       "en": "Flash drives and USB disks: mount, let go",
       "key": "Flash drives and USB disks: mount, let go",
       "ru": "Флешки и USB-диски: подключить, отключить",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "A device's console through USB-serial: /serial ttyUSB0 115200",
+      "key": "A device's console through USB-serial: /serial ttyUSB0 115200",
+      "ru": "Консоль устройства через USB-serial: /serial ttyUSB0 115200",
       "text": "",
       "where": "tgcmd.rs"
     },

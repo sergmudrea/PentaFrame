@@ -38,6 +38,7 @@ mod pxe;
 mod remote;
 mod remote_api;
 mod rules;
+mod serial;
 mod sessions;
 mod settings;
 mod shares;
@@ -1662,6 +1663,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/console/text", post(console::run_text))
         .route("/api/v1/console", post(console::run).get(console::words))
         .route("/api/v1/console/live", get(live::api))
+        .route("/api/v1/serial", get(serial::api))
         .route("/api/v1/sessions", get(sessions::api_list).post(sessions::api_start))
         .route("/api/v1/sessions/{node}/{id}", get(sessions::api_read).delete(sessions::api_stop))
         .route("/api/v1/sessions/{node}/{id}/input", post(sessions::api_input))

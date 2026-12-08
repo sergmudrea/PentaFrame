@@ -1530,6 +1530,21 @@
   "where": "remote_api.rs"
  },
  {
+  "en": "🔌 No USB-serial adapters. Plug one in (in a virtual machine: Devices → USB) and try again: {1}/serial",
+  "ru": "🔌 USB-serial адаптеров нет. Вставьте адаптер (в виртуальной машине: Устройства → USB) и повторите: {1}/serial",
+  "where": "serial.rs"
+ },
+ {
+  "en": "🔌 Consoles through USB-serial:",
+  "ru": "🔌 Консоли через USB-serial:",
+  "where": "serial.rs"
+ },
+ {
+  "en": "Speed: 9600 (older devices, Cisco), 115200 (routers, Linux, ESP32). Leave the console: Ctrl-A, then Ctrl-X.",
+  "ru": "Скорость: 9600 (старые устройства, Cisco), 115200 (роутеры, Linux, ESP32). Выйти из консоли: Ctrl-A, потом Ctrl-X.",
+  "where": "serial.rs"
+ },
+ {
   "en": "unknown system {1}: {2}",
   "ru": "",
   "where": "sessions.rs"
@@ -1882,6 +1897,11 @@
  {
   "en": "Flash drives: /usb lists them; /usb mount sdb1 mounts one (for backups and files); /usb eject sdb1 lets it go.",
   "ru": "Флешки: /usb — список; /usb mount sdb1 — подключить (для копий и файлов); /usb eject sdb1 — отключить.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "A device's console (router, switch, server, ESP32) through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens a console window.",
+  "ru": "Консоль устройства (роутер, свитч, сервер, ESP32) через USB-serial: /serial — адаптеры; /serial ttyUSB0 115200 — окно консоли.",
   "where": "tgcmd.rs"
  },
  {
@@ -3050,6 +3070,11 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "A console through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens one. On another computer: @pc1 /serial.",
+  "ru": "Консоль через USB-serial: /serial — адаптеры; /serial ttyUSB0 115200 — открыть. На другом компьютере: @pc1 /serial.",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "Flash drives and USB disks: /usb lists them; /usb mount sdb1 mounts one; /usb eject sdb1 lets it go. On another computer: @pc1 /usb.",
   "ru": "Флешки и USB-диски: /usb — список; /usb mount sdb1 — подключить; /usb eject sdb1 — отключить. На другом компьютере: @pc1 /usb.",
   "where": "tgcmd.rs"
@@ -3462,6 +3487,11 @@
  {
   "en": "Flash drives and USB disks: mount, let go",
   "ru": "Флешки и USB-диски: подключить, отключить",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "A device's console through USB-serial: /serial ttyUSB0 115200",
+  "ru": "Консоль устройства через USB-serial: /serial ttyUSB0 115200",
   "where": "tgcmd.rs"
  },
  {
