@@ -83,6 +83,7 @@ conf "$CK2" 10.99.0.3/32 10.99.0.0/24 | body test-farm > "$W/farm.json"
 curl -s -X PUT -H "$A" -H "$J" --data @"$W/farm.json" $R/api/v1/vpn/farm > "$W/out"; grep -q 'up: wireguard' "$W/out" || fail "farm point up: $(cat $W/out)"
 ping -c1 -W3 10.99.0.1 >/dev/null || fail "the main computer reaches the provider's network through the farm point"
 curl -sf -H "$A" $R/api/v1/vpn | grep -q '"name":"test-farm"' || fail "the farm point is recorded"
+curl -sf -H "$A" $R/api/v1/vpn | grep -q 'PrivateKey' && fail "the saved config (it moves with the main computer) is never shown"
 curl -sf -X DELETE -H "$A" $R/api/v1/vpn/farm >/dev/null
 ip link show pfvpn >/dev/null 2>&1 && fail "farm point off removes the tunnel"
 pass "farm point: up, used, off"

@@ -341,6 +341,10 @@ impl Db {
         Ok(d.and_then(|d| serde_json::from_str(&d).ok()))
     }
 
+    pub fn brain_delete(&self, id: &str) -> Result<bool> {
+        Ok(self.conn.execute("DELETE FROM brain_tasks WHERE id = ?1", params![id])? > 0)
+    }
+
     pub fn brain_list(&self, limit: u32) -> Result<Vec<crate::brain::Task>> {
         let mut st = self.conn.prepare("SELECT data FROM brain_tasks ORDER BY created_at DESC LIMIT ?1")?;
         let rows = st.query_map(params![limit], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;

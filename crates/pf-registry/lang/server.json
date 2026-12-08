@@ -130,6 +130,16 @@
   "where": "chat.rs"
  },
  {
+  "en": "no such chat",
+  "ru": "",
+  "where": "chats.rs"
+ },
+ {
+  "en": "the AI is still working on it: stop it first",
+  "ru": "",
+  "where": "chats.rs"
+ },
+ {
   "en": "Cancelled.",
   "ru": "Отменено.",
   "where": "console.rs"
@@ -326,11 +336,6 @@
  },
  {
   "en": "wrong PIN",
-  "ru": "",
-  "where": "family.rs"
- },
- {
-  "en": "no such chat",
   "ru": "",
   "where": "family.rs"
  },
@@ -1215,11 +1220,6 @@
   "where": "sso.rs"
  },
  {
-  "en": "sign-in with company accounts is off",
-  "ru": "",
-  "where": "sso.rs"
- },
- {
   "en": "unknown farm address",
   "ru": "",
   "where": "sso.rs"
@@ -1230,7 +1230,37 @@
   "where": "sso.rs"
  },
  {
+  "en": "bad authorization address",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "this way of signing in is off",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
   "en": "too many sign-ins at once, try in a minute",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "the ID token is not a signed JWT",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "the ID token is signed with {1}: only RS256 and ES256 are accepted",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "no key of the provider matches the ID token (kid)",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "the ID token's signature does not match the provider's keys",
   "ru": "",
   "where": "sso.rs"
  },
@@ -1260,6 +1290,26 @@
   "where": "sso.rs"
  },
  {
+  "en": "sign-in with company accounts is off",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "the provider refused the code ({1}): {2}",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "the provider did not answer: {1}",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "the provider refused the code ({1})",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
   "en": "sign in with the company account again",
   "ru": "",
   "where": "sso.rs"
@@ -1276,6 +1326,21 @@
  },
  {
   "en": "the provider calls itself by another address: use its issuer exactly",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "providers: github, yandex or vk",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "provider addresses must be https://",
+  "ru": "",
+  "where": "sso.rs"
+ },
+ {
+  "en": "GitHub and Yandex need the client secret too",
   "ru": "",
   "where": "sso.rs"
  },

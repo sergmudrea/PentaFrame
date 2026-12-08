@@ -41,6 +41,18 @@ pub struct VpnSettings {
     pub farm: Option<VpnUse>,
     #[serde(default)]
     pub pentest: Option<VpnUse>,
+    /// The configs themselves, so that the point moves with the main computer (never shown).
+    #[serde(default)]
+    pub secrets: std::collections::BTreeMap<String, VpnSecret>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct VpnSecret {
+    pub config: String,
+    #[serde(default)]
+    pub user: String,
+    #[serde(default)]
+    pub password: String,
 }
 
 /// What a config is: WireGuard, AmneziaWG (WireGuard plus junk/obfuscation keys), OpenVPN,

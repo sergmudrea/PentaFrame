@@ -1444,6 +1444,146 @@
       "where": "panel"
     },
     {
+      "en": "Chats",
+      "key": "Чаты",
+      "ru": "Чаты",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Your conversations with the farm's AI, separate for each user. A new chat keeps the old ones: go back to any of them.",
+      "key": "Ваши разговоры с ИИ фермы: у каждого пользователя свои. Новый чат не стирает старые — к любому можно вернуться.",
+      "ru": "Ваши разговоры с ИИ фермы: у каждого пользователя свои. Новый чат не стирает старые — к любому можно вернуться.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "search the chats",
+      "key": "поиск по чатам",
+      "ru": "поиск по чатам",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "New",
+      "key": "Новый",
+      "ru": "Новый",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Export",
+      "key": "Экспорт",
+      "ru": "Экспорт",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Ask or give a task… Enter: send, /new: a new chat, /clear: clear the screen",
+      "key": "Спросите или поручите… Enter — отправить, /new — новый чат, /clear — очистить экран",
+      "ru": "Спросите или поручите… Enter — отправить, /new — новый чат, /clear — очистить экран",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "click to rename",
+      "key": "нажмите, чтобы переименовать",
+      "ru": "нажмите, чтобы переименовать",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "No chats yet: write on the right.",
+      "key": "Чатов пока нет — напишите справа.",
+      "ru": "Чатов пока нет — напишите справа.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "New chat",
+      "key": "Новый чат",
+      "ru": "Новый чат",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Ask something: \"which computers are online?\", \"install Nextcloud\", \"why does cctv not work?\".",
+      "key": "Спросите что-нибудь: «какие компьютеры сейчас в сети?», «поставь Nextcloud», «проверь, почему не работает cctv».",
+      "ru": "Спросите что-нибудь: «какие компьютеры сейчас в сети?», «поставь Nextcloud», «проверь, почему не работает cctv».",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Waits for your decision: {r}. Answer yes or no.",
+      "key": "Ждёт вашего решения: {r}. Ответьте «да» или «нет».",
+      "ru": "Ждёт вашего решения: {r}. Ответьте «да» или «нет».",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Chat name",
+      "key": "Название чата",
+      "ru": "Название чата",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Did not work",
+      "key": "Не получилось",
+      "ru": "Не получилось",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "GitHub, Yandex ID, VK ID",
+      "key": "GitHub, Яндекс ID, VK ID",
+      "ru": "GitHub, Яндекс ID, VK ID",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": ": the client ID and secret from their app settings (VK ID: client ID only). Empty: off.",
+      "key": " — client ID и secret из настроек их приложений (VK ID — только client ID). Пусто — выключено.",
+      "ru": " — client ID и secret из настроек их приложений (VK ID — только client ID). Пусто — выключено.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "GitHub: Client ID",
+      "key": "GitHub: Client ID",
+      "ru": "GitHub: Client ID",
+      "text": "",
+      "where": "panel-message"
+    },
+    {
+      "en": "Yandex: ClientID",
+      "key": "Яндекс: ClientID",
+      "ru": "Яндекс: ClientID",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Yandex: Client secret",
+      "key": "Яндекс: Client secret",
+      "ru": "Яндекс: Client secret",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "VK ID: app ID",
+      "key": "VK ID: ID приложения",
+      "ru": "VK ID: ID приложения",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Keycloak, Authentik, Okta: your own address",
+      "key": "Keycloak, Authentik, Okta — свой адрес",
+      "ru": "Keycloak, Authentik, Okta — свой адрес",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Owner: the admin token from",
       "key": "Владелец — токен администратора из",
       "ru": "Владелец — токен администратора из",
@@ -7849,6 +7989,20 @@
       "where": "chat.rs"
     },
     {
+      "en": "no such chat",
+      "key": "no such chat",
+      "ru": "",
+      "text": "",
+      "where": "chats.rs"
+    },
+    {
+      "en": "the AI is still working on it: stop it first",
+      "key": "the AI is still working on it: stop it first",
+      "ru": "",
+      "text": "",
+      "where": "chats.rs"
+    },
+    {
       "en": "Cancelled.",
       "key": "Cancelled.",
       "ru": "Отменено.",
@@ -8124,13 +8278,6 @@
     {
       "en": "wrong PIN",
       "key": "wrong PIN",
-      "ru": "",
-      "text": "",
-      "where": "family.rs"
-    },
-    {
-      "en": "no such chat",
-      "key": "no such chat",
       "ru": "",
       "text": "",
       "where": "family.rs"
@@ -9368,13 +9515,6 @@
       "where": "sso.rs"
     },
     {
-      "en": "sign-in with company accounts is off",
-      "key": "sign-in with company accounts is off",
-      "ru": "",
-      "text": "",
-      "where": "sso.rs"
-    },
-    {
       "en": "unknown farm address",
       "key": "unknown farm address",
       "ru": "",
@@ -9389,8 +9529,50 @@
       "where": "sso.rs"
     },
     {
+      "en": "bad authorization address",
+      "key": "bad authorization address",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "this way of signing in is off",
+      "key": "this way of signing in is off",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
       "en": "too many sign-ins at once, try in a minute",
       "key": "too many sign-ins at once, try in a minute",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "the ID token is not a signed JWT",
+      "key": "the ID token is not a signed JWT",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "the ID token is signed with {1}: only RS256 and ES256 are accepted",
+      "key": "the ID token is signed with {1}: only RS256 and ES256 are accepted",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "no key of the provider matches the ID token (kid)",
+      "key": "no key of the provider matches the ID token (kid)",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "the ID token's signature does not match the provider's keys",
+      "key": "the ID token's signature does not match the provider's keys",
       "ru": "",
       "text": "",
       "where": "sso.rs"
@@ -9431,6 +9613,34 @@
       "where": "sso.rs"
     },
     {
+      "en": "sign-in with company accounts is off",
+      "key": "sign-in with company accounts is off",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "the provider refused the code ({1}): {2}",
+      "key": "the provider refused the code ({1}): {2}",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "the provider did not answer: {1}",
+      "key": "the provider did not answer: {1}",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "the provider refused the code ({1})",
+      "key": "the provider refused the code ({1})",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
       "en": "sign in with the company account again",
       "key": "sign in with the company account again",
       "ru": "",
@@ -9454,6 +9664,27 @@
     {
       "en": "the provider calls itself by another address: use its issuer exactly",
       "key": "the provider calls itself by another address: use its issuer exactly",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "providers: github, yandex or vk",
+      "key": "providers: github, yandex or vk",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "provider addresses must be https://",
+      "key": "provider addresses must be https://",
+      "ru": "",
+      "text": "",
+      "where": "sso.rs"
+    },
+    {
+      "en": "GitHub and Yandex need the client secret too",
+      "key": "GitHub and Yandex need the client secret too",
       "ru": "",
       "text": "",
       "where": "sso.rs"

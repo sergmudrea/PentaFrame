@@ -595,6 +595,12 @@ The token (`pfi_…`) is shown once, with a link that opens the registration wit
 - **Telegram**: send the bot `/start pfi_…`. The chat gets the token's rights, the same rules as an account in the panel: a viewer only `/status`, `/apps`, `/nodes`, `/jobs`, `/version`; an operator no access commands, and with some computers only `@name …`. Risky actions still ask for the owner's 2FA code if Telegram 2FA is on.
 - 20 wrong tokens in 10 minutes: everyone waits 10 minutes.
 
-**Company sign-in (SSO)** — Access → "Who runs the farm" → "Sign-in with company accounts". Any OpenID Connect provider: Google Workspace (`https://accounts.google.com`), Microsoft Entra (`https://login.microsoftonline.com/<tenant>/v2.0`), Keycloak (`https://<host>/realms/<realm>`), Authentik, Okta. At the provider create a web application with the redirect address the panel shows (`https://<farm>:7700/api/v1/sso/callback`), then paste the issuer, client ID and secret. The login page gets a "Sign in with …" button.
+**Company sign-in (SSO)** — besides any OpenID Connect provider, **GitHub**, **Yandex ID** and **VK ID** (plain OAuth 2 with PKCE; the farm takes the verified primary e-mail from their API). Each gets its own button. The ID token of OpenID Connect providers is checked against the provider's published keys (JWKS, RS256/ES256). Access → "Who runs the farm" → "Sign-in with company accounts". Any OpenID Connect provider: Google Workspace (`https://accounts.google.com`), Microsoft Entra (`https://login.microsoftonline.com/<tenant>/v2.0`), Keycloak (`https://<host>/realms/<realm>`), Authentik, Okta. At the provider create a web application with the redirect address the panel shows (`https://<farm>:7700/api/v1/sso/callback`), then paste the issuer, client ID and secret. The login page gets a "Sign in with …" button.
 
 Only people with an account get in: the first time with an invitation (section 25). The password and 2FA are the provider's; the farm checks the issuer, the audience, the expiry and a one-time nonce, uses PKCE and a one-time state, and keeps the client secret to itself.
+
+## 26. Chats
+
+The **Chats** menu: your own conversations with the farm's AI (each account sees only its own; the owner also sees those from Telegram and chat apps). A new chat keeps the old ones; any can be continued, renamed (click the title), searched, exported as Markdown or deleted. `/new` starts a new chat, `/clear` clears the screen (the conversation stays).
+
+The outside VPN's config is kept with the farm's settings (never shown back), so when another control computer becomes the main one, it brings the VPN points up by itself, and the old one takes its own down.

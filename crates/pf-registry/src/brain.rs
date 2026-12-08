@@ -371,9 +371,12 @@ pub struct Task {
     /// "ru" or "en": the language summaries and verdicts are written in.
     #[serde(default = "default_lang")]
     pub lang: String,
-    /// Where the task came from: "panel", "api:<key name>", "telegram:<chat id>", "farm".
+    /// Where the task came from: "panel" (the owner), "panel:<account>", "api:<key name>", "telegram:<chat id>", "farm".
     #[serde(default)]
     pub origin: String,
+    /// A name the owner gave the conversation (Chats); empty: the goal.
+    #[serde(default)]
+    pub title: String,
     /// Conversation key of a chat client (OpenAI-compatible API).
     #[serde(default)]
     pub conv: String,

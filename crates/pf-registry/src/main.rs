@@ -9,6 +9,7 @@ mod audit;
 mod auth;
 mod brain;
 mod chat;
+mod chats;
 mod config;
 mod console;
 mod db;
@@ -261,24 +262,17 @@ struct AuthInfo {
     pairing_code: bool,
     /// A personal computer without a farm: the panel shows only the brain and remote access.
     standalone: bool,
-    /// "Sign in with …" (company accounts): the button's text; empty: off.
+    /// "Sign in with …" (company accounts): the first button's text; empty: off.
     sso: String,
+    /// Every way to sign in besides the token: [{id, label}].
+    providers: Vec<serde_json::Value>,
 }
 
 async fn auth_info(State(st): State<Shared>) -> Json<AuthInfo> {
-    let sso = {
-        let s = st.settings.read().unwrap();
-        if s.sso.on() {
-            if s.sso.label.is_empty() {
-                "SSO".to_string()
-            } else {
-                s.sso.label.clone()
-            }
-        } else {
-            String::new()
-        }
-    };
-    Json(AuthInfo { totp: st.totp_secret().is_some(), pairing_code: st.cfg.admin.require_pairing_code, standalone: st.cfg.standalone, sso })
+    let buttons = st.settings.read().unwrap().sso.buttons();
+    let sso = buttons.first().map(|b| b.1.clone()).unwrap_or_default();
+    let providers = buttons.into_iter().map(|(id, label)| serde_json::json!({ "id": id, "label": label })).collect();
+    Json(AuthInfo { totp: st.totp_secret().is_some(), pairing_code: st.cfg.admin.require_pairing_code, standalone: st.cfg.standalone, sso, providers })
 }
 
 async fn login(State(st): State<Shared>, Json(req): Json<LoginRequest>) -> ApiResult<LoginReply> {
@@ -1882,7 +1876,7 @@ struct NewTaskReq {
 async fn new_brain_task(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<NewTaskReq>) -> ApiResult<serde_json::Value> {
     // The panel (admin), or an agent with a chat key: works with 2FA on.
     let who = chat::caller(&st, &headers)?;
-    let origin = if who == "admin" { "panel".to_string() } else { format!("api:{who}") };
+    let origin = if who == "admin" { chats::origin_of(&st, &headers) } else { format!("api:{who}") };
     let id = brain_start(&st, &r.goal, &r.lang, &origin, "", false)?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
@@ -1930,6 +1924,7 @@ fn brain_start(st: &Shared, goal: &str, lang: &str, origin: &str, conv: &str, lo
         nudges: 0,
         lang,
         origin: origin.into(),
+        title: String::new(),
         conv: conv.into(),
     };
     brain_step(&mut t, "user", goal, "", None, "", false);
@@ -1947,6 +1942,7 @@ struct MessageReq {
 /// The owner writes again in a conversation: a follow-up, or yes/no to a pending approval.
 async fn brain_message(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap, Json(r): Json<MessageReq>) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
+    chats::check_message(&st, &headers, &id)?;
     brain_say(&st, &id, &r.text)?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -3497,7 +3493,8 @@ fn safe_env(v: &str) -> bool {
 
 async fn get_vpn(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
     require_admin(&st, &headers)?;
-    let s = st.settings.read().unwrap().clone();
+    let mut s = st.settings.read().unwrap().clone();
+    s.vpn.secrets.clear();
     Ok(Json(serde_json::json!({
         "vpn": s.vpn,
         "ssh_2fa": s.ssh_2fa,
@@ -3610,6 +3607,7 @@ async fn vpn_up(st: &AppState, scope: &str, r: VpnReq) -> Result<String, AppErro
         };
         (kind, conf, name, env)
     };
+    let conf_text = if kind == "client" { String::new() } else { stdin.clone() };
     env.push_str(&format!("KIND={kind} KILL={} ", if r.kill_switch { 1 } else { 0 }));
     let script = if scope == "farm" { vpn::FARM_UP } else { vpn::PENTEST_UP };
     let (code, out) = brain_exec(st, None, &format!("export {env}\n{script}"), Some(&stdin)).await;
@@ -3618,6 +3616,9 @@ async fn vpn_up(st: &AppState, scope: &str, r: VpnReq) -> Result<String, AppErro
     }
     let mut s = st.settings.read().unwrap().clone();
     let used = vpn::VpnUse { kind: kind.into(), name, node, kill_switch: r.kill_switch && scope == "farm", since: now() };
+    if kind != "client" {
+        s.vpn.secrets.insert(scope.to_string(), vpn::VpnSecret { config: conf_text.clone(), user: r.user.clone(), password: r.password.clone() });
+    }
     if scope == "farm" {
         s.vpn.farm = Some(used);
     } else {
@@ -3646,6 +3647,7 @@ async fn vless_up(st: &AppState, scope: &str, text: &str, kind: &str, r: &VpnReq
     };
     let mut s = st.settings.read().unwrap().clone();
     let used = vpn::VpnUse { kind: kind.into(), name, node, kill_switch: kill, since: now() };
+    s.vpn.secrets.insert(scope.to_string(), vpn::VpnSecret { config: text.trim().to_string(), ..Default::default() });
     if scope == "farm" {
         s.vpn.farm = Some(used);
     } else {
@@ -4061,10 +4063,12 @@ async fn vpn_down(st: &AppState, scope: &str) -> Result<String, AppError> {
             let client =
                 s.vpn.farm.as_ref().filter(|v| v.kind == "client").and_then(|v| vpn::CLIENTS.iter().find(|c| c.0 == v.name)).map(|c| c.2).unwrap_or("");
             s.vpn.farm = None;
+            s.vpn.secrets.remove("farm");
             (vpn::FARM_DOWN, client)
         }
         "pentest" => {
             s.vpn.pentest = None;
+            s.vpn.secrets.remove("pentest");
             (vpn::PENTEST_DOWN, "")
         }
         _ => return Err(err(StatusCode::NOT_FOUND, "the VPN points are farm and pentest")),
@@ -4162,10 +4166,28 @@ async fn vpn_loop(st: Shared) {
     loop {
         tick.tick().await;
         round += 1;
-        if !st.election.is_leader() || st.cfg.standalone || st.kube.dry_run() {
+        if st.cfg.standalone || st.kube.dry_run() {
             continue;
         }
         let s = st.settings.read().unwrap().clone();
+        if !st.election.is_leader() {
+            // Another computer leads now and runs the points: ours go down if they are still up.
+            let me = std::fs::read_to_string("/etc/hostname").unwrap_or_default().trim().to_string();
+            for (scope, used, alive, down) in
+                [("farm", &s.vpn.farm, vpn::FARM_ALIVE, vpn::FARM_DOWN), ("pentest", &s.vpn.pentest, vpn::PENTEST_ALIVE, vpn::PENTEST_DOWN)]
+            {
+                let Some(u) = used else { continue };
+                if u.kind == "client" || u.node.is_empty() || u.node == me {
+                    continue;
+                }
+                let (_, a) = brain_exec(&st, None, &format!("export CLIENT_IF=''\n{alive}"), None).await;
+                if a.trim() == "up" {
+                    let _ = brain_exec(&st, None, &format!("export CLIENT_DOWN=''\n{down}"), None).await;
+                    tracing::info!(scope, "outside VPN: {} runs it now, stopped here", u.node);
+                }
+            }
+            continue;
+        }
         if let Some(f) = &s.vpn.farm {
             let client_if = if f.kind == "client" { "nordlynx|wg-mullvad|proton|tun" } else { "" };
             let (_, alive) = brain_exec(&st, None, &format!("export CLIENT_IF='{client_if}'\n{}", vpn::FARM_ALIVE), None).await;
@@ -4176,13 +4198,17 @@ async fn vpn_loop(st: Shared) {
                     "amneziawg" => "/etc/amnezia/amneziawg/pfvpn.conf",
                     _ => "/etc/wireguard/pfvpn.conf",
                 };
+                // The saved config (it moves with the main computer), else the local file.
+                let sec = s.vpn.secrets.get("farm").cloned().unwrap_or_default();
                 let r = if f.kind == "client" {
                     VpnReq { client: f.name.clone(), ..Default::default() }
                 } else {
                     VpnReq {
-                        config: std::fs::read_to_string(saved).unwrap_or_default(),
+                        config: if sec.config.is_empty() { std::fs::read_to_string(saved).unwrap_or_default() } else { sec.config },
                         name: f.name.clone(),
                         kill_switch: f.kill_switch,
+                        user: sec.user,
+                        password: sec.password,
                         ..Default::default()
                     }
                 };
@@ -4196,7 +4222,13 @@ async fn vpn_loop(st: Shared) {
             let (_, alive) = brain_exec(&st, None, vpn::PENTEST_ALIVE, None).await;
             if alive.trim() != "up" {
                 let saved = if p.kind == "vless" || p.kind == "singbox" { "/etc/pf/vpn/pfpt.vless" } else { "/etc/pf/vpn/pfpt.conf" };
-                let conf = std::fs::read_to_string(saved).unwrap_or_default();
+                let conf = s
+                    .vpn
+                    .secrets
+                    .get("pentest")
+                    .map(|x| x.config.clone())
+                    .filter(|c| !c.is_empty())
+                    .unwrap_or_else(|| std::fs::read_to_string(saved).unwrap_or_default());
                 if let Err(AppError(_, e)) = vpn_up(&st, "pentest", VpnReq { config: conf, name: p.name.clone(), ..Default::default() }).await {
                     tracing::warn!("pentest VPN is down and did not come back (Kali/Parrot stay cut off): {e}");
                 }
@@ -4954,6 +4986,9 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/accounts", get(accounts::list).post(accounts::save))
         .route("/api/v1/accounts/{name}", axum::routing::delete(accounts::remove))
         .route("/api/v1/whoami", get(accounts::whoami))
+        .route("/api/v1/chats", get(chats::list))
+        .route("/api/v1/chats/{id}", get(chats::get).put(chats::rename).delete(chats::delete))
+        .route("/api/v1/chats/{id}/export", get(chats::export))
         .route("/api/v1/sso-config", get(sso::get_config).post(sso::set_config))
         .route("/api/v1/sso/start", get(sso::start))
         .route("/api/v1/sso/callback", get(sso::callback))

@@ -337,6 +337,24 @@ curl -s -H "$A" "$R/api/v1/history?limit=80" > "$W/h"; grep -q 'panel:olga' "$W/
 [ "$(code -X DELETE $R/api/v1/accounts/vera)" = 200 ] && [ "$(m -H "$VA" $R/api/v1/nodes)" = 401 ] || fail "a removed account is out at once"
 pass "accounts: own password and 2FA, roles enforced in one place, some computers only, the log says who"
 
+echo "== chats: each person's own conversations"
+[ "$(code -X POST -d '{"name":"chato","role":"operator"}' $R/api/v1/accounts)" = 200 ] || fail "add chato"
+CP=$(jget 'd["secret"]["password"]'); CS=$(jget 'd["secret"]["totp"]')
+[ "$(m -X POST -d "{\"user\":\"chato\",\"token\":\"$CP\",\"code\":\"$(otp $CS)\"}" $R/api/v1/login)" = 200 ] || fail "chato signs in"
+CA="Authorization: Bearer $(jget 'd["session"]')"
+[ "$(m -H "$CA" -X POST -d '{"goal":"CHAT: chato asks about ferns","lang":"en"}' $R/api/v1/brain/tasks)" = 200 ] || fail "chato starts a chat: $(cat $W/out)"
+CT=$(jget 'd["id"]')
+for i in $(seq 1 40); do m -H "$CA" $R/api/v1/chats/$CT >/dev/null; grep -q '"status":"done"' "$W/out" && break; sleep 0.5; done
+grep -q 'Answer: 4' "$W/out" && grep -q '"role":"user","text":"CHAT: chato asks about ferns"' "$W/out" || fail "the transcript: $(head -c 800 $W/out)"
+[ "$(m -H "$CA" $R/api/v1/chats)" = 200 ] && grep -q "$CT" "$W/out" && [ "$(grep -o '"id"' "$W/out" | wc -l)" = 1 ] || fail "chato sees only own chats: $(head -c 600 $W/out)"
+code $R/api/v1/chats >/dev/null; ! grep -q "$CT" "$W/out" && grep -q '"chats":\[{' "$W/out" || fail "the owner's list has the owner's chats, not chato's"
+OWN=$(jget 'd["chats"][0]["id"]')
+[ "$(m -H "$CA" $R/api/v1/chats/$OWN)" = 404 ] && [ "$(m -H "$CA" -X POST -d '{"text":"hi"}' $R/api/v1/brain/tasks/$OWN/message)" = 404 ] || fail "chato cannot read or write the owner's chats"
+[ "$(m -H "$CA" -X PUT -d '{"title":"Ferns"}' $R/api/v1/chats/$CT)" = 204 ] && [ "$(m -H "$CA" "$R/api/v1/chats?q=ferns")" = 200 ] && grep -q '"title":"Ferns"' "$W/out" || fail "rename and search"
+curl -s -H "$CA" $R/api/v1/chats/$CT/export | grep -q '^# Ferns' || fail "export as Markdown"
+[ "$(m -H "$CA" -X DELETE $R/api/v1/chats/$CT)" = 204 ] && [ "$(m -H "$CA" $R/api/v1/chats/$CT)" = 404 ] || fail "delete"
+pass "chats: own list, transcript, rename, search, export, delete; others' chats closed"
+
 echo "== invitations: the only way in; registration with e-mail and password, company accounts, Telegram"
 inv() { code -X POST -d "$1" $R/api/v1/invites >/dev/null; jget 'd["token"]'; }
 [ "$(code -X POST -d '{"role":"operator"}' $R/api/v1/invites)" = 400 ] || fail "a token works somewhere: the panel or Telegram"
@@ -359,7 +377,8 @@ sleep 31  # a new 30-second step: a 2FA code works once
 [ "$(m -H "$IA" -X POST -d '{"role":"viewer","panel":true}' $R/api/v1/invites)" = 403 ] || fail "an operator cannot make tokens"
 
 echo "== company sign-in (OpenID Connect, fake provider) — only with an invitation"
-python3 lab/e2e/fake-oidc.py 7813 & sleep 0.5
+python3 -c "import cryptography" 2>/dev/null || pip install -q cryptography 2>/dev/null || pip install -q --break-system-packages cryptography
+python3 lab/e2e/fake-oidc.py 7813 & sleep 1
 [ "$(code -X POST -d '{"issuer":"http://127.0.0.1:7813","client_id":"farm","client_secret":"s3cret","label":"Corp"}' $R/api/v1/sso-config)" = 200 ] || fail "SSO saved: $(cat $W/out)"
 ! grep -q s3cret "$W/out" && grep -q '"has_secret":true' "$W/out" || fail "the client secret is not shown back"
 [ "$(code -X POST -d '{"issuer":"http://127.0.0.1:9","client_id":"farm"}' $R/api/v1/sso-config)" = 502 ] || fail "an unreachable provider is refused at once"
@@ -380,9 +399,23 @@ curl -s "$(cat $W/sso-back)" | grep -q 'used already' || fail "a sign-in link wo
 I3=$(inv '{"label":"Boss","role":"admin","panel":true}')
 sso 'boss%40corp.com' "$I3" | grep -q 'pfu_' || fail "with the invitation typed first, straight in"
 sso 'bad-nonce%40corp.com' "$I3" | grep -q 'does not belong' || fail "a wrong nonce is refused"
+I5=$(inv '{"role":"viewer","panel":true}')
+sso 'bad-sig%40corp.com' "$I5" | grep -q 'signature does not match' || fail "a token signed with another key is refused"
 [ "$(m -X POST -d "{\"user\":\"ann@corp.com\",\"token\":\"\",\"code\":\"000000\"}" $R/api/v1/login)" = 401 ] || fail "a company account has no password here"
 [ "$(code -X DELETE $R/api/v1/accounts/ann@corp.com)" = 200 ] && [ "$(m -H "$AN" $R/api/v1/nodes)" = 401 ] || fail "a removed account is out at once"
 sso 'ann%40corp.com' | grep -q 'invitation token' || fail "removed: needs an invitation again"
+G=http://127.0.0.1:7813/gh
+[ "$(code -X POST -d "{\"issuer\":\"http://127.0.0.1:7813\",\"client_id\":\"farm\",\"label\":\"Corp\",\"providers\":[{\"kind\":\"github\",\"client_id\":\"gh-app\",\"client_secret\":\"gh-secret\",\"auth_url\":\"$G/authorize\",\"token_url\":\"$G/token\",\"info_url\":\"$G/emails\"}]}" $R/api/v1/sso-config)" = 200 ] || fail "GitHub added: $(cat $W/out)"
+curl -s $R/api/v1/auth | grep -q '"id":"github","label":"GitHub"' || fail "the login page shows a GitHub button"
+gh() { curl -s -H "$J" -d "{\"email\":\"$1\"}" $G/next >/dev/null
+  loc=$(curl -s -o /dev/null -w '%{redirect_url}' -H "Host: 127.0.0.1:7804" -H "X-Forwarded-Proto: http" "$R/api/v1/sso/start?p=github&invite=${2:-}")
+  curl -s "$(curl -s -o /dev/null -w '%{redirect_url}' "$loc")"; }
+gh dev@corp.com | grep -q 'invitation token' || fail "GitHub without an account asks for an invitation"
+I6=$(inv '{"role":"operator","panel":true}')
+gh dev@corp.com "$I6" | grep -q 'pfu_' || fail "GitHub with an invitation registers"
+gh dev@corp.com | grep -q 'pfu_' || fail "next time GitHub signs in at once"
+I7=$(inv '{"role":"viewer","panel":true}')
+gh unverified@corp.com "$I7" | grep -q 'no verified primary' || fail "an unverified GitHub e-mail is refused"
 
 echo "== Telegram with an invitation"
 I4=$(inv '{"label":"Petr","role":"viewer","telegram":true}')

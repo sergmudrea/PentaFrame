@@ -16,6 +16,9 @@ pub struct Req {
     button: String,
     #[serde(default)]
     lang: String,
+    /// Who asks (set here, not by the caller): "panel" or "panel:<account>".
+    #[serde(skip)]
+    origin: String,
 }
 
 #[derive(serde::Serialize, Default)]
@@ -47,6 +50,8 @@ pub async fn run(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<Req
         audit::log(&st, &via, "in", &to, &shown, None, None);
     }
     let code = r.lang.clone();
+    let mut r = r;
+    r.origin = chats::origin_of(&st, &headers);
     let mut res = run_inner(st.clone(), r).await;
     // Another language (a pack): the farm answered in English; translate the answer.
     if let Ok(Json(o)) = &mut res {
@@ -147,7 +152,7 @@ async fn run_inner(st: Shared, r: Req) -> ApiResult<Out> {
         }));
     }
     // Anything else: a task for the AI.
-    match brain_start(&st, text, if ru { "ru" } else { "en" }, "panel", "", false) {
+    match brain_start(&st, text, if ru { "ru" } else { "en" }, &r.origin, "", false) {
         Ok(id) => Ok(Json(Out {
             text: if ru { "🤖 Принял, работаю…".into() } else { "🤖 On it…".into() }, task: Some(id), ..Default::default()
         })),
