@@ -890,6 +890,41 @@
   "where": "invites.rs"
  },
  {
+  "en": "🗄 No IPMI servers. Add one: /ipmi add name bmc-address user password [@computer] (the message with the password is wiped). Or in the panel: Devices → Servers (IPMI).",
+  "ru": "🗄 Серверов с IPMI нет. Добавить: /ipmi add имя адрес-BMC пользователь пароль [@компьютер] (сообщение с паролем сотру). Или в панели: Устройства → Серверы (IPMI).",
+  "where": "ipmi.rs"
+ },
+ {
+  "en": "🗄 Servers (IPMI):",
+  "ru": "🗄 Серверы (IPMI):",
+  "where": "ipmi.rs"
+ },
+ {
+  "en": "/ipmi name on|off|cycle|reset|soft — power; /ipmi name sensors; /ipmi name sol — the console; /ipmi del name",
+  "ru": "/ipmi имя on|off|cycle|reset|soft — питание; /ipmi имя sensors — датчики; /ipmi имя sol — консоль; /ipmi del имя",
+  "where": "ipmi.rs"
+ },
+ {
+  "en": "unknown action {1}: {2}",
+  "ru": "",
+  "where": "ipmi.rs"
+ },
+ {
+  "en": "ipmitool could not be installed on that computer (no internet?)",
+  "ru": "",
+  "where": "ipmi.rs"
+ },
+ {
+  "en": "name (letters, digits, - _), the controller's address, a user and a password are needed",
+  "ru": "",
+  "where": "ipmi.rs"
+ },
+ {
+  "en": "no such server",
+  "ru": "",
+  "where": "ipmi.rs"
+ },
+ {
   "en": "format {1} is not {2}",
   "ru": "",
   "where": "lang.rs"
@@ -1905,6 +1940,11 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "IPMI servers (iDRAC, iLO, XClarity, Supermicro): /ipmi lists them with their power; /ipmi name on|off|cycle|reset (with a code from Telegram); /ipmi name sensors; /ipmi name sol — the console.",
+  "ru": "Серверы с IPMI (iDRAC, iLO, XClarity, Supermicro): /ipmi — список и питание; /ipmi имя on|off|cycle|reset — питание (из Telegram с кодом); /ipmi имя sensors; /ipmi имя sol — консоль.",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "🔐 Dangerous things (commands for computers, allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.",
   "ru": "🔐 Опасное (команды компьютерам, разрешить шаг, /remove) — в Telegram только с двухфакторным входом: каждый раз спрошу код из приложения.",
   "where": "tgcmd.rs"
@@ -2027,6 +2067,16 @@
  {
   "en": "Example: /shell kali or @pc1 /shell ubuntu. Systems: {1}",
   "ru": "Пример: /shell kali или @pc1 /shell ubuntu. Системы: {1}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "✅ Server {1} added. Check: /ipmi",
+  "ru": "✅ Сервер {1} добавлен. Проверка: /ipmi",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "⚠️ No server {1}: /ipmi",
+  "ru": "⚠️ Нет сервера {1}: /ipmi",
   "where": "tgcmd.rs"
  },
  {
@@ -3070,6 +3120,11 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "⚠️ No such server.",
+  "ru": "⚠️ Нет такого сервера.",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "A console through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens one. On another computer: @pc1 /serial.",
   "ru": "Консоль через USB-serial: /serial — адаптеры; /serial ttyUSB0 115200 — открыть. На другом компьютере: @pc1 /serial.",
   "where": "tgcmd.rs"
@@ -3492,6 +3547,11 @@
  {
   "en": "A device's console through USB-serial: /serial ttyUSB0 115200",
   "ru": "Консоль устройства через USB-serial: /serial ttyUSB0 115200",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "IPMI servers: power, sensors, console",
+  "ru": "Серверы с IPMI: питание, датчики, консоль",
   "where": "tgcmd.rs"
  },
  {

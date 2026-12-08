@@ -30,6 +30,7 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("recorder", "Видеорегистратор: камеры, место, режим", "Camera recorder: cameras, space, mode"),
     ("usb", "Флешки и USB-диски: подключить, отключить", "Flash drives and USB disks: mount, let go"),
     ("serial", "Консоль устройства через USB-serial: /serial ttyUSB0 115200", "A device's console through USB-serial: /serial ttyUSB0 115200"),
+    ("ipmi", "Серверы с IPMI: питание, датчики, консоль", "IPMI servers: power, sensors, console"),
     ("apps", "Приложения: что стоит, что можно поставить", "Apps: installed and available"),
     ("ais", "Подключённые ИИ", "Connected AIs"),
     ("mcps", "Инструменты MCP", "MCP tools"),
@@ -92,6 +93,7 @@ pub fn help(ru: bool) -> String {
              Камеры: /recorder — видеорегистратор (место, режим, камеры).\n\
              Флешки: /usb — список; /usb mount sdb1 — подключить (для копий и файлов); /usb eject sdb1 — отключить.\n\
              Консоль устройства (роутер, свитч, сервер, ESP32) через USB-serial: /serial — адаптеры; /serial ttyUSB0 115200 — окно консоли.\n\
+             Серверы с IPMI (iDRAC, iLO, XClarity, Supermicro): /ipmi — список и питание; /ipmi имя on|off|cycle|reset — питание (из Telegram с кодом); /ipmi имя sensors; /ipmi имя sol — консоль.\n\
              🔐 Опасное (команды компьютерам, разрешить шаг, /remove) — в Telegram только с двухфакторным входом: каждый раз спрошу код из приложения.\n\n\
              🤖 ИИ — проще всего по шагам: /ai без параметров (я спрошу сервис, ключ и модель; сообщение с ключом сотру).\n\
              Или одной строкой:\n\
@@ -127,6 +129,7 @@ pub fn help(ru: bool) -> String {
              Cameras: /recorder — the camera recorder (space, mode, cameras).\n\
              Flash drives: /usb lists them; /usb mount sdb1 mounts one (for backups and files); /usb eject sdb1 lets it go.\n\
              A device's console (router, switch, server, ESP32) through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens a console window.\n\
+             IPMI servers (iDRAC, iLO, XClarity, Supermicro): /ipmi lists them with their power; /ipmi name on|off|cycle|reset (with a code from Telegram); /ipmi name sensors; /ipmi name sol — the console.\n\
              🔐 Dangerous things (commands for computers, allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.\n\n\
              🤖 AI — easiest step by step: /ai alone (I ask for the service, key and model; I delete the key message).\n\
              Or in one line:\n\
@@ -224,6 +227,8 @@ pub enum Danger {
     Share(String, u64),
     /// A USB disk: mount or eject a partition on a computer.
     Usb { node: String, action: String, dev: String },
+    /// A server's power through its management controller: (name, on|off|cycle|reset|soft).
+    Ipmi(String, String),
 }
 
 impl Danger {
@@ -257,6 +262,17 @@ impl Danger {
             (Danger::Peer { farm, button, .. }, false) if button.starts_with("y:") => format!("allow the risky step on the farm {farm}"),
             (Danger::Peer { farm, text, .. }, true) => format!("на ферме {farm}: «{text}»"),
             (Danger::Peer { farm, text, .. }, false) => format!("on the farm {farm}: \"{text}\""),
+            (Danger::Ipmi(n, a), true) => format!(
+                "{} сервер {n} (IPMI)",
+                match a.as_str() {
+                    "on" => "включить",
+                    "off" => "выключить",
+                    "cycle" => "выключить и включить",
+                    "soft" => "мягко выключить",
+                    _ => "перезагрузить",
+                }
+            ),
+            (Danger::Ipmi(n, a), false) => format!("power {a} the server {n} (IPMI)"),
             (Danger::Usb { action, dev, .. }, true) => format!("{} USB-диск {dev}", if action == "mount" { "подключить" } else { "отключить" }),
             (Danger::Usb { action, dev, .. }, false) => format!("{} the USB disk {dev}", if action == "mount" { "mount" } else { "eject" }),
             (Danger::Share(p, m), true) => format!("дать ссылку на скачивание «{p}» на {m} мин"),
@@ -695,6 +711,47 @@ Progress: /jobs · everything together: /result name",
         "options" => Some(options_reply(st, ru)),
         "version" | "v" => plain(version_text(st, ru).await),
         "backup" | "backups" => plain(backup_text(st, &args, ru).await),
+        "ipmi" => {
+            let w: Vec<&str> = args.to_vec();
+            match w.as_slice() {
+                [] | ["list"] => plain(crate::ipmi::list_text(st, ru).await),
+                ["add", name, host, user, password, rest @ ..] => {
+                    let node = rest.first().and_then(|n| n.strip_prefix('@')).map(|n| resolve_node(st, n)).unwrap_or_default();
+                    let h = crate::ipmi::IpmiHost { name: name.to_string(), host: host.to_string(), user: user.to_string(), password: password.to_string(), node };
+                    let text = match crate::ipmi::add(st, h) {
+                        Ok(()) => if ru { format!("✅ Сервер {name} добавлен. Проверка: /ipmi") } else { format!("✅ Server {name} added. Check: /ipmi") },
+                        Err(e) => format!("⚠️ {e}"),
+                    };
+                    // The message carried a password: wiped from the chat.
+                    Some(Reply { text, secret: true, keyboard: None, danger: None, open: None })
+                }
+                ["del" | "delete" | "remove", name] => plain(if crate::ipmi::remove(st, name) {
+                    say("🗑 Убран.", "🗑 Removed.")
+                } else {
+                    say("⚠️ Нет такого сервера.", "⚠️ No such server.")
+                }),
+                [name, action] => {
+                    let Some(h) = crate::ipmi::find(st, name) else {
+                        return plain(if ru { format!("⚠️ Нет сервера {name}: /ipmi") } else { format!("⚠️ No server {name}: /ipmi") });
+                    };
+                    match *action {
+                        "status" | "sensors" => plain(match crate::ipmi::run(st, &h, action).await {
+                            Ok(o) => format!("🗄 {}: {}", h.name, if *action == "status" { o } else { brain::tail(&o, 3000).to_string() }),
+                            Err(e) => format!("⚠️ {}: {e}", h.name),
+                        }),
+                        "on" | "off" | "cycle" | "reset" | "soft" => {
+                            Some(Reply { text: String::new(), secret: false, keyboard: None, danger: Some(Danger::Ipmi(h.name.clone(), action.to_string())), open: None })
+                        }
+                        "sol" | "console" => match crate::ipmi::sol_command(st, &h).await {
+                            Ok(command) => Some(Reply { text: String::new(), secret: false, keyboard: None, danger: Some(Danger::Run { node: h.node.clone(), distro: String::new(), command }), open: None }),
+                            Err(e) => plain(format!("⚠️ {}: {e}", h.name)),
+                        },
+                        _ => plain(say("on | off | cycle | reset | soft | status | sensors | sol", "on | off | cycle | reset | soft | status | sensors | sol")),
+                    }
+                }
+                _ => plain(crate::ipmi::list_text(st, ru).await),
+            }
+        }
         "serial" => {
             let (node, rest) = at_node(&args);
             let node = if node.is_empty() { String::new() } else { resolve_node(st, &node) };
@@ -2032,7 +2089,7 @@ pub fn needs_code(d: &Danger, mode: &str) -> bool {
             Danger::Split(j) => changes_system(&j.shell),
             Danger::Approve(_) | Danger::RemoveApp(_) | Danger::Ssh2faOff | Danger::TunnelOn(_) | Danger::EntryDevice(_) | Danger::Vm(..) => true,
             Danger::Peer { text, button, .. } => peer_needs_code(text, button),
-            Danger::Share(..) | Danger::Usb { .. } => true,
+            Danger::Share(..) | Danger::Usb { .. } | Danger::Ipmi(..) => true,
         },
     }
 }
@@ -2158,6 +2215,19 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
                 (Err(e), _) => format!("⚠️ {e}"),
             }
         }
+        Danger::Ipmi(name, action) => match crate::ipmi::find(st, &name) {
+            None => {
+                if ru {
+                    format!("⚠️ Нет сервера {name}: /ipmi")
+                } else {
+                    format!("⚠️ No server {name}: /ipmi")
+                }
+            }
+            Some(h) => match crate::ipmi::run(st, &h, &action).await {
+                Ok(o) => format!("🗄 {name}: {action} ✅\n{}", brain::tail(&o, 300)),
+                Err(e) => format!("⚠️ {name}: {e}"),
+            },
+        },
         Danger::Usb { node, action, dev } => {
             let node = if node.is_empty() { String::new() } else { resolve_node(st, &node) };
             if action == "mount" {
@@ -2385,6 +2455,7 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
+    "ipmi",
     "serial",
     "usb",
     "backup",

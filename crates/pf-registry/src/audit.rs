@@ -42,6 +42,15 @@ pub fn mask(text: &str) -> String {
     if t.len() == 6 && t.chars().all(|c| c.is_ascii_digit()) {
         return "•••••• (2FA)".into();
     }
+    // "/ipmi add name host user PASSWORD [@pc]": the fifth word is a password, whatever it looks like.
+    let words: Vec<&str> = t.split_whitespace().collect();
+    if let Some(i) = words.windows(2).position(|w| w[0] == "/ipmi" && w[1] == "add") {
+        if words.len() > i + 5 {
+            let head = words[..i + 5].join(" ");
+            let tail = words[i + 6..].join(" ");
+            return format!("{head} ••• (password){}{tail}", if tail.is_empty() { "" } else { " " });
+        }
+    }
     let secretish = |w: &str| {
         let w = w.trim_matches(|c: char| "\"'()[]<>,;".contains(c));
         let v = w.split_once('=').map(|(k, v)| if k.len() < 40 { v } else { w }).unwrap_or(w);
@@ -334,6 +343,8 @@ mod tests {
         assert!(in_progress("🔄 Обновляюсь из последнего релиза…") && ok_of("🔄 Updating…").is_none());
         assert_eq!(ok_of("✅ Обновлено до 1.0.0-rc.9"), Some(true));
         assert_eq!(ok_of("⚠️ no"), Some(false));
+        assert_eq!(mask("/ipmi add r640 192.168.1.50 ADMIN Secret123"), "/ipmi add r640 192.168.1.50 ADMIN ••• (password)");
+        assert!(!mask("/ipmi add r640 10.0.0.5 root pw1 @pc1").contains("pw1"));
         assert_eq!(ok_of("🔐 Dangerous actions from Telegram need two-factor sign-in."), Some(false));
         assert!(ok_of("🔐 Чтобы удалить приложение files, пришли код").is_none());
         assert_eq!(mask("@pc1 apt install -y htop"), "@pc1 apt install -y htop");

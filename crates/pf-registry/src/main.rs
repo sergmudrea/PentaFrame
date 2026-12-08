@@ -23,6 +23,7 @@ mod farms;
 mod files;
 mod forensic;
 mod invites;
+mod ipmi;
 mod lang;
 mod leader;
 mod live;
@@ -1664,6 +1665,9 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/console", post(console::run).get(console::words))
         .route("/api/v1/console/live", get(live::api))
         .route("/api/v1/serial", get(serial::api))
+        .route("/api/v1/ipmi", get(ipmi::api_list).post(ipmi::api_add))
+        .route("/api/v1/ipmi/{name}", axum::routing::delete(ipmi::api_remove))
+        .route("/api/v1/ipmi/{name}/{action}", post(ipmi::api_action))
         .route("/api/v1/sessions", get(sessions::api_list).post(sessions::api_start))
         .route("/api/v1/sessions/{node}/{id}", get(sessions::api_read).delete(sessions::api_stop))
         .route("/api/v1/sessions/{node}/{id}/input", post(sessions::api_input))

@@ -212,6 +212,9 @@ pub struct Settings {
     pub approval: Option<ApprovalMode>,
     #[serde(default)]
     pub devices: Vec<ExternalDevice>,
+    /// Servers with a management controller (IPMI): power and console.
+    #[serde(default)]
+    pub ipmi: Vec<crate::ipmi::IpmiHost>,
     /// Device name whose NFS export holds app data (overrides orchestrator.storage).
     pub storage_device: Option<String>,
     #[serde(default)]

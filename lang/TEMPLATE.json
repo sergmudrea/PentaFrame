@@ -6218,6 +6218,111 @@
       "where": "panel"
     },
     {
+      "en": "Servers (IPMI)",
+      "key": "Серверы (IPMI)",
+      "ru": "Серверы (IPMI)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Servers with a management controller (iDRAC, iLO, XClarity, Supermicro): power, sensors and the console over the network (SOL). The farm talks to the controller from a computer in the same network; the password is never shown and never logged.",
+      "key": "Серверы с контроллером управления (iDRAC, iLO, XClarity, Supermicro): питание, датчики и консоль по сети (SOL). Ферма говорит с контроллером с компьютера в той же сети; пароль не показывается и не попадает в журнал.",
+      "ru": "Серверы с контроллером управления (iDRAC, iLO, XClarity, Supermicro): питание, датчики и консоль по сети (SOL). Ферма говорит с контроллером с компьютера в той же сети; пароль не показывается и не попадает в журнал.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "+ Add a server",
+      "key": "+ Добавить сервер",
+      "ru": "+ Добавить сервер",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Controller address (BMC)",
+      "key": "Адрес контроллера (BMC)",
+      "ru": "Адрес контроллера (BMC)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "From which computer (empty: the main one)",
+      "key": "С какого компьютера (пусто — главный)",
+      "ru": "С какого компьютера (пусто — главный)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "No servers yet.",
+      "key": "Серверов пока нет.",
+      "ru": "Серверов пока нет.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Power on",
+      "key": "Питание вкл.",
+      "ru": "Питание вкл.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Power off",
+      "key": "Питание выкл.",
+      "ru": "Питание выкл.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Restart",
+      "key": "Перезагрузить",
+      "ru": "Перезагрузить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Sensors",
+      "key": "Датчики",
+      "ru": "Датчики",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Remove the server {n}?",
+      "key": "Убрать сервер {n}?",
+      "ru": "Убрать сервер {n}?",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Really {a} the server {n}?",
+      "key": "Точно {a} сервер {n}?",
+      "ru": "Точно {a} сервер {n}?",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "power off",
+      "key": "выключить",
+      "ru": "выключить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "restart",
+      "key": "перезагрузить",
+      "ru": "перезагрузить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Server added",
+      "key": "Сервер добавлен",
+      "ru": "Сервер добавлен",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "log: {w}, running",
       "key": "лог: {w} — идёт",
       "ru": "лог: {w} — идёт",
@@ -10215,6 +10320,55 @@
       "where": "invites.rs"
     },
     {
+      "en": "🗄 No IPMI servers. Add one: /ipmi add name bmc-address user password [@computer] (the message with the password is wiped). Or in the panel: Devices → Servers (IPMI).",
+      "key": "🗄 No IPMI servers. Add one: /ipmi add name bmc-address user password [@computer] (the message with the password is wiped). Or in the panel: Devices → Servers (IPMI).",
+      "ru": "🗄 Серверов с IPMI нет. Добавить: /ipmi add имя адрес-BMC пользователь пароль [@компьютер] (сообщение с паролем сотру). Или в панели: Устройства → Серверы (IPMI).",
+      "text": "",
+      "where": "ipmi.rs"
+    },
+    {
+      "en": "🗄 Servers (IPMI):",
+      "key": "🗄 Servers (IPMI):",
+      "ru": "🗄 Серверы (IPMI):",
+      "text": "",
+      "where": "ipmi.rs"
+    },
+    {
+      "en": "/ipmi name on|off|cycle|reset|soft — power; /ipmi name sensors; /ipmi name sol — the console; /ipmi del name",
+      "key": "/ipmi name on|off|cycle|reset|soft — power; /ipmi name sensors; /ipmi name sol — the console; /ipmi del name",
+      "ru": "/ipmi имя on|off|cycle|reset|soft — питание; /ipmi имя sensors — датчики; /ipmi имя sol — консоль; /ipmi del имя",
+      "text": "",
+      "where": "ipmi.rs"
+    },
+    {
+      "en": "unknown action {1}: {2}",
+      "key": "unknown action {1}: {2}",
+      "ru": "",
+      "text": "",
+      "where": "ipmi.rs"
+    },
+    {
+      "en": "ipmitool could not be installed on that computer (no internet?)",
+      "key": "ipmitool could not be installed on that computer (no internet?)",
+      "ru": "",
+      "text": "",
+      "where": "ipmi.rs"
+    },
+    {
+      "en": "name (letters, digits, - _), the controller's address, a user and a password are needed",
+      "key": "name (letters, digits, - _), the controller's address, a user and a password are needed",
+      "ru": "",
+      "text": "",
+      "where": "ipmi.rs"
+    },
+    {
+      "en": "no such server",
+      "key": "no such server",
+      "ru": "",
+      "text": "",
+      "where": "ipmi.rs"
+    },
+    {
       "en": "format {1} is not {2}",
       "key": "format {1} is not {2}",
       "ru": "",
@@ -11636,6 +11790,13 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "IPMI servers (iDRAC, iLO, XClarity, Supermicro): /ipmi lists them with their power; /ipmi name on|off|cycle|reset (with a code from Telegram); /ipmi name sensors; /ipmi name sol — the console.",
+      "key": "IPMI servers (iDRAC, iLO, XClarity, Supermicro): /ipmi lists them with their power; /ipmi name on|off|cycle|reset (with a code from Telegram); /ipmi name sensors; /ipmi name sol — the console.",
+      "ru": "Серверы с IPMI (iDRAC, iLO, XClarity, Supermicro): /ipmi — список и питание; /ipmi имя on|off|cycle|reset — питание (из Telegram с кодом); /ipmi имя sensors; /ipmi имя sol — консоль.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "🔐 Dangerous things (commands for computers, allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.",
       "key": "🔐 Dangerous things (commands for computers, allowing a step, /remove) need two-factor sign-in: I ask for a code from the app every time.",
       "ru": "🔐 Опасное (команды компьютерам, разрешить шаг, /remove) — в Telegram только с двухфакторным входом: каждый раз спрошу код из приложения.",
@@ -11807,6 +11968,20 @@
       "en": "Example: /shell kali or @pc1 /shell ubuntu. Systems: {1}",
       "key": "Example: /shell kali or @pc1 /shell ubuntu. Systems: {1}",
       "ru": "Пример: /shell kali или @pc1 /shell ubuntu. Системы: {1}",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "✅ Server {1} added. Check: /ipmi",
+      "key": "✅ Server {1} added. Check: /ipmi",
+      "ru": "✅ Сервер {1} добавлен. Проверка: /ipmi",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "⚠️ No server {1}: /ipmi",
+      "key": "⚠️ No server {1}: /ipmi",
+      "ru": "⚠️ Нет сервера {1}: /ipmi",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -13267,6 +13442,13 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "⚠️ No such server.",
+      "key": "⚠️ No such server.",
+      "ru": "⚠️ Нет такого сервера.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "A console through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens one. On another computer: @pc1 /serial.",
       "key": "A console through USB-serial: /serial lists adapters; /serial ttyUSB0 115200 opens one. On another computer: @pc1 /serial.",
       "ru": "Консоль через USB-serial: /serial — адаптеры; /serial ttyUSB0 115200 — открыть. На другом компьютере: @pc1 /serial.",
@@ -13858,6 +14040,13 @@
       "en": "A device's console through USB-serial: /serial ttyUSB0 115200",
       "key": "A device's console through USB-serial: /serial ttyUSB0 115200",
       "ru": "Консоль устройства через USB-serial: /serial ttyUSB0 115200",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "IPMI servers: power, sensors, console",
+      "key": "IPMI servers: power, sensors, console",
+      "ru": "Серверы с IPMI: питание, датчики, консоль",
       "text": "",
       "where": "tgcmd.rs"
     },
