@@ -176,7 +176,10 @@ case "$IMAGE" in
 esac
 if [ ! -f $D/disk.qcow2 ]; then
   if [ -n "$BASE" ]; then
-    FMT=$(qemu-img info --output=json $BASE | sed -n 's/.*"format": *"\([a-z0-9]*\)".*/\1/p' | head -1)
+    # The image's own format (qcow2, raw…): the first line of the plain output. The JSON lists
+    # nested layers too ("format": "file" first on QEMU 10), which made the disk unbootable.
+    FMT=$(qemu-img info $BASE | sed -n 's/^file format: *//p' | head -1)
+    [ -n "$FMT" ] || FMT=raw
     qemu-img create -q -f qcow2 -F "$FMT" -b $BASE $D/disk.qcow2
     [ "$DISK" -gt 0 ] && qemu-img resize -q $D/disk.qcow2 ${DISK}G 2>/dev/null || true
   else
@@ -196,6 +199,19 @@ CD=""; [ "$IMAGE" = iso ] && CD="-cdrom $ISO -boot order=cd,once=d"
 systemctl stop pf-vnc-$NAME pf-vm-$NAME >/dev/null 2>&1 || true
 systemctl reset-failed pf-vnc-$NAME pf-vm-$NAME >/dev/null 2>&1 || true
 rm -f $D/mon
+# A disk made before the format fix points at its image as "file" (raw): it never booted, so
+# its metadata is put right (nothing of the machine is lost).
+if [ -n "$BASE" ] && qemu-img info -U $D/disk.qcow2 2>/dev/null | grep -q '^backing file format: file'; then
+  F2=$(qemu-img info $BASE | sed -n 's/^file format: *//p' | head -1)
+  if [ -n "$F2" ] && [ "$F2" != raw ]; then
+    qemu-img rebase -u -F "$F2" -b $BASE $D/disk.qcow2
+    # It was also made as small as the image file: back to the image's own size (or more).
+    VS=$(qemu-img info $BASE | sed -n 's/^virtual size:.*(\([0-9]*\) bytes).*/\1/p' | head -1)
+    [ -n "$VS" ] && qemu-img resize -q $D/disk.qcow2 "$VS" 2>/dev/null
+    [ "$DISK" -gt 0 ] && qemu-img resize -q $D/disk.qcow2 ${DISK}G 2>/dev/null
+    echo "NOTE the machine's disk was repaired (image format)"
+  fi
+fi
 systemd-run --quiet --unit pf-vm-$NAME --collect qemu-system-x86_64 $ACC -name $NAME -machine q35 -m $MEM -smp $CPUS \
   -drive file=$D/disk.qcow2,if=virtio $SEED $CD \
   -nic user,model=virtio-net-pci,hostfwd=tcp:0.0.0.0:$((2200 + DISP))-:22 \
