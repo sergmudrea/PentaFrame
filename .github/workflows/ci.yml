@@ -407,7 +407,7 @@ jobs:
           cp dl/wsl-rootfs/pentaframe-wsl-x86_64.tar.gz out/
           cp deploy/install-windows.ps1 deploy/install-vm.ps1 deploy/install-vm.sh deploy/install-vps.sh out/
           cp dl/vm-appliance/pentaframe-vm.zip out/
-          # The version of this build ("0.5.12 abc1234"): farms compare it with theirs (/version).
+          # The version of this build ("1.0.0-rc.3 abc1234"): farms compare it with theirs (/version).
           chmod +x out/pf-registry-linux-x86_64
           out/pf-registry-linux-x86_64 --version | awk '{print $2, $3}' | tr -d '()' > out/VERSION
           cat out/VERSION
