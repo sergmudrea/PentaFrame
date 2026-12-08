@@ -16,5 +16,6 @@
 | `install-windows.ps1` | Windows from scratch (Home too): the personal agent or the first control node in WSL2 ([windows.md](../docs/windows.md)) |
 | `wsl-farm.sh`, `build-wsl-rootfs.sh` | the first control node inside WSL; the Debian 13 root filesystem for WSL (built by CI) |
 | `setup-toolbox.sh` | documents, OCR, sound and video tools for the brain, plus Node.js/uv for MCP servers |
+| `install-vps.sh` | a farm on a rented VPS: firewall first (Tailscale / allowed addresses), strict approval, then joined to the home farm as an island ([vps.md](../docs/vps.md)) |
 | `install-standalone.sh` | the brain on one ordinary computer as a personal AI agent, no farm ([personal-agent.md](../docs/personal-agent.md)) |
 | `make-deb.sh` | builds the .deb packages (CI does this) |

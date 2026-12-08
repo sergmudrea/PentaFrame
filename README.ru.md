@@ -266,6 +266,7 @@ irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm
 7. **Мозг:** вставь ключ DeepSeek в «Настройки мозга» и напиши первую задачу ([brain.md](docs/ru/brain.md)).
 8. **Окна чата и свой ПК:** ключи для Open WebUI и других приложений, бот в Telegram, личный агент на компьютере ([personal-agent.md](docs/ru/personal-agent.md)).
 
+**Ферма на арендованном VPS** (свой остров, подключается к домашней, файрвол первым делом): `curl -sfL https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vps.sh | sudo sh` — см. [vps.md](docs/ru/vps.md).
 **Нужен только ИИ-агент на одном компьютере, без фермы?** `sudo sh deploy/install-standalone.sh` — см. [personal-agent.md](docs/ru/personal-agent.md).
 **Самый быстрый старт на любом компьютере — готовая ферма в ВМ** (VirtualBox/VMware, Windows 10/11 Home или Pro, Linux, Mac на Intel): `irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.ps1 | iex` — см. [vm.md](docs/ru/vm.md).
 **Начинаешь с ноутбука на Windows?** `irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-windows.ps1 | iex` в PowerShell от администратора — см. [windows.md](docs/ru/windows.md).

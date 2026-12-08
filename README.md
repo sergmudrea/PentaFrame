@@ -266,6 +266,7 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 7. **Brain:** paste a DeepSeek key into **Brain settings** and write your first task ([brain.md](docs/brain.md)).
 8. **Chat windows and your PC:** chat keys for Open WebUI & co, a Telegram bot, the personal agent on your computer ([personal-agent.md](docs/personal-agent.md)).
 
+**A farm on a rented VPS** (its own island, joined to the home farm, firewall first): `curl -sfL https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vps.sh | sudo sh` — see [vps.md](docs/vps.md).
 **Only want the AI agent on one computer, no farm?** `sudo sh deploy/install-standalone.sh` — see [personal-agent.md](docs/personal-agent.md).
 **Fastest start on any computer — a ready farm VM** (VirtualBox/VMware, Windows 10/11 Home or Pro, Linux, Intel Mac): `irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm.ps1 | iex` — see [vm.md](docs/vm.md).
 **Starting on a Windows laptop?** `irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-windows.ps1 | iex` in PowerShell as administrator — see [windows.md](docs/windows.md).

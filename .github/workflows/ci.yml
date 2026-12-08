@@ -119,6 +119,33 @@ jobs:
           name: pentaframe-binaries
           path: dist/
 
+  vps-install:
+    # deploy/install-vps.sh on a fresh Ubuntu machine, like a rented VPS: firewall first, then the farm.
+    runs-on: ubuntu-24.04
+    needs: release-build
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: pentaframe-binaries
+          path: /tmp/bin
+      - name: Install as on a VPS (only the runner's own network may reach the panel)
+        run: |
+          mkdir -p /tmp/rel
+          cp /tmp/bin/pf-registry /tmp/rel/pf-registry-linux-x86_64
+          cp /tmp/bin/pf-agent /tmp/rel/pf-agent-linux-x86_64
+          sudo RELEASE=file:///tmp/rel ACCESS=allow ALLOW="10.0.0.0/8" SSH=open sh deploy/install-vps.sh
+      - name: Check the farm and the firewall
+        run: |
+          sudo nft list table inet pf_vps | tee /tmp/fw.txt
+          grep -q 'policy drop' /tmp/fw.txt && grep -q '10.0.0.0/8' /tmp/fw.txt && ! grep -q 'dport 7700' /tmp/fw.txt
+          grep -q '^approval = "strict"' /etc/pf/registry.toml || sudo grep -q '^approval = "strict"' /etc/pf/registry.toml
+          for i in $(seq 1 30); do curl -sfk https://127.0.0.1:7700/healthz && break; sleep 2; done
+          curl -sfk https://127.0.0.1:7700/healthz
+          sudo k3s kubectl get nodes
+          systemctl is-enabled pf-firewall.service
+
   node-image:
     # Builds the Debian 13 node image and boots it in QEMU over PXE -> iPXE -> HTTP.
     runs-on: ubuntu-latest
@@ -345,7 +372,7 @@ jobs:
     # (Windows, a personal computer) download ready programs from it.
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    needs: [release-build, plugins, wsl-rootfs, e2e-k3s, node-image]
+    needs: [release-build, plugins, wsl-rootfs, e2e-k3s, node-image, vps-install]
     permissions:
       contents: write
     steps:
@@ -363,7 +390,7 @@ jobs:
           cp dl/pentaframe-binaries/*.deb out/ 2>/dev/null || true
           cp dl/pentaframe-plugins/pf-* out/
           cp dl/wsl-rootfs/pentaframe-wsl-x86_64.tar.gz out/
-          cp deploy/install-windows.ps1 deploy/install-vm.ps1 deploy/install-vm.sh out/
+          cp deploy/install-windows.ps1 deploy/install-vm.ps1 deploy/install-vm.sh deploy/install-vps.sh out/
           cp dl/vm-appliance/pentaframe-vm.zip out/
           # The version of this build ("0.5.12 abc1234"): farms compare it with theirs (/version).
           chmod +x out/pf-registry-linux-x86_64
