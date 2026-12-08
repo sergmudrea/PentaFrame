@@ -1205,6 +1205,11 @@
   "where": "settings.rs"
  },
  {
+  "en": "Virtual machines on farm computers (/vm)",
+  "ru": "Виртуальные машины на компьютерах фермы (/vm)",
+  "where": "settings.rs"
+ },
+ {
   "en": "the sign-in provider did not answer ({1}): {2}",
   "ru": "",
   "where": "sso.rs"
@@ -1562,6 +1567,21 @@
  {
   "en": "Example: /shell kali or @pc1 /shell ubuntu. Systems: {1}",
   "ru": "Пример: /shell kali или @pc1 /shell ubuntu. Системы: {1}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "is running",
+  "ru": "запущена",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Example: @pc1 /vm kali mem=4G cpus=2 · /vm debian · /vm cirros (a check) · /vm iso=/srv/nas/win11.iso mem=8G disk=64 · /vm image=https://…qcow2",
+  "ru": "Пример: @pc1 /vm kali mem=4G cpus=2 · /vm debian · /vm cirros (проверка) · /vm iso=/srv/nas/win11.iso mem=8G disk=64 · /vm image=https://…qcow2",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/vm list · /vm screen name · /vm stop|start name · /vm snap name [snapshot] · /vm restore name snapshot · /vm delete name",
+  "ru": "/vm list · /vm screen имя · /vm stop|start имя · /vm snap имя [снимок] · /vm restore имя снимок · /vm delete имя",
   "where": "tgcmd.rs"
  },
  {
@@ -2190,6 +2210,46 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "🖥 No virtual machines. @pc1 /vm kali: Kali on pc1; /vm cirros: a tiny one for a check; /vm iso=/path/to.iso: from an installer.",
+  "ru": "🖥 Виртуальных машин нет. @pc1 /vm kali — Kali на компьютере pc1; /vm cirros — крошечная для проверки; /vm iso=/путь/к.iso — с установщика.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "snapshots",
+  "ru": "снимки",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "/vm screen name: the screen and passwords · /vm stop|start|snap|restore|delete name",
+  "ru": "/vm screen имя — экран и пароли · /vm stop|start|snap|restore|delete имя",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Screen",
+  "ru": "Экран",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "screen password",
+  "ru": "пароль экрана",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "password",
+  "ru": "пароль",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Installer: finish the install on the screen.",
+  "ru": "Установщик: завершите установку на экране.",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": ": change the password",
+  "ru": "— смените пароль",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "🔐 The VLESS entrance is not set up. Panel: Access → Way in over VLESS (any VPS; two for whitelists).",
   "ru": "🔐 Вход через VLESS не настроен. Панель: Доступ → Вход в ферму через VLESS (нужен любой VPS; для белых списков — два).",
   "where": "tgcmd.rs"
@@ -2512,6 +2572,11 @@
  {
   "en": "Progress: /jobs · everything together: /result name",
   "ru": "Ход: /jobs · всё вместе: /result имя",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Which snapshot: /vm restore name snapshot",
+  "ru": "Какой снимок: /vm restore имя снимок",
   "where": "tgcmd.rs"
  },
  {
@@ -2860,6 +2925,11 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "A virtual machine on a computer: @pc /vm kali",
+  "ru": "Виртуальная машина на компьютере: @pc /vm kali",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "Reach the farm from anywhere: Tailscale",
   "ru": "Доступ из любой сети: Tailscale",
   "where": "tgcmd.rs"
@@ -3183,6 +3253,91 @@
   "en": "give the command each part runs",
   "ru": "",
   "where": "tgcmd.rs"
+ },
+ {
+  "en": "Kali Linux (the official QEMU image, ~3 GB)",
+  "ru": "Kali Linux (официальный образ для QEMU, ~3 ГБ)",
+  "where": "vm.rs"
+ },
+ {
+  "en": "Debian 12 (cloud image)",
+  "ru": "Debian 12 (облачный образ)",
+  "where": "vm.rs"
+ },
+ {
+  "en": "Ubuntu 24.04 (cloud image)",
+  "ru": "Ubuntu 24.04 (облачный образ)",
+  "where": "vm.rs"
+ },
+ {
+  "en": "CirrOS: tiny, for a check (20 MB)",
+  "ru": "CirrOS — крошечная, для проверки (20 МБ)",
+  "where": "vm.rs"
+ },
+ {
+  "en": "which system: kali, debian, ubuntu, cirros, image=https://… or iso=/path/x.iso",
+  "ru": "",
+  "where": "vm.rs"
+ },
+ {
+  "en": "a strange image address",
+  "ru": "",
+  "where": "vm.rs"
+ },
+ {
+  "en": "a strange ISO path",
+  "ru": "",
+  "where": "vm.rs"
+ },
+ {
+  "en": "name: small latin letters, digits and -, up to 20",
+  "ru": "",
+  "where": "vm.rs"
+ },
+ {
+  "en": "mem: 256 MB to 256 GB",
+  "ru": "",
+  "where": "vm.rs"
+ },
+ {
+  "en": "up to 64 cores and 2 TB",
+  "ru": "",
+  "where": "vm.rs"
+ },
+ {
+  "en": "virtual machines are off (Options)",
+  "ru": "",
+  "where": "vm.rs"
+ },
+ {
+  "en": "a machine with this name exists: name=… or /vm start",
+  "ru": "",
+  "where": "vm.rs"
+ },
+ {
+  "en": "60 machines on one computer at most",
+  "ru": "",
+  "where": "vm.rs"
+ },
+ {
+  "en": "the machine did not start (exit {1}): {2}",
+  "ru": "",
+  "where": "vm.rs"
+ },
+ {
+  "en": "no such machine: /vm list",
+  "ru": "",
+  "where": "vm.rs"
+ },
+ {
+  "en": "a snapshot name: latin letters, digits, - and _",
+  "ru": "",
+  "where": "vm.rs"
+ },
+ {
+  "en": "start, stop, delete, save, restore, drop",
+  "ru": "",
+  "where": "vm.rs"
  },
  {
   "en": "the config is too big",

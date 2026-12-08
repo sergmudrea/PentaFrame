@@ -60,6 +60,9 @@ pub struct FarmOptions {
     /// Ask api.maclookup.app who made a found device (only the MAC's vendor part leaves the farm).
     #[serde(default)]
     pub mac_lookup: bool,
+    /// Virtual machines on farm computers (/vm).
+    #[serde(default = "yes")]
+    pub vms: bool,
 }
 
 /// Every automatic action with its switch: (key, Russian, English).
@@ -74,6 +77,7 @@ pub const AUTOMATIONS: &[(&str, &str, &str)] = &[
     ("autosleep", "Автосон рабочих компьютеров", "Autosleep for worker computers"),
     ("lang_topup", "ИИ доводит свои переводы после обновлений", "The AI tops up its translations after updates"),
     ("mac_lookup", "Узнавать производителя устройства по MAC (maclookup.app)", "Look up a device's maker by its MAC (maclookup.app)"),
+    ("vms", "Виртуальные машины на компьютерах фермы (/vm)", "Virtual machines on farm computers (/vm)"),
 ];
 
 impl FarmOptions {
@@ -89,6 +93,7 @@ impl FarmOptions {
             "autosleep" => self.autosleep,
             "lang_topup" => self.lang_topup,
             "mac_lookup" => self.mac_lookup,
+            "vms" => self.vms,
             _ => return None,
         })
     }
@@ -105,6 +110,7 @@ impl FarmOptions {
             "autosleep" => &mut self.autosleep,
             "lang_topup" => &mut self.lang_topup,
             "mac_lookup" => &mut self.mac_lookup,
+            "vms" => &mut self.vms,
             _ => return false,
         };
         *f = v;
@@ -139,6 +145,7 @@ impl Default for FarmOptions {
             ai_tasks: true,
             lang_topup: true,
             mac_lookup: false,
+            vms: true,
         }
     }
 }
@@ -172,6 +179,9 @@ pub struct Settings {
     /// Telegram chats that came with an invitation: their name, role and computers.
     #[serde(default)]
     pub tg_members: std::collections::BTreeMap<String, crate::invites::TgMember>,
+    /// Virtual machines on farm computers.
+    #[serde(default)]
+    pub vms: Vec<crate::vm::Vm>,
     /// SSH on farm computers asks for the 2FA code; which computers have it and for which secret.
     #[serde(default)]
     pub ssh_2fa: bool,

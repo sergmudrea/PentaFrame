@@ -1444,6 +1444,216 @@
       "where": "panel"
     },
     {
+      "en": "Virtual machines on farm computers",
+      "key": "Виртуальные машины на компьютерах фермы",
+      "ru": "Виртуальные машины на компьютерах фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The /vm command and the block in Farm: Kali, Debian, Ubuntu, your own ISO on QEMU/KVM. Off: no new machines are created or started.",
+      "key": "Команда /vm и блок в «Ферме»: Kali, Debian, Ubuntu, свой ISO на QEMU/KVM. Выключено — новые машины не создаются и не запускаются.",
+      "ru": "Команда /vm и блок в «Ферме»: Kali, Debian, Ubuntu, свой ISO на QEMU/KVM. Выключено — новые машины не создаются и не запускаются.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Virtual machines",
+      "key": "Виртуальные машины",
+      "ru": "Виртуальные машины",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Kali, Debian, Ubuntu or your own ISO (Windows, Parrot…) inside a farm computer: QEMU/KVM, the screen in the browser, SSH through a port of the computer, snapshots for lab setups. The same as a command: ",
+      "key": "Kali, Debian, Ubuntu или свой ISO (Windows, Parrot…) внутри компьютера фермы: QEMU/KVM, экран в браузере, SSH через порт компьютера, снимки для лабораторных стендов. То же командой: ",
+      "ru": "Kali, Debian, Ubuntu или свой ISO (Windows, Parrot…) внутри компьютера фермы: QEMU/KVM, экран в браузере, SSH через порт компьютера, снимки для лабораторных стендов. То же командой: ",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Computer",
+      "key": "Компьютер",
+      "ru": "Компьютер",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "System",
+      "key": "Система",
+      "ru": "Система",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "ISO on this computer",
+      "key": "ISO на этом компьютере",
+      "ru": "ISO на этом компьютере",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Image address (qcow2 / img)",
+      "key": "Адрес образа (qcow2 / img)",
+      "ru": "Адрес образа (qcow2 / img)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "auto (4G…)",
+      "key": "авто (4G…)",
+      "ru": "авто (4G…)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Cores",
+      "key": "Ядра",
+      "ru": "Ядра",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "auto",
+      "key": "авто",
+      "ru": "авто",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Disk, GB",
+      "key": "Диск, ГБ",
+      "ru": "Диск, ГБ",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "as in the image",
+      "key": "как в образе",
+      "ru": "как в образе",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Create and start",
+      "key": "Создать и запустить",
+      "ru": "Создать и запустить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Your own ISO (Windows, Parrot, …)",
+      "key": "Свой ISO (Windows, Parrot, …)",
+      "ru": "Свой ISO (Windows, Parrot, …)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A cloud image by its address",
+      "key": "Облачный образ по адресу",
+      "ru": "Облачный образ по адресу",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "the main computer",
+      "key": "главный компьютер",
+      "ru": "главный компьютер",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Off in Options.",
+      "key": "Выключено в Опциях.",
+      "ru": "Выключено в Опциях.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "off",
+      "key": "выключена",
+      "ru": "выключена",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "screen",
+      "key": "экран",
+      "ru": "экран",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Snapshots:",
+      "key": "Снимки:",
+      "ru": "Снимки:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Screen",
+      "key": "Экран",
+      "ru": "Экран",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Snapshot",
+      "key": "Снимок",
+      "ru": "Снимок",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Start",
+      "key": "Включить",
+      "ru": "Включить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "No machines yet.",
+      "key": "Машин пока нет.",
+      "ru": "Машин пока нет.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Creating the machine… the first time the image downloads (Kali ~3 GB: up to half an hour)",
+      "key": "Создаю машину… первый раз образ скачивается (Kali ~3 ГБ — до получаса)",
+      "ru": "Создаю машину… первый раз образ скачивается (Kali ~3 ГБ — до получаса)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The machine {n} is running",
+      "key": "Машина {n} запущена",
+      "ru": "Машина {n} запущена",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Delete with its disk?",
+      "key": "Удалить вместе с диском?",
+      "ru": "Удалить вместе с диском?",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Roll back?",
+      "key": "Откатить?",
+      "ru": "Откатить?",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Working…",
+      "key": "Выполняю…",
+      "ru": "Выполняю…",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Chats",
       "key": "Чаты",
       "ru": "Чаты",
@@ -9494,6 +9704,13 @@
       "where": "settings.rs"
     },
     {
+      "en": "Virtual machines on farm computers (/vm)",
+      "key": "Virtual machines on farm computers (/vm)",
+      "ru": "Виртуальные машины на компьютерах фермы (/vm)",
+      "text": "",
+      "where": "settings.rs"
+    },
+    {
       "en": "the sign-in provider did not answer ({1}): {2}",
       "key": "the sign-in provider did not answer ({1}): {2}",
       "ru": "",
@@ -9994,6 +10211,27 @@
       "en": "Example: /shell kali or @pc1 /shell ubuntu. Systems: {1}",
       "key": "Example: /shell kali or @pc1 /shell ubuntu. Systems: {1}",
       "ru": "Пример: /shell kali или @pc1 /shell ubuntu. Системы: {1}",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "is running",
+      "key": "is running",
+      "ru": "запущена",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Example: @pc1 /vm kali mem=4G cpus=2 · /vm debian · /vm cirros (a check) · /vm iso=/srv/nas/win11.iso mem=8G disk=64 · /vm image=https://…qcow2",
+      "key": "Example: @pc1 /vm kali mem=4G cpus=2 · /vm debian · /vm cirros (a check) · /vm iso=/srv/nas/win11.iso mem=8G disk=64 · /vm image=https://…qcow2",
+      "ru": "Пример: @pc1 /vm kali mem=4G cpus=2 · /vm debian · /vm cirros (проверка) · /vm iso=/srv/nas/win11.iso mem=8G disk=64 · /vm image=https://…qcow2",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/vm list · /vm screen name · /vm stop|start name · /vm snap name [snapshot] · /vm restore name snapshot · /vm delete name",
+      "key": "/vm list · /vm screen name · /vm stop|start name · /vm snap name [snapshot] · /vm restore name snapshot · /vm delete name",
+      "ru": "/vm list · /vm screen имя · /vm stop|start имя · /vm snap имя [снимок] · /vm restore имя снимок · /vm delete имя",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -10873,6 +11111,62 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "🖥 No virtual machines. @pc1 /vm kali: Kali on pc1; /vm cirros: a tiny one for a check; /vm iso=/path/to.iso: from an installer.",
+      "key": "🖥 No virtual machines. @pc1 /vm kali: Kali on pc1; /vm cirros: a tiny one for a check; /vm iso=/path/to.iso: from an installer.",
+      "ru": "🖥 Виртуальных машин нет. @pc1 /vm kali — Kali на компьютере pc1; /vm cirros — крошечная для проверки; /vm iso=/путь/к.iso — с установщика.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "snapshots",
+      "key": "snapshots",
+      "ru": "снимки",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/vm screen name: the screen and passwords · /vm stop|start|snap|restore|delete name",
+      "key": "/vm screen name: the screen and passwords · /vm stop|start|snap|restore|delete name",
+      "ru": "/vm screen имя — экран и пароли · /vm stop|start|snap|restore|delete имя",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Screen",
+      "key": "Screen",
+      "ru": "Экран",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "screen password",
+      "key": "screen password",
+      "ru": "пароль экрана",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "password",
+      "key": "password",
+      "ru": "пароль",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Installer: finish the install on the screen.",
+      "key": "Installer: finish the install on the screen.",
+      "ru": "Установщик: завершите установку на экране.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": ": change the password",
+      "key": ": change the password",
+      "ru": "— смените пароль",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "🔐 The VLESS entrance is not set up. Panel: Access → Way in over VLESS (any VPS; two for whitelists).",
       "key": "🔐 The VLESS entrance is not set up. Panel: Access → Way in over VLESS (any VPS; two for whitelists).",
       "ru": "🔐 Вход через VLESS не настроен. Панель: Доступ → Вход в ферму через VLESS (нужен любой VPS; для белых списков — два).",
@@ -11324,6 +11618,13 @@
       "en": "Progress: /jobs · everything together: /result name",
       "key": "Progress: /jobs · everything together: /result name",
       "ru": "Ход: /jobs · всё вместе: /result имя",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Which snapshot: /vm restore name snapshot",
+      "key": "Which snapshot: /vm restore name snapshot",
+      "ru": "Какой снимок: /vm restore имя снимок",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -11811,6 +12112,13 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "A virtual machine on a computer: @pc /vm kali",
+      "key": "A virtual machine on a computer: @pc /vm kali",
+      "ru": "Виртуальная машина на компьютере: @pc /vm kali",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "Reach the farm from anywhere: Tailscale",
       "key": "Reach the farm from anywhere: Tailscale",
       "ru": "Доступ из любой сети: Tailscale",
@@ -12264,6 +12572,125 @@
       "ru": "",
       "text": "",
       "where": "tgcmd.rs"
+    },
+    {
+      "en": "Kali Linux (the official QEMU image, ~3 GB)",
+      "key": "Kali Linux (the official QEMU image, ~3 GB)",
+      "ru": "Kali Linux (официальный образ для QEMU, ~3 ГБ)",
+      "text": "",
+      "where": "vm.rs"
+    },
+    {
+      "en": "Debian 12 (cloud image)",
+      "key": "Debian 12 (cloud image)",
+      "ru": "Debian 12 (облачный образ)",
+      "text": "",
+      "where": "vm.rs"
+    },
+    {
+      "en": "Ubuntu 24.04 (cloud image)",
+      "key": "Ubuntu 24.04 (cloud image)",
+      "ru": "Ubuntu 24.04 (облачный образ)",
+      "text": "",
+      "where": "vm.rs"
+    },
+    {
+      "en": "CirrOS: tiny, for a check (20 MB)",
+      "key": "CirrOS: tiny, for a check (20 MB)",
+      "ru": "CirrOS — крошечная, для проверки (20 МБ)",
+      "text": "",
+      "where": "vm.rs"
+    },
+    {
+      "en": "which system: kali, debian, ubuntu, cirros, image=https://… or iso=/path/x.iso",
+      "key": "which system: kali, debian, ubuntu, cirros, image=https://… or iso=/path/x.iso",
+      "ru": "",
+      "text": "",
+      "where": "vm.rs"
+    },
+    {
+      "en": "a strange image address",
+      "key": "a strange image address",
+      "ru": "",
+      "text": "",
+      "where": "vm.rs"
+    },
+    {
+      "en": "a strange ISO path",
+      "key": "a strange ISO path",
+      "ru": "",
+      "text": "",
+      "where": "vm.rs"
+    },
+    {
+      "en": "name: small latin letters, digits and -, up to 20",
+      "key": "name: small latin letters, digits and -, up to 20",
+      "ru": "",
+      "text": "",
+      "where": "vm.rs"
+    },
+    {
+      "en": "mem: 256 MB to 256 GB",
+      "key": "mem: 256 MB to 256 GB",
+      "ru": "",
+      "text": "",
+      "where": "vm.rs"
+    },
+    {
+      "en": "up to 64 cores and 2 TB",
+      "key": "up to 64 cores and 2 TB",
+      "ru": "",
+      "text": "",
+      "where": "vm.rs"
+    },
+    {
+      "en": "virtual machines are off (Options)",
+      "key": "virtual machines are off (Options)",
+      "ru": "",
+      "text": "",
+      "where": "vm.rs"
+    },
+    {
+      "en": "a machine with this name exists: name=… or /vm start",
+      "key": "a machine with this name exists: name=… or /vm start",
+      "ru": "",
+      "text": "",
+      "where": "vm.rs"
+    },
+    {
+      "en": "60 machines on one computer at most",
+      "key": "60 machines on one computer at most",
+      "ru": "",
+      "text": "",
+      "where": "vm.rs"
+    },
+    {
+      "en": "the machine did not start (exit {1}): {2}",
+      "key": "the machine did not start (exit {1}): {2}",
+      "ru": "",
+      "text": "",
+      "where": "vm.rs"
+    },
+    {
+      "en": "no such machine: /vm list",
+      "key": "no such machine: /vm list",
+      "ru": "",
+      "text": "",
+      "where": "vm.rs"
+    },
+    {
+      "en": "a snapshot name: latin letters, digits, - and _",
+      "key": "a snapshot name: latin letters, digits, - and _",
+      "ru": "",
+      "text": "",
+      "where": "vm.rs"
+    },
+    {
+      "en": "start, stop, delete, save, restore, drop",
+      "key": "start, stop, delete, save, restore, drop",
+      "ru": "",
+      "text": "",
+      "where": "vm.rs"
     },
     {
       "en": "the config is too big",

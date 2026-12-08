@@ -604,3 +604,12 @@ Only people with an account get in: the first time with an invitation (section 2
 The **Chats** menu: your own conversations with the farm's AI (each account sees only its own; the owner also sees those from Telegram and chat apps). A new chat keeps the old ones; any can be continued, renamed (click the title), searched, exported as Markdown or deleted. `/new` starts a new chat, `/clear` clears the screen (the conversation stays).
 
 The outside VPN's config is kept with the farm's settings (never shown back), so when another control computer becomes the main one, it brings the VPN points up by itself, and the old one takes its own down.
+
+## 27. Virtual machines on farm computers
+
+`@tiny1 /vm kali` — a QEMU/KVM machine on that computer's Debian (Farm → Virtual machines in the panel does the same). Systems: `kali` (the official Kali QEMU image), `debian`, `ubuntu` (cloud images, user `pf` with a generated password), `cirros` (20 MB, for a check), `image=https://…qcow2` (any cloud image), `iso=/path/x.iso` (an installer: Windows, Parrot… — finish the install on the screen). Options: `mem=4G cpus=2 disk=40 name=lab`; without them the farm takes half of the free memory (up to 4 GB) and half of the cores, and refuses if the memory is not there.
+
+- Screen: in the browser (noVNC) at `http://<computer>:6080+N`, with its own 8-character password; SSH: `ssh -p 2200+N user@<computer>` (the machine sits behind NAT).
+- Without VT-x/AMD-V the machine runs, slowly (software emulation) — the farm says so.
+- The image stays clean: each machine's disk is a layer over it. Snapshots: `/vm snap name [label]` (with the machine running, of its memory too), `/vm restore name label`, listed in `/vm list` and the panel.
+- `/vm list`, `/vm screen name`, `/vm stop|start name`, `/vm delete name` (deleting and rolling back ask for the 2FA code in Telegram). Off: Options → Virtual machines.

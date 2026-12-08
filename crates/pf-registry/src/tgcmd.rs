@@ -16,6 +16,7 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("found", "Новые устройства в сети фермы: камеры, NAS, принтеры", "New devices on the farm network: cameras, NAS, printers"),
     ("discover", "Поиск устройств в сети: вкл. только для своей сети", "Finding devices: on only for your own network"),
     ("version", "Версия фермы, компьютеров и последняя на GitHub", "Versions: the farm, its computers, the latest on GitHub"),
+    ("vm", "Виртуальная машина на компьютере: @pc /vm kali", "A virtual machine on a computer: @pc /vm kali"),
     ("tunnel", "Доступ из любой сети: Tailscale", "Reach the farm from anywhere: Tailscale"),
     ("entry", "Вход в ферму через свой VPS (VLESS): ссылки устройств", "The way in through your VPS (VLESS): device links"),
     ("options", "Вся автоматика фермы: что включено, что выключено", "All the farm's automation: what is on and off"),
@@ -205,6 +206,8 @@ pub enum Danger {
     TunnelOn(bool),
     /// A new device link into the farm through the VLESS entrance.
     EntryDevice(String),
+    /// Deleting a virtual machine or rolling it back to a snapshot: (name, what, snapshot).
+    Vm(String, String, String),
 }
 
 impl Danger {
@@ -232,6 +235,8 @@ impl Danger {
             (Danger::TunnelOn(_), false) => "open a Tailscale tunnel to the farm".to_string(),
             (Danger::EntryDevice(n), true) => format!("выдать устройству «{n}» вход в ферму через VLESS"),
             (Danger::EntryDevice(n), false) => format!("give the device \"{n}\" a VLESS way into the farm"),
+            (Danger::Vm(n, w, _), true) => format!("{} виртуальную машину {n}", if w == "delete" { "удалить" } else { "откатить" }),
+            (Danger::Vm(n, w, _), false) => format!("{} the virtual machine {n}", if w == "delete" { "delete" } else { "roll back" }),
         }
     }
 }
@@ -673,6 +678,55 @@ Progress: /jobs · everything together: /result name",
             open: None,
         }),
         "tunnel" => plain(tunnel_cmd(st, &args, ru).await),
+        "vm" => {
+            let (node, rest) = at_node(&args);
+            let words: Vec<&str> = rest.split_whitespace().collect();
+            let first = words.first().map(|w| w.to_lowercase()).unwrap_or_default();
+            let name = words.get(1).map(|w| w.to_lowercase()).unwrap_or_default();
+            let label = words.get(2).map(|w| w.to_string()).unwrap_or_default();
+            match first.as_str() {
+                "" | "list" => plain(vm_list_text(st, ru).await),
+                "delete" | "rm" | "restore" | "rollback" if !name.is_empty() => {
+                    let what = if first == "delete" || first == "rm" { "delete" } else { "restore" };
+                    if what == "restore" && label.is_empty() {
+                        return plain(say("Какой снимок: /vm restore имя снимок", "Which snapshot: /vm restore name snapshot"));
+                    }
+                    Some(Reply { text: String::new(), secret: false, keyboard: None, danger: Some(Danger::Vm(name, what.into(), label)), open: None })
+                }
+                "start" | "stop" | "snap" | "snapshot" | "save" if !name.is_empty() => {
+                    let what = match first.as_str() {
+                        "start" => "start",
+                        "stop" => "stop",
+                        _ => "save",
+                    };
+                    plain(match crate::vm::act(st, &name, what, &label).await {
+                        Ok(out) => format!("✅ {name}: {what}\n{}", brain::tail(&out, 500)),
+                        Err(AppError(_, e)) => format!("⚠️ {e}"),
+                    })
+                }
+                "screen" | "show" if !name.is_empty() => plain(match crate::vm::find(st, &name) {
+                    Ok(v) => vm_access_text(st, &v, ru),
+                    Err(AppError(_, e)) => format!("⚠️ {e}"),
+                }),
+                _ => match crate::vm::parse(&rest) {
+                    Ok(w) => {
+                        let msg = match crate::vm::create(st, &node, w).await {
+                            Ok((v, out)) => {
+                                let note = out.lines().find_map(|l| l.strip_prefix("NOTE ")).map(|n| format!("\n⚠️ {n}")).unwrap_or_default();
+                                format!("🖥 {} {}{}\n{}", v.name, if ru { "запущена" } else { "is running" }, note, vm_access_text(st, &v, ru))
+                            }
+                            Err(AppError(_, e)) => format!("⚠️ {e}"),
+                        };
+                        Some(Reply { text: msg, secret: true, keyboard: None, danger: None, open: None })
+                    }
+                    Err(e) => plain(if ru {
+                        format!("⚠️ {e}\nПример: @pc1 /vm kali mem=4G cpus=2 · /vm debian · /vm cirros (проверка) · /vm iso=/srv/nas/win11.iso mem=8G disk=64 · /vm image=https://…qcow2\n/vm list · /vm screen имя · /vm stop|start имя · /vm snap имя [снимок] · /vm restore имя снимок · /vm delete имя")
+                    } else {
+                        format!("⚠️ {e}\nExample: @pc1 /vm kali mem=4G cpus=2 · /vm debian · /vm cirros (a check) · /vm iso=/srv/nas/win11.iso mem=8G disk=64 · /vm image=https://…qcow2\n/vm list · /vm screen name · /vm stop|start name · /vm snap name [snapshot] · /vm restore name snapshot · /vm delete name")
+                    }),
+                },
+            }
+        }
         "entry" if args.first().map(|x| x.eq_ignore_ascii_case("add")).unwrap_or(false) && args.len() > 1 => Some(Reply {
             text: String::new(),
             secret: false,
@@ -1888,7 +1942,7 @@ pub fn needs_code(d: &Danger, mode: &str) -> bool {
         _ => match d {
             Danger::Shell { command, .. } | Danger::Run { command, .. } => changes_system(command),
             Danger::Split(j) => changes_system(&j.shell),
-            Danger::Approve(_) | Danger::RemoveApp(_) | Danger::Ssh2faOff | Danger::TunnelOn(_) | Danger::EntryDevice(_) => true,
+            Danger::Approve(_) | Danger::RemoveApp(_) | Danger::Ssh2faOff | Danger::TunnelOn(_) | Danger::EntryDevice(_) | Danger::Vm(..) => true,
         },
     }
 }
@@ -1999,6 +2053,10 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
             }
         }
         Danger::TunnelOn(all) => tunnel_on_text(st, all, ru).await,
+        Danger::Vm(name, what, label) => match crate::vm::act(st, &name, &what, &label).await {
+            Ok(out) => format!("✅ {name}: {what}\n{}", brain::tail(&out, 600)),
+            Err(AppError(_, e)) => format!("⚠️ {e}"),
+        },
         Danger::EntryDevice(name) => match crate::entry_add_device(st, &name, "").await {
             Ok(d) => {
                 let e = st.settings.read().unwrap().entry.clone();
@@ -2190,6 +2248,7 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
+    "vm",
     "tunnel",
     "entry",
     "version",
@@ -3039,6 +3098,60 @@ async fn vpn_cmd(st: &Shared, args: &[&str], ru: bool) -> String {
             }
         }
     }
+}
+
+/// Every virtual machine of the farm, with its state and snapshots.
+async fn vm_list_text(st: &Shared, ru: bool) -> String {
+    let vms = st.settings.read().unwrap().vms.clone();
+    if vms.is_empty() {
+        return if ru {
+            "🖥 Виртуальных машин нет. @pc1 /vm kali — Kali на компьютере pc1; /vm cirros — крошечная для проверки; /vm iso=/путь/к.iso — с установщика.".into()
+        } else {
+            "🖥 No virtual machines. @pc1 /vm kali: Kali on pc1; /vm cirros: a tiny one for a check; /vm iso=/path/to.iso: from an installer.".into()
+        };
+    }
+    let states = crate::vm::states(st).await;
+    let mut out = vec![];
+    for v in &vms {
+        let (on, snaps) = states.get(&v.name).cloned().unwrap_or_default();
+        out.push(format!(
+            "{} {} — {} @{} · {} MB, {} CPU{}",
+            if on { "🟢" } else { "⚪" },
+            v.name,
+            if v.image == "iso" { v.iso.as_str() } else { v.image.as_str() },
+            if v.node.is_empty() { "main" } else { v.node.as_str() },
+            v.mem_mb,
+            v.cpus,
+            if snaps.is_empty() { String::new() } else { format!(" · {}: {}", if ru { "снимки" } else { "snapshots" }, snaps.join(", ")) }
+        ));
+    }
+    out.push(if ru {
+        "\n/vm screen имя — экран и пароли · /vm stop|start|snap|restore|delete имя".into()
+    } else {
+        "\n/vm screen name: the screen and passwords · /vm stop|start|snap|restore|delete name".into()
+    });
+    out.join("\n")
+}
+
+fn vm_access_text(st: &AppState, v: &crate::vm::Vm, ru: bool) -> String {
+    let host = crate::vm::host_of(st, v);
+    let mut t = format!(
+        "{}: {}\n{}: {}",
+        if ru { "Экран" } else { "Screen" },
+        crate::vm::screen_url(st, v),
+        if ru { "пароль экрана" } else { "screen password" },
+        v.vnc_password
+    );
+    match v.user() {
+        "pf" => t.push_str(&format!("\nSSH: ssh -p {} pf@{host} ({} {})", v.ssh_port(), if ru { "пароль" } else { "password" }, v.password)),
+        "" => t.push_str(if ru {
+            "\nУстановщик: завершите установку на экране."
+        } else {
+            "\nInstaller: finish the install on the screen."
+        }),
+        u => t.push_str(&format!("\nSSH: ssh -p {} {u}@{host} ({u}/{u}{})", v.ssh_port(), if ru { " — смените пароль" } else { ": change the password" })),
+    }
+    t
 }
 
 /// "/entry": the VLESS entrance and the device links.

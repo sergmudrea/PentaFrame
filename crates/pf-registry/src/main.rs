@@ -33,6 +33,7 @@ mod telegram;
 mod tgcmd;
 mod tls;
 mod tunnel;
+mod vm;
 mod vpn;
 
 use anyhow::Context;
@@ -4987,6 +4988,8 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/accounts/{name}", axum::routing::delete(accounts::remove))
         .route("/api/v1/whoami", get(accounts::whoami))
         .route("/api/v1/chats", get(chats::list))
+        .route("/api/v1/vms", get(vm::list).post(vm::new))
+        .route("/api/v1/vms/{name}", post(vm::action))
         .route("/api/v1/chats/{id}", get(chats::get).put(chats::rename).delete(chats::delete))
         .route("/api/v1/chats/{id}/export", get(chats::export))
         .route("/api/v1/sso-config", get(sso::get_config).post(sso::set_config))

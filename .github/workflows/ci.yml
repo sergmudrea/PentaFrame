@@ -51,6 +51,8 @@ jobs:
         run: B=target/release bash lab/e2e/vless-check.sh
       - name: VLESS entrance for real (phone → entry → farm bridge, latest Xray)
         run: B=target/release bash lab/e2e/entry-e2e.sh
+      - name: Virtual machines for real (QEMU/KVM, CirrOS)
+        run: B=target/release bash lab/e2e/vm-e2e.sh
 
   e2e-k3s:
     # Real single-node k3s: orchestrator, scheduling rules and leader election on a real Lease.
