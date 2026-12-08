@@ -38,9 +38,13 @@ fn from(r: tgcmd::Reply) -> Out {
 /// Every line and every answer goes to the admin's history.
 pub async fn run(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<Req>) -> ApiResult<Out> {
     require_admin(&st, &headers)?;
+    let via = match accounts::who(&st, &headers) {
+        Some((n, _)) if n != "owner" => format!("panel:{n}"),
+        _ => "panel".to_string(),
+    };
     let (to, shown) = if r.button.is_empty() { (audit::dest(&r.text), r.text.trim().to_string()) } else { ("button".to_string(), format!("[{}]", r.button)) };
     if !shown.is_empty() {
-        audit::log(&st, "panel", "in", &to, &shown, None, None);
+        audit::log(&st, &via, "in", &to, &shown, None, None);
     }
     let code = r.lang.clone();
     let mut res = run_inner(st.clone(), r).await;
@@ -52,8 +56,8 @@ pub async fn run(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<Req
         }
     }
     match &res {
-        Ok(Json(o)) if !o.text.is_empty() || o.task.is_some() => audit::log(&st, "panel", "out", &to, &o.text, audit::ok_of(&o.text), o.task.as_deref()),
-        Err(AppError(code, e)) => audit::log(&st, "panel", "out", &to, &format!("⚠️ {code}: {e}"), Some(false), None),
+        Ok(Json(o)) if !o.text.is_empty() || o.task.is_some() => audit::log(&st, &via, "out", &to, &o.text, audit::ok_of(&o.text), o.task.as_deref()),
+        Err(AppError(code, e)) => audit::log(&st, &via, "out", &to, &format!("⚠️ {code}: {e}"), Some(false), None),
         _ => {}
     }
     res

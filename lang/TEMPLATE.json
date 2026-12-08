@@ -1444,6 +1444,139 @@
       "where": "panel"
     },
     {
+      "en": "user (empty for the owner)",
+      "key": "пользователь — пусто для владельца",
+      "ru": "пользователь — пусто для владельца",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "admin",
+      "key": "администратор",
+      "ru": "администратор",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "operator",
+      "key": "оператор",
+      "ru": "оператор",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "view only",
+      "key": "только просмотр",
+      "ru": "только просмотр",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Who runs the farm",
+      "key": "Кто управляет фермой",
+      "ru": "Кто управляет фермой",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Accounts for colleagues and a team, each with their own password and 2FA. Admin: everything except your 2FA; operator: apps, computers, the console and the AI, but not access and settings (VPN, tunnel, entrance, Telegram, AI keys), optionally only some computers; view only: sees everything, changes nothing, sees no passwords. Everything they do is in the log under their name.",
+      "key": "Учётные записи для коллег и команды: у каждого свой пароль и свой 2FA. Администратор — всё, кроме вашего 2FA; оператор — приложения, компьютеры, консоль и ИИ, но не доступ и настройки (VPN, туннель, вход, Telegram, ключи ИИ), можно только на свои компьютеры; просмотр — видит всё, ничего не меняет и не видит паролей. Всё, что они делают, — в журнале под их именем.",
+      "ru": "Учётные записи для коллег и команды: у каждого свой пароль и свой 2FA. Администратор — всё, кроме вашего 2FA; оператор — приложения, компьютеры, консоль и ИИ, но не доступ и настройки (VPN, туннель, вход, Telegram, ключи ИИ), можно только на свои компьютеры; просмотр — видит всё, ничего не меняет и не видит паролей. Всё, что они делают, — в журнале под их именем.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Login name",
+      "key": "Имя для входа",
+      "ru": "Имя для входа",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Only these computers (comma-separated; empty: all)",
+      "key": "Только эти компьютеры (через запятую; пусто — все)",
+      "ru": "Только эти компьютеры (через запятую; пусто — все)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "computers: {n}",
+      "key": "компьютеры: {n}",
+      "ru": "компьютеры: {n}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "all computers",
+      "key": "все компьютеры",
+      "ru": "все компьютеры",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "signed in {d}",
+      "key": "входил {d}",
+      "ru": "входил {d}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "never signed in",
+      "key": "ещё не входил",
+      "ru": "ещё не входил",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "New password and 2FA",
+      "key": "Новый пароль и 2FA",
+      "ru": "Новый пароль и 2FA",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Only you so far.",
+      "key": "Пока только вы.",
+      "ru": "Пока только вы.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Give this to {n}; shown once:",
+      "key": "Передайте {n} — показывается один раз:",
+      "ru": "Передайте {n} — показывается один раз:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "User",
+      "key": "Пользователь",
+      "ru": "Пользователь",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Password",
+      "key": "Пароль",
+      "ru": "Пароль",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "2FA: scan the QR in Google Authenticator, Aegis or 1Password. To sign in to the panel: user, password and code.",
+      "key": "2FA: отсканируйте QR в Google Authenticator, Aegis или 1Password. При входе в панель: пользователь, пароль и код.",
+      "ru": "2FA: отсканируйте QR в Google Authenticator, Aegis или 1Password. При входе в панель: пользователь, пароль и код.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Handed over, hide",
+      "key": "Передал, скрыть",
+      "ru": "Передал, скрыть",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Family",
       "key": "Семья",
       "ru": "Семья",
@@ -7205,6 +7338,139 @@
       "where": "panel-message"
     },
     {
+      "en": "only the owner",
+      "key": "only the owner",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "for the owner and admins only",
+      "key": "for the owner and admins only",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "view only",
+      "key": "view only",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "view only: no files",
+      "key": "view only: no files",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "unknown role",
+      "key": "unknown role",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "this command is for the owner and admins",
+      "key": "this command is for the owner and admins",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "options are for the owner and admins",
+      "key": "options are for the owner and admins",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "not one of your computers",
+      "key": "not one of your computers",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "buttons: only with every computer",
+      "key": "buttons: only with every computer",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "name one of your computers: @name command",
+      "key": "name one of your computers: @name command",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "with some computers only: the AI, apps and computations are for operators of the whole farm",
+      "key": "with some computers only: the AI, apps and computations are for operators of the whole farm",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "too many failed attempts, wait {1} s",
+      "key": "too many failed attempts, wait {1} s",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "wrong user, password or 2FA code",
+      "key": "wrong user, password or 2FA code",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "the session ended: sign in again",
+      "key": "the session ended: sign in again",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "the name: latin letters, digits, . _ - (not \"owner\")",
+      "key": "the name: latin letters, digits, . _ - (not \"owner\")",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "the role: admin, operator or viewer",
+      "key": "the role: admin, operator or viewer",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "32 accounts at most",
+      "key": "32 accounts at most",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "no such account",
+      "key": "no such account",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
+      "en": "sign in again",
+      "key": "sign in again",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
       "en": "key name: letters, digits, - and _, up to 40",
       "key": "key name: letters, digits, - and _, up to 40",
       "ru": "",
@@ -7718,13 +7984,6 @@
     {
       "en": "wrong admin token",
       "key": "wrong admin token",
-      "ru": "",
-      "text": "",
-      "where": "main.rs"
-    },
-    {
-      "en": "too many failed attempts, wait {1} s",
-      "key": "too many failed attempts, wait {1} s",
       "ru": "",
       "text": "",
       "where": "main.rs"

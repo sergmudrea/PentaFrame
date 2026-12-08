@@ -23,7 +23,7 @@ pub fn totp(secret: &[u8], t: u64) -> String {
     hotp(secret, t / STEP)
 }
 
-fn hotp(secret: &[u8], counter: u64) -> String {
+pub fn hotp(secret: &[u8], counter: u64) -> String {
     let mut mac = Hmac::<Sha1>::new_from_slice(secret).expect("hmac key");
     mac.update(&counter.to_be_bytes());
     let h = mac.finalize().into_bytes();

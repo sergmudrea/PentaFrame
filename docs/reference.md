@@ -565,3 +565,16 @@ The panel's **Family** section: add your partner, the children — a name, a pic
 - **VLESS**: "+ VLESS" next to a person gives their phone its own way in; the QR shows on their page.
 - **Telegram**: "Link Telegram" on their page gives an 8-digit code for the farm's bot; their chat then only talks with the family AI (`/new`, `/apps`), never commands.
 - A profile never gets the panel, the console or the farm's AI with tools. Five wrong PINs: that profile waits 5 minutes; 20 over all profiles in 10 minutes: all wait. Removing a person ends their sessions and removes their chats, Telegram link and VLESS devices.
+
+## 24. Accounts: who runs the farm with you
+
+Access → "Who runs the farm". For a colleague or a team, when the farm sits in a company or a dev environment. Each account has a login name, a generated password and its own 2FA (required): both are shown once, as text and a QR code; "New password and 2FA" makes new ones. To sign in: the panel's *user* field, the password and the code (the owner leaves *user* empty and uses the admin token).
+
+| Role | Can | Cannot |
+|---|---|---|
+| **admin** | everything the owner does | the owner's own 2FA |
+| **operator** | apps, computers (sleep, wake, USB), consoles and windows, the AI, computations, devices found | access and settings: VPN, tunnel, VLESS entrance, Telegram, AI keys, accounts, family, options, approving or promoting computers; console commands for those (`/tunnel`, `/vpn`, `/2fa`, `/key`…) |
+| **operator, some computers** | the same on their computers only: `@name command` in the console, that computer's windows and actions; reading everything | the AI and apps (they reach every computer), commands without `@name` except `/status`, `/apps`, `/help`… |
+| **viewer** | sees everything | changes anything; app passwords, Telegram, keys |
+
+The rules are checked in one place, in front of every API call. Everything an account does is in the log as `panel:<name>`. A new role or removing an account ends its sessions at once. Five wrong sign-ins: that account waits 10 minutes.

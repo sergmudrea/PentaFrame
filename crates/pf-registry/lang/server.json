@@ -1,5 +1,100 @@
 [
  {
+  "en": "only the owner",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "for the owner and admins only",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "view only",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "view only: no files",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "unknown role",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "this command is for the owner and admins",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "options are for the owner and admins",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "not one of your computers",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "buttons: only with every computer",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "name one of your computers: @name command",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "with some computers only: the AI, apps and computations are for operators of the whole farm",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "too many failed attempts, wait {1} s",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "wrong user, password or 2FA code",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "the session ended: sign in again",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "the name: latin letters, digits, . _ - (not \"owner\")",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "the role: admin, operator or viewer",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "32 accounts at most",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "no such account",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
+  "en": "sign in again",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
   "en": "key name: letters, digits, - and _, up to 40",
   "ru": "",
   "where": "chat.rs"
@@ -366,11 +461,6 @@
  },
  {
   "en": "wrong admin token",
-  "ru": "",
-  "where": "main.rs"
- },
- {
-  "en": "too many failed attempts, wait {1} s",
   "ru": "",
   "where": "main.rs"
  },

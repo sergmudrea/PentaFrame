@@ -160,6 +160,9 @@ pub struct Settings {
     /// The people of the home: profiles with a PIN, their apps and AI chat (/me).
     #[serde(default)]
     pub family: crate::family::FamilySettings,
+    /// People who run the farm with the owner: admin, operator, viewer (own password and 2FA).
+    #[serde(default)]
+    pub accounts: Vec<crate::accounts::Account>,
     /// SSH on farm computers asks for the 2FA code; which computers have it and for which secret.
     #[serde(default)]
     pub ssh_2fa: bool,

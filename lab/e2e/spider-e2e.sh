@@ -307,6 +307,36 @@ for p in 1 2 3 4 5; do m -X POST -d '{"id":"tim","pin":"0000"}' $R/api/v1/me/log
 [ "$(m -H "$MA" $R/api/v1/me)" = 401 ] || fail "a removed profile's session ends"
 pass "family: PIN profiles, names only before sign-in, chat-only AI (child rules), own chats, lockout, nothing of the panel"
 
+echo "== accounts: admin, operator (some computers), viewer; own password and 2FA; the log says who"
+otp() { python3 -c "import hmac,hashlib,struct,time,base64,sys;k=base64.b32decode(sys.argv[1]+'='*(-len(sys.argv[1])%8));c=int(time.time()//30)+int(sys.argv[2]);h=hmac.new(k,struct.pack('>Q',c),hashlib.sha1).digest();o=h[19]&15;print('%06d'%((struct.unpack('>I',h[o:o+4])[0]&0x7fffffff)%1000000))" "$1" "${2:-0}"; }
+[ "$(code -X POST -d '{"name":"owner","role":"admin"}' $R/api/v1/accounts)" = 400 ] || fail "\"owner\" is not an account name"
+[ "$(code -X POST -d '{"name":"vera","role":"viewer"}' $R/api/v1/accounts)" = 200 ] || fail "add a viewer: $(cat $W/out)"
+VP=$(jget 'd["secret"]["password"]'); VS=$(jget 'd["secret"]["totp"]')
+[ "$(code -X POST -d '{"name":"olga","role":"operator","nodes":["lab1"]}' $R/api/v1/accounts)" = 200 ] || fail "add an operator"
+OP=$(jget 'd["secret"]["password"]'); OS=$(jget 'd["secret"]["totp"]')
+code $R/api/v1/accounts >/dev/null; ! grep -q "$VP" "$W/out" && ! grep -q pass_hash "$W/out" && ! grep -q "$VS" "$W/out" || fail "passwords and 2FA secrets are shown once only"
+[ "$(m -X POST -d "{\"user\":\"vera\",\"token\":\"$VP\",\"code\":\"000000\"}" $R/api/v1/login)" = 401 ] || fail "an account needs its 2FA code"
+[ "$(m -X POST -d "{\"user\":\"vera\",\"token\":\"wrong\",\"code\":\"$(otp $VS)\"}" $R/api/v1/login)" = 401 ] || fail "a wrong password is refused"
+[ "$(m -X POST -d "{\"user\":\"vera\",\"token\":\"$VP\",\"code\":\"$(otp $VS)\"}" $R/api/v1/login)" = 200 ] || fail "the viewer signs in: $(cat $W/out)"
+VA="Authorization: Bearer $(jget 'd["session"]')"
+[ "$(m -X POST -d "{\"user\":\"olga\",\"token\":\"$OP\",\"code\":\"$(otp $OS)\"}" $R/api/v1/login)" = 200 ] || fail "the operator signs in"
+OA="Authorization: Bearer $(jget 'd["session"]')"
+[ "$(m -H "$VA" $R/api/v1/whoami)" = 200 ] && grep -q '"role":"viewer"' "$W/out" || fail "whoami"
+[ "$(m -H "$VA" $R/api/v1/nodes)" = 200 ] && [ "$(m -H "$VA" $R/api/v1/history)" = 200 ] || fail "the viewer reads"
+[ "$(m -H "$VA" -X POST -d '{"text":"/status"}' $R/api/v1/console)" = 403 ] || fail "the viewer changes nothing"
+[ "$(m -H "$VA" $R/api/v1/telegram)" = 403 ] && [ "$(m -H "$VA" $R/api/v1/accounts)" = 403 ] || fail "the viewer sees no access settings"
+[ "$(m -H "$OA" -X POST -d '{"text":"/status"}' $R/api/v1/console)" = 200 ] || fail "the operator reads the status: $(cat $W/out)"
+[ "$(m -H "$OA" -X POST -d '{"text":"/tunnel on"}' $R/api/v1/console)" = 403 ] || fail "the operator cannot open a tunnel"
+[ "$(m -H "$OA" -X POST -d '{"text":"uname -a"}' $R/api/v1/console)" = 403 ] || fail "an operator of some computers names the computer"
+[ "$(m -H "$OA" -X POST -d '{"text":"@lab9 uname -a"}' $R/api/v1/console)" = 403 ] || fail "not one of the operator's computers"
+[ "$(m -H "$OA" -X POST -d '{"goal":"x"}' $R/api/v1/brain/tasks)" = 403 ] || fail "the AI is for operators of the whole farm"
+[ "$(m -H "$OA" -X PUT -d '{}' $R/api/v1/vpn/farm)" = 403 ] && [ "$(m -H "$OA" -X POST -d '{}' $R/api/v1/auth/2fa/setup)" = 403 ] || fail "no VPN, no owner 2FA"
+curl -s -H "$A" "$R/api/v1/history?limit=80" > "$W/h"; grep -q 'panel:olga' "$W/h" && grep -q 'panel:olga.*/status\|/status.*panel:olga' "$W/h" || fail "the log says who did it: $(head -c 600 $W/h)"
+[ "$(code -X POST -d '{"name":"olga","role":"viewer"}' $R/api/v1/accounts)" = 200 ] || fail "change olga's role"
+[ "$(m -H "$OA" $R/api/v1/nodes)" = 401 ] || fail "a new role ends the old sessions"
+[ "$(code -X DELETE $R/api/v1/accounts/vera)" = 200 ] && [ "$(m -H "$VA" $R/api/v1/nodes)" = 401 ] || fail "a removed account is out at once"
+pass "accounts: own password and 2FA, roles enforced in one place, some computers only, the log says who"
+
 if [ -n "${BROWSER_CMD:-}" ]; then
 echo "== 10. the brain's browser"
 [ "$(code -X POST -d '{"goal":"BROWSE: http://127.0.0.1:7808/form.html"}' $R/api/v1/brain/tasks)" = 200 ] || fail "browse task"

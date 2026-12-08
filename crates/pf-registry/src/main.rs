@@ -4,6 +4,7 @@
 //! join tickets to approved nodes and exchanges them for a full [`JoinConfig`]
 //! (hostname, address, role, labels, k3s join data).
 
+mod accounts;
 mod audit;
 mod auth;
 mod brain;
@@ -221,6 +222,8 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
 fn require_admin(st: &AppState, headers: &HeaderMap) -> Result<(), AppError> {
     let ok = match bearer(headers) {
         Some(t) if t.starts_with("pfs_") => st.sessions.valid(t, now()),
+        // An account: its role was checked by accounts::guard in front of every call.
+        Some(t) if t.starts_with("pfu_") => accounts::session_user(st, t).is_some(),
         // With two-factor on, the bare admin token is not enough.
         Some(t) => st.totp_secret().is_none() && secret_eq(t, &st.cfg.admin_token),
         None => false,
@@ -236,6 +239,9 @@ fn require_admin(st: &AppState, headers: &HeaderMap) -> Result<(), AppError> {
 
 #[derive(Deserialize)]
 struct LoginRequest {
+    /// An account's name; empty: the owner (admin token).
+    #[serde(default)]
+    user: String,
     token: String,
     #[serde(default)]
     code: String,
@@ -260,6 +266,10 @@ async fn auth_info(State(st): State<Shared>) -> Json<AuthInfo> {
 }
 
 async fn login(State(st): State<Shared>, Json(req): Json<LoginRequest>) -> ApiResult<LoginReply> {
+    if !req.user.trim().is_empty() {
+        let (session, expires_at) = accounts::login(&st, req.user.trim(), req.token.trim(), &req.code)?;
+        return Ok(Json(LoginReply { session, expires_at }));
+    }
     let token_ok = secret_eq(&req.token, &st.cfg.admin_token);
     let Some(secret) = st.totp_secret() else {
         // No 2FA configured: the token itself is the credential.
@@ -470,6 +480,7 @@ async fn post_update(State(st): State<Shared>, headers: HeaderMap) -> Result<Sta
 async fn logout(State(st): State<Shared>, headers: HeaderMap) -> StatusCode {
     if let Some(t) = bearer(&headers) {
         st.sessions.logout(t);
+        accounts::logout(t);
     }
     StatusCode::NO_CONTENT
 }
@@ -1362,7 +1373,8 @@ fn kube_error(e: anyhow::Error) -> AppError {
 async fn list_apps(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Vec<orchestrator::AppStatus>> {
     require_admin(&st, &headers)?;
     let mut list = st.kube.app_statuses(&st.all_apps()).await.map_err(kube_error)?;
-    let secrets = st.settings.read().unwrap().app_secrets.clone();
+    // Generated app passwords: for the owner and admins only.
+    let secrets = if accounts::is_admin(&st, &headers) { st.settings.read().unwrap().app_secrets.clone() } else { Default::default() };
     for a in list.iter_mut().filter(|a| a.installed) {
         if let Some(sec) = secrets.get(&a.app.name) {
             a.secrets = sec.clone();
@@ -4746,6 +4758,7 @@ async fn audit_actions(State(st): State<Shared>, req: Request, next: Next) -> Re
     if skip || !admin {
         return next.run(req).await;
     }
+    let who = accounts::who(&st, req.headers()).map(|(n, _)| n);
     // Small JSON bodies are kept (masked) so the log says what exactly was asked.
     let (parts, body) = req.into_parts();
     let bytes = axum::body::to_bytes(body, 64 * 1024).await.unwrap_or_default();
@@ -4757,7 +4770,11 @@ async fn audit_actions(State(st): State<Shared>, req: Request, next: Next) -> Re
         return res;
     }
     let what = audit::describe(&st, method.as_str(), path.trim_start_matches("/api/v1"));
-    audit::log(&st, "panel", "in", "farm", &if detail.is_empty() { what } else { format!("{what}\n{detail}") }, None, None);
+    let via = match who.as_deref() {
+        Some("owner") | None => "panel".to_string(),
+        Some(u) => format!("panel:{u}"),
+    };
+    audit::log(&st, &via, "in", "farm", &if detail.is_empty() { what } else { format!("{what}\n{detail}") }, None, None);
     let (parts, body) = res.into_parts();
     let bytes = axum::body::to_bytes(body, 256 * 1024).await.unwrap_or_default();
     let answer = if code.is_success() {
@@ -4769,7 +4786,7 @@ async fn audit_actions(State(st): State<Shared>, req: Request, next: Next) -> Re
             .unwrap_or_else(|| String::from_utf8_lossy(&bytes).chars().take(400).collect());
         format!("⚠️ {} ({}): {}", audit::fail_word(code), code.as_u16(), if why.trim().is_empty() { "—".into() } else { why })
     };
-    audit::log(&st, "panel", "out", "farm", &answer, Some(code.is_success()), None);
+    audit::log(&st, &via, "out", "farm", &answer, Some(code.is_success()), None);
     Response::from_parts(parts, axum::body::Body::from(bytes))
 }
 
@@ -4918,6 +4935,9 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/vpn/xray-server", post(xray_server))
         .route("/api/v1/tunnel", get(get_tunnel).post(set_tunnel).delete(stop_tunnel))
         .route("/api/v1/entry", get(get_entry).post(set_entry).delete(stop_entry))
+        .route("/api/v1/accounts", get(accounts::list).post(accounts::save))
+        .route("/api/v1/accounts/{name}", axum::routing::delete(accounts::remove))
+        .route("/api/v1/whoami", get(accounts::whoami))
         .route("/api/v1/family", get(family::get_family).post(family::set_family))
         .route("/api/v1/family/members", post(family::set_member))
         .route("/api/v1/family/members/{id}", axum::routing::delete(family::del_member))
@@ -4952,6 +4972,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/auth/2fa/enable", post(twofa_enable))
         .route("/api/v1/auth/2fa/disable", post(twofa_disable))
         .route("/api/v1/logout", post(logout))
+        .layer(axum::middleware::from_fn_with_state(state.clone(), accounts::guard))
         .layer(axum::middleware::from_fn_with_state(state.clone(), audit_actions))
         .layer(axum::middleware::from_fn_with_state(state.clone(), follow_leader))
         .with_state(state)
