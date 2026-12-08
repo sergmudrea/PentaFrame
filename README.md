@@ -201,6 +201,7 @@ A plugin (the agent built for that OS) lists the computer in the panel. Choose *
 
 - **Your own apps:** any Docker image from the panel, or TOML files in `/etc/pf/catalog/` ([examples](deploy/catalog/)).
 - **Divide and rule:** one big computation (a list of hosts, a range of numbers, many files) is cut into parts over every computer and gathered into one result: the Compute form, `/split` in the console and Telegram, or the AI does it itself. → [docs/reference.md](docs/reference.md#18-options-and-divide-and-rule)
+- **Micro-agents** → [agents/micro](agents/micro/README.md): an ESP32, a router, a Pi Zero, an old phone or an MQTT plug joins with a one-time code and a passport of what it can do; the farm picks the device for a task (`/micro do relay kitchen {"on":true}`).
 - **External devices:** NAS, printers, cameras, servers reachable by name from farm services; service data on an external NAS (NFS).
 - **Sleep and wake:** **Sleep** moves the work away and powers a node off; **Wake** uses Wake-on-LAN. **Autosleep** (opt-in): idle wired workers sleep and are woken when work comes; control computers never sleep.
 - **Options page:** every automatic action has its own switch, and **Everything by hand** turns all of it off at once. Device finding is off until you confirm the network is yours.
@@ -350,7 +351,7 @@ The ready farm VM in VirtualBox on a Windows laptop: 1 core, 2.4 GB of memory, a
 
 **Not yet checked live** (covered by CI): the AI with a real key, MCP tools and `/translate`; family and colleagues' accounts, SSO; two farms together; the VLESS entrance and the outside VPN; the "farm is online" mail; Let's Encrypt; RustDesk clients on a phone.
 
-**Not yet checked on hardware:** Tiny PCs and the Lenovo M600 ([first-unit.md](docs/first-unit.md)), network boot, Wake-on-LAN, autosleep, several computers in one farm, Hyper-V/Lima/bhyve, USB over the network. The plan: [docs/hardware-test.md](docs/hardware-test.md); version 1.0 after it.
+**Not yet checked on hardware:** Tiny PCs and the Lenovo M600 ([first-unit.md](docs/first-unit.md)), network boot, Wake-on-LAN, autosleep, several computers in one farm, Hyper-V/Lima/bhyve, USB over the network; added on 8 December and covered by CI only: the USB-serial console, IPMI, sharing one graphics card, USB from a Windows host (usbipd-win), reinstalling a computer with another system over the network, micro-agents on an ESP32. The plan: [docs/hardware-test.md](docs/hardware-test.md); version 1.0 after it.
 
 License: [Apache-2.0](LICENSE).
 
