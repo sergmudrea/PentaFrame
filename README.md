@@ -326,7 +326,31 @@ Every push is checked in [GitHub Actions](https://github.com/sergmudrea/PentaFra
 - **the ready farm VM:** built by the installer, a fresh copy boots in QEMU with the token in its BIOS serial and becomes a control node by itself; packed for VirtualBox/VMware and published;
 - plugin builds on real Windows, macOS, FreeBSD and arm64 Linux; static binaries and .deb packages.
 
-**Testing on real hardware is under way.** On the ready farm VM on a Windows laptop (1 core, 2–5 GB, a hotel network) these work: the panel and its sections, the console and every addressing form, Options and "Everything by hand", the real Telegram bot (menu, Options buttons, 2FA levels, battery and power alerts), panel 2FA, the log, `/status`, `/split`, the apps (files, media, monitoring, ad blocker, desktop, RustDesk server, cameras with a USB camera passed from Windows), device finding, versions and updates. Still to check on real hardware: SSH with 2FA, the VPN entrance and the outside VPN, the AI with a real key (tasks, MCP tools, translation), RustDesk clients, more computers (Tiny PCs and the Lenovo M600 following [first-unit.md](docs/first-unit.md), network boot, Wake-on-LAN, autosleep), Hyper-V/Lima/bhyve, USB over the network, cameras and NAS on the farm switch. The live list: [CHECKLIST.md](CHECKLIST.md).
+### Checked on a live farm (8 December 2026, 1.0.0-rc)
+
+The ready farm VM in VirtualBox on a Windows laptop: 1 core, 2.4 GB of memory, a 64 GB disk, no nested virtualization, a slow internet line (about 50 KB/s). Checked through the panel in a browser, the console and a real Telegram bot; every bug found was fixed, released and checked again. Details and numbers: [CHECKLIST.md](CHECKLIST.md).
+
+1. The ready VM installed with one command, panel sign-in with 2FA, every panel section with no errors in the browser.
+2. The console: about 40 farm commands, every addressing form, commands for a computer, the full log as it runs (`-v`, `--log`).
+3. Signed updates: "signature: good", unsigned ones are refused from then on; an update shows "⏳ in progress" and its result as an entry of its own; sign-ins survive an update; an open panel reloads itself.
+4. The Telegram bot: menu, buttons, commands, the log, the live log in one message, dangerous things refused without 2FA.
+5. SSH with 2FA: a key or password and the code from the app.
+6. The Tailscale tunnel: the panel, SSH and RustDesk from another network; the certificate has the 100.x address and the `.ts.net` name.
+7. The WireGuard VPN: a device, its config, the QR code.
+8. Apps: files, RustDesk (server, ports, key), the camera viewer with a password and a USB camera; earlier on the same VM: media, monitoring, the ad blocker, the desktop, the recorder, Frigate.
+9. Flash drives: `/usb`, mount and eject, nothing is formatted.
+10. A backup to a flash drive (restic, encrypted) and an app restored from it.
+11. One-time file links: in the farm's network and through the internet (Cloudflare), working once, then 410; the tunnel closes by itself; a message on each download.
+12. Split computations: the sum of 1…1000 in 4 parts is 500500.
+13. Invitations: a token is shown once, a wrong one is refused.
+14. Virtual machines: what they need installs in the background, the machine boots from its disk. A full guest boot cannot be checked on this VM: it has no KVM.
+15. Device finding, battery and power messages, versions (checked earlier on the same VM).
+
+**Found and fixed in this check:** SSH did not start on a farm from the image (no host keys); every update signed everyone out, and a used 2FA code worked again after a restart; the camera page had no password; `/split` parts overlapped; virtual machines did not boot on QEMU 10 (wrong image format); on a slow line VMs, the tunnel and backups waited for downloads and were cut off; the browser showed the old panel after an update; file links took a local file for a remote one; the main computer's address was 127.0.0.1; `/version` said "no internet". Flash drives and the live log were added on the way.
+
+**Not yet checked live** (covered by CI): the AI with a real key, MCP tools and `/translate`; family and colleagues' accounts, SSO; two farms together; the VLESS entrance and the outside VPN; the "farm is online" mail; Let's Encrypt; RustDesk clients on a phone.
+
+**Not yet checked on hardware:** Tiny PCs and the Lenovo M600 ([first-unit.md](docs/first-unit.md)), network boot, Wake-on-LAN, autosleep, several computers in one farm, Hyper-V/Lima/bhyve, USB over the network. The plan: [docs/hardware-test.md](docs/hardware-test.md); version 1.0 after it.
 
 License: [Apache-2.0](LICENSE).
 
