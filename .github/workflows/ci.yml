@@ -146,8 +146,10 @@ jobs:
           # The firewall must not cut k3s off from itself: the node becomes Ready and a pod runs.
           sudo k3s kubectl wait --for=condition=Ready node --all --timeout=180s
           for i in $(seq 1 60); do sudo k3s kubectl get serviceaccount default >/dev/null 2>&1 && break; sleep 2; done
-          sudo k3s kubectl run fwcheck --image=busybox:1.36 --restart=Never -- sh -c 'nslookup kubernetes.default'
-          sudo k3s kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/fwcheck --timeout=180s
+          sudo k3s kubectl run fwcheck --image=busybox:1.36 --restart=Never -- sh -c 'nslookup kubernetes.default.svc.cluster.local && wget -qO- --no-check-certificate https://kubernetes.default.svc.cluster.local/healthz; echo; wget -qO /dev/null http://example.com && echo out-ok'
+          ok=; for i in $(seq 1 90); do p=$(sudo k3s kubectl get pod fwcheck -o jsonpath='{.status.phase}'); [ "$p" = Succeeded ] && ok=1 && break; [ "$p" = Failed ] && break; sleep 2; done
+          sudo k3s kubectl logs fwcheck || true
+          [ -n "$ok" ] || { sudo k3s kubectl describe pod fwcheck; sudo k3s kubectl get pods -A -o wide; sudo nft list table inet pf_vps; exit 1; }
           systemctl is-enabled pf-firewall.service
 
   node-image:
