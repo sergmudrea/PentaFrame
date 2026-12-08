@@ -77,6 +77,7 @@ task $R $ID | grep -q '"kind":"verdict"' && fail "a plain answer is not sent to 
 grep -q "AI provider failed, trying the next" "$W/reg.log" || fail "fallback logged"
 pass "dead provider skipped, next one answered; plain question answered without tools or verifier"
 
+if python3 -c "import playwright" 2>/dev/null; then python3 lab/e2e/panel-smoke.py "$R/" "$T" || fail "the panel in a real browser"; else echo "SKIP  panel in a browser (no Playwright)"; fi
 echo "== 2. the panel chat: a follow-up in the same conversation"
 [ "$(code -X POST -d '{"text":"FOLLOW: now make a file"}' $R/api/v1/brain/tasks/$ID/message)" = 204 ] || fail "follow-up"
 wait_status $R $ID done

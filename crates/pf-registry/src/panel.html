@@ -2850,9 +2850,9 @@ async function renderFarms() {
       <b>${esc(f.name)}</b><span class="big">${s.online ?? "?"}<small style="font-size:14px"> / ${s.nodes ?? "?"}</small></span>
       <small>${esc(t("компьютеров в сети · приложений {a} из {b} · ВМ {v} · {ver}", { a: s.apps_running ?? 0, b: s.apps_installed ?? 0, v: s.vms ?? 0, ver: s.version || "" }))}</small></button>`;
   }).join("");
-  const own = me && me.name === "owner" && !peer;
+  const ownerHere = me && me.name === "owner" && !peer;
   $("farmGuests").innerHTML = r.guests.length ? r.guests.map(g => `<div class="row" style="justify-content:space-between;align-items:center"><span class="mono">${esc(g.name)}</span><span class="sub">${esc(t({ admin: "администратор", operator: "оператор", viewer: "только просмотр" }[g.role] || g.role))}</span>`
-    + (g.role === "admin" && own ? `<label class="sub" title="${esc(t("Может ли эта ферма идти дальше — к фермам, подключённым к этой"))}">${esc(t("Доступ к другим фермам"))} <select data-onward="${esc(g.name)}">${[["none", "без доступа к другим фермам"], ["limited", "ограниченный: только смотреть"], ["full", "полный доступ к другим фермам"]].map(([v, l]) => `<option value="${v}"${(g.onward || "none") === v ? " selected" : ""}>${esc(t(l))}</option>`).join("")}</select></label>` : "")
+    + (g.role === "admin" && ownerHere ? `<label class="sub" title="${esc(t("Может ли эта ферма идти дальше — к фермам, подключённым к этой"))}">${esc(t("Доступ к другим фермам"))} <select data-onward="${esc(g.name)}">${[["none", "без доступа к другим фермам"], ["limited", "ограниченный: только смотреть"], ["full", "полный доступ к другим фермам"]].map(([v, l]) => `<option value="${v}"${(g.onward || "none") === v ? " selected" : ""}>${esc(t(l))}</option>`).join("")}</select></label>` : "")
     + `</div>`).join("") : `<p class="sub">${esc(t("Никто."))}</p>`;
   $("farmNameForm").elements.name.value = r.me;
   if (!$("farmLinkForm").elements.back_url.value) $("farmLinkForm").elements.back_url.value = location.origin;
