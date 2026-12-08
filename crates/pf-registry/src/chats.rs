@@ -176,6 +176,178 @@ pub fn check_message(st: &AppState, headers: &HeaderMap, id: &str) -> Result<(),
     owned(st, headers, id).map(|_| ())
 }
 
+// ---------- /chats and /chat in Telegram and the console ----------
+
+/// The conversation the console continues, per person ("panel", "panel:ivan").
+static CONSOLE_ACTIVE: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, String>>> = std::sync::LazyLock::new(Default::default);
+
+pub fn console_active(origin: &str) -> Option<String> {
+    CONSOLE_ACTIVE.lock().unwrap().get(origin).cloned()
+}
+
+pub fn set_console_active(origin: &str, id: Option<&str>) {
+    let mut m = CONSOLE_ACTIVE.lock().unwrap();
+    match id {
+        Some(id) => m.insert(origin.to_string(), id.to_string()),
+        None => m.remove(origin),
+    };
+}
+
+/// Whose conversations a Telegram chat sees: the owner's chats all of the owner's, an
+/// invited member only the ones started from that chat.
+pub fn telegram_owner(st: &AppState, chat: i64) -> String {
+    if st.settings.read().unwrap().tg_members.contains_key(&chat.to_string()) {
+        format!("telegram:{chat}")
+    } else {
+        "panel".into()
+    }
+}
+
+/// This person's conversations, the latest first.
+pub fn of(st: &AppState, owner: &str, needle: &str) -> Vec<brain::Task> {
+    let needle = needle.trim().to_lowercase();
+    let mut v: Vec<brain::Task> = st
+        .db
+        .lock()
+        .unwrap()
+        .brain_list(500)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|t| mine(owner, &t.origin))
+        .filter(|t| needle.is_empty() || title_of(t).to_lowercase().contains(&needle) || t.goal.to_lowercase().contains(&needle))
+        .collect();
+    v.sort_by_key(|t| std::cmp::Reverse((t.updated_at, t.created_at)));
+    v
+}
+
+/// The numbers in the last list this person saw: "/chat 3" means the third line there.
+static SHOWN_LIST: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, Vec<String>>>> = std::sync::LazyLock::new(Default::default);
+
+const SHOWN: usize = 10;
+
+fn status_mark(t: &brain::Task) -> &'static str {
+    match t.status {
+        brain::Status::Running | brain::Status::Verifying => "⏳",
+        brain::Status::WaitingApproval => "✋",
+        brain::Status::Failed => "⚠️",
+        _ => "💬",
+    }
+}
+
+fn ago(t: u64, ru: bool) -> String {
+    let d = now().saturating_sub(t);
+    match (d, ru) {
+        (0..=59, true) => "только что".into(),
+        (0..=59, false) => "just now".into(),
+        (60..=3599, true) => format!("{} мин", d / 60),
+        (60..=3599, false) => format!("{} min", d / 60),
+        (3600..=86399, true) => format!("{} ч", d / 3600),
+        (3600..=86399, false) => format!("{} h", d / 3600),
+        (_, true) => format!("{} дн", d / 86400),
+        (_, false) => format!("{} d", d / 86400),
+    }
+}
+
+/// "/chats [words]": the list with a button for each; ▶ marks the one being continued.
+pub fn list_reply(st: &AppState, owner: &str, active: Option<&str>, needle: &str, ru: bool) -> (String, Option<serde_json::Value>) {
+    let all = of(st, owner, needle);
+    if all.is_empty() {
+        let t = match (needle.trim().is_empty(), ru) {
+            (true, true) => "Чатов пока нет: просто напишите вопрос или задачу.".to_string(),
+            (true, false) => "No chats yet: just write a question or a task.".to_string(),
+            (false, true) => format!("Ничего не нашлось по «{}». Все чаты: /chats", needle.trim()),
+            (false, false) => format!("Nothing found for \"{}\". All chats: /chats", needle.trim()),
+        };
+        return (t, None);
+    }
+    let mut text = String::from(if ru { "Ваши чаты:\n" } else { "Your chats:\n" });
+    let mut rows = vec![];
+    SHOWN_LIST.lock().unwrap().insert(owner.to_string(), all.iter().take(SHOWN).map(|t| t.id.clone()).collect());
+    for (i, t) in all.iter().take(SHOWN).enumerate() {
+        let cur = active == Some(t.id.as_str());
+        text.push_str(&format!("{}{}. {} {} · {}\n", if cur { "▶ " } else { "" }, i + 1, status_mark(t), title_of(t), ago(t.updated_at, ru)));
+        let label: String = title_of(t).chars().take(28).collect();
+        rows.push(vec![serde_json::json!({"text": format!("{}{}. {label}", if cur { "▶ " } else { "" }, i + 1), "callback_data": format!("c:{}", t.id)})]);
+    }
+    if all.len() > SHOWN {
+        text.push_str(&if ru {
+            format!("…и ещё {}. Поиск: /chats слово\n", all.len() - SHOWN)
+        } else {
+            format!("…and {} more. Search: /chats word\n", all.len() - SHOWN)
+        });
+    }
+    text.push_str(if ru {
+        "\nВернуться: кнопка или /chat номер · новый чат: /new"
+    } else {
+        "\nGo back: a button or /chat number · a new chat: /new"
+    });
+    rows.push(vec![serde_json::json!({"text": if ru { "🆕 Новый чат" } else { "🆕 New chat" }, "callback_data": "c:new"})]);
+    (text, Some(serde_json::json!({ "inline_keyboard": rows })))
+}
+
+/// "/chat 3", "/chat <id>" or a button: the conversation, if it is this person's.
+pub fn pick(st: &AppState, owner: &str, arg: &str) -> Option<brain::Task> {
+    let arg = arg.trim();
+    if let Ok(n) = arg.parse::<usize>() {
+        let i = n.checked_sub(1)?;
+        let shown = SHOWN_LIST.lock().unwrap().get(owner).cloned();
+        let id = match shown {
+            Some(ids) => ids.get(i)?.clone(),
+            None => of(st, owner, "").into_iter().take(SHOWN).nth(i)?.id,
+        };
+        return st.db.lock().unwrap().brain_get(&id).ok().flatten().filter(|t| mine(owner, &t.origin));
+    }
+    st.db.lock().unwrap().brain_get(arg).ok().flatten().filter(|t| mine(owner, &t.origin))
+}
+
+/// What is said after switching: the chat, and where it stopped.
+pub fn switched(t: &brain::Task, ru: bool) -> String {
+    let last = transcript(t).into_iter().rev().find(|m| m["role"] != "action").and_then(|m| {
+        let who = if m["role"] == "user" {
+            if ru {
+                "Вы"
+            } else {
+                "You"
+            }
+        } else {
+            if ru {
+                "ИИ"
+            } else {
+                "AI"
+            }
+        };
+        m["text"].as_str().map(|x| format!("{who}: {}", brain::tail(x, 600)))
+    });
+    let mut s = if ru {
+        format!("💬 Чат «{}». Пишите — продолжу его.", title_of(t))
+    } else {
+        format!("💬 Chat \"{}\". Write and I continue it.", title_of(t))
+    };
+    if let Some(l) = last {
+        s.push_str(&format!("\n\n{l}"));
+    }
+    match t.status {
+        brain::Status::WaitingApproval => {
+            s.push_str(if ru { "\n\n✋ Ждёт вашего «да» или «нет»." } else { "\n\n✋ Waits for your yes or no." })
+        }
+        brain::Status::Running | brain::Status::Verifying => s.push_str(if ru {
+            "\n\n⏳ ИИ ещё работает — ответ придёт сам."
+        } else {
+            "\n\n⏳ The AI is still working; the answer comes by itself."
+        }),
+        _ => {}
+    }
+    s
+}
+
+pub fn not_found(ru: bool) -> String {
+    if ru {
+        "Нет такого чата. Список: /chats".into()
+    } else {
+        "No such chat. The list: /chats".into()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

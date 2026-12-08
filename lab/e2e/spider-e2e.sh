@@ -503,6 +503,29 @@ code -X POST -d '{"text":"echo routed $((6*7))"}' $R/api/v1/console >/dev/null; 
 code -X POST -d '{"text":"@nosuchpc /help"}' $R/api/v1/console >/dev/null; grep -q 'nosuchpc' "$W/out" || fail "@computer /help answers about that computer"
 code -X POST -d '{"text":"/help"}' $R/api/v1/console >/dev/null; grep -q '@' "$W/out" || fail "/help explains where lines go"
 pass "the console sends /commands to the farm, Linux commands to a computer"
+con() { code -X POST -d "$1" $R/api/v1/console >/dev/null; }
+talk() { con "{\"text\":\"TALK: $1\",\"lang\":\"en\"}"; T=$(jget "d['task']"); wait_status $R $T done; }
+con '{"text":"/new","lang":"en"}'; grep -q 'New chat' "$W/out" || fail "/new in the console: $(cat $W/out)"
+talk "first topic"; C1=$T
+talk "more on the first"; [ "$T" = "$C1" ] || fail "the next line continues the same chat"
+task $R $C1 | grep -q 'TALK reply 2: more on the first' || fail "the second turn of the first chat: $(task $R $C1 | head -c 600)"
+con '{"text":"/new","lang":"en"}'; talk "second topic"; C2=$T; [ "$C2" != "$C1" ] || fail "/new starts another chat"
+con '{"text":"/chats","lang":"en"}'; grep -q "c:$C1" "$W/out" && grep -q "c:$C2" "$W/out" && grep -q '▶' "$W/out" || fail "/chats lists both with buttons: $(cat $W/out)"
+con "{\"button\":\"c:$C1\",\"lang\":\"en\"}"; grep -q 'Write and I continue it' "$W/out" && grep -q 'TALK reply 2' "$W/out" || fail "a chat's button goes back to it, with where it stopped: $(cat $W/out)"
+talk "back to the first"; [ "$T" = "$C1" ] || fail "after switching, lines go to the first chat"
+task $R $C1 | grep -q 'TALK reply 3: back to the first' || fail "the first chat's third turn"
+con '{"text":"/chats","lang":"en"}'; N2=$(python3 -c "import json;k=json.load(open('$W/out'))['keyboard']['inline_keyboard'];print([r[0]['callback_data'] for r in k].index('c:$C2')+1)")
+con "{\"text\":\"/chat $N2\",\"lang\":\"en\"}"; grep -q 'TALK reply 1: second topic' "$W/out" || fail "/chat number: $(cat $W/out)"
+talk "and the second again"; [ "$T" = "$C2" ] || fail "/chat number switched to the second chat"
+con '{"text":"/chat 99","lang":"en"}'; grep -q 'No such chat' "$W/out" || fail "an unknown number"
+inject '{"message":{"chat":{"id":556},"text":"/chats"}}'
+tg_wait "c:$C1"
+inject "{\"callback_query\":{\"id\":\"qc\",\"data\":\"c:$C1\",\"message\":{\"chat\":{\"id\":556}}}}"
+tg_wait 'TALK reply 3: back to the first'
+inject '{"message":{"chat":{"id":556},"text":"TALK: from telegram"}}'
+for i in $(seq 1 60); do task $R $C1 | grep -q 'TALK reply 4: from telegram' && break; sleep 0.5; done
+task $R $C1 | grep -q 'TALK reply 4: from telegram' || fail "Telegram continues the chat picked with /chats"
+pass "chats: /chats lists them, a button or /chat number goes back, /new starts one; the console and Telegram"
 code -X POST -d '{"text":"/ai e2emask https://example.invalid/v1 sk-e2esecret0123456789abcdef m1"}' $R/api/v1/console >/dev/null
 code -X POST -d '{"text":"/delai e2emask"}' $R/api/v1/console >/dev/null
 code "$R/api/v1/history?limit=50" >/dev/null

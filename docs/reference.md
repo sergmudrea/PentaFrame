@@ -603,6 +603,8 @@ Only people with an account get in: the first time with an invitation (section 2
 
 The **Chats** menu: your own conversations with the farm's AI (each account sees only its own; the owner also sees those from Telegram and chat apps). A new chat keeps the old ones; any can be continued, renamed (click the title), searched, exported as Markdown or deleted. `/new` starts a new chat, `/clear` clears the screen (the conversation stays).
 
+**In Telegram, the console and `pf`:** plain text goes on in the current chat. `/chats` lists your chats (the latest first, ▶ the current one, ⏳ still working, ✋ waiting for you) with a button for each; a button or `/chat 3` (the number in that list) goes back to it and shows where it stopped; the next message continues it. `/chats word` searches, `/new` starts a new chat. Everyone sees only their own: an invited Telegram member the chats started from that chat, an account its own, the owner all of the owner's (from the panel, Telegram and chat apps), so a chat started in the panel can be continued from Telegram.
+
 The outside VPN's config is kept with the farm's settings (never shown back), so when another control computer becomes the main one, it brings the VPN points up by itself, and the old one takes its own down.
 
 ## 27. Virtual machines on farm computers

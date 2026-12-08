@@ -50,7 +50,7 @@ class H(BaseHTTPRequestHandler):
             return answer("Español")
         if last_user.startswith("### Task:"):
             return answer("Spider title")
-        spider = any(x in json.dumps(msgs) for x in ("CHAT:", "FOLLOW:", "RISKY:", "DELEGATE:", "REMEMBER:", "RECALL:", "BROWSE:", "SCHEDULED:", "MCPHTTP:", "FILES:"))
+        spider = any(x in json.dumps(msgs) for x in ("CHAT:", "FOLLOW:", "RISKY:", "DELEGATE:", "REMEMBER:", "RECALL:", "BROWSE:", "SCHEDULED:", "MCPHTTP:", "FILES:", "TALK:"))
         if spider and "tools" not in body:
             return answer(json.dumps({"pass": True, "reasons": "ok", "fix": ""}))
         if "tools" in body and "REMEMBER:" in last_user:
@@ -85,6 +85,10 @@ class H(BaseHTTPRequestHandler):
                 return act([call(61, "browser", {"session": "shop", "steps": [{"goto": url}, {"fill": ["#q", "Serghei"]}, {"click": "text=Go"}, {"text": "#out"}]})])
             got = [m["content"] for m in msgs if m["role"] == "tool"][-1]
             return act([call(62, "finish", {"summary": "browser said: " + got.replace(chr(10), " | ")})])
+        # Chats switched with /chats: which turn of which conversation this is.
+        if "tools" in body and last_user.startswith("TALK:"):
+            n = sum(1 for m in msgs if m["role"] == "user" and str(m["content"]).startswith("TALK:"))
+            return answer(f"TALK reply {n}: {last_user[5:].strip()}")
         if "tools" in body and "CHAT:" in last_user:
             return answer("Answer: 4")
         if "tools" in body and "FOLLOW:" in last_user:

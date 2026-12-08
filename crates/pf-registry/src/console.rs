@@ -44,6 +44,41 @@ fn from(r: tgcmd::Reply) -> Out {
     Out { text: r.text, keyboard: r.keyboard, open: r.open, task: None, farm: None }
 }
 
+/// "/chats [words]", "/chat 3", "/new": which conversation the console's AI lines go to.
+fn chat_command(st: &AppState, origin: &str, text: &str, ru: bool) -> Option<Out> {
+    let (cmd, arg) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+    let active = chats::console_active(origin);
+    Some(match cmd.to_lowercase().as_str() {
+        "/chats" => {
+            let (text, keyboard) = chats::list_reply(st, origin, active.as_deref(), arg, ru);
+            Out { text, keyboard, ..Default::default() }
+        }
+        "/chat" if arg.trim().is_empty() => {
+            let (text, keyboard) = chats::list_reply(st, origin, active.as_deref(), "", ru);
+            Out { text, keyboard, ..Default::default() }
+        }
+        "/chat" => match chats::pick(st, origin, arg) {
+            Some(t) => {
+                chats::set_console_active(origin, Some(&t.id));
+                Out { text: chats::switched(&t, ru), ..Default::default() }
+            }
+            None => Out { text: chats::not_found(ru), ..Default::default() },
+        },
+        "/new" => {
+            chats::set_console_active(origin, None);
+            Out {
+                text: if ru {
+                    "🆕 Новый чат: следующее сообщение начнёт его. Прошлые — /chats".into()
+                } else {
+                    "🆕 New chat: the next message starts it. Earlier ones: /chats".into()
+                },
+                ..Default::default()
+            }
+        }
+        _ => return None,
+    })
+}
+
 /// "@office@pc1 df -h", "@office покажи диски" or a button of that farm: its console answers.
 async fn to_farm(st: &AppState, l: &farms::FarmLink, text: &str, button: &str, lang: &str, admin: bool) -> Out {
     if !admin {
@@ -101,6 +136,7 @@ async fn run_inner(st: Shared, r: Req) -> ApiResult<Out> {
             "m" => tgcmd::handle(&st, PANEL_CHAT, &format!("/{v}"), ru).await.map(from).unwrap_or_default(),
             "i" => tgcmd::handle(&st, PANEL_CHAT, &format!("/install {v}"), ru).await.map(from).unwrap_or_default(),
             "w" => tgcmd::wiz_input(&st, PANEL_CHAT, ru, v).map(from).unwrap_or_default(),
+            "c" => chat_command(&st, &r.origin, &if v == "new" { "/new".to_string() } else { format!("/chat {v}") }, ru).unwrap_or_default(),
             "y" | "n" => Out {
                 text: match brain_decide(&st, v, kind == "y") {
                     Ok(()) => (if kind == "y" { "✅" } else { "⛔" }).into(),
@@ -119,6 +155,10 @@ async fn run_inner(st: Shared, r: Req) -> ApiResult<Out> {
     if text == "/cancel" {
         tgcmd::wiz_cancel(PANEL_CHAT);
         return Ok(Json(Out { text: if ru { "Отменено.".into() } else { "Cancelled.".into() }, ..Default::default() }));
+    }
+    // Chats: the list, going back to one, a new one.
+    if let Some(o) = chat_command(&st, &r.origin, text, ru) {
+        return Ok(Json(o));
     }
     // "@office@pc1 df -h": a computer of another farm; "@office …": that farm decides.
     if let Some((l, line)) = farms::addressed(&st, text) {
@@ -167,7 +207,7 @@ async fn run_inner(st: Shared, r: Req) -> ApiResult<Out> {
             }
             return Ok(Json(from(r)));
         }
-        if matches!(text, "/start" | "/new" | "/stop") {
+        if matches!(text, "/start" | "/stop") {
             return Ok(Json(Out { text: tgcmd::welcome(&st, ru), keyboard: Some(tgcmd::menu_keyboard(ru)), ..Default::default() }));
         }
         return Ok(Json(Out {
@@ -179,11 +219,33 @@ async fn run_inner(st: Shared, r: Req) -> ApiResult<Out> {
             ..Default::default()
         }));
     }
-    // Anything else: a task for the AI.
-    match brain_start(&st, text, if ru { "ru" } else { "en" }, &r.origin, "", false) {
-        Ok(id) => Ok(Json(Out {
-            text: if ru { "🤖 Принял, работаю…".into() } else { "🤖 On it…".into() }, task: Some(id), ..Default::default()
-        })),
+    // Anything else: the AI, in the chat this person is in (/chats to switch, /new for a fresh one).
+    let cur = chats::console_active(&r.origin).and_then(|id| chats::pick(&st, &r.origin, &id));
+    let res = match cur {
+        Some(t) if matches!(t.status, brain::Status::Running | brain::Status::Verifying) => {
+            return Ok(Json(Out {
+                text: if ru {
+                    "⏳ Ещё работаю в этом чате. Подождите ответа, /new — новый чат, /chats — другие.".into()
+                } else {
+                    "⏳ Still working in this chat. Wait for the answer, /new for a new chat, /chats for others.".into()
+                },
+                ..Default::default()
+            }))
+        }
+        Some(t) => match brain_say(&st, &t.id, text) {
+            Ok(()) => Ok(t.id),
+            Err(e @ AppError(StatusCode::LOCKED, _)) => Err(e),
+            Err(AppError(_, e)) => return Ok(Json(Out { text: format!("⚠️ {e}"), ..Default::default() })),
+        },
+        None => brain_start(&st, text, if ru { "ru" } else { "en" }, &r.origin, "", false),
+    };
+    match res {
+        Ok(id) => {
+            chats::set_console_active(&r.origin, Some(&id));
+            Ok(Json(Out {
+                text: if ru { "🤖 Принял, работаю…".into() } else { "🤖 On it…".into() }, task: Some(id), ..Default::default()
+            }))
+        }
         Err(AppError(StatusCode::CONFLICT, _)) => {
             Ok(Json(Out { text: tgcmd::welcome(&st, ru), keyboard: Some(tgcmd::menu_keyboard(ru)), ..Default::default() }))
         }

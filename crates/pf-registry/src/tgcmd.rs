@@ -81,7 +81,7 @@ pub fn help(ru: bool) -> String {
              • /команда — ферме; если нужен компьютер — главному, а если он занят, самому свободному по памяти и нагрузке: /status, /install files, /sh df -h\n\
              • обычные слова — ИИ: сам поймёт, что нужно, и отправит на подходящий компьютер: «поставь Nextcloud на /srv/cloud»\n\
              Компьютер всегда впереди: @pc1 /install files, а не /install files @pc1.\n\n\
-             Разговор с ИИ: /new — новый, /stop — остановить.\n\
+             Разговор с ИИ: /new — новый, /stop — остановить, /chats — список чатов и возврат к любому, /chat номер.\n\
              Ферма: /status, /version, /nodes, /tasks, /apps, /install имя, /remove имя, /logs имя, /devices, /access, /settings, /update.\n\
              Журнал: /log — что отправлено ферме, компьютерам и ИИ и что ответили; /log 50 nmap — 50 строк со словом nmap.\n\
              Язык: /lang — выбрать; /translate es — ИИ переведёт всю ферму на новый язык.\n\
@@ -114,7 +114,7 @@ pub fn help(ru: bool) -> String {
              • /command — the farm; when it needs a computer, the main one, or the freest by memory and load when it is busy: /status, /install files, /sh df -h\n\
              • plain words — the AI: it works out what you want and sends it to a fitting computer: \"install Nextcloud on /srv/cloud\"\n\
              The computer always goes first: @pc1 /install files, not /install files @pc1.\n\n\
-             AI conversation: /new, /stop.\nFarm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.\n\
+             AI conversation: /new, /stop, /chats (the list, go back to one), /chat number.\nFarm: /status, /version, /nodes, /tasks, /apps, /install name, /remove name, /logs name, /devices, /access, /settings, /update.\n\
              Log: /log — what was sent to the farm, computers and the AI, and the answers; /log 50 nmap — 50 lines with nmap.\n\
              Language: /lang — pick one; /translate es — the AI translates the whole farm into a new language.\n\
              Programs: /run command in a window; /run kali: command or /shell kali — inside Kali, Parrot, Ubuntu, Debian, Fedora, Arch, Alpine; /programs — windows; /programs id — screen; /kill id — close; /sh command — run once. On another computer: @pc1 /run htop.\n\
@@ -2280,6 +2280,8 @@ async fn recorder_cmd(st: &AppState, args: &[&str], ru: bool) -> Reply {
 
 /// Commands of the farm itself (the menu); everything else after "/" is a program.
 pub const FARM_CMDS: &[&str] = &[
+    "chats",
+    "chat",
     "vm",
     "tunnel",
     "entry",

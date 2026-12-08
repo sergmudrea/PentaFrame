@@ -1963,6 +1963,9 @@ async fn brain_message(State(st): State<Shared>, Path(id): Path<String>, headers
 
 /// Continues a conversation. Waiting for approval: yes/no decides. Finished: a new turn.
 fn brain_say(st: &Shared, id: &str, text: &str) -> Result<(), AppError> {
+    if !st.settings.read().unwrap().options.ai_tasks {
+        return Err(err(StatusCode::LOCKED, "the AI is switched off (Options → The AI takes tasks): farm commands still work, /help"));
+    }
     let text = text.trim();
     if text.is_empty() || text.len() > 8000 {
         return Err(err(StatusCode::BAD_REQUEST, "write a message (up to 8000 characters)"));

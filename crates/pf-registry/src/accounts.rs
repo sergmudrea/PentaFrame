@@ -91,7 +91,8 @@ const ADMIN_CMDS: &[&str] = &[
     "translate",
 ];
 /// What an operator limited to some computers may ask without naming one.
-const SCOPED_CMDS: &[&str] = &["status", "version", "v", "help", "commands", "menu", "start", "nodes", "apps", "programs", "lang", "clear"];
+const SCOPED_CMDS: &[&str] =
+    &["status", "version", "v", "help", "commands", "menu", "start", "nodes", "apps", "programs", "lang", "clear", "chats", "chat", "new"];
 
 /// Is this call allowed for this role? `node_ok` says whether a computer (id, name or @name)
 /// is one the account may touch.
@@ -163,7 +164,7 @@ pub fn allowed(role: &str, nodes: &[String], method: &str, path: &str, body: &[u
         return if node_ok(node) { Ok(()) } else { Err("not one of your computers") };
     }
     if console {
-        if !button.is_empty() {
+        if !button.is_empty() && !button.starts_with("c:") {
             return Err("buttons: only with every computer");
         }
         return match (at, cmd.as_deref()) {

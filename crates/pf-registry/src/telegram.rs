@@ -288,6 +288,23 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
     } else {
         tgcmd::wiz_input(st, chat, ui_ru, text)
     };
+    // "/chats", "/chat 3": the list of this person's chats and going back to one.
+    if step.is_none() {
+        let (cmd, arg) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+        let owner = crate::chats::telegram_owner(st, chat);
+        match cmd.to_lowercase().as_str() {
+            "/chats" | "/chat" if cmd.eq_ignore_ascii_case("/chats") || arg.trim().is_empty() => {
+                let (txt, kb) = crate::chats::list_reply(st, &owner, active.as_deref(), arg, ui_ru);
+                send_kb(st, t, chat, &txt, kb).await;
+                return;
+            }
+            "/chat" => {
+                switch_chat(st, t, chat, &owner, arg, ui_ru).await;
+                return;
+            }
+            _ => {}
+        }
+    }
     // "@office@pc1 df -h" or "@office покажи диски": another farm's chat answers.
     if step.is_none() {
         if let Some((l, line)) = crate::farms::addressed(st, text) {
@@ -332,7 +349,7 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
     match text {
         "/new" => {
             set_active(st, chat, None);
-            send(st, t, chat, if ru { "🆕 Новый разговор." } else { "🆕 New conversation." }, None).await;
+            send(st, t, chat, if ru { "🆕 Новый разговор. Прошлые — /chats" } else { "🆕 New conversation. Earlier ones: /chats" }, None).await;
             return;
         }
         "/stop" => {
@@ -381,6 +398,20 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
             send_kb(st, t, chat, &format!("{head}{}", tgcmd::help(ru)), Some(tgcmd::menu_keyboard(ru))).await
         }
         Err(AppError(_, e)) => send(st, t, chat, &format!("⚠️ {e}"), None).await,
+    }
+}
+
+/// Back to an earlier chat: the next message continues it.
+async fn switch_chat(st: &Shared, t: &settings::Telegram, chat: i64, owner: &str, arg: &str, ru: bool) {
+    match crate::chats::pick(st, owner, arg) {
+        Some(task) => {
+            set_active(st, chat, Some(&task.id));
+            send(st, t, chat, &crate::chats::switched(&task, ru), None).await;
+            if task.status == brain::Status::WaitingApproval {
+                answer_later(st.clone(), chat, task.id.clone());
+            }
+        }
+        None => send(st, t, chat, &crate::chats::not_found(ru), None).await,
     }
 }
 
@@ -460,6 +491,16 @@ async fn on_button(st: &Shared, t: &settings::Telegram, q: &serde_json::Value) {
             if let Some(r) = tgcmd::handle(st, chat, &format!("/{cmd}"), ru).await {
                 send_kb(st, t, chat, &r.text, r.keyboard).await;
             }
+            return;
+        }
+        Some(("c", "new")) => {
+            set_active(st, chat, None);
+            send(st, t, chat, if ru { "🆕 Новый разговор. Прошлые — /chats" } else { "🆕 New conversation. Earlier ones: /chats" }, None).await;
+            return;
+        }
+        Some(("c", id)) => {
+            let owner = crate::chats::telegram_owner(st, chat);
+            switch_chat(st, t, chat, &owner, id, ru).await;
             return;
         }
         Some(("i", app)) => {

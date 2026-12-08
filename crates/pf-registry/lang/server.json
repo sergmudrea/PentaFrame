@@ -170,6 +170,56 @@
   "where": "chat.rs"
  },
  {
+  "en": "Your chats:",
+  "ru": "Ваши чаты:",
+  "where": "chats.rs"
+ },
+ {
+  "en": "…and {1} more. Search: /chats word",
+  "ru": "…и ещё {1}. Поиск: /chats слово",
+  "where": "chats.rs"
+ },
+ {
+  "en": "Go back: a button or /chat number · a new chat: /new",
+  "ru": "Вернуться: кнопка или /chat номер · новый чат: /new",
+  "where": "chats.rs"
+ },
+ {
+  "en": "🆕 New chat",
+  "ru": "🆕 Новый чат",
+  "where": "chats.rs"
+ },
+ {
+  "en": "You",
+  "ru": "Вы",
+  "where": "chats.rs"
+ },
+ {
+  "en": "AI",
+  "ru": "ИИ",
+  "where": "chats.rs"
+ },
+ {
+  "en": "💬 Chat \"{1}\". Write and I continue it.",
+  "ru": "💬 Чат «{1}». Пишите — продолжу его.",
+  "where": "chats.rs"
+ },
+ {
+  "en": "✋ Waits for your yes or no.",
+  "ru": "✋ Ждёт вашего «да» или «нет».",
+  "where": "chats.rs"
+ },
+ {
+  "en": "⏳ The AI is still working; the answer comes by itself.",
+  "ru": "⏳ ИИ ещё работает — ответ придёт сам.",
+  "where": "chats.rs"
+ },
+ {
+  "en": "No such chat. The list: /chats",
+  "ru": "Нет такого чата. Список: /chats",
+  "where": "chats.rs"
+ },
+ {
   "en": "no such chat",
   "ru": "",
   "where": "chats.rs"
@@ -178,6 +228,11 @@
   "en": "the AI is still working on it: stop it first",
   "ru": "",
   "where": "chats.rs"
+ },
+ {
+  "en": "🆕 New chat: the next message starts it. Earlier ones: /chats",
+  "ru": "🆕 Новый чат: следующее сообщение начнёт его. Прошлые — /chats",
+  "where": "console.rs"
  },
  {
   "en": "Cancelled.",
@@ -192,6 +247,11 @@
  {
   "en": "No such command: {1}. All commands: /help",
   "ru": "Нет такой команды: {1}. Все команды: /help",
+  "where": "console.rs"
+ },
+ {
+  "en": "⏳ Still working in this chat. Wait for the answer, /new for a new chat, /chats for others.",
+  "ru": "⏳ Ещё работаю в этом чате. Подождите ответа, /new — новый чат, /chats — другие.",
   "where": "console.rs"
  },
  {
@@ -1565,6 +1625,11 @@
   "where": "telegram.rs"
  },
  {
+  "en": "🆕 New conversation. Earlier ones: /chats",
+  "ru": "🆕 Новый разговор. Прошлые — /chats",
+  "where": "telegram.rs"
+ },
+ {
   "en": "Connect an AI so I can work (I delete the key from the chat at once).",
   "ru": "Чтобы я начал работать, подключи ИИ (ключ я сразу сотру из чата).",
   "where": "telegram.rs"
@@ -1615,8 +1680,8 @@
   "where": "tgcmd.rs"
  },
  {
-  "en": "AI conversation: /new, /stop.",
-  "ru": "Разговор с ИИ: /new — новый, /stop — остановить.",
+  "en": "AI conversation: /new, /stop, /chats (the list, go back to one), /chat number.",
+  "ru": "Разговор с ИИ: /new — новый, /stop — остановить, /chats — список чатов и возврат к любому, /chat номер.",
   "where": "tgcmd.rs"
  },
  {
