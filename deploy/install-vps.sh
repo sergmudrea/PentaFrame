@@ -122,7 +122,8 @@ systemctl enable pf-firewall.service >/dev/null
 echo "== the farm"
 IP=$(ip -4 route get 1.1.1.1 | awk '{for (i = 1; i <= NF; i++) if ($i == "src") { print $(i + 1); exit }}')
 [ -n "$IP" ] || { echo "no network address found"; exit 1; }
-sh "$HERE/deploy/bootstrap-control.sh" "$IP"
+# Reached by a public address: its CA may not be limited to local names.
+PF_CA_OPEN=true sh "$HERE/deploy/bootstrap-control.sh" "$IP"
 # Updates like the farm's other computers: signed releases only, a version that does not come up is rolled back.
 O="$HERE/pxe/overlay"
 install -m 755 "$O/usr/local/sbin/pf-update" /usr/local/sbin/pf-update

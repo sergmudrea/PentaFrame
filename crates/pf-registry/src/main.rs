@@ -86,6 +86,10 @@ struct Cli {
     /// Create the farm CA (tls.ca_cert / tls.ca_key from the config) and exit.
     #[arg(long)]
     init_ca: bool,
+    /// With --init-ca: no name constraints (a farm reached by a public address, e.g. a VPS).
+    /// Without it the CA signs only local names and private addresses.
+    #[arg(long, env = "PF_CA_OPEN")]
+    ca_open: bool,
     /// Print a new TOTP secret for two-factor admin login and exit.
     #[arg(long)]
     init_totp: bool,
@@ -1727,7 +1731,7 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     if cli.init_ca {
-        tls::init_ca(std::path::Path::new(&cfg.tls.ca_cert), std::path::Path::new(&cfg.tls.ca_key))?;
+        tls::init_ca_with(std::path::Path::new(&cfg.tls.ca_cert), std::path::Path::new(&cfg.tls.ca_key), !cli.ca_open)?;
         println!("farm CA created: {} (public, goes into node images) and {} (secret)", cfg.tls.ca_cert, cfg.tls.ca_key);
         return Ok(());
     }

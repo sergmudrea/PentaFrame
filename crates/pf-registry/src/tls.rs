@@ -7,7 +7,9 @@
 //! encrypted and a fake registry on the LAN is rejected.
 
 use anyhow::{bail, Context, Result};
-use rcgen::{BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose};
+use rcgen::{
+    BasicConstraints, CertificateParams, CidrSubnet, DnType, ExtendedKeyUsagePurpose, GeneralSubtree, IsCa, KeyPair, KeyUsagePurpose, NameConstraints,
+};
 use std::path::Path;
 
 pub struct ServerTls {
@@ -16,7 +18,52 @@ pub struct ServerTls {
     pub key_pem: String,
 }
 
+/// What a farm's own CA may sign: local names and private addresses only. Even a stolen CA key
+/// cannot then make a certificate for a real website or a public address.
+pub const CA_DNS: &[&str] = &["local", "localhost", "ts.net", "home.arpa", "lan", "internal"];
+pub const CA_V4: &[([u8; 4], [u8; 4])] = &[
+    ([10, 0, 0, 0], [255, 0, 0, 0]),
+    ([172, 16, 0, 0], [255, 240, 0, 0]),
+    ([192, 168, 0, 0], [255, 255, 0, 0]),
+    ([100, 64, 0, 0], [255, 192, 0, 0]),
+    ([127, 0, 0, 0], [255, 0, 0, 0]),
+    ([169, 254, 0, 0], [255, 255, 0, 0]),
+];
+
+fn constraints() -> NameConstraints {
+    let mut permitted: Vec<GeneralSubtree> = CA_DNS.iter().map(|d| GeneralSubtree::DnsName(d.to_string())).collect();
+    permitted.extend(CA_V4.iter().map(|(a, m)| GeneralSubtree::IpAddress(CidrSubnet::V4(*a, *m))));
+    // IPv6: unique local (fd00::/8) and loopback.
+    let mut ula = [0u8; 16];
+    ula[0] = 0xfd;
+    let mut ula_mask = [0u8; 16];
+    ula_mask[0] = 0xff;
+    permitted.push(GeneralSubtree::IpAddress(CidrSubnet::V6(ula, ula_mask)));
+    let mut lo = [0u8; 16];
+    lo[15] = 1;
+    permitted.push(GeneralSubtree::IpAddress(CidrSubnet::V6(lo, [0xff; 16])));
+    NameConstraints { permitted_subtrees: permitted, excluded_subtrees: vec![] }
+}
+
+/// May a constrained farm CA put this name or address into a certificate?
+pub fn within_constraints(name: &str) -> bool {
+    match name.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(a)) => CA_V4.iter().any(|(net, m)| (0..4).all(|i| a.octets()[i] & m[i] == net[i])),
+        Ok(std::net::IpAddr::V6(a)) => a.is_loopback() || a.octets()[0] == 0xfd,
+        Err(_) => {
+            let n = name.trim_end_matches('.').to_ascii_lowercase();
+            CA_DNS.iter().any(|d| n == *d || n.ends_with(&format!(".{d}")))
+        }
+    }
+}
+
+#[cfg(test)]
 pub fn init_ca(cert_path: &Path, key_path: &Path) -> Result<()> {
+    init_ca_with(cert_path, key_path, true)
+}
+
+/// open: no name constraints (a farm reached by a public address, e.g. on a VPS).
+pub fn init_ca_with(cert_path: &Path, key_path: &Path, constrained: bool) -> Result<()> {
     if cert_path.exists() || key_path.exists() {
         bail!("{} or {} already exists: refusing to replace the farm CA", cert_path.display(), key_path.display());
     }
@@ -25,6 +72,9 @@ pub fn init_ca(cert_path: &Path, key_path: &Path) -> Result<()> {
     p.distinguished_name.push(DnType::OrganizationName, "PENTAFRAME");
     p.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
     p.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign, KeyUsagePurpose::DigitalSignature];
+    if constrained {
+        p.name_constraints = Some(constraints());
+    }
     p.not_before = rcgen::date_time_ymd(2025, 1, 1);
     p.not_after = rcgen::date_time_ymd(2045, 1, 1);
     let kp = KeyPair::generate()?;
@@ -73,8 +123,12 @@ pub fn pem_to_der(pem: &str) -> Option<Vec<u8>> {
 /// Issues a server certificate for `names` (DNS names or IP addresses).
 pub fn server_cert(ca_cert_pem: &str, ca_key_pem: &str, names: &[String]) -> Result<ServerTls> {
     let ca_key = KeyPair::from_pem(ca_key_pem).context("reading CA key")?;
-    let ca = CertificateParams::from_ca_cert_pem(ca_cert_pem).context("reading CA certificate")?.self_signed(&ca_key)?;
-    let mut p = CertificateParams::new(names.to_vec())?;
+    let ca_params = CertificateParams::from_ca_cert_pem(ca_cert_pem).context("reading CA certificate")?;
+    // A constrained CA: only the names it may sign (bare host names stay out; "name.local" is in).
+    let names: Vec<String> =
+        if ca_params.name_constraints.is_some() { names.iter().filter(|n| within_constraints(n)).cloned().collect() } else { names.to_vec() };
+    let ca = ca_params.self_signed(&ca_key)?;
+    let mut p = CertificateParams::new(names.clone())?;
     p.distinguished_name.push(DnType::CommonName, names.first().cloned().unwrap_or_default());
     p.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth, ExtendedKeyUsagePurpose::ClientAuth];
     p.key_usages = vec![KeyUsagePurpose::DigitalSignature, KeyUsagePurpose::KeyEncipherment];
@@ -108,6 +162,47 @@ mod tests {
         )
         .unwrap();
         assert_eq!(tls.chain_pem.matches("BEGIN CERTIFICATE").count(), 2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn constrained_ca_signs_local_names_only() {
+        assert!(within_constraints("pf-m600.local") && within_constraints("192.168.1.10") && within_constraints("100.91.116.7"));
+        assert!(within_constraints("pc.tail1234.ts.net") && within_constraints("localhost") && within_constraints("10.42.0.1"));
+        assert!(
+            !within_constraints("pf-m600") && !within_constraints("8.8.8.8") && !within_constraints("example.com") && !within_constraints("evil.local.com")
+        );
+        let dir = std::env::temp_dir().join(format!("pf-ca-nc-{}", std::process::id()));
+        let (c, k) = (dir.join("ca.crt"), dir.join("ca.key"));
+        init_ca(&c, &k).unwrap();
+        let (ca_pem, key_pem) = (std::fs::read_to_string(&c).unwrap(), std::fs::read_to_string(&k).unwrap());
+        assert!(CertificateParams::from_ca_cert_pem(&ca_pem).unwrap().name_constraints.is_some());
+        let tls = server_cert(&ca_pem, &key_pem, &["pf-m600".into(), "pf-m600.local".into(), "192.168.1.10".into(), "8.8.8.8".into()]).unwrap();
+        // The farm's own client check (rustls, webpki) accepts the local address…
+        use rustls::client::danger::ServerCertVerifier;
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(pem_to_der(&ca_pem).unwrap().into()).unwrap();
+        let v = rustls::client::WebPkiServerVerifier::builder(Arc::new(roots)).build().unwrap();
+        let first = tls.chain_pem.split_inclusive("-----END CERTIFICATE-----").next().unwrap();
+        let leaf: CertificateDer = pem_to_der(first).unwrap().into();
+        let now = rustls::pki_types::UnixTime::now();
+        let name = |n: &str| rustls::pki_types::ServerName::try_from(n.to_string()).unwrap();
+        assert!(v.verify_server_cert(&leaf, &[], &name("192.168.1.10"), &[], now).is_ok());
+        assert!(v.verify_server_cert(&leaf, &[], &name("pf-m600.local"), &[], now).is_ok());
+        // …and the public address and the bare name were left out of the certificate.
+        assert!(v.verify_server_cert(&leaf, &[], &name("8.8.8.8"), &[], now).is_err());
+        // A certificate for a real website made with this CA's key is refused (the stolen-key case).
+        let ca_key = KeyPair::from_pem(&key_pem).unwrap();
+        let ca = CertificateParams::from_ca_cert_pem(&ca_pem).unwrap().self_signed(&ca_key).unwrap();
+        let kp = KeyPair::generate().unwrap();
+        let bad = CertificateParams::new(vec!["example.com".to_string()]).unwrap().signed_by(&kp, &ca, &ca_key).unwrap();
+        assert!(v.verify_server_cert(bad.der(), &[], &name("example.com"), &[], now).is_err());
+        // An open CA (a farm on a VPS) keeps every name.
+        let (c2, k2) = (dir.join("open.crt"), dir.join("open.key"));
+        init_ca_with(&c2, &k2, false).unwrap();
+        assert!(CertificateParams::from_ca_cert_pem(&std::fs::read_to_string(&c2).unwrap()).unwrap().name_constraints.is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

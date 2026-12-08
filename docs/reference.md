@@ -540,6 +540,7 @@ The panel runs on HTTPS with the farm's own certificate authority (made once, `/
 - **The ready VM installer does it on Windows** (`install-vm.ps1`: into the current user's trusted roots, Windows asks to confirm; `PF_NO_CA=1` skips it) and on macOS (`install-vm.sh`: into the login keychain); on Linux it prints the command.
 - **The panel's certificate covers** `pentaframe.local`, `<hostname>.local`, the hostname, `localhost` and **every address of the computer**; when the VM moves to another network and gets a new address, the certificate is reissued within 30 seconds, no restart. `GET /api/v1/tls` lists the names and the CA fingerprint; Access shows when the address the panel was opened on is not in it yet.
 - Install the CA only on your own devices, and keep `/etc/pf/ca.key` secret: whoever has it can issue certificates your devices trust.
+- A new farm's certificate authority is **limited by name**: it signs only local names (`.local`, `localhost`, `.ts.net`, `.home.arpa`, `.lan`, `.internal`) and private addresses (10/8, 172.16/12, 192.168/16, 100.64/10, 127/8, IPv6 fd00::/8). Even a stolen key cannot make a certificate for a real website: browsers refuse it. So the panel opens by address or by `name.local`, not by the bare computer name. A farm on a VPS (reached by a public address) makes an unlimited one; farms made earlier keep theirs.
 
 ## 22. Tunnel: the farm from anywhere, and VLESS
 
