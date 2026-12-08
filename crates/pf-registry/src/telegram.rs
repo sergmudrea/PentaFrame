@@ -3,6 +3,8 @@
 //! approvals come as Allow / Deny buttons.
 
 use crate::*;
+use std::collections::HashMap;
+use std::sync::OnceLock;
 
 const MAX_TEXT: usize = 4000;
 
@@ -175,6 +177,52 @@ async fn try_code(st: &Shared, t: &settings::Telegram, chat: i64, ru: bool, text
     true
 }
 
+#[derive(Default)]
+struct Strangers {
+    /// chat -> (wrong tries, locked until)
+    chats: HashMap<i64, (u32, u64)>,
+    /// wrong tries from anywhere, with their time
+    recent: Vec<u64>,
+    paused_until: u64,
+}
+
+enum Gate {
+    Ok,
+    Silent,
+}
+
+fn strangers() -> &'static Mutex<Strangers> {
+    static S: OnceLock<Mutex<Strangers>> = OnceLock::new();
+    S.get_or_init(Default::default)
+}
+
+/// May this unpaired chat try a code now?
+fn stranger_gate(chat: i64, n: u64) -> Gate {
+    let g = strangers().lock().unwrap();
+    if n < g.paused_until || g.chats.get(&chat).is_some_and(|(_, until)| n < *until) {
+        return Gate::Silent;
+    }
+    Gate::Ok
+}
+
+/// A wrong code from an unpaired chat. True: so many from everywhere that the code must change.
+fn stranger_failed(chat: i64, n: u64) -> bool {
+    let mut g = strangers().lock().unwrap();
+    let e = g.chats.entry(chat).or_insert((0, 0));
+    e.0 += 1;
+    if e.0 >= 5 {
+        *e = (0, n + 3600);
+    }
+    g.recent.retain(|t| n < t + 600);
+    g.recent.push(n);
+    if g.recent.len() >= 20 {
+        g.recent.clear();
+        g.paused_until = n + 600;
+        return true;
+    }
+    false
+}
+
 fn paired(st: &AppState, chat: i64) -> bool {
     st.settings.read().unwrap().telegram.as_ref().is_some_and(|t| t.chats.contains(&chat))
 }
@@ -205,6 +253,14 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
         audit::log(st, &format!("telegram:{chat}"), "in", &audit::dest(text), text, None, None);
     }
     // A family member's chat: only their AI chat and their apps.
+    if !t.chats.contains(&chat) && crate::family::member_chat(st, chat).is_none() {
+        // Strangers guessing codes: 5 wrong tries lock a chat for an hour; 20 from anywhere in
+        // ten minutes change the pairing code and stop all pairing for ten minutes.
+        match stranger_gate(chat, now()) {
+            Gate::Silent => return,
+            Gate::Ok => {}
+        }
+    }
     if !t.chats.contains(&chat) {
         if let Some(m) = crate::family::member_chat(st, chat) {
             let _ = call(st, t, "sendChatAction", serde_json::json!({"chat_id": chat, "action": "typing"})).await;
@@ -237,7 +293,7 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
             let mut s = st.settings.read().unwrap().clone();
             if let Some(tg) = s.telegram.as_mut() {
                 tg.chats.push(chat);
-                tg.pair_code = format!("{:06}", rand::random::<u32>() % 1_000_000);
+                tg.pair_code = format!("{:08}", rand::random::<u32>() % 100_000_000);
                 // one code, one chat
             }
             let _ = st.save_settings(s);
@@ -247,6 +303,18 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
             tgcmd::set_menu(st, t).await; // the "/" list, in case Telegram dropped it
             send_kb(st, t, chat, &tgcmd::welcome(st, ru), Some(tgcmd::menu_keyboard(ru))).await;
         } else {
+            if stranger_failed(chat, now()) {
+                // Someone is trying codes: a new pairing code, and the owner hears of it.
+                let mut s = st.settings.read().unwrap().clone();
+                if let Some(tg) = s.telegram.as_mut() {
+                    tg.pair_code = format!("{:08}", rand::random::<u32>() % 100_000_000);
+                }
+                let _ = st.save_settings(s);
+                tokio::spawn(alert(
+                    st.clone(),
+                    "🚨 PENTAFRAME: many wrong pairing codes sent to the Telegram bot: the code was changed and pairing is paused for 10 minutes / много неверных кодов подключения в Telegram-бот: код сменён, подключение на паузе 10 минут".into(),
+                ));
+            }
             send(st, t, chat, "🔒 Send the pairing code from the PENTAFRAME panel (Assistant → Other places to talk).\n🔒 Отправь код подключения из панели PENTAFRAME (Ассистент → Где ещё говорить с ассистентом).", None).await;
         }
         return;
@@ -655,7 +723,7 @@ pub async fn set_token(State(st): State<Shared>, headers: HeaderMap, Json(r): Js
     let me =
         call(&st, &t, "getMe", serde_json::json!({})).await.map_err(|e| err(StatusCode::BAD_GATEWAY, &format!("Telegram did not accept the token: {e}")))?;
     if t.pair_code.is_empty() {
-        t.pair_code = format!("{:06}", rand::random::<u32>() % 1_000_000);
+        t.pair_code = format!("{:08}", rand::random::<u32>() % 100_000_000);
     }
     s.telegram = Some(t);
     st.save_settings(s)?;
@@ -672,4 +740,28 @@ pub async fn unpair(State(st): State<Shared>, Path(id): Path<i64>, headers: Head
     s.tg_members.remove(&id.to_string());
     st.save_settings(s)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strangers_guessing_codes() {
+        let n = 1_000_000;
+        for i in 0..4 {
+            assert!(matches!(stranger_gate(42, n), Gate::Ok));
+            assert!(!stranger_failed(42, n + i));
+        }
+        assert!(!stranger_failed(42, n + 5));
+        assert!(matches!(stranger_gate(42, n + 10), Gate::Silent), "5 tries lock the chat");
+        assert!(matches!(stranger_gate(43, n + 10), Gate::Ok));
+        let mut rotated = false;
+        for c in 100..120 {
+            rotated |= stranger_failed(c, n + 20);
+        }
+        assert!(rotated, "20 from anywhere change the code");
+        assert!(matches!(stranger_gate(999, n + 30), Gate::Silent), "and pause pairing");
+        assert!(matches!(stranger_gate(999, n + 700), Gate::Ok));
+    }
 }

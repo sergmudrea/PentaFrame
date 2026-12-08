@@ -103,7 +103,8 @@ pub async fn run(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<Req
     let code = r.lang.clone();
     let mut r = r;
     r.origin = chats::origin_of(&st, &headers);
-    r.admin = accounts::is_admin(&st, &headers);
+    // Other farms: the owner and admin people, never another farm (no hops through this one).
+    r.admin = accounts::is_admin(&st, &headers) && !matches!(accounts::who(&st, &headers), Some((n, _)) if n.starts_with("farm:"));
     let mut res = run_inner(st.clone(), r).await;
     // Another language (a pack): the farm answered in English; translate the answer.
     if let Ok(Json(o)) = &mut res {

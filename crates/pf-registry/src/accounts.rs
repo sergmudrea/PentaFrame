@@ -362,6 +362,12 @@ pub async fn guard(axum::extract::State(st): axum::extract::State<Shared>, req: 
             || rows.iter().any(|r| (r.node_id == x || r.name.eq_ignore_ascii_case(x)) && acct.nodes.contains(&r.name))
             || acct.nodes.contains(&resolve_node(&st, x))
     };
+    // Another farm, whatever its level, works on this farm only: it never reaches the farms this
+    // one is connected to (with this farm's keys) and never connects new ones.
+    if acct.kind == "farm" && (path.starts_with("/api/v1/peer/") || path.starts_with("/api/v1/farms")) {
+        tracing::warn!(user = %acct.name, %path, "refused: another farm cannot go on to further farms");
+        return AppError(StatusCode::FORBIDDEN, "another farm cannot go on to the farms this one is connected to".into()).into_response();
+    }
     if let Err(why) = allowed(&acct.role, &acct.nodes, &method, &path, &bytes, &node_ok) {
         tracing::warn!(user = %acct.name, %method, %path, "refused: {why}");
         return AppError(StatusCode::FORBIDDEN, format!("{why} ({}: {})", acct.name, acct.role)).into_response();

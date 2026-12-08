@@ -8892,6 +8892,13 @@
       "where": "accounts.rs"
     },
     {
+      "en": "another farm cannot go on to the farms this one is connected to",
+      "key": "another farm cannot go on to the farms this one is connected to",
+      "ru": "",
+      "text": "",
+      "where": "accounts.rs"
+    },
+    {
       "en": "the name: latin letters, digits, . _ - (not \"owner\")",
       "key": "the name: latin letters, digits, . _ - (not \"owner\")",
       "ru": "",

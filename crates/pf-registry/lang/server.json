@@ -70,6 +70,11 @@
   "where": "accounts.rs"
  },
  {
+  "en": "another farm cannot go on to the farms this one is connected to",
+  "ru": "",
+  "where": "accounts.rs"
+ },
+ {
   "en": "the name: latin letters, digits, . _ - (not \"owner\")",
   "ru": "",
   "where": "accounts.rs"

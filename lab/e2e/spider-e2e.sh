@@ -437,6 +437,10 @@ D=$(python3 -c "import urllib.parse;print(urllib.parse.quote('Дача'))"); N=$
 [ "$(code -X PUT -d '{}' $P/api/v1/peer/$D/vpn/farm)" = 403 ] || fail "an operator cannot touch the farm's access"
 [ "$(code $R/api/v1/peer/$N/farm-summary)" = 200 ] && [ "$(code -X POST -d '{"text":"/status"}' $R/api/v1/peer/$N/console)" = 403 ] || fail "the other way is view only"
 [ "$(code $P/api/v1/peer/$D/peer/x/nodes)" = 400 ] || fail "no chains through another farm"
+FK=$(python3 -c "import sqlite3,json;v=sqlite3.connect('$W/pc.db').execute(\"select value from settings where key='settings'\").fetchone()[0];print(json.loads(v)['links'][0]['key'])")
+[ "$(m -H "Authorization: Bearer $FK" $R/api/v1/peer/$N/farm-summary)" = 403 ] && grep -q 'cannot go on' "$W/out" || fail "another farm cannot hop on through this one: $(cat $W/out)"
+[ "$(m -H "Authorization: Bearer $FK" $R/api/v1/farms)" = 403 ] || fail "another farm does not see or add this one's links"
+[ "$(m -H "Authorization: Bearer $FK" -X POST -d '{"text":"@Ноут /status"}' $R/api/v1/console)" = 200 ] && grep -q 'only the owner or an admin' "$W/out" || fail "nor through the chat: $(cat $W/out)"
 code -X POST -d '{"text":"@Дача echo hop $((6*7))"}' $P/api/v1/console >/dev/null; grep -q 'hop 42' "$W/out" && grep -q '🏝 Дача' "$W/out" || fail "@farm command: that farm runs it: $(cat $W/out)"
 code -X POST -d '{"text":"@дача@this echo hop2"}' $P/api/v1/console >/dev/null; grep -q 'hop2' "$W/out" || fail "@farm@computer command: $(cat $W/out)"
 code -X POST -d '{"text":"@Дача"}' $P/api/v1/console >/dev/null; grep -q '🏝 Дача' "$W/out" && grep -q '"farm":{"name":"Дача","role":"operator"}' "$W/out" || fail "@farm alone: its status: $(cat $W/out)"
