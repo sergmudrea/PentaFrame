@@ -130,25 +130,30 @@ jobs:
         with:
           name: pentaframe-binaries
           path: /tmp/bin
-      - name: Install as on a VPS (only the runner's own network may reach the panel)
+      - name: Install as on a VPS (only one outside address, as from home)
         run: |
           mkdir -p /tmp/rel
           cp /tmp/bin/pf-registry /tmp/rel/pf-registry-linux-x86_64
           cp /tmp/bin/pf-agent /tmp/rel/pf-agent-linux-x86_64
-          sudo RELEASE=file:///tmp/rel ACCESS=allow ALLOW="10.0.0.0/8" SSH=open sh deploy/install-vps.sh
+          sudo RELEASE=file:///tmp/rel ACCESS=allow ALLOW="192.0.2.1" SSH=open sh deploy/install-vps.sh
       - name: Check the farm and the firewall
         run: |
           sudo nft list table inet pf_vps | tee /tmp/fw.txt
-          grep -q 'policy drop' /tmp/fw.txt && grep -q '10.0.0.0/8' /tmp/fw.txt && ! grep -q 'dport 7700' /tmp/fw.txt
+          grep -q 'policy drop' /tmp/fw.txt && grep -q '192.0.2.1' /tmp/fw.txt && ! grep -q 'dport 7700' /tmp/fw.txt
           grep -q '^approval = "strict"' /etc/pf/registry.toml || sudo grep -q '^approval = "strict"' /etc/pf/registry.toml
           for i in $(seq 1 30); do curl -sfk https://127.0.0.1:7700/healthz && break; sleep 2; done
           curl -sfk https://127.0.0.1:7700/healthz
           # The firewall must not cut k3s off from itself: the node becomes Ready and a pod runs.
           sudo k3s kubectl wait --for=condition=Ready node --all --timeout=180s
           for i in $(seq 1 60); do sudo k3s kubectl get serviceaccount default >/dev/null 2>&1 && break; sleep 2; done
-          sudo k3s kubectl run fwcheck --image=busybox:1.36 --restart=Never -- sh -c 'nslookup kubernetes.default.svc.cluster.local && wget -qO- --no-check-certificate https://kubernetes.default.svc.cluster.local/healthz; echo; wget -qO /dev/null http://example.com && echo out-ok'
-          ok=; for i in $(seq 1 90); do p=$(sudo k3s kubectl get pod fwcheck -o jsonpath='{.status.phase}'); [ "$p" = Succeeded ] && ok=1 && break; [ "$p" = Failed ] && break; sleep 2; done
-          sudo k3s kubectl logs fwcheck || true
+          sudo k3s kubectl -n kube-system rollout status deployment/coredns --timeout=180s
+          ok=; for try in 1 2 3 4 5; do
+            sudo k3s kubectl delete pod fwcheck --ignore-not-found >/dev/null
+            sudo k3s kubectl run fwcheck --image=busybox:1.36 --restart=Never -- sh -c 'nslookup kubernetes.default.svc.cluster.local && wget -qO- --no-check-certificate https://kubernetes.default.svc.cluster.local/healthz; echo; wget -qO /dev/null http://example.com && echo out-ok'
+            for i in $(seq 1 60); do p=$(sudo k3s kubectl get pod fwcheck -o jsonpath='{.status.phase}'); [ "$p" = Succeeded ] && ok=1 && break; [ "$p" = Failed ] && break; sleep 2; done
+            sudo k3s kubectl logs fwcheck || true
+            [ -z "$ok" ] || break; sleep 10
+          done
           [ -n "$ok" ] || { sudo k3s kubectl describe pod fwcheck; sudo k3s kubectl get pods -A -o wide; sudo nft list table inet pf_vps; exit 1; }
           systemctl is-enabled pf-firewall.service
 
