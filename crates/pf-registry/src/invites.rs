@@ -24,6 +24,9 @@ pub struct Invite {
     /// Pairing a Telegram chat with the bot.
     #[serde(default)]
     pub telegram: bool,
+    /// Another farm connecting here.
+    #[serde(default)]
+    pub farm: bool,
     /// Uses left.
     pub uses: u32,
     pub expires: u64,
@@ -62,10 +65,15 @@ fn find<'a>(list: &'a mut [Invite], token: &str, channel: &str, n: u64) -> Resul
     let ok = match channel {
         "panel" => inv.panel,
         "telegram" => inv.telegram,
+        "farm" => inv.farm,
         _ => false,
     };
     if !ok {
-        return Err(if channel == "telegram" { "this invitation is not for Telegram" } else { "this invitation is not for the panel" });
+        return Err(match channel {
+            "telegram" => "this invitation is not for Telegram",
+            "farm" => "this invitation is not for another farm",
+            _ => "this invitation is not for the panel",
+        });
     }
     Ok(inv)
 }
@@ -135,6 +143,7 @@ struct View {
     nodes: Vec<String>,
     panel: bool,
     telegram: bool,
+    farm: bool,
     uses: u32,
     expires: u64,
     created: u64,
@@ -154,6 +163,7 @@ fn view(s: &settings::Settings) -> serde_json::Value {
             nodes: i.nodes.clone(),
             panel: i.panel,
             telegram: i.telegram,
+            farm: i.farm,
             uses: if i.expires > n { i.uses } else { 0 },
             expires: i.expires,
             created: i.created,
@@ -182,6 +192,8 @@ pub struct NewReq {
     panel: bool,
     #[serde(default)]
     telegram: bool,
+    #[serde(default)]
+    farm: bool,
     #[serde(default = "one")]
     uses: u32,
     /// How long it works, hours.
@@ -195,18 +207,26 @@ fn day() -> u64 {
     24
 }
 
-pub async fn create(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<NewReq>) -> ApiResult<serde_json::Value> {
-    require_admin(&st, &headers)?;
-    if !accounts::ROLES.contains(&r.role.as_str()) {
+/// Where a token works.
+#[derive(Default, Clone, Copy)]
+pub struct Channels {
+    pub panel: bool,
+    pub telegram: bool,
+    pub farm: bool,
+}
+
+/// Makes a token; returns it (shown once) and its record.
+#[allow(clippy::too_many_arguments)]
+pub fn make(st: &AppState, label: &str, role: &str, nodes: Vec<String>, ch: Channels, uses: u32, hours: u64, who: &str) -> Result<(String, Invite), AppError> {
+    if !accounts::ROLES.contains(&role) {
         return Err(err(StatusCode::BAD_REQUEST, "the role: admin, operator or viewer"));
     }
-    if !r.panel && !r.telegram {
-        return Err(err(StatusCode::BAD_REQUEST, "where it works: the panel, Telegram or both"));
+    if !ch.panel && !ch.telegram && !ch.farm {
+        return Err(err(StatusCode::BAD_REQUEST, "where it works: the panel, Telegram or another farm"));
     }
-    if !(1..=100).contains(&r.uses) || !(1..=24 * 90).contains(&r.hours) {
+    if !(1..=100).contains(&uses) || !(1..=24 * 90).contains(&hours) {
         return Err(err(StatusCode::BAD_REQUEST, "1 to 100 uses, 1 hour to 90 days"));
     }
-    let who = accounts::who(&st, &headers).map(|(n, _)| n).unwrap_or_else(|| "owner".into());
     let mut b = [0u8; 24];
     rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut b);
     let token = format!("pfi_{}", data_encoding::BASE64URL_NOPAD.encode(&b));
@@ -214,15 +234,16 @@ pub async fn create(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<
     let inv = Invite {
         id: token[4..12].to_lowercase(),
         hash: sha256_hex(&token),
-        label: r.label.trim().chars().filter(|c| !c.is_control()).take(40).collect(),
-        role: r.role,
-        nodes: r.nodes.into_iter().map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect(),
-        panel: r.panel,
-        telegram: r.telegram,
-        uses: r.uses,
-        expires: n + r.hours * 3600,
+        label: label.trim().chars().filter(|c| !c.is_control()).take(40).collect(),
+        role: role.to_string(),
+        nodes: nodes.into_iter().map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect(),
+        panel: ch.panel,
+        telegram: ch.telegram,
+        farm: ch.farm,
+        uses,
+        expires: n + hours * 3600,
         created: n,
-        created_by: who,
+        created_by: who.to_string(),
         used_by: vec![],
     };
     let mut s = st.settings.read().unwrap().clone();
@@ -231,11 +252,21 @@ pub async fn create(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<
         return Err(err(StatusCode::BAD_REQUEST, "200 invitations at most: delete old ones"));
     }
     s.invites.push(inv.clone());
-    st.save_settings(s.clone())?;
+    st.save_settings(s)?;
     tracing::warn!(invite = %inv.id, role = %inv.role, "invitation created");
+    Ok((token, inv))
+}
+
+pub async fn create(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<NewReq>) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let who = accounts::who(&st, &headers).map(|(n, _)| n).unwrap_or_else(|| "owner".into());
+    let (token, inv) = make(&st, &r.label, &r.role, r.nodes, Channels { panel: r.panel, telegram: r.telegram, farm: r.farm }, r.uses, r.hours, &who)?;
+    let s = st.settings.read().unwrap().clone();
     let mut v = view(&s);
     v["token"] = serde_json::json!(token);
     v["id"] = serde_json::json!(inv.id);
+    // For another farm: the whole connection string is built by the panel with this.
+    v["ca"] = serde_json::json!(farms::ca_fingerprint(&st));
     Ok(Json(v))
 }
 

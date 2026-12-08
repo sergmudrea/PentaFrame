@@ -1444,6 +1444,342 @@
       "where": "panel"
     },
     {
+      "en": "Passwords",
+      "key": "Пароли",
+      "ru": "Пароли",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A password manager. Everything is encrypted in the browser with your master password (AES-256-GCM, the key through PBKDF2 with 600 000 rounds): the farm keeps only ciphertext and cannot read it. To see or copy a password you also need the 2FA code. Each user has their own vault.",
+      "key": "Менеджер паролей. Всё шифруется прямо в браузере вашим мастер-паролем (AES-256-GCM, ключ через PBKDF2 — 600 000 раундов): ферма хранит только шифр и прочитать его не может. Чтобы увидеть или скопировать пароль, нужен ещё и код 2FA. У каждого пользователя свой сейф.",
+      "ru": "Менеджер паролей. Всё шифруется прямо в браузере вашим мастер-паролем (AES-256-GCM, ключ через PBKDF2 — 600 000 раундов): ферма хранит только шифр и прочитать его не может. Чтобы увидеть или скопировать пароль, нужен ещё и код 2FA. У каждого пользователя свой сейф.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Encryption in the browser works only over https (or on localhost).",
+      "key": "Шифрование в браузере работает только по https (или на localhost).",
+      "ru": "Шифрование в браузере работает только по https (или на localhost).",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Create the vault",
+      "key": "Создать сейф",
+      "ru": "Создать сейф",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Only you know the master password: the farm does not keep it. Forget it and nobody can open the vault; only a new one can be made.",
+      "key": "Мастер-пароль знаете только вы: ферма его не хранит. Забыли — открыть сейф не сможет никто, только создать новый.",
+      "ru": "Мастер-пароль знаете только вы: ферма его не хранит. Забыли — открыть сейф не сможет никто, только создать новый.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Master password (12 characters or more)",
+      "key": "Мастер-пароль (от 12 символов)",
+      "ru": "Мастер-пароль (от 12 символов)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Again",
+      "key": "Ещё раз",
+      "ru": "Ещё раз",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Create",
+      "key": "Создать",
+      "ru": "Создать",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Master password",
+      "key": "Мастер-пароль",
+      "ru": "Мастер-пароль",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Open the vault",
+      "key": "Открыть сейф",
+      "ru": "Открыть сейф",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "did not decrypt",
+      "key": "не расшифровалось",
+      "ru": "не расшифровалось",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "search",
+      "key": "поиск",
+      "ru": "поиск",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Add",
+      "key": "Добавить",
+      "ru": "Добавить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Show",
+      "key": "Показать",
+      "ru": "Показать",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Copy",
+      "key": "Скопировать",
+      "ru": "Скопировать",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Nothing found.",
+      "key": "Ничего не найдено.",
+      "ru": "Ничего не найдено.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Empty. Add: the first password.",
+      "key": "Пусто. «Добавить» — первый пароль.",
+      "ru": "Пусто. «Добавить» — первый пароль.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Generate",
+      "key": "Сгенерировать",
+      "ru": "Сгенерировать",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Notes",
+      "key": "Заметки",
+      "ru": "Заметки",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The 2FA code from the authenticator app:",
+      "key": "Код 2FA из приложения-аутентификатора:",
+      "ru": "Код 2FA из приложения-аутентификатора:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Making the key…",
+      "key": "Создаю ключ…",
+      "ru": "Создаю ключ…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "You have no 2FA of your own, so the vault has its own now. Scan the QR: this code is asked for when a password is shown.",
+      "key": "Своего 2FA у вас нет — у сейфа теперь свой. Отсканируйте QR: этот код будет спрашиваться при показе паролей.",
+      "ru": "Своего 2FA у вас нет — у сейфа теперь свой. Отсканируйте QR: этот код будет спрашиваться при показе паролей.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Wrong master password",
+      "key": "Неверный мастер-пароль",
+      "ru": "Неверный мастер-пароль",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Copied: the clipboard is cleared in 30 seconds",
+      "key": "Скопировано — буфер очистится через 30 секунд",
+      "ru": "Скопировано — буфер очистится через 30 секунд",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Farms",
+      "key": "Фермы",
+      "ru": "Фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "All your farms in one panel: tap an island and the panel works with that farm (computers, apps, console, AI: everything), with a bar on top \"← Own farm\". What you may do there is decided by that farm, by the level in its token.",
+      "key": "Все ваши фермы в одной панели: нажмите на остров — и панель работает с той фермой (компьютеры, приложения, консоль, ИИ — всё), сверху будет полоса «← Своя ферма». Что можно делать там, решает та ферма — уровнем в своём токене.",
+      "ru": "Все ваши фермы в одной панели: нажмите на остров — и панель работает с той фермой (компьютеры, приложения, консоль, ИИ — всё), сверху будет полоса «← Своя ферма». Что можно делать там, решает та ферма — уровнем в своём токене.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Connect a farm",
+      "key": "Подключить ферму",
+      "ru": "Подключить ферму",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "On that farm: Invitations → a new token with \"Another farm\" and the level → copy the connection string here.",
+      "key": "На той ферме: Приглашения → новый токен с галочкой «Другой ферме» и нужным уровнем → скопировать строку подключения сюда.",
+      "ru": "На той ферме: Приглашения → новый токен с галочкой «Другой ферме» и нужным уровнем → скопировать строку подключения сюда.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Connection string",
+      "key": "Строка подключения",
+      "ru": "Строка подключения",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Both ways: that farm sees this one too",
+      "key": "В обе стороны: та ферма тоже увидит эту",
+      "ru": "В обе стороны: та ферма тоже увидит эту",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Its level here",
+      "key": "Её уровень здесь",
+      "ru": "Её уровень здесь",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "This farm's address as that one reaches it",
+      "key": "Адрес этой фермы для той",
+      "ru": "Адрес этой фермы для той",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Who sees this farm",
+      "key": "Кто видит эту ферму",
+      "ru": "Кто видит эту ферму",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Other farms with access here. Take it away in Access → Who runs the farm (the farm:… entries).",
+      "key": "Другие фермы с доступом сюда. Убрать доступ — в Доступ → Кто управляет фермой (записи farm:…).",
+      "ru": "Другие фермы с доступом сюда. Убрать доступ — в Доступ → Кто управляет фермой (записи farm:…).",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "This farm's name for others",
+      "key": "Имя этой фермы для других",
+      "ru": "Имя этой фермы для других",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Save the name",
+      "key": "Сохранить имя",
+      "ru": "Сохранить имя",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "this farm",
+      "key": "эта ферма",
+      "ru": "эта ферма",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "computers",
+      "key": "компьютеров",
+      "ru": "компьютеров",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Disconnect?",
+      "key": "Отключить?",
+      "ru": "Отключить?",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "computers online · apps {a} of {b} · VMs {v} · {ver}",
+      "key": "компьютеров в сети · приложений {a} из {b} · ВМ {v} · {ver}",
+      "ru": "компьютеров в сети · приложений {a} из {b} · ВМ {v} · {ver}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Nobody.",
+      "key": "Никто.",
+      "ru": "Никто.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Farm \"{n}\" · {r}",
+      "key": "Ферма «{n}» · {r}",
+      "ru": "Ферма «{n}» · {r}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "← Own farm",
+      "key": "← Своя ферма",
+      "ru": "← Своя ферма",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Connecting…",
+      "key": "Подключаю…",
+      "ru": "Подключаю…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Connected: {n} ({r})",
+      "key": "Подключено: {n} ({r})",
+      "ru": "Подключено: {n} ({r})",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Another farm (connecting farms)",
+      "key": "Другой ферме (подключение ферм)",
+      "ru": "Другой ферме (подключение ферм)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Another farm: Farms → Connect a farm → paste this (the address as that farm reaches this one):",
+      "key": "Другая ферма: Фермы → Подключить ферму → вставить строку (адрес — как та ферма видит эту):",
+      "ru": "Другая ферма: Фермы → Подключить ферму → вставить строку (адрес — как та ферма видит эту):",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Copy the connection string",
+      "key": "Скопировать строку подключения",
+      "ru": "Скопировать строку подключения",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "No app password: sign in with Microsoft (Outlook, Hotmail) or Yandex",
       "key": "Без пароля приложения: войти через Microsoft (Outlook, Hotmail) или Яндекс",
       "ru": "Без пароля приложения: войти через Microsoft (Outlook, Hotmail) или Яндекс",
@@ -8717,6 +9053,125 @@
       "where": "family.rs"
     },
     {
+      "en": "the other farm's address must be https://",
+      "key": "the other farm's address must be https://",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "the token in the connection string looks wrong",
+      "key": "the token in the connection string looks wrong",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "the certificate fingerprint looks wrong",
+      "key": "the certificate fingerprint looks wrong",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "the connection string has no certificate fingerprint (ca=…): copy it from the other farm's Invitations page",
+      "key": "the connection string has no certificate fingerprint (ca=…): copy it from the other farm's Invitations page",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "the other farm's certificate does not match the fingerprint: a wrong address, or someone in between",
+      "key": "the other farm's certificate does not match the fingerprint: a wrong address, or someone in between",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "the other farm refused: {1}",
+      "key": "the other farm refused: {1}",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "connected to {1} ({2}), but its way back here failed: {3}",
+      "key": "connected to {1} ({2}), but its way back here failed: {3}",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "name the farm",
+      "key": "name the farm",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "the level for the other farm: viewer, operator or admin",
+      "key": "the level for the other farm: viewer, operator or admin",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "this farm's address as the other one reaches it: https://…",
+      "key": "this farm's address as the other one reaches it: https://…",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "no such farm",
+      "key": "no such farm",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "a farm key",
+      "key": "a farm key",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "unknown farm",
+      "key": "unknown farm",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "the name: letters, digits, spaces, - _ .",
+      "key": "the name: letters, digits, spaces, - _ .",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "not through another farm",
+      "key": "not through another farm",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "too large",
+      "key": "too large",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
+      "en": "{1} does not answer: {2}",
+      "key": "{1} does not answer: {2}",
+      "ru": "",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
       "en": "bad file path: letters, digits, . - _ and /",
       "key": "bad file path: letters, digits, . - _ and /",
       "ru": "",
@@ -8752,8 +9207,8 @@
       "where": "invites.rs"
     },
     {
-      "en": "where it works: the panel, Telegram or both",
-      "key": "where it works: the panel, Telegram or both",
+      "en": "where it works: the panel, Telegram or another farm",
+      "key": "where it works: the panel, Telegram or another farm",
       "ru": "",
       "text": "",
       "where": "invites.rs"
@@ -12845,6 +13300,83 @@
       "ru": "",
       "text": "",
       "where": "tgcmd.rs"
+    },
+    {
+      "en": "another farm has no password vault here",
+      "key": "another farm has no password vault here",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "the 2FA code is needed to see a password",
+      "key": "the 2FA code is needed to see a password",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "too many wrong codes: wait {1} s",
+      "key": "too many wrong codes: wait {1} s",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "no 2FA to check: turn it on first",
+      "key": "no 2FA to check: turn it on first",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "wrong 2FA code",
+      "key": "wrong 2FA code",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "a strange vault header",
+      "key": "a strange vault header",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "a strange entry (sealed in the browser?)",
+      "key": "a strange entry (sealed in the browser?)",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "create the vault first",
+      "key": "create the vault first",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "1000 entries at most",
+      "key": "1000 entries at most",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "no such entry",
+      "key": "no such entry",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "no vault",
+      "key": "no vault",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
     },
     {
       "en": "Kali Linux (the official QEMU image, ~3 GB)",

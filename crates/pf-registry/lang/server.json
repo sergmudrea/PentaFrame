@@ -380,6 +380,91 @@
   "where": "family.rs"
  },
  {
+  "en": "the other farm's address must be https://",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "the token in the connection string looks wrong",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "the certificate fingerprint looks wrong",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "the connection string has no certificate fingerprint (ca=…): copy it from the other farm's Invitations page",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "the other farm's certificate does not match the fingerprint: a wrong address, or someone in between",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "the other farm refused: {1}",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "connected to {1} ({2}), but its way back here failed: {3}",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "name the farm",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "the level for the other farm: viewer, operator or admin",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "this farm's address as the other one reaches it: https://…",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "no such farm",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "a farm key",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "unknown farm",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "the name: letters, digits, spaces, - _ .",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "not through another farm",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "too large",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "{1} does not answer: {2}",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
   "en": "bad file path: letters, digits, . - _ and /",
   "ru": "",
   "where": "files.rs"
@@ -405,7 +490,7 @@
   "where": "invites.rs"
  },
  {
-  "en": "where it works: the panel, Telegram or both",
+  "en": "where it works: the panel, Telegram or another farm",
   "ru": "",
   "where": "invites.rs"
  },
@@ -3328,6 +3413,61 @@
   "en": "give the command each part runs",
   "ru": "",
   "where": "tgcmd.rs"
+ },
+ {
+  "en": "another farm has no password vault here",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "the 2FA code is needed to see a password",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "too many wrong codes: wait {1} s",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "no 2FA to check: turn it on first",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "wrong 2FA code",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "a strange vault header",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "a strange entry (sealed in the browser?)",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "create the vault first",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "1000 entries at most",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "no such entry",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "no vault",
+  "ru": "",
+  "where": "vault.rs"
  },
  {
   "en": "Kali Linux (the official QEMU image, ~3 GB)",

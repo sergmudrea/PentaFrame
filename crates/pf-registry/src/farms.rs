@@ -1,0 +1,401 @@
+//! Other farms in one panel. Farm B lets farm A in with an invitation token made "for another
+//! farm" (the same generator as for people, with a level: viewer, operator, admin). A connects
+//! with B's connection string (address, token, B's certificate fingerprint); B makes an account
+//! "farm:A" with a long key only A keeps, and A's panel then works with B through A: the
+//! islands on the Farms page, and inside an island every page of the panel, now about B.
+//! Access is one-way; "both ways" gives B a token to A in the same step, with its own level.
+
+use crate::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct FarmLink {
+    /// The other farm's name (as it calls itself).
+    pub name: String,
+    pub url: String,
+    /// Its CA certificate (pinned by fingerprint when connecting).
+    #[serde(default)]
+    pub ca_pem: String,
+    /// The key it gave this farm ("pff_…"); never shown.
+    pub key: String,
+    /// The level it gave: viewer, operator, admin.
+    pub role: String,
+    #[serde(default)]
+    pub farm_id: String,
+    #[serde(default)]
+    pub since: u64,
+}
+
+/// This farm's name for other farms (set in the panel; else the main computer's name).
+pub fn own_name(st: &AppState) -> String {
+    let n = st.settings.read().unwrap().farm_name.clone();
+    if !n.is_empty() {
+        return n;
+    }
+    let h = std::fs::read_to_string("/etc/hostname").unwrap_or_default().trim().to_string();
+    if h.is_empty() {
+        "farm".into()
+    } else {
+        h
+    }
+}
+
+pub fn valid_name(n: &str) -> bool {
+    !n.is_empty() && n.chars().count() <= 32 && n.chars().all(|c| c.is_alphanumeric() || "-_. ".contains(c))
+}
+
+fn slug(n: &str) -> String {
+    let s: String = n.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
+    let s = s.trim_matches('-').to_string();
+    if s.is_empty() {
+        "farm".into()
+    } else {
+        s.chars().take(32).collect()
+    }
+}
+
+/// The full SHA-256 of this farm's CA file: other farms pin it.
+pub fn ca_fingerprint(st: &AppState) -> String {
+    use sha2::Digest;
+    std::fs::read(&st.cfg.tls.ca_cert).map(|b| hex::encode(sha2::Sha256::digest(&b))).unwrap_or_default()
+}
+
+/// "https://host:7700/?pfi=pfi_…&ca=<sha256>" — what the other farm pastes.
+pub struct Connect {
+    pub url: String,
+    pub invite: String,
+    pub ca: String,
+}
+
+pub fn parse_connect(s: &str) -> Result<Connect, String> {
+    let s = s.trim();
+    let u = reqwest::Url::parse(s).map_err(|_| "a connection string from the other farm's Invitations page, https://…?pfi=…")?;
+    if u.scheme() != "https" && !(u.scheme() == "http" && matches!(u.host_str(), Some("127.0.0.1") | Some("localhost"))) {
+        return Err("the other farm's address must be https://".into());
+    }
+    let q: std::collections::HashMap<String, String> = u.query_pairs().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+    let invite = q.get("pfi").cloned().ok_or("the connection string has no pfi=…")?;
+    if !invites::looks_like(&invite) {
+        return Err("the token in the connection string looks wrong".into());
+    }
+    let ca = q.get("ca").cloned().unwrap_or_default().to_lowercase();
+    if !ca.is_empty() && (ca.len() != 64 || !ca.chars().all(|c| c.is_ascii_hexdigit())) {
+        return Err("the certificate fingerprint looks wrong".into());
+    }
+    let base = format!("{}://{}{}", u.scheme(), u.host_str().unwrap_or(""), u.port().map(|p| format!(":{p}")).unwrap_or_default());
+    Ok(Connect { url: base, invite, ca })
+}
+
+/// A client for one farm: its own CA plus the public roots (a Let's Encrypt domain works too).
+pub fn client(ca_pem: &str) -> anyhow::Result<reqwest::Client> {
+    let mut b = reqwest::Client::builder().timeout(std::time::Duration::from_secs(60)).connect_timeout(std::time::Duration::from_secs(10));
+    if !ca_pem.is_empty() {
+        b = b.add_root_certificate(reqwest::Certificate::from_pem(ca_pem.as_bytes())?);
+    }
+    Ok(b.build()?)
+}
+
+/// The other farm's CA, fetched without trust and accepted only if its fingerprint matches.
+async fn fetch_ca(url: &str, fp: &str) -> Result<String, String> {
+    use sha2::Digest;
+    if url.starts_with("http://") {
+        return Ok(String::new());
+    }
+    let c = reqwest::Client::builder().danger_accept_invalid_certs(true).timeout(std::time::Duration::from_secs(15)).build().map_err(|e| e.to_string())?;
+    let r = c.get(format!("{url}/ca.crt")).send().await.map_err(|e| format!("the other farm does not answer at {url}: {e}"))?;
+    let pem = r.bytes().await.map_err(|e| e.to_string())?;
+    if fp.is_empty() {
+        return Err("the connection string has no certificate fingerprint (ca=…): copy it from the other farm's Invitations page".into());
+    }
+    if hex::encode(sha2::Sha256::digest(&pem)) != fp {
+        return Err("the other farm's certificate does not match the fingerprint: a wrong address, or someone in between".into());
+    }
+    String::from_utf8(pem.to_vec()).map_err(|_| "the certificate is not text".into())
+}
+
+#[derive(Deserialize, Default)]
+pub struct LinkReq {
+    /// The connection string of the farm to connect to.
+    connect: String,
+    /// Both ways: a level for the other farm here ("" — one way only).
+    #[serde(default)]
+    back_role: String,
+    /// This farm's address as the other farm reaches it (for both ways).
+    #[serde(default)]
+    back_url: String,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+pub struct Back {
+    url: String,
+    invite: String,
+    ca: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct AcceptReq {
+    invite: String,
+    name: String,
+    #[serde(default)]
+    farm_id: String,
+    #[serde(default)]
+    back: Option<Back>,
+}
+
+/// Connects to another farm with its connection string; returns the link.
+pub async fn connect(st: &AppState, c: Connect, back: Option<Back>) -> Result<FarmLink, String> {
+    let ca_pem = fetch_ca(&c.url, &c.ca).await?;
+    let http = client(&ca_pem).map_err(|e| e.to_string())?;
+    let me = own_name(st);
+    let farm_id = st.settings.read().unwrap().farm_id.clone();
+    let req = AcceptReq { invite: c.invite.clone(), name: me, farm_id, back };
+    let r = http.post(format!("{}/api/v1/farm-link", c.url)).json(&req).send().await.map_err(|e| format!("the other farm does not answer: {e}"))?;
+    let status = r.status();
+    let v: serde_json::Value = r.json().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(format!("the other farm refused: {}", v["error"].as_str().unwrap_or(status.as_str())));
+    }
+    let key = v["key"].as_str().filter(|k| k.starts_with("pff_")).ok_or("the other farm gave no key")?.to_string();
+    let name = v["name"].as_str().map(|n| n.chars().take(32).collect::<String>()).filter(|n| valid_name(n)).unwrap_or_else(|| "farm".into());
+    let mut link = FarmLink {
+        name: name.clone(),
+        url: c.url,
+        ca_pem,
+        key,
+        role: v["role"].as_str().unwrap_or("viewer").into(),
+        farm_id: v["farm_id"].as_str().unwrap_or("").chars().take(64).collect(),
+        since: now(),
+    };
+    let mut s = st.settings.read().unwrap().clone();
+    // The same farm again: replace; another with the same name: a number.
+    s.links.retain(|l| !(l.farm_id == link.farm_id && !l.farm_id.is_empty()) && l.url != link.url);
+    let mut n = 2;
+    while s.links.iter().any(|l| l.name == link.name) {
+        link.name = format!("{name} {n}");
+        n += 1;
+    }
+    s.links.push(link.clone());
+    st.save_settings(s).map_err(|e| e.to_string())?;
+    tracing::warn!(farm = %link.name, role = %link.role, "connected to another farm");
+    if let Some(b) = v["back_error"].as_str() {
+        return Err(format!("connected to {} ({}), but its way back here failed: {b}", link.name, link.role));
+    }
+    Ok(link)
+}
+
+/// The other farm asks to come in with our invitation: it gets an account and a key.
+pub async fn accept(State(st): State<Shared>, Json(r): Json<AcceptReq>) -> ApiResult<serde_json::Value> {
+    let name: String = r.name.chars().filter(|c| c.is_alphanumeric() || "-_. ".contains(*c)).take(32).collect();
+    if name.is_empty() {
+        return Err(err(StatusCode::BAD_REQUEST, "name the farm"));
+    }
+    let inv = invites::redeem(&st, &r.invite, "farm", &format!("farm:{name}"))?;
+    let mut b = [0u8; 32];
+    rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut b);
+    let key = format!("pff_{}", hex::encode(b));
+    let acct = format!("farm:{}", slug(&name));
+    let mut s = st.settings.read().unwrap().clone();
+    s.accounts.retain(|a| a.name != acct);
+    s.accounts.push(accounts::Account {
+        name: acct.clone(),
+        role: inv.role.clone(),
+        pass_hash: sha256_hex(&key),
+        nodes: if inv.role == "operator" { inv.nodes.clone() } else { vec![] },
+        since: now(),
+        kind: "farm".into(),
+        salt: r.farm_id.chars().take(64).collect(),
+        ..Default::default()
+    });
+    st.save_settings(s)?;
+    tracing::warn!(farm = %acct, role = %inv.role, "another farm connected here");
+    let mut out = serde_json::json!({ "key": key, "name": own_name(&st), "farm_id": st.settings.read().unwrap().farm_id, "role": inv.role });
+    // Both ways: connect back with the token it brought.
+    if let Some(back) = r.back {
+        let res = match parse_connect(&format!("{}/?pfi={}&ca={}", back.url.trim_end_matches('/'), back.invite, back.ca)) {
+            Ok(c) => connect(&st, c, None).await.map(|_| ()),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = res {
+            out["back_error"] = serde_json::json!(e);
+        }
+    }
+    Ok(Json(out))
+}
+
+/// A farm key ("pff_…") stands for its account.
+pub fn farm_account(st: &AppState, token: &str) -> Option<accounts::Account> {
+    let h = sha256_hex(token);
+    st.settings.read().unwrap().accounts.iter().find(|a| a.kind == "farm" && secret_eq(&a.pass_hash, &h)).cloned()
+}
+
+/// What another farm shows on its island.
+pub async fn summary(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let rows = st.db.lock().unwrap().list().unwrap_or_default();
+    let total = rows.len();
+    let online = rows.iter().filter(|n| n.status == NodeStatus::Active && n.last_seen.is_some_and(|t| now().saturating_sub(t) < 120)).count();
+    let apps = if st.cfg.standalone { vec![] } else { st.kube.app_statuses(&st.all_apps()).await.unwrap_or_default() };
+    let s = st.settings.read().unwrap().clone();
+    let who = accounts::who(&st, &headers).map(|(n, r)| serde_json::json!({ "name": n, "role": r }));
+    Ok(Json(serde_json::json!({
+        "name": own_name(&st), "farm_id": s.farm_id, "version": env!("PF_VERSION"),
+        "nodes": total, "online": online,
+        "apps_installed": apps.iter().filter(|a| a.installed).count(), "apps_running": apps.iter().filter(|a| a.ready).count(),
+        "vms": s.vms.len(), "you": who,
+    })))
+}
+
+// ---------- the owner's side ----------
+
+pub async fn list(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let links = st.settings.read().unwrap().links.clone();
+    let mut tasks = vec![];
+    for l in links.clone() {
+        tasks.push(tokio::spawn(async move {
+            let Ok(c) = client(&l.ca_pem) else { return serde_json::json!({ "error": "bad certificate" }) };
+            match c.get(format!("{}/api/v1/farm-summary", l.url)).bearer_auth(&l.key).timeout(std::time::Duration::from_secs(8)).send().await {
+                Ok(r) if r.status().is_success() => r.json().await.unwrap_or_default(),
+                Ok(r) if r.status() == StatusCode::UNAUTHORIZED || r.status() == StatusCode::FORBIDDEN => {
+                    serde_json::json!({ "error": "the other farm took the access away" })
+                }
+                Ok(r) => serde_json::json!({ "error": format!("answers {}", r.status()) }),
+                Err(_) => serde_json::json!({ "error": "does not answer" }),
+            }
+        }));
+    }
+    let mut out = vec![];
+    for (l, t) in links.iter().zip(tasks) {
+        let sum = t.await.unwrap_or_default();
+        out.push(serde_json::json!({ "name": l.name, "url": l.url, "role": l.role, "since": l.since, "summary": sum }));
+    }
+    // Farms that have access here.
+    let guests: Vec<_> = st
+        .settings
+        .read()
+        .unwrap()
+        .accounts
+        .iter()
+        .filter(|a| a.kind == "farm")
+        .map(|a| serde_json::json!({ "name": a.name, "role": a.role, "last_login": a.last_login }))
+        .collect();
+    Ok(Json(serde_json::json!({ "farms": out, "guests": guests, "me": own_name(&st), "ca": ca_fingerprint(&st) })))
+}
+
+pub async fn add(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<LinkReq>) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let c = parse_connect(&r.connect).map_err(|e| err(StatusCode::BAD_REQUEST, &e))?;
+    let back = if r.back_role.is_empty() {
+        None
+    } else {
+        if !accounts::ROLES.contains(&r.back_role.as_str()) {
+            return Err(err(StatusCode::BAD_REQUEST, "the level for the other farm: viewer, operator or admin"));
+        }
+        let back_url = r.back_url.trim().trim_end_matches('/').to_string();
+        if !(back_url.starts_with("https://") || back_url.starts_with("http://127.0.0.1")) {
+            return Err(err(StatusCode::BAD_REQUEST, "this farm's address as the other one reaches it: https://…"));
+        }
+        let (token, _) =
+            invites::make(&st, &format!("farm {}", c.url), &r.back_role, vec![], invites::Channels { farm: true, ..Default::default() }, 1, 1, "owner")?;
+        Some(Back { url: back_url, invite: token, ca: ca_fingerprint(&st) })
+    };
+    let link = connect(&st, c, back).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, e))?;
+    Ok(Json(serde_json::json!({ "name": link.name, "role": link.role })))
+}
+
+pub async fn remove(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let mut s = st.settings.read().unwrap().clone();
+    let Some(l) = s.links.iter().find(|l| l.name == name).cloned() else { return Err(err(StatusCode::NOT_FOUND, "no such farm")) };
+    s.links.retain(|x| x.name != name);
+    st.save_settings(s)?;
+    // Tell the other farm to drop our account (best effort).
+    if let Ok(c) = client(&l.ca_pem) {
+        let _ = c.delete(format!("{}/api/v1/farm-link", l.url)).bearer_auth(&l.key).timeout(std::time::Duration::from_secs(8)).send().await;
+    }
+    Ok(Json(serde_json::json!({ "removed": name })))
+}
+
+/// The other farm says goodbye: its account here goes.
+pub async fn leave(State(st): State<Shared>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    let t = bearer(&headers).filter(|t| t.starts_with("pff_")).ok_or_else(|| err(StatusCode::UNAUTHORIZED, "a farm key"))?;
+    let a = farm_account(&st, t).ok_or_else(|| err(StatusCode::UNAUTHORIZED, "unknown farm"))?;
+    let mut s = st.settings.read().unwrap().clone();
+    s.accounts.retain(|x| x.name != a.name);
+    st.save_settings(s)?;
+    tracing::warn!(farm = %a.name, "another farm disconnected");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct NameReq {
+    name: String,
+}
+
+pub async fn rename_self(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<NameReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let n = r.name.trim().to_string();
+    if !n.is_empty() && !valid_name(&n) {
+        return Err(err(StatusCode::BAD_REQUEST, "the name: letters, digits, spaces, - _ ."));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    s.farm_name = n;
+    st.save_settings(s)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Everything the panel does, about another farm: the call goes there with this farm's key.
+pub async fn proxy(State(st): State<Shared>, Path((name, rest)): Path<(String, String)>, headers: HeaderMap, req: Request) -> Result<Response, AppError> {
+    require_admin(&st, &headers)?;
+    let l = st.settings.read().unwrap().links.iter().find(|l| l.name == name).cloned().ok_or_else(|| err(StatusCode::NOT_FOUND, "no such farm"))?;
+    if rest.starts_with("peer/") || rest.starts_with("farms") || rest.contains("..") {
+        return Err(err(StatusCode::BAD_REQUEST, "not through another farm"));
+    }
+    let q = req.uri().query().map(|q| format!("?{q}")).unwrap_or_default();
+    let method = req.method().clone();
+    let ctype = req.headers().get(axum::http::header::CONTENT_TYPE).cloned();
+    let body = axum::body::to_bytes(req.into_body(), 8 << 20).await.map_err(|_| err(StatusCode::PAYLOAD_TOO_LARGE, "too large"))?;
+    let c = client(&l.ca_pem).map_err(|e| AppError(StatusCode::BAD_GATEWAY, e.to_string()))?;
+    let mut rq = c.request(method, format!("{}/api/v1/{rest}{q}", l.url)).bearer_auth(&l.key).body(body);
+    if let Some(ct) = ctype {
+        rq = rq.header(axum::http::header::CONTENT_TYPE, ct);
+    }
+    let r = rq.send().await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{} does not answer: {e}", l.name)))?;
+    let status = r.status();
+    let ct = r.headers().get(axum::http::header::CONTENT_TYPE).cloned();
+    let cd = r.headers().get(axum::http::header::CONTENT_DISPOSITION).cloned();
+    let bytes = r.bytes().await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, e.to_string()))?;
+    // Their "who are you" must not sign the owner out here.
+    let status = if status == StatusCode::UNAUTHORIZED { StatusCode::FORBIDDEN } else { status };
+    let mut resp = Response::builder().status(status.as_u16());
+    if let Some(ct) = ct {
+        resp = resp.header(axum::http::header::CONTENT_TYPE, ct);
+    }
+    if let Some(cd) = cd {
+        resp = resp.header(axum::http::header::CONTENT_DISPOSITION, cd);
+    }
+    Ok(resp.body(axum::body::Body::from(bytes)).unwrap_or_default())
+}
+
+/// The AI's farm_task can use connected farms too.
+pub fn as_brain_farm(l: &FarmLink) -> brain::Farm {
+    brain::Farm { name: l.name.clone(), url: l.url.clone(), token: l.key.clone(), ca_pem: l.ca_pem.clone() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn connection_strings() {
+        let fp = "a".repeat(64);
+        let c = parse_connect(&format!("https://192.168.1.10:7700/?pfi=pfi_abcdefghijklmnopqrstuvwx&ca={fp}")).unwrap();
+        assert_eq!((c.url.as_str(), c.invite.as_str(), c.ca.as_str()), ("https://192.168.1.10:7700", "pfi_abcdefghijklmnopqrstuvwx", fp.as_str()));
+        assert!(parse_connect("http://192.168.1.10:7700/?pfi=pfi_abcdefghijklmnopqrstuvwx").is_err());
+        assert!(parse_connect("https://x.org/?ca=abc").is_err());
+        assert!(parse_connect("https://x.org/?pfi=pfi_abcdefghijklmnopqrstuvwx&ca=zz").is_err());
+        assert_eq!(slug("Дача 2"), "дача-2");
+        assert_eq!(slug("Home Lab"), "home-lab");
+        assert!(valid_name("Дача 2") && !valid_name("a/b"));
+    }
+}

@@ -37,6 +37,8 @@ Office mini PCs, laptops (lid closed, battery as a UPS), gaming desktops with GP
 
 **2. A pentest machine.**
 - Kali, Parrot, Ubuntu, Debian, Fedora, Arch and Alpine consoles on any farm computer in one click, in the panel, in Telegram or over SSH.
+- **Many farms, one panel:** other farms as islands; tap one and the whole panel works with it. Access by an invitation token with a level, one way or both ways.
+- **Password manager:** encrypted in the browser (AES-256-GCM, PBKDF2 600k), the farm sees only ciphertext; showing a password needs a 2FA code.
 - **Virtual machines on farm computers:** `@tiny1 /vm kali` — Kali, Debian, Ubuntu, a cloud image or your own ISO (Windows, Parrot) on QEMU/KVM; the screen in the browser, SSH through a port, snapshots for labs. → [docs/reference.md](docs/reference.md#27-virtual-machines-on-farm-computers)
 - **Divide and rule:** one big job is split over every computer at once and comes back as one result. A subnet scan with nmap on four machines is one line: `/split items=… image=instrumentisto/nmap nmap -sV $(cat $PF_ITEMS)`.
 - USB over the network: Wi-Fi adapters, SDRs, dongles and PLC adapters plugged into one computer work on another.

@@ -185,6 +185,15 @@ pub struct Settings {
     /// A public certificate for the owner's domain (Let's Encrypt).
     #[serde(default)]
     pub acme: crate::acme::AcmeSettings,
+    /// This farm's name for other farms (empty: the main computer's name).
+    #[serde(default)]
+    pub farm_name: String,
+    /// Other farms this one is connected to (their keys never shown).
+    #[serde(default)]
+    pub links: Vec<crate::farms::FarmLink>,
+    /// Password vaults (ciphertext only; sealed in the browser), per person.
+    #[serde(default)]
+    pub vaults: std::collections::BTreeMap<String, crate::vault::Vault>,
     /// SSH on farm computers asks for the 2FA code; which computers have it and for which secret.
     #[serde(default)]
     pub ssh_2fa: bool,

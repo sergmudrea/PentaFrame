@@ -420,6 +420,42 @@ gh dev@corp.com | grep -q 'pfu_' || fail "next time GitHub signs in at once"
 I7=$(inv '{"role":"viewer","panel":true}')
 gh unverified@corp.com "$I7" | grep -q 'no verified primary' || fail "an unverified GitHub e-mail is refused"
 
+echo "== other farms: islands, a level per direction, everything through this panel"
+[ "$(code -X PUT -d '{"name":"Дача"}' $R/api/v1/farms-name)" = 204 ] && [ "$(code -X PUT -d '{"name":"Ноут"}' $P/api/v1/farms-name)" = 204 ] || fail "farm names"
+[ "$(code -X POST -d '{"label":"laptop","role":"operator","farm":true}' $R/api/v1/invites)" = 200 ] || fail "a token for another farm: $(cat $W/out)"
+FT=$(jget 'd["token"]')
+I8=$(inv '{"role":"viewer","panel":true}')
+[ "$(code -X POST -d "{\"connect\":\"http://127.0.0.1:7804/?pfi=$I8\"}" $P/api/v1/farms)" = 502 ] || fail "a panel token is not a farm token"
+[ "$(code -X POST -d "{\"connect\":\"http://127.0.0.1:7804/?pfi=$FT\",\"back_role\":\"viewer\",\"back_url\":\"http://127.0.0.1:7806\"}" $P/api/v1/farms)" = 200 ] || fail "the laptop connects to the farm, both ways: $(cat $W/out)"
+grep -q '"name":"Дача"' "$W/out" && grep -q '"role":"operator"' "$W/out" || fail "connected as operator: $(cat $W/out)"
+[ "$(code $P/api/v1/farms)" = 200 ] && grep -q '"name":"Дача"' "$W/out" && grep -q '"online"' "$W/out" && ! grep -q pff_ "$W/out" || fail "the island with its summary, no key shown: $(cat $W/out)"
+[ "$(code $R/api/v1/farms)" = 200 ] && grep -q '"name":"Ноут"' "$W/out" && grep -q '"farm:ноут"' "$W/out" || fail "both ways: the farm sees the laptop, and has it as a guest: $(cat $W/out)"
+D=$(python3 -c "import urllib.parse;print(urllib.parse.quote('Дача'))"); N=$(python3 -c "import urllib.parse;print(urllib.parse.quote('Ноут'))")
+[ "$(code $P/api/v1/peer/$D/nodes)" = 200 ] || fail "the farm's computers through the laptop's panel"
+[ "$(code -X POST -d '{"text":"/status"}' $P/api/v1/peer/$D/console)" = 200 ] || fail "an operator runs the farm's console: $(cat $W/out)"
+[ "$(code -X PUT -d '{}' $P/api/v1/peer/$D/vpn/farm)" = 403 ] || fail "an operator cannot touch the farm's access"
+[ "$(code $R/api/v1/peer/$N/farm-summary)" = 200 ] && [ "$(code -X POST -d '{"text":"/status"}' $R/api/v1/peer/$N/console)" = 403 ] || fail "the other way is view only"
+[ "$(code $P/api/v1/peer/$D/peer/x/nodes)" = 400 ] || fail "no chains through another farm"
+curl -s -H "$A" "$R/api/v1/history?limit=200" | grep -q 'panel:farm:ноут' || fail "the farm's log says the laptop did it"
+[ "$(code -X DELETE $P/api/v1/farms/$D)" = 200 ] && [ "$(code $R/api/v1/farms)" = 200 ] && ! grep -q '"farm:ноут"' "$W/out" || fail "disconnecting removes the guest there too: $(cat $W/out)"
+pass "other farms: one-way or both ways with a level each; islands; the whole panel through the proxy; access checked there; disconnect cleans up"
+
+echo "== password vault: ciphertext only, the secret part only with a 2FA code"
+[ "$(code $R/api/v1/vault)" = 200 ] && grep -q '"exists":false' "$W/out" || fail "no vault yet"
+[ "$(code -X POST -d '{"salt":"c2FsdHNhbHRzYWx0c2FsdA==","iter":600000,"check":"Y2hlY2s="}' $R/api/v1/vault)" = 200 ] || fail "vault created: $(cat $W/out)"
+VT=$(jget 'd.get("totp","")'); [ -n "$VT" ] || fail "no 2FA of the owner yet: the vault gets its own"
+[ "$(code -X POST -d '{"meta":"not base64!"}' $R/api/v1/vault/items)" = 400 ] || fail "plain text is refused: only sealed entries"
+[ "$(code -X POST -d '{"meta":"bWV0YQ==","secret":"c2VjcmV0"}' $R/api/v1/vault/items)" = 200 ] || fail "an entry saved"
+VI=$(jget 'd["id"]')
+code $R/api/v1/vault >/dev/null; grep -q '"has_secret":true' "$W/out" && ! grep -q 'c2VjcmV0' "$W/out" || fail "the list has no secrets: $(cat $W/out)"
+[ "$(code -X POST -d "{\"id\":\"$VI\"}" $R/api/v1/vault/reveal)" = 403 ] && [ "$(code -X POST -d "{\"id\":\"$VI\",\"code\":\"000000\"}" $R/api/v1/vault/reveal)" = 403 ] || fail "no code, wrong code: nothing"
+[ "$(code -X POST -d "{\"id\":\"$VI\",\"code\":\"$(otp $VT)\"}" $R/api/v1/vault/reveal)" = 200 ] && grep -q '"secret":"c2VjcmV0"' "$W/out" || fail "the right code shows it: $(cat $W/out)"
+[ "$(code -X POST -d "{\"id\":\"$VI\",\"code\":\"$(otp $VT)\"}" $R/api/v1/vault/reveal)" = 403 ] || fail "a code works once"
+[ "$(code -X POST -d "{\"id\":\"$VI\"}" $R/api/v1/vault/reveal)" = 200 ] || fail "a minute without a new code after a good one"
+[ "$(code -X POST -d '{"salt":"c2FsdHNhbHRzYWx0c2FsdA==","iter":600000,"check":"Y2hlY2s="}' $R/api/v1/vault)" = 200 ] || fail "within the minute a reset works"
+[ "$(m -H "$IA" $R/api/v1/vault)" = 200 ] && grep -q '"exists":false' "$W/out" || fail "each person has their own vault"
+pass "password vault: sealed entries only, list without secrets, reveal needs a fresh 2FA code (once), own vault per person"
+
 echo "== Telegram with an invitation"
 I4=$(inv '{"label":"Petr","role":"viewer","telegram":true}')
 inject '{"message":{"chat":{"id":888},"text":"/start pfi_nonononononononononono"}}'

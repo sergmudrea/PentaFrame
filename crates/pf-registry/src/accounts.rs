@@ -48,6 +48,8 @@ const ADMIN_ONLY: &[&str] = &[
     "/api/v1/sso-config",
     "/api/v1/invites",
     "/api/v1/acme",
+    "/api/v1/farms",
+    "/api/v1/peer/",
     "/api/v1/settings/",
     "/api/v1/brain/settings",
     "/api/v1/brain/pull",
@@ -95,7 +97,8 @@ const SCOPED_CMDS: &[&str] = &["status", "version", "v", "help", "commands", "me
 /// is one the account may touch.
 pub fn allowed(role: &str, nodes: &[String], method: &str, path: &str, body: &[u8], node_ok: &dyn Fn(&str) -> bool) -> Result<(), &'static str> {
     let read = method == "GET" || method == "HEAD";
-    if path == "/api/v1/logout" || path == "/api/v1/whoami" {
+    // Each person's own password vault: whatever the role.
+    if path == "/api/v1/logout" || path == "/api/v1/whoami" || path == "/api/v1/farm-link" || path.starts_with("/api/v1/vault") {
         return Ok(());
     }
     if OWNER_ONLY.iter().any(|p| path.starts_with(p)) {
@@ -210,6 +213,9 @@ fn new_password() -> String {
 
 /// The account behind a "pfu_" session.
 pub fn session_user(st: &AppState, token: &str) -> Option<Account> {
+    if token.starts_with("pff_") {
+        return crate::farms::farm_account(st, token);
+    }
     let name = {
         let mut g = state().lock().unwrap();
         let n = now();
@@ -222,7 +228,7 @@ pub fn session_user(st: &AppState, token: &str) -> Option<Account> {
 /// Who is calling: "owner", an account's name, or None.
 pub fn who(st: &AppState, headers: &HeaderMap) -> Option<(String, String)> {
     match bearer(headers) {
-        Some(t) if t.starts_with("pfu_") => session_user(st, t).map(|a| (a.name, a.role)),
+        Some(t) if t.starts_with("pfu_") || t.starts_with("pff_") => session_user(st, t).map(|a| (a.name, a.role)),
         Some(_) if require_admin(st, headers).is_ok() => Some(("owner".into(), "admin".into())),
         _ => None,
     }
@@ -329,7 +335,7 @@ pub fn logout(token: &str) {
 // ---------- the layer in front of the API ----------
 
 pub async fn guard(axum::extract::State(st): axum::extract::State<Shared>, req: Request, next: Next) -> Response {
-    let Some(token) = bearer(req.headers()).filter(|t| t.starts_with("pfu_")).map(str::to_string) else {
+    let Some(token) = bearer(req.headers()).filter(|t| t.starts_with("pfu_") || t.starts_with("pff_")).map(str::to_string) else {
         return next.run(req).await;
     };
     let Some(acct) = session_user(&st, &token) else {
@@ -469,7 +475,7 @@ pub async fn remove(
 }
 
 pub async fn whoami(axum::extract::State(st): axum::extract::State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
-    if let Some(t) = bearer(&headers).filter(|t| t.starts_with("pfu_")) {
+    if let Some(t) = bearer(&headers).filter(|t| t.starts_with("pfu_") || t.starts_with("pff_")) {
         let a = session_user(&st, t).ok_or_else(|| err(StatusCode::UNAUTHORIZED, "sign in again"))?;
         return Ok(Json(serde_json::json!({ "name": a.name, "role": a.role, "nodes": a.nodes })));
     }

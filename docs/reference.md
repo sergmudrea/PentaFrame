@@ -621,3 +621,16 @@ Access → "Your own domain with a Let's Encrypt certificate": the domain, the D
 **Apps: Update** — downloads the app's new image (a newer tag from the catalog, or a fresh pull of the same tag) and restarts it; the data stays.
 
 **Mail without an app password** — Access → Mail → "No app password: sign in with Microsoft or Yandex". Your own app registration (Microsoft: App registrations, personal accounts, "Allow public client flows"; Yandex: oauth.yandex.ru with "mail:smtp"), its client ID, the mailbox; the farm shows a code — enter it on any device. Then mail goes over SMTP with OAuth (XOAUTH2); the refresh token is kept in the farm's settings and never shown. Outlook.com takes no passwords over SMTP any more, so there this is the only way; Gmail does not allow mail through this kind of sign-in — keep the app password.
+
+## 29. Other farms in one panel
+
+Menu **Farms**: every farm you have — here 2 computers, there 3, elsewhere 50 — as islands with their computers online, apps and VMs. Tap an island and the whole panel works with that farm (computers, apps, console, AI, log…); the bar on top says which farm, and "← Own farm" goes back.
+
+- Access is given by the farm being entered: Invitations → a token with **Another farm** and a level (viewer, operator, admin, operators optionally on some computers only) → the **connection string** `https://<address>:7700/?pfi=…&ca=<fingerprint>`. On the other farm: Farms → Connect a farm → paste it. The certificate is pinned by its full SHA-256.
+- One way by default. **Both ways**: tick it and choose the level that farm gets here; it is connected back in the same step.
+- The entered farm keeps an account `farm:<name>` with a long key only the connecting farm knows; it checks every call by that level, and its log shows `panel:farm:<name>`. Removing that account (Access) takes the access away at once; "Disconnect" on an island removes the link on both sides.
+- The farm's AI can hand work to connected farms (level operator or admin) with `farm_task`.
+
+## 30. Passwords
+
+Menu **Passwords**: a password manager, a vault per person (the owner and each account). Everything is encrypted in the browser with the master password — PBKDF2-SHA256 with 600 000 rounds into an AES-256-GCM key; the farm stores only ciphertext and never sees the master password, so neither it nor someone with its disk can read the vault. Seeing or copying a password also needs a fresh **2FA code** (each code works once; after a good one, a minute without a new one). Without a 2FA of your own (an SSO account, an owner without 2FA) the vault gets its own QR at creation. A generator makes 20-character passwords; the clipboard is cleared after 30 seconds; the vault locks after 10 minutes idle. A forgotten master password cannot be recovered.

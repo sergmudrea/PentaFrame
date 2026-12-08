@@ -17,6 +17,7 @@ mod db;
 mod discovery;
 mod entry;
 mod family;
+mod farms;
 mod files;
 mod invites;
 mod lang;
@@ -35,6 +36,7 @@ mod telegram;
 mod tgcmd;
 mod tls;
 mod tunnel;
+mod vault;
 mod vm;
 mod vpn;
 
@@ -229,7 +231,7 @@ fn require_admin(st: &AppState, headers: &HeaderMap) -> Result<(), AppError> {
     let ok = match bearer(headers) {
         Some(t) if t.starts_with("pfs_") => st.sessions.valid(t, now()),
         // An account: its role was checked by accounts::guard in front of every call.
-        Some(t) if t.starts_with("pfu_") => accounts::session_user(st, t).is_some(),
+        Some(t) if t.starts_with("pfu_") || t.starts_with("pff_") => accounts::session_user(st, t).is_some(),
         // With two-factor on, the bare admin token is not enough.
         Some(t) => st.totp_secret().is_none() && secret_eq(t, &st.cfg.admin_token),
         None => false,
@@ -2478,7 +2480,9 @@ fn brain_step(t: &mut brain::Task, kind: &str, detail: &str, purpose: &str, exit
 async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
     let s = brain_settings(st);
     let mcps = all_mcp(st);
-    let tools = brain::tools(&mcps, &s.farms, !st.cfg.brain.browser.is_empty());
+    let mut all_farms = s.farms.clone();
+    all_farms.extend(st.settings.read().unwrap().links.iter().filter(|l| l.role != "viewer").map(farms::as_brain_farm));
+    let tools = brain::tools(&mcps, &all_farms, !st.cfg.brain.browser.is_empty());
     loop {
         let mut t = brain_load(st, id)?;
         if t.status != brain::Status::Running {
@@ -2729,7 +2733,8 @@ async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
                     let farm = args["farm"].as_str().unwrap_or("");
                     let task = args["task"].as_str().unwrap_or("");
                     let send: Vec<String> = args["send"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
-                    let (code, out) = match s.farms.iter().find(|f| f.name == farm) {
+                    let linked = st.settings.read().unwrap().links.iter().find(|l| l.name == farm).map(farms::as_brain_farm);
+                    let (code, out) = match s.farms.iter().find(|f| f.name == farm).cloned().or(linked).as_ref() {
                         None => (-1, format!("no farm named {farm}")),
                         Some(f) => match farm_delegate(st, f, task, &send, &t.lang, st.cfg.brain.command_timeout_secs).await {
                             Ok(r) => (0, r),
@@ -5031,6 +5036,16 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/accounts", get(accounts::list).post(accounts::save))
         .route("/api/v1/accounts/{name}", axum::routing::delete(accounts::remove))
         .route("/api/v1/whoami", get(accounts::whoami))
+        .route("/api/v1/vault", get(vault::get).post(vault::init))
+        .route("/api/v1/vault/items", post(vault::put))
+        .route("/api/v1/vault/items/{id}", axum::routing::delete(vault::delete))
+        .route("/api/v1/vault/reveal", post(vault::reveal))
+        .route("/api/v1/farms", get(farms::list).post(farms::add))
+        .route("/api/v1/farms/{name}", axum::routing::delete(farms::remove))
+        .route("/api/v1/farms-name", axum::routing::put(farms::rename_self))
+        .route("/api/v1/farm-link", post(farms::accept).delete(farms::leave))
+        .route("/api/v1/farm-summary", get(farms::summary))
+        .route("/api/v1/peer/{name}/{*rest}", axum::routing::any(farms::proxy))
         .route("/api/v1/acme", get(acme::get).post(acme::issue).delete(acme::remove))
         .route("/api/v1/chats", get(chats::list))
         .route("/api/v1/vms", get(vm::list).post(vm::new))
