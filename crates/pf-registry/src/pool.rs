@@ -70,17 +70,33 @@ fn jobs() -> &'static Mutex<HashMap<String, Job>> {
 
 /// The Python run on a worker: the user's `f`, the chunk, the answer on a "PFPOOL" line
 /// (CPython prints it; MicroPython reads PFPOOL_OUT).
-pub fn python_script(src: &str, input: &serde_json::Value) -> String {
+pub fn python_script(src: &str, input: &serde_json::Value, reduce: &str) -> String {
+    // Sums, minimums, maximums and counts are reduced on the worker: one number comes back, not a
+    // long list (a command's output is cut on the computers).
+    let fold = match reduce {
+        "sum" => "[sum(_r)]",
+        "min" => "[min(_r)] if _r else []",
+        "max" => "[max(_r)] if _r else []",
+        "count" => "[len([1 for _v in _r if _v])]",
+        _ => "_r",
+    };
     format!(
-        "import json\n{src}\n_c = json.loads({inp})\n_xs = range(_c['from'], _c['to'] + 1) if 'from' in _c else _c['items']\nPFPOOL_OUT = [f(_x) for _x in _xs]\nprint('PFPOOL' + json.dumps(PFPOOL_OUT))\n",
+        "import json\n{src}\n_c = json.loads({inp})\n_xs = range(_c['from'], _c['to'] + 1) if 'from' in _c else _c['items']\n_r = [f(_x) for _x in _xs]\nPFPOOL_OUT = {fold}\nprint('PFPOOL' + json.dumps(PFPOOL_OUT))\n",
         inp = serde_json::to_string(&input.to_string()).unwrap_or_default()
     )
 }
 
 /// The JavaScript for a browser's compute.js: f over the chunk.
-pub fn js_wrapper(src: &str) -> String {
+pub fn js_wrapper(src: &str, reduce: &str) -> String {
+    let fold = match reduce {
+        "sum" => "var s = 0; for (var k = 0; k < out.length; k++) s += out[k]; return [s];",
+        "min" => "return out.length ? [Math.min.apply(null, out)] : [];",
+        "max" => "return out.length ? [Math.max.apply(null, out)] : [];",
+        "count" => "var n = 0; for (var k = 0; k < out.length; k++) if (out[k]) n++; return [n];",
+        _ => "return out;",
+    };
     format!(
-        "function (c) {{ var f = ({src}); var out = []; if (c.items) {{ for (var i = 0; i < c.items.length; i++) out.push(f(c.items[i])); }} else {{ for (var x = c.from; x <= c.to; x++) out.push(f(x)); }} return out; }}"
+        "function (c) {{ var f = ({src}); var out = []; if (c.items) {{ for (var i = 0; i < c.items.length; i++) out.push(f(c.items[i])); }} else {{ for (var x = c.from; x <= c.to; x++) out.push(f(x)); }} {fold} }}"
     )
 }
 
@@ -214,7 +230,7 @@ pub fn create(r: NewJob, by: &str) -> Result<String, String> {
 }
 
 /// The next chunk for a worker that speaks `lang`; None: nothing for it.
-fn take(worker: &str, langs: &[&str], device: bool) -> Option<(String, String, String, serde_json::Value)> {
+fn take(worker: &str, langs: &[&str], device: bool) -> Option<(String, String, String, serde_json::Value, String)> {
     let mut j = jobs().lock().unwrap();
     let now = now();
     let mut list: Vec<&mut Job> = j
@@ -229,7 +245,7 @@ fn take(worker: &str, langs: &[&str], device: bool) -> Option<(String, String, S
             c.state = ChunkState::Running { worker: worker.to_string(), since: now };
             let tid = format!("pool-{}-{}-{:x}", job.id, c.idx, rand::random::<u16>());
             c.given.push(tid.clone());
-            return Some((tid, job.lang.clone(), job.src.clone(), c.input.clone()));
+            return Some((tid, job.lang.clone(), job.src.clone(), c.input.clone(), job.reduce.clone()));
         }
     }
     None
@@ -247,11 +263,11 @@ pub fn task_for_device(name: &str, caps: &[String]) -> Option<crate::micro::Task
     if langs.is_empty() {
         return None;
     }
-    let (tid, lang, src, input) = take(&format!("📟 {name}"), &langs, true)?;
+    let (tid, lang, src, input, reduce) = take(&format!("📟 {name}"), &langs, true)?;
     Some(if lang == "python" {
-        crate::micro::Task { id: tid, cap: "compute.py".into(), args: serde_json::json!({ "script": python_script(&src, &input) }) }
+        crate::micro::Task { id: tid, cap: "compute.py".into(), args: serde_json::json!({ "script": python_script(&src, &input, &reduce) }) }
     } else {
-        crate::micro::Task { id: tid, cap: "compute.js".into(), args: serde_json::json!({ "fn": js_wrapper(&src), "input": input }) }
+        crate::micro::Task { id: tid, cap: "compute.js".into(), args: serde_json::json!({ "fn": js_wrapper(&src, &reduce), "input": input }) }
     })
 }
 
@@ -361,8 +377,8 @@ pub async fn sweeper(st: Shared) {
             let worker = format!("🖥 {name}");
             let mut free = (threads as usize).saturating_sub(*busy.get(&worker).unwrap_or(&0));
             while free > 0 {
-                let Some((tid, _, src, input)) = take(&worker, &["python"], false) else { break };
-                let script = python_script(&src, &input);
+                let Some((tid, _, src, input, reduce)) = take(&worker, &["python"], false) else { break };
+                let script = python_script(&src, &input, &reduce);
                 let b64 = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, script.as_bytes());
                 // Lowest priority, as nobody: the computer's own apps come first.
                 let command = format!(
@@ -400,10 +416,8 @@ fn combine(job: &Job) -> serde_json::Value {
         }
         "min" => nums().reduce(f64::min).map(int).unwrap_or(serde_json::Value::Null),
         "max" => nums().reduce(f64::max).map(int).unwrap_or(serde_json::Value::Null),
-        "count" => serde_json::json!(all
-            .iter()
-            .filter(|v| v.as_bool().unwrap_or(false) || v.as_f64().is_some_and(|x| x != 0.0) || v.as_str().is_some_and(|s| !s.is_empty()))
-            .count()),
+        // Workers count their own part: the counts add up.
+        "count" => serde_json::json!(all.iter().filter_map(|v| v.as_u64()).sum::<u64>()),
         _ => {
             let n = all.len();
             if n > 10_000 {
@@ -763,8 +777,8 @@ mod tests {
             "t"
         )
         .is_err());
-        assert!(js_wrapper("function (x) { return x; }").starts_with("function (c)"));
+        assert!(js_wrapper("function (x) { return x; }", "sum").contains("return [s];"));
         assert_eq!(parse_out("[1,2]"), Some(serde_json::json!([1, 2])));
-        assert!(python_script("def f(x): return x", &serde_json::json!({"from": 1, "to": 3})).contains("PFPOOL_OUT"));
+        assert!(python_script("def f(x): return x", &serde_json::json!({"from": 1, "to": 3}), "sum").contains("PFPOOL_OUT = [sum(_r)]"));
     }
 }
