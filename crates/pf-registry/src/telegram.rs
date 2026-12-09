@@ -495,8 +495,17 @@ async fn on_message(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64,
             let _ = call(st, t, "sendChatAction", serde_json::json!({"chat_id": chat, "action": "typing"})).await;
             answer_later(st.clone(), chat, id);
         }
+        // The AI waits for a yes or no on a risky step: say so plainly.
+        Err(AppError(StatusCode::CONFLICT, e)) if e.contains("waits for your decision") => {
+            let msg = if ru {
+                "✋ ИИ ждёт твоего решения по шагу выше: ответь «да» или «нет» (или нажми кнопку). /new — оставить это и начать новое."
+            } else {
+                "✋ The AI waits for your decision on the step above: answer yes or no (or press a button). /new to leave it and start something else."
+            };
+            send(st, t, chat, msg, None).await
+        }
         // No AI connected yet: show how, instead of a bare error.
-        Err(AppError(StatusCode::CONFLICT, _)) => {
+        Err(AppError(StatusCode::CONFLICT, e)) if e.contains("key first") => {
             let head = if ru {
                 "Чтобы я начал работать, подключи ИИ (ключ я сразу сотру из чата).\n\n"
             } else {

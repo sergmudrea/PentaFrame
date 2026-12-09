@@ -560,23 +560,7 @@ pub fn risk_of_command(cmd: &str) -> Option<&'static str> {
         (&[" mkfs", " wipefs ", " fdisk ", " sfdisk ", " sgdisk ", " parted ", " cryptsetup ", " dd ", " blkdiscard "], "disk operations"),
         (&[" rm -rf /", " rm -fr /", " rm -rf ~", " rm -rf *", " rm -r /", " --no-preserve-root"], "mass file deletion"),
         (&[" shutdown ", " reboot ", " poweroff ", " halt ", " init 0 ", " init 6 ", " systemctl reboot", " systemctl poweroff"], "power off or reboot"),
-        (
-            &[
-                " iptables",
-                " nft ",
-                " ufw ",
-                " ip link ",
-                " ip addr ",
-                " ip route ",
-                " networkctl ",
-                " nmcli ",
-                "/etc/network/",
-                "/etc/systemd/network/",
-                " wg ",
-                "wg-quick",
-            ],
-            "network or firewall change",
-        ),
+        (&["/etc/network/", "/etc/systemd/network/", "wg-quick"], "network or firewall change"),
         (
             &[" passwd ", " chpasswd ", " useradd ", " userdel ", " usermod ", " visudo", "/etc/sudoers", "authorized_keys", "/etc/shadow", " ssh-keygen "],
             "users, passwords, access",
@@ -590,6 +574,9 @@ pub fn risk_of_command(cmd: &str) -> Option<&'static str> {
             return Some(why);
         }
     }
+    if network_change(&cmd.replace(['\n', '\t', ';', '&', '|', '(', ')', '`'], " ")) {
+        return Some("network or firewall change");
+    }
     // Stopping or disabling the farm's or the system's essentials.
     if (has(" systemctl stop ") || has(" systemctl disable ") || has(" systemctl mask "))
         && ["k3s", "ssh", "networkd", "resolved", "pf-", "dnsmasq", "nginx", "wg-quick"].iter().any(|s| c.contains(s))
@@ -597,6 +584,51 @@ pub fn risk_of_command(cmd: &str) -> Option<&'static str> {
         return Some("stopping essential services");
     }
     None
+}
+
+/// Network tools that change something; looking (ip addr, nft list, iptables -L, wg show,
+/// ufw status) runs on its own.
+fn network_change(c: &str) -> bool {
+    // Flags keep their case: iptables -N (new chain) is not -n (numbers).
+    let lower: Vec<String> = c.split_whitespace().map(|x| x.to_lowercase()).collect();
+    let flags: Vec<&str> = c.split_whitespace().collect();
+    let w: Vec<&str> = lower.iter().map(|x| x.as_str()).collect();
+    let next = |i: usize, n: usize| w.get(i + n).copied().unwrap_or("");
+    for (i, x) in w.iter().enumerate() {
+        let changed = match *x {
+            "ip" => {
+                // ip [-br|-4|-6…] OBJECT VERB
+                let mut j = i + 1;
+                while w.get(j).is_some_and(|a| a.starts_with('-')) {
+                    j += 1;
+                }
+                matches!(w.get(j).copied(), Some("addr" | "address" | "a" | "link" | "l" | "route" | "r" | "rule" | "neigh" | "tunnel"))
+                    && matches!(w.get(j + 1).copied(), Some("add" | "del" | "delete" | "change" | "replace" | "set" | "flush" | "append" | "up" | "down"))
+            }
+            "iptables" | "ip6tables" | "iptables-nft" | "iptables-legacy" => {
+                let rest = &flags[i + 1..];
+                let writes = rest.iter().any(|a| {
+                    matches!(
+                        *a,
+                        "-A" | "-D" | "-I" | "-F" | "-P" | "-X" | "-N" | "-R" | "-Z" | "-E" | "--append" | "--delete" | "--insert" | "--flush" | "--policy"
+                    )
+                });
+                let reads = rest.iter().any(|a| matches!(*a, "-L" | "-S" | "--list" | "--list-rules"));
+                writes || !reads
+            }
+            "iptables-restore" | "ip6tables-restore" => true,
+            "nft" => !matches!(next(i, 1), "list" | "-a" | "--version" | "-v" | "monitor") || matches!(next(i, 2), "add" | "delete" | "flush" | "insert"),
+            "ufw" => !matches!(next(i, 1), "status" | "show" | "version" | "app"),
+            "wg" => matches!(next(i, 1), "set" | "setconf" | "addconf" | "syncconf"),
+            "nmcli" => w[i + 1..].iter().any(|a| matches!(*a, "up" | "down" | "modify" | "delete" | "add" | "connect" | "disconnect" | "reload" | "off")),
+            "networkctl" => matches!(next(i, 1), "up" | "down" | "reload" | "reconfigure" | "forcerenew" | "renew" | "delete"),
+            _ => false,
+        };
+        if changed {
+            return true;
+        }
+    }
+    false
 }
 
 pub fn risk_of_path(path: &str) -> Option<&'static str> {
@@ -980,6 +1012,15 @@ mod tests {
         assert!(risk_of_command("dd if=/dev/zero of=/dev/sda").is_some());
         assert!(risk_of_command("echo x;reboot").is_some());
         assert!(risk_of_command("iptables -F").is_some());
+        // Looking at the network runs on its own; changing it asks.
+        assert!(risk_of_command("ss -tulpnH; ip -br addr; ip route show; nft list ruleset; iptables -L -n; wg show; ufw status").is_none());
+        assert!(risk_of_command("sshd -T | grep -i permitrootlogin").is_none());
+        assert!(risk_of_command("ip addr add 10.0.0.2/24 dev eth0").is_some());
+        assert!(risk_of_command("ip link set eth0 down").is_none() == false);
+        assert!(risk_of_command("nft add rule inet f input drop").is_some());
+        assert!(risk_of_command("iptables -A INPUT -j DROP").is_some());
+        assert!(risk_of_command("ufw enable").is_some());
+        assert!(risk_of_command("wg-quick up wg0").is_some());
         assert!(risk_of_command("echo 'pf:x' | chpasswd").is_some());
         assert!(risk_of_command("systemctl stop k3s").is_some());
         assert!(risk_of_command("systemctl restart nextcloud").is_none());

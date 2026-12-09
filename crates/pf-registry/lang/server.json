@@ -2405,6 +2405,11 @@
   "where": "telegram.rs"
  },
  {
+  "en": "✋ The AI waits for your decision on the step above: answer yes or no (or press a button). /new to leave it and start something else.",
+  "ru": "✋ ИИ ждёт твоего решения по шагу выше: ответь «да» или «нет» (или нажми кнопку). /new — оставить это и начать новое.",
+  "where": "telegram.rs"
+ },
+ {
   "en": "Connect an AI so I can work (I delete the key from the chat at once).",
   "ru": "Чтобы я начал работать, подключи ИИ (ключ я сразу сотру из чата).",
   "where": "telegram.rs"
