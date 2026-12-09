@@ -260,7 +260,8 @@ pub fn want_for(st: &AppState, node: &NodeRow) -> EngineWant {
     let e = st.settings.read().unwrap().engines.clone();
     let off = EngineWant::default();
     // A computer of a shard group that is on works only for its group.
-    if let Some(g) = e.groups.iter().find(|g| g.on && (g.head == node.node_id || g.workers.contains(&node.node_id))) {
+    // With shard_mode off every group stands, and its computers work as before.
+    if let Some(g) = e.groups.iter().find(|g| e.switches.shard_mode && g.on && (g.head == node.node_id || g.workers.contains(&node.node_id))) {
         return shard_want(st, &e, g, node);
     }
     let Some(cfg) = e.nodes.get(&node.node_id) else { return off };
@@ -428,7 +429,7 @@ pub fn candidates(st: &AppState, model: &str) -> Vec<Candidate> {
         .nodes
         .iter()
         .filter(|(_, c)| c.on && !c.paused && !c.key.is_empty())
-        .filter(|(id, _)| !s.engines.groups.iter().any(|g| g.on && (&g.head == *id || g.workers.contains(id))))
+        .filter(|(id, _)| !(s.engines.switches.shard_mode && s.engines.groups.iter().any(|g| g.on && (&g.head == *id || g.workers.contains(id)))))
         .filter_map(|(id, c)| {
             let seen = l.get(id)?;
             let r = &seen.report;
