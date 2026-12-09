@@ -196,4 +196,31 @@ else
   echo "SKIP  device links and the pool on computers (Linux only)"
 fi
 
+# The owner's own computer: the panel opens on it signed in, after the owner marks it with 2FA.
+HID=$(curl -s -H "$A" $R/api/v1/nodes | python3 -c "import sys,json; print(next(n['node_id'] for n in json.load(sys.stdin) if n.get('role')=='host'))")
+cat > "$W/open.sh" <<'OPEN'
+#!/bin/sh
+echo "$1" > "$(dirname "$0")/opened"
+OPEN
+chmod +x "$W/open.sh"
+PF_BROWSER_OPEN="$W/open.sh" $B/pf-agent --registry $R --state-dir "$W/host" --dry-run --open-panel >> "$W/host.log" 2>&1 || fail "--open-panel on an unmarked computer exits quietly"
+[ ! -f "$W/opened" ] || fail "an unmarked computer opens nothing"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H "$A" -H "$J" -d '{"on":true}' $R/api/v1/nodes/$HID/owner-device)" = 409 ] || fail "without the owner's 2FA a computer cannot be marked"
+curl -s -X POST -H "$A" -H "$J" -d '{}' $R/api/v1/auth/2fa/setup > "$W/2fa"
+SEC=$(python3 -c "import json; print(json.load(open('$W/2fa'))['secret'])")
+otp() { python3 -c "import hmac,hashlib,struct,time,base64,sys;k=base64.b32decode(sys.argv[1]+'='*(-len(sys.argv[1])%8));c=int(time.time()//30)+int(sys.argv[2]);h=hmac.new(k,struct.pack('>Q',c),hashlib.sha1).digest();o=h[19]&15;print('%06d'%((struct.unpack('>I',h[o:o+4])[0]&0x7fffffff)%1000000))" "$SEC" "${1:-0}"; }
+curl -s -X POST -H "$A" -H "$J" -d "{\"code\":\"$(otp)\"}" $R/api/v1/auth/2fa/enable >/dev/null
+sleep 31
+S=$(curl -s -X POST -H "$J" -d "{\"token\":\"$T\",\"code\":\"$(otp)\"}" $R/api/v1/login | python3 -c "import sys,json; print(json.load(sys.stdin)['session'])")
+SA="Authorization: Bearer $S"
+sleep 31
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H "$SA" -H "$J" -d "{\"on\":true,\"code\":\"$(otp)\"}" $R/api/v1/nodes/$HID/owner-device)" = 204 ] || fail "the owner marks their computer with a code"
+PF_BROWSER_OPEN="$W/open.sh" $B/pf-agent --registry $R --state-dir "$W/host" --dry-run --open-panel >> "$W/host.log" 2>&1 || fail "--open-panel on the owner's computer"
+grep -qE "^$R/#pfs=pfs_[0-9a-f]{64}$" "$W/opened" || fail "the panel opened with a session: $(cat $W/opened)"
+OS=$(sed 's/.*#pfs=//' "$W/opened")
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $OS" $R/api/v1/nodes)" = 200 ] || fail "the session works as the owner"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H "$SA" -H "$J" -d '{"on":false}' $R/api/v1/nodes/$HID/owner-device)" = 204 ] && rm -f "$W/opened"
+PF_BROWSER_OPEN="$W/open.sh" $B/pf-agent --registry $R --state-dir "$W/host" --dry-run --open-panel >> "$W/host.log" 2>&1; [ ! -f "$W/opened" ] || fail "unmarked again: nothing opens"
+pass "the owner's computer: marked with a 2FA code, its agent opens the panel signed in; unmarked, it opens nothing"
+
 echo "ALL HOST CHECKS PASSED"

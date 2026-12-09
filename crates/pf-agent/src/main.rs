@@ -66,6 +66,10 @@ struct Cli {
     /// Join, send one heartbeat and exit (for tests).
     #[arg(long)]
     once: bool,
+    /// The owner's own computer: open the farm's panel signed in as the owner (run at the user's
+    /// logon; does nothing unless the owner marked this computer as theirs in the panel).
+    #[arg(long)]
+    open_panel: bool,
     /// Only print the hardware passport as JSON and exit.
     #[arg(long)]
     passport: bool,
@@ -90,6 +94,38 @@ struct State {
     heartbeat_secs: u64,
     #[serde(default)]
     registries: Vec<String>,
+}
+
+/// Asks the farm for an owner's session (this computer's node key) and opens the panel with it.
+async fn open_panel(http: &reqwest::Client, bases: &[String], sys: &apply::System, state_dir: &std::path::Path) -> Result<()> {
+    let st: State = serde_json::from_str(&sys.read(&state_dir.join("state.json").to_string_lossy()).context("this computer has not joined the farm yet")?)?;
+    for base in bases.iter().chain(st.registries.iter()) {
+        let base = base.trim_end_matches('/');
+        let r = match http.post(format!("{base}/api/v1/nodes/{}/owner-session", st.node_id)).bearer_auth(&st.node_key).send().await {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::info!("{base}: {e}");
+                continue;
+            }
+        };
+        if r.status() == reqwest::StatusCode::FORBIDDEN {
+            tracing::info!("not marked as the owner's computer in the panel: nothing to open");
+            return Ok(());
+        }
+        let v: serde_json::Value = r.error_for_status()?.json().await?;
+        let s = v["session"].as_str().filter(|s| s.starts_with("pfs_")).context("no session in the answer")?;
+        let url = format!("{base}/#pfs={s}");
+        let (cmd, args): (String, Vec<String>) = match std::env::var("PF_BROWSER_OPEN") {
+            Ok(c) if !c.is_empty() => (c, vec![url]),
+            _ if cfg!(windows) => ("cmd".into(), vec!["/C".into(), "start".into(), String::new(), url]),
+            _ if cfg!(target_os = "macos") => ("open".into(), vec![url]),
+            _ => ("xdg-open".into(), vec![url]),
+        };
+        std::process::Command::new(&cmd).args(&args).status().with_context(|| format!("opening the browser with {cmd}"))?;
+        tracing::info!("the panel opened, signed in as the owner");
+        return Ok(());
+    }
+    bail!("the farm does not answer")
 }
 
 /// The one farm VM a host runs.
@@ -477,6 +513,9 @@ async fn main() -> Result<()> {
         tracing::warn!("registry over plain http: tokens travel in clear text");
     }
     let http = http.build()?;
+    if cli.open_panel {
+        return open_panel(&http, &bases, &sys, &state_dir).await;
+    }
     let key = load_identity(&sys, &state_dir.join("identity.key").to_string_lossy())?;
     // Shown in the panel next to a pending node: compare before approving.
     let pk = hex::encode(key.verifying_key().to_bytes());

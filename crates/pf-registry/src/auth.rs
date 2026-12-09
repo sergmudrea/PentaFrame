@@ -113,6 +113,18 @@ impl Sessions {
         }
     }
 
+    /// A session without a code: the owner's own computer, already trusted with one.
+    pub fn issue(&self, now: u64) -> (String, u64) {
+        let mut g = self.inner.lock().unwrap();
+        let mut b = [0u8; 32];
+        rand::thread_rng().fill_bytes(&mut b);
+        let session = format!("pfs_{}", hex::encode(b));
+        let exp = now + SESSION_SECS;
+        g.sessions.retain(|_, e| *e > now);
+        g.sessions.insert(hash(&session), exp);
+        (session, exp)
+    }
+
     pub fn valid(&self, session: &str, now: u64) -> bool {
         let g = self.inner.lock().unwrap();
         g.sessions.get(&hash(session)).is_some_and(|&e| e > now)

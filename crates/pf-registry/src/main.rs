@@ -37,6 +37,7 @@ mod nodes;
 mod options;
 mod orchestrator;
 mod outside;
+mod owner_device;
 mod persist;
 mod pool;
 mod presets;
@@ -1716,6 +1717,9 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/farms/{name}", axum::routing::delete(farms::remove))
         .route("/api/v1/farms/{name}/computer", axum::routing::put(farms::set_computer))
         .route("/api/v1/modules", get(modules::api_get).put(modules::api_set))
+        .route("/api/v1/owner-devices", get(owner_device::list))
+        .route("/api/v1/nodes/{id}/owner-device", axum::routing::put(owner_device::mark))
+        .route("/api/v1/nodes/{id}/owner-session", post(owner_device::session))
         .route("/api/v1/micro/history", get(watch_micro::api_history))
         .route("/api/v1/micro/alarms", get(watch_micro::api_alarms).put(watch_micro::api_set_alarms))
         .route("/api/v1/farms/{name}/relation", axum::routing::put(farms::set_relation))

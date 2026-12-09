@@ -12329,6 +12329,27 @@
       "where": "outside.rs"
     },
     {
+      "en": "only the owner marks their own computer",
+      "key": "only the owner marks their own computer",
+      "ru": "",
+      "text": "",
+      "where": "owner_device.rs"
+    },
+    {
+      "en": "turn two-factor sign-in on first (Settings → Signing in): the computer gets the owner's door",
+      "key": "turn two-factor sign-in on first (Settings → Signing in): the computer gets the owner's door",
+      "ru": "",
+      "text": "",
+      "where": "owner_device.rs"
+    },
+    {
+      "en": "not the owner's computer",
+      "key": "not the owner's computer",
+      "ru": "",
+      "text": "",
+      "where": "owner_device.rs"
+    },
+    {
       "en": "⚡ Common pool: {1} computers ({2} threads) + {3} small devices (~{4} threads; Python {5}, browsers {6})",
       "key": "⚡ Common pool: {1} computers ({2} threads) + {3} small devices (~{4} threads; Python {5}, browsers {6})",
       "ru": "⚡ Общий пул: компьютеров {1} ({2} потоков) + малых устройств {3} (~{4} потоков; Python {5}, браузеров {6})",

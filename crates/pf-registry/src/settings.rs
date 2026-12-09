@@ -236,6 +236,9 @@ pub struct Settings {
     /// The farm's alerts spoken by devices with `say` and shown on devices with `display`.
     #[serde(default)]
     pub micro_voice: bool,
+    /// The owner's own computers: their agent opens the panel signed in as the owner.
+    #[serde(default)]
+    pub owner_devices: Vec<String>,
     /// Servers with a management controller (IPMI): power and console.
     #[serde(default)]
     pub ipmi: Vec<crate::ipmi::IpmiHost>,

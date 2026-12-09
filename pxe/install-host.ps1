@@ -75,6 +75,12 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
   -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
 Register-ScheduledTask -TaskName 'PENTAFRAME agent' -Action $action -Trigger $trigger -Principal $principal `
   -Settings $settings -Force | Out-Null
+# The owner's own laptop: at each logon the panel opens signed in as the owner, once the owner
+# marked this computer in the panel ("My computer", with a 2FA code). Unmarked: it opens nothing.
+$pact = New-ScheduledTaskAction -Execute $Exe -Argument "--registry $Registry --open-panel"
+$ptrig = New-ScheduledTaskTrigger -AtLogOn
+$pprin = New-ScheduledTaskPrincipal -GroupId 'S-1-5-32-545' -RunLevel Limited
+Register-ScheduledTask -TaskName 'PENTAFRAME panel' -Action $pact -Trigger $ptrig -Principal $pprin -Force | Out-Null
 # Never let the PC sleep while plugged in, or the farm VM freezes with it.
 powercfg /change standby-timeout-ac 0
 if (-not $reboot) { Start-ScheduledTask -TaskName 'PENTAFRAME agent' }
@@ -84,7 +90,8 @@ Write-Host ''
 Write-Host "done: the computer appears in the panel in a minute (pairing code $code)."
 if ($full) { Write-Host 'FULL MODE: in the panel console write @<this computer> Get-Process, or start programs from Console -> Programs in windows.' -ForegroundColor Green }
 Write-Host 'A farm VM here: choose its role in the panel (Worker or Control). Log: C:\ProgramData\Pentaframe\agent.log'
+Write-Host 'Your own laptop? In the panel press "My computer" next to it (with a 2FA code): the panel then opens signed in at every logon.'
 if ($reboot) { Write-Host 'Reboot now to finish enabling Hyper-V; the agent starts by itself after it.' }
 Write-Host 'To leave the farm: Retire it in the panel (the VM is deleted), then:'
-Write-Host "  Unregister-ScheduledTask -TaskName 'PENTAFRAME agent' -Confirm:`$false; Remove-Item -Recurse -Force '$Dir'"
+Write-Host "  Unregister-ScheduledTask -TaskName 'PENTAFRAME agent' -Confirm:`$false; Unregister-ScheduledTask -TaskName 'PENTAFRAME panel' -Confirm:`$false; Remove-Item -Recurse -Force '$Dir'"
 Write-Host "  (switch full mode off but stay: run this installer again without PF_FULL)"
