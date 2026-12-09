@@ -340,7 +340,7 @@ pass "modules: one switched off leaves its API and commands, the core stays, /mo
 [ "$(code -X POST -d '{"text":"/modules"}' $R/api/v1/console)" = 200 ] && grep -q 'm:module engines off' "$W/out" && grep -q 'm:module team off' "$W/out" || fail "/modules has a button per module: $(cat $W/out)"
 [ "$(code -X POST -d '{"text":"/engines"}' $R/api/v1/console)" = 200 ] && grep -q 'm:engine switch gateway on' "$W/out" || fail "/engines has the switches: $(cat $W/out)"
 [ "$(code -X POST -d '{"text":"/engine switch gateway on"}' $R/api/v1/console)" = 200 ] && [ "$(code $R/api/v1/engines)" = 200 ] && grep -q '"gateway":true' "$W/out" || fail "/engine switch gateway on: $(cat $W/out)"
-[ "$(code -X POST -d '{"text":"/engine switch shard_mode on"}' $R/api/v1/console)" = 200 ] && [ "$(code $R/api/v1/engines)" = 200 ] && grep -q '"shard_mode":false' "$W/out" || fail "a later stage stays off from Telegram too"
+[ "$(code -X POST -d '{"text":"/engine switch public_swarm on"}' $R/api/v1/console)" = 200 ] && [ "$(code $R/api/v1/engines)" = 200 ] && grep -q '"public_swarm":false' "$W/out" || fail "a later stage stays off from Telegram too"
 code -X POST -d '{"text":"/engine switch gateway off"}' $R/api/v1/console >/dev/null
 [ "$(code -X POST -d '{"text":"/options"}' $R/api/v1/console)" = 200 ] && grep -q 'm:option alerts off' "$W/out" && grep -q 'm:option auto_failover off' "$W/out" && grep -q 'm:option laptop_power off' "$W/out" && grep -q 'm:option auto_packages off' "$W/out" || fail "/options has every automatic action: $(cat $W/out)"
 [ "$(code -X POST -d '{"text":"/option alerts off"}' $R/api/v1/console)" = 200 ] && [ "$(code $R/api/v1/options)" = 200 ] && grep -q '"alerts":false' "$W/out" || fail "/option alerts off: $(cat $W/out)"

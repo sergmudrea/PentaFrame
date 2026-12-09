@@ -20,15 +20,15 @@ common=(-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DLL
   -DGGML_BACKEND_DL=OFF -DGGML_RPC=ON -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON
   -DCMAKE_EXE_LINKER_FLAGS=-static)
 cmake -S "$S/src" -B "$S/any" "${common[@]}" -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF >/dev/null
-cmake --build "$S/any" --target llama-server rpc-server -j "$(nproc)" >/dev/null
+cmake --build "$S/any" --target llama-server ggml-rpc-server -j "$(nproc)" >/dev/null
 cmake -S "$S/src" -B "$S/avx2" "${common[@]}" -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON >/dev/null
-cmake --build "$S/avx2" --target llama-server rpc-server -j "$(nproc)" >/dev/null
+cmake --build "$S/avx2" --target llama-server ggml-rpc-server -j "$(nproc)" >/dev/null
 P=$S/pkg; mkdir -p "$P"
 install -m 755 "$S/any/bin/llama-server" "$P/llama-server"
 install -m 755 "$S/avx2/bin/llama-server" "$P/llama-server-avx2"
 # Shard mode (stage 3): a part of a model on this computer, driven by the group's head.
-install -m 755 "$S/any/bin/rpc-server" "$P/rpc-server"
-install -m 755 "$S/avx2/bin/rpc-server" "$P/rpc-server-avx2"
+install -m 755 "$S/any/bin/ggml-rpc-server" "$P/rpc-server"
+install -m 755 "$S/avx2/bin/ggml-rpc-server" "$P/rpc-server-avx2"
 strip "$P"/llama-server* "$P"/rpc-server* || true
 cp "$S/src/LICENSE" "$P/LICENSE"
 echo "$REF ($COMMIT)" > "$P/VERSION"
