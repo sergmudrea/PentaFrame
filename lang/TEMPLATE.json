@@ -9991,6 +9991,20 @@
       "where": "backup.rs"
     },
     {
+      "en": "The service asks to slow down (too many requests). Try in a minute.",
+      "key": "The service asks to slow down (too many requests). Try in a minute.",
+      "ru": "Сервис просит подождать (слишком часто). Через минуту получится.",
+      "text": "",
+      "where": "brain.rs"
+    },
+    {
+      "en": "The farm could not reach the service: no internet or a wrong API address.",
+      "key": "The farm could not reach the service: no internet or a wrong API address.",
+      "ru": "Ферма не достучалась до сервиса: нет интернета или адрес API неверный.",
+      "text": "",
+      "where": "brain.rs"
+    },
+    {
       "en": "⚠️ It did not work out:",
       "key": "⚠️ It did not work out:",
       "ru": "⚠️ Не получилось:",
@@ -13512,9 +13526,163 @@
       "where": "tgcmd.rs"
     },
     {
-      "en": "✅ AI \"{1}\" connected.{2}",
-      "key": "✅ AI \"{1}\" connected.{2}",
-      "ru": "✅ ИИ «{1}» подключён.{2}",
+      "en": "⚠️ No AI \"{1}\": /ai",
+      "key": "⚠️ No AI \"{1}\": /ai",
+      "ru": "⚠️ Нет ИИ «{1}»: /ai",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🧪 AI check:",
+      "key": "🧪 AI check:",
+      "ru": "🧪 Проверка ИИ:",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "s",
+      "key": "s",
+      "ru": "с",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "no answer in a minute",
+      "key": "no answer in a minute",
+      "ru": "нет ответа за минуту",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🤖 The farm's AI:",
+      "key": "🤖 The farm's AI:",
+      "ru": "🤖 ИИ фермы:",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/ai — connect an AI step by step (service, key, model by button)",
+      "key": "/ai — connect an AI step by step (service, key, model by button)",
+      "ru": "/ai — подключить ИИ по шагам (сервис, ключ, модель кнопкой)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/ai status — which AIs are connected, who works and who checks",
+      "key": "/ai status — which AIs are connected, who works and who checks",
+      "ru": "/ai status — какие ИИ подключены, кто работает и кто проверяет",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/ai test [name] — ask each AI: the answer, or the reason in plain words",
+      "key": "/ai test [name] — ask each AI: the answer, or the reason in plain words",
+      "ru": "/ai test [имя] — спросить каждый ИИ, ответ или причина ошибки простыми словами",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/ai remove name — remove an AI; /ai remove name/model — only that model",
+      "key": "/ai remove name — remove an AI; /ai remove name/model — only that model",
+      "ru": "/ai remove имя — убрать ИИ целиком; /ai remove имя/модель — только эту модель",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/ai name key model — connect in one line (model: opus, sonnet, haiku…)",
+      "key": "/ai name key model — connect in one line (model: opus, sonnet, haiku…)",
+      "ru": "/ai имя ключ модель — подключить одной строкой (модель: opus, sonnet, haiku…)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/ai workspace anthropic wrkspc_… — an Anthropic key without a workspace",
+      "key": "/ai workspace anthropic wrkspc_… — an Anthropic key without a workspace",
+      "ru": "/ai workspace anthropic wrkspc_… — ключ Anthropic без рабочего пространства",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/new — a new conversation, /chats — earlier ones",
+      "key": "/new — a new conversation, /chats — earlier ones",
+      "ru": "/new — новый разговор, /chats — прошлые",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Usage: /ai remove name or /ai remove name/model (the list: /ai status)",
+      "key": "Usage: /ai remove name or /ai remove name/model (the list: /ai status)",
+      "ru": "Как: /ai remove имя или /ai remove имя/модель (список — /ai status)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "No {1} in the chain (/ai status)",
+      "key": "No {1} in the chain (/ai status)",
+      "ru": "Модели {1} в цепочке нет (/ai status)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🗑 {1} removed. Now: /ai status",
+      "key": "🗑 {1} removed. Now: /ai status",
+      "ru": "🗑 {1} убрана. Сейчас: /ai status",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🗑 The DeepSeek key removed.",
+      "key": "🗑 The DeepSeek key removed.",
+      "ru": "🗑 Ключ DeepSeek убран.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "No AI \"{1}\" (/ai status)",
+      "key": "No AI \"{1}\" (/ai status)",
+      "ru": "Нет ИИ «{1}» (/ai status)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🗑 AI \"{1}\" removed with its key.",
+      "key": "🗑 AI \"{1}\" removed with its key.",
+      "ru": "🗑 ИИ «{1}» убран вместе с ключом.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Usage: /ai workspace anthropic wrkspc_…",
+      "key": "Usage: /ai workspace anthropic wrkspc_…",
+      "ru": "Как: /ai workspace anthropic wrkspc_…",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "⚠️ A workspace ID starts with wrkspc_",
+      "key": "⚠️ A workspace ID starts with wrkspc_",
+      "ru": "⚠️ ID рабочего пространства начинается с wrkspc_",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "No AI \"{1}\"",
+      "key": "No AI \"{1}\"",
+      "ru": "Нет ИИ «{1}»",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "\"{1}\" is not a model name. The name as in the service's docs, no spaces (e.g. claude-sonnet-5-5); \"-\" for the ready one.",
+      "key": "\"{1}\" is not a model name. The name as in the service's docs, no spaces (e.g. claude-sonnet-5-5); \"-\" for the ready one.",
+      "ru": "«{1}» — не имя модели. Имя — как в документации сервиса, без пробелов (например claude-sonnet-5-5); «-» — взять готовую.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "✅ AI \"{1}\" connected.{2} Check it: /ai test {3}",
+      "key": "✅ AI \"{1}\" connected.{2} Check it: /ai test {3}",
+      "ru": "✅ ИИ «{1}» подключён.{2} Проверить: /ai test {3}",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -13911,9 +14079,9 @@
       "where": "tgcmd.rs"
     },
     {
-      "en": "Step 3 of 3. Model: \"-\" for {1}, or send another name.",
-      "key": "Step 3 of 3. Model: \"-\" for {1}, or send another name.",
-      "ru": "Шаг 3 из 3. Модель: «-» — взять {1}, или пришли имя другой.",
+      "en": "Step 3 of 3. Pick a model with a button or send its name (\"-\" for {1}).",
+      "key": "Step 3 of 3. Pick a model with a button or send its name (\"-\" for {1}).",
+      "ru": "Шаг 3 из 3. Выбери модель кнопкой или пришли её имя («-» — {1}).",
       "text": "",
       "where": "tgcmd.rs"
     },
@@ -15073,6 +15241,167 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "🎙 Voice messages are off. To switch them on:",
+      "key": "🎙 Voice messages are off. To switch them on:",
+      "ru": "🎙 Голосовые выключены. Включить:",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/voice openai KEY — OpenAI's Whisper",
+      "key": "/voice openai KEY — OpenAI's Whisper",
+      "ru": "/voice openai КЛЮЧ — Whisper от OpenAI",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/voice groq KEY — Whisper on Groq (fast, has a free tier)",
+      "key": "/voice groq KEY — Whisper on Groq (fast, has a free tier)",
+      "ru": "/voice groq КЛЮЧ — Whisper на Groq (быстро, есть бесплатный лимит)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/voice farm — the farm's own \"Speech to text\" app (/install speech first); nothing leaves home",
+      "key": "/voice farm — the farm's own \"Speech to text\" app (/install speech first); nothing leaves home",
+      "ru": "/voice farm — своё приложение «Распознавание речи» (сначала /install speech), ничего не уходит из дома",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "/voice ADDRESS/v1 KEY MODEL — any compatible service",
+      "key": "/voice ADDRESS/v1 KEY MODEL — any compatible service",
+      "ru": "/voice АДРЕС/v1 КЛЮЧ МОДЕЛЬ — любой совместимый сервис",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "If the OpenAI or Groq key was already given for the AI, it can be left out.",
+      "key": "If the OpenAI or Groq key was already given for the AI, it can be left out.",
+      "ru": "Если ключ OpenAI или Groq уже дан для ИИ, его можно не писать.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Voice messages on:",
+      "key": "Voice messages on:",
+      "ru": "Голосовые включены:",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "switch off: /voice off",
+      "key": "switch off: /voice off",
+      "ru": "выключить: /voice off",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "A key is needed: /voice openai sk-…",
+      "key": "A key is needed: /voice openai sk-…",
+      "ru": "Нужен ключ: /voice openai sk-…",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "A key is needed: /voice groq gsk_…",
+      "key": "A key is needed: /voice groq gsk_…",
+      "ru": "Нужен ключ: /voice groq gsk_…",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Usage: /voice openai KEY · /voice groq KEY · /voice farm · /voice off",
+      "key": "Usage: /voice openai KEY · /voice groq KEY · /voice farm · /voice off",
+      "ru": "Как: /voice openai КЛЮЧ · /voice groq КЛЮЧ · /voice farm · /voice off",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🔇 Voice messages off.",
+      "key": "🔇 Voice messages off.",
+      "ru": "🔇 Голосовые выключены.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🎙 Done: send voice messages, the farm turns them into text and acts on them.",
+      "key": "🎙 Done: send voice messages, the farm turns them into text and acts on them.",
+      "ru": "🎙 Готово: присылайте голосовые — ферма превратит их в текст и выполнит.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🤖 The farm's AI",
+      "key": "🤖 The farm's AI",
+      "ru": "🤖 ИИ фермы",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "🏠 Local model only:",
+      "key": "🏠 Local model only:",
+      "ru": "🏠 Только локальная модель:",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Works (in turn):",
+      "key": "Works (in turn):",
+      "ru": "Работает (по очереди):",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "no check",
+      "key": "no check",
+      "ru": "не проверяет",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Checks:",
+      "key": "Checks:",
+      "ru": "Проверяет:",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Connected:",
+      "key": "Connected:",
+      "ru": "Подключены:",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "key set",
+      "key": "key set",
+      "ru": "ключ есть",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "no key",
+      "key": "no key",
+      "ru": "без ключа",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "— none. Connect one: /ai",
+      "key": "— none. Connect one: /ai",
+      "ru": "— никого. Подключить: /ai",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Check them: /ai test · commands: /ai help",
+      "key": "Check them: /ai test · commands: /ai help",
+      "ru": "Проверить связь: /ai test · команды: /ai help",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "Example: /ai openrouter sk-or-… qwen/qwen3-coder",
       "key": "Example: /ai openrouter sk-or-… qwen/qwen3-coder",
       "ru": "Пример: /ai openrouter sk-or-… qwen/qwen3-coder",
@@ -15556,9 +15885,16 @@
       "where": "tgcmd.rs"
     },
     {
-      "en": "Connect an AI: /ai name key [model]",
-      "key": "Connect an AI: /ai name key [model]",
-      "ru": "Подключить ИИ: /ai имя ключ [модель]",
+      "en": "The farm's AI: /ai to connect, /ai status, /ai test, /ai remove, /ai help",
+      "key": "The farm's AI: /ai to connect, /ai status, /ai test, /ai remove, /ai help",
+      "ru": "ИИ фермы: /ai — подключить, /ai status, /ai test, /ai remove, /ai help",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "Voice messages: /voice openai|groq KEY, /voice farm, /voice off",
+      "key": "Voice messages: /voice openai|groq KEY, /voice farm, /voice off",
+      "ru": "Голосовые сообщения: /voice openai|groq КЛЮЧ, /voice farm, /voice off",
       "text": "",
       "where": "tgcmd.rs"
     },

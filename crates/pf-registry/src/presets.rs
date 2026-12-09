@@ -534,6 +534,21 @@ pub fn ai(id: &str) -> Option<&'static AiPreset> {
     AI.iter().find(|p| p.id == id)
 }
 
+/// What a person types for a model ("Opus", "claude sonnet", "Haiku") → the service's real name,
+/// when one of its listed models has every word of it. Anything else stays as typed.
+pub fn model_name(service: &str, typed: &str) -> String {
+    let t = typed.trim();
+    let Some(p) = ai(service) else { return t.to_string() };
+    if p.models.iter().any(|m| m.0 == t) {
+        return t.to_string();
+    }
+    let words: Vec<String> = t.to_lowercase().split(|c: char| c.is_whitespace() || c == '-' || c == '_').filter(|w| !w.is_empty()).map(String::from).collect();
+    if words.is_empty() {
+        return t.to_string();
+    }
+    p.models.iter().find(|m| words.iter().all(|w| m.0.to_lowercase().contains(w.as_str()))).map(|m| m.0.to_string()).unwrap_or_else(|| t.to_string())
+}
+
 /// The one-line form (the same as the panel's MCP lines) of a preset with its address and key.
 pub fn mcp_line(p: &McpPreset, address: &str, key: &str) -> String {
     let key = key.trim();
@@ -579,5 +594,20 @@ mod tests {
         let m = crate::mcp::parse_line(&mcp_line(mcp("kubernetes").unwrap(), "", "")).unwrap();
         assert_eq!(m.env["KUBECONFIG"], "/etc/rancher/k3s/k3s.yaml");
         assert!(AI.iter().all(|a| a.url.starts_with("http")));
+    }
+}
+
+#[cfg(test)]
+mod model_names {
+    use super::*;
+
+    #[test]
+    fn typed_names_become_real_ones() {
+        assert_eq!(model_name("anthropic", "Opus"), "claude-opus-5-5");
+        assert_eq!(model_name("anthropic", "Claude sonnet"), "claude-sonnet-5-5");
+        assert_eq!(model_name("anthropic", "haiku"), "claude-haiku-5-5");
+        assert_eq!(model_name("anthropic", "claude-opus-5-5"), "claude-opus-5-5");
+        assert_eq!(model_name("anthropic", "claude-3-opus-old"), "claude-3-opus-old");
+        assert_eq!(model_name("nope", "Opus"), "Opus");
     }
 }

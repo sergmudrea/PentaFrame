@@ -76,6 +76,24 @@ task $R $ID | grep -q '"detail":"Answer: 4"' || fail "plain answer is the reply"
 task $R $ID | grep -q '"kind":"verdict"' && fail "a plain answer is not sent to the verifier"
 grep -q "AI provider failed, trying the next" "$W/reg.log" || fail "fallback logged"
 pass "dead provider skipped, next one answered; plain question answered without tools or verifier"
+# /ai test: each AI asked once; errors in plain words; a key without a workspace gets one.
+[ "$(code -X POST -d '{"text":"/ai test"}' $R/api/v1/console)" = 200 ] && grep -q "dead/x" "$W/out" && grep -q "✅ main/deepseek-flash" "$W/out" || fail "/ai test goes down the chain: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/ai claude http://127.0.0.1:7805 sk-noworkspace Claude sonnet"}' $R/api/v1/console)" = 200 ] && grep -q "не имя модели\|not a model name" "$W/out" || fail "a model name with spaces is refused: $(cat $W/out)"
+code -X POST -d '{"text":"/ai claude http://127.0.0.1:7805 sk-noworkspace claude-x"}' $R/api/v1/console >/dev/null
+[ "$(code -X POST -d '{"text":"/ai test claude"}' $R/api/v1/console)" = 200 ] && grep -q "❌ claude/claude-x" "$W/out" && grep -q "wrkspc_" "$W/out" || fail "the workspace error explained: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/ai workspace claude wrkspc_01Test"}' $R/api/v1/console)" = 200 ] && [ "$(code -X POST -d '{"text":"/ai test claude"}' $R/api/v1/console)" = 200 ] && grep -q "✅ claude/claude-x" "$W/out" || fail "with the workspace it answers: $(cat $W/out)"
+code $R/api/v1/brain >/dev/null; S=$(python3 -c "import json;d=json.load(open('$W/out'))['settings'];d['providers']=[p for p in d['providers']];print(json.dumps(d))")
+[ "$(code -X PUT -d "$S" $R/api/v1/brain/settings)" = 204 ] && [ "$(code -X POST -d '{"text":"/ai test claude"}' $R/api/v1/console)" = 200 ] && grep -q "✅ claude/claude-x" "$W/out" || fail "a save from the panel keeps the workspace: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/ai anthropic http://127.0.0.1:7805 sk-test Opus"}' $R/api/v1/console)" = 200 ] && [ "$(code -X POST -d '{"text":"/ai anthropic http://127.0.0.1:7805 sk-test Claude sonnet"}' $R/api/v1/console)" = 200 ] || fail "anthropic twice: $(cat $W/out)"
+code $R/api/v1/brain >/dev/null; python3 -c "
+import json; c=json.load(open('$W/out'))['settings']['planner_chain']; a=[x for x in c if x.startswith('anthropic/')]
+assert a==['anthropic/claude-sonnet-5-5'], c" || fail "Opus then Claude sonnet: one real model, the old one replaced: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/ai status"}' $R/api/v1/console)" = 200 ] && grep -q "anthropic/claude-sonnet-5-5" "$W/out" && grep -q "• claude" "$W/out" || fail "/ai status: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/ai remove anthropic/sonnet"}' $R/api/v1/console)" = 200 ] && grep -q "🗑 anthropic/claude-sonnet-5-5" "$W/out" || fail "/ai remove one model: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/ai remove claude"}' $R/api/v1/console)" = 200 ] && [ "$(code -X POST -d '{"text":"/ai status"}' $R/api/v1/console)" = 200 ] && ! grep -q "• claude" "$W/out" || fail "/ai remove a whole AI: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/ai help"}' $R/api/v1/console)" = 200 ] && grep -q "/ai remove" "$W/out" || fail "/ai help"
+[ "$(code -X POST -d '{"text":"/voice"}' $R/api/v1/console)" = 200 ] && grep -q "/voice groq" "$W/out" || fail "/voice explains: $(cat $W/out)"
+pass "/ai test: down the chain, errors explained, a key without a workspace works once the workspace is given"
 
 if python3 -c "import playwright" 2>/dev/null; then python3 lab/e2e/panel-smoke.py "$R/" "$T" || fail "the panel in a real browser"; else echo "SKIP  panel in a browser (no Playwright)"; fi
 echo "== 2. the panel chat: a follow-up in the same conversation"

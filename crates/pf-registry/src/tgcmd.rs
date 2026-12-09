@@ -38,7 +38,12 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("devices", "Внешние устройства и USB", "External devices and USB"),
     ("access", "Доступ: VPN, почта, чаты", "Access: VPN, email, chats"),
     ("settings", "Настройки ассистента и фермы", "Assistant and farm settings"),
-    ("ai", "Подключить ИИ: /ai имя ключ [модель]", "Connect an AI: /ai name key [model]"),
+    (
+        "ai",
+        "ИИ фермы: /ai — подключить, /ai status, /ai test, /ai remove, /ai help",
+        "The farm's AI: /ai to connect, /ai status, /ai test, /ai remove, /ai help",
+    ),
+    ("voice", "Голосовые сообщения: /voice openai|groq КЛЮЧ, /voice farm, /voice off", "Voice messages: /voice openai|groq KEY, /voice farm, /voice off"),
     ("mcp", "Подключить инструмент MCP", "Connect an MCP tool"),
     ("update", "Обновить ферму из последнего релиза", "Update the farm from the latest release"),
     ("new", "Новый разговор", "New conversation"),
@@ -367,6 +372,12 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
                 open: None,
             })
         }
+        "voice" | "голос" => Some(Reply { text: voice_cmd(st, &args, ru), secret: args.len() > 1, keyboard: None, danger: None, open: None }),
+        "ai" if args.first() == Some(&"test") => plain(ai_test(st, args.get(1).copied(), ru).await),
+        "ai" if matches!(args.first().copied(), Some("help") | Some("помощь")) => plain(ai_help(ru)),
+        "ai" if matches!(args.first().copied(), Some("status") | Some("list") | Some("статус")) => plain(ai_status(st, ru)),
+        "ai" if matches!(args.first().copied(), Some("remove") | Some("rm") | Some("удалить")) => plain(ai_remove(st, args.get(1).copied(), ru)),
+        "ai" if args.first() == Some(&"workspace") => plain(ai_workspace(st, &args[1..], ru)),
         "ai" => Some(Reply { text: add_ai(st, &args, ru).unwrap_or_else(|e| format!("⚠️ {e}")), secret: true, keyboard: None, danger: None, open: None }),
         "ais" => {
             let b = brain_settings(st);
@@ -1175,6 +1186,245 @@ Turn off: /discover off",
     }
 }
 
+/// /ai test [name]: one short question to each AI of the chain (or the named one), the answer or
+/// the reason in plain words.
+async fn ai_test(st: &AppState, name: Option<&str>, ru: bool) -> String {
+    let s = st.settings.read().unwrap().brain.clone().unwrap_or_default();
+    let mut list: Vec<(String, brain::Model)> = vec![];
+    match name {
+        Some(n) => {
+            let Some(p) = brain::all_providers(&s).into_iter().find(|p| p.name == n) else {
+                return if ru { format!("⚠️ Нет ИИ «{n}»: /ai") } else { format!("⚠️ No AI \"{n}\": /ai") };
+            };
+            let model = s
+                .planner_chain
+                .iter()
+                .chain(s.verifier_chain.iter())
+                .find_map(|c| c.strip_prefix(&format!("{n}/")).map(String::from))
+                .unwrap_or_else(|| s.planner_model.clone());
+            list.push((format!("{n}/{model}"), brain::Model { url: p.base_url, key: p.api_key, model, workspace: p.workspace }));
+        }
+        None => {
+            for c in s.planner_chain.iter() {
+                if let Some(m) = brain::resolve(&s, c) {
+                    list.push((c.clone(), m));
+                }
+            }
+            if list.is_empty() {
+                list.push((format!("main/{}", s.planner_model), brain::planner(&s)));
+            }
+        }
+    }
+    let http = reqwest::Client::new();
+    let ask = [serde_json::json!({ "role": "user", "content": "Reply with one word: OK" })];
+    let mut out = vec![if ru { "🧪 Проверка ИИ:".to_string() } else { "🧪 AI check:".to_string() }];
+    for (label, m) in list {
+        let t0 = std::time::Instant::now();
+        match tokio::time::timeout(std::time::Duration::from_secs(60), brain::chat(&http, &m, &ask, None)).await {
+            Ok(Ok((msg, _, _))) => {
+                let a: String = msg["content"].as_str().unwrap_or("").chars().take(40).collect();
+                out.push(format!("✅ {label}: «{}» {:.1} {}", a.trim(), t0.elapsed().as_secs_f32(), if ru { "с" } else { "s" }));
+            }
+            Ok(Err(e)) => {
+                let e = format!("{e:#}");
+                out.push(format!("❌ {label}: {}", e.chars().take(300).collect::<String>()));
+                if let Some(h) = brain::explain(&e, ru) {
+                    out.push(format!("   💡 {h}"));
+                }
+            }
+            Err(_) => out.push(format!("❌ {label}: {}", if ru { "нет ответа за минуту" } else { "no answer in a minute" })),
+        }
+    }
+    out.join("\n")
+}
+
+/// /voice: speech to text for voice messages. /voice openai|groq [KEY] · /voice farm · /voice
+/// URL KEY MODEL · /voice off.
+fn voice_cmd(st: &AppState, args: &[&str], ru: bool) -> String {
+    let say = |r: &str, e: &str| if ru { r.to_string() } else { e.to_string() };
+    let b = st.settings.read().unwrap().brain.clone().unwrap_or_default();
+    // A key already given for that service as an AI is used again.
+    let known_key = |svc: &str| b.providers.iter().find(|p| p.name == svc).map(|p| p.api_key.clone()).unwrap_or_default();
+    let set = |url: &str, key: &str, model: &str| {
+        edit_brain(st, |x| {
+            x.stt_url = url.to_string();
+            x.stt_key = key.to_string();
+            if !model.is_empty() {
+                x.stt_model = model.to_string();
+            }
+            Ok(String::new())
+        })
+    };
+    let r = match args.first().map(|x| x.to_lowercase()).as_deref() {
+        None | Some("status") => {
+            return if b.stt_url.is_empty() {
+                say(
+                    "🎙 Голосовые выключены. Включить:\n/voice openai КЛЮЧ — Whisper от OpenAI\n/voice groq КЛЮЧ — Whisper на Groq (быстро, есть бесплатный лимит)\n/voice farm — своё приложение «Распознавание речи» (сначала /install speech), ничего не уходит из дома\n/voice АДРЕС/v1 КЛЮЧ МОДЕЛЬ — любой совместимый сервис\nЕсли ключ OpenAI или Groq уже дан для ИИ, его можно не писать.",
+                    "🎙 Voice messages are off. To switch them on:\n/voice openai KEY — OpenAI's Whisper\n/voice groq KEY — Whisper on Groq (fast, has a free tier)\n/voice farm — the farm's own \"Speech to text\" app (/install speech first); nothing leaves home\n/voice ADDRESS/v1 KEY MODEL — any compatible service\nIf the OpenAI or Groq key was already given for the AI, it can be left out.",
+                )
+            } else {
+                format!(
+                    "🎙 {} {} · {} · {}",
+                    say("Голосовые включены:", "Voice messages on:"),
+                    b.stt_url,
+                    b.stt_model,
+                    say("выключить: /voice off", "switch off: /voice off")
+                )
+            };
+        }
+        Some("off") | Some("выкл") => set("", "", ""),
+        Some("openai") => {
+            let key = args.get(1).map(|k| k.to_string()).unwrap_or_else(|| known_key("openai"));
+            if key.is_empty() {
+                return say("Нужен ключ: /voice openai sk-…", "A key is needed: /voice openai sk-…");
+            }
+            set("https://api.openai.com/v1", &key, "whisper-1")
+        }
+        Some("groq") => {
+            let key = args.get(1).map(|k| k.to_string()).unwrap_or_else(|| known_key("groq"));
+            if key.is_empty() {
+                return say("Нужен ключ: /voice groq gsk_…", "A key is needed: /voice groq gsk_…");
+            }
+            set("https://api.groq.com/openai/v1", &key, "whisper-large-v3-turbo")
+        }
+        Some("farm") | Some("local") => set("http://127.0.0.1:30800/v1", "", "Systran/faster-whisper-small"),
+        Some(u) if u.starts_with("http://") || u.starts_with("https://") => {
+            let key = args.get(1).copied().filter(|k| *k != "-").unwrap_or("");
+            set(args[0], key, args.get(2).copied().unwrap_or(""))
+        }
+        Some(_) => {
+            return say(
+                "Как: /voice openai КЛЮЧ · /voice groq КЛЮЧ · /voice farm · /voice off",
+                "Usage: /voice openai KEY · /voice groq KEY · /voice farm · /voice off",
+            )
+        }
+    };
+    match r {
+        Ok(_) if args.first().is_some_and(|a| *a == "off" || *a == "выкл") => say("🔇 Голосовые выключены.", "🔇 Voice messages off."),
+        Ok(_) => say(
+            "🎙 Готово: присылайте голосовые — ферма превратит их в текст и выполнит.",
+            "🎙 Done: send voice messages, the farm turns them into text and acts on them.",
+        ),
+        Err(e) => format!("⚠️ {e}"),
+    }
+}
+
+fn ai_help(ru: bool) -> String {
+    if ru {
+        "🤖 ИИ фермы:\n/ai — подключить ИИ по шагам (сервис, ключ, модель кнопкой)\n/ai status — какие ИИ подключены, кто работает и кто проверяет\n/ai test [имя] — спросить каждый ИИ, ответ или причина ошибки простыми словами\n/ai remove имя — убрать ИИ целиком; /ai remove имя/модель — только эту модель\n/ai имя ключ модель — подключить одной строкой (модель: opus, sonnet, haiku…)\n/ai workspace anthropic wrkspc_… — ключ Anthropic без рабочего пространства\n/new — новый разговор, /chats — прошлые"
+            .into()
+    } else {
+        "🤖 The farm's AI:\n/ai — connect an AI step by step (service, key, model by button)\n/ai status — which AIs are connected, who works and who checks\n/ai test [name] — ask each AI: the answer, or the reason in plain words\n/ai remove name — remove an AI; /ai remove name/model — only that model\n/ai name key model — connect in one line (model: opus, sonnet, haiku…)\n/ai workspace anthropic wrkspc_… — an Anthropic key without a workspace\n/new — a new conversation, /chats — earlier ones"
+            .into()
+    }
+}
+
+fn ai_status(st: &AppState, ru: bool) -> String {
+    let b = st.settings.read().unwrap().brain.clone().unwrap_or_default();
+    let say = |r: &str, e: &str| if ru { r.to_string() } else { e.to_string() };
+    let mut out = vec![say("🤖 ИИ фермы", "🤖 The farm's AI")];
+    if b.local_only {
+        out.push(say("🏠 Только локальная модель: ", "🏠 Local model only: ") + &b.local_model);
+    }
+    let workers: Vec<String> = if b.planner_chain.is_empty() { vec![format!("main/{}", b.planner_model)] } else { b.planner_chain.clone() };
+    out.push(format!("{} {}", say("Работает (по очереди):", "Works (in turn):"), workers.join(" → ")));
+    let check = match b.verifier.as_str() {
+        "off" => say("не проверяет", "no check"),
+        "local" => format!("local/{}", b.local_model),
+        _ if b.verifier_chain.is_empty() => format!("main/{}", b.verifier_model),
+        _ => b.verifier_chain.join(" → "),
+    };
+    out.push(format!("{} {check}", say("Проверяет:", "Checks:")));
+    out.push(say("Подключены:", "Connected:"));
+    if !b.api_key.is_empty() {
+        out.push(format!("• deepseek (main) · {}", say("ключ есть", "key set")));
+    }
+    for p in &b.providers {
+        let host = p.base_url.trim_start_matches("https://").trim_start_matches("http://").split('/').next().unwrap_or("").to_string();
+        out.push(format!(
+            "• {} · {host} · {}{}",
+            p.name,
+            if p.api_key.is_empty() { say("без ключа", "no key") } else { say("ключ есть", "key set") },
+            if p.workspace.is_empty() { String::new() } else { format!(" · {}", p.workspace) }
+        ));
+    }
+    if b.api_key.is_empty() && b.providers.is_empty() {
+        out.push(say("— никого. Подключить: /ai", "— none. Connect one: /ai"));
+    }
+    out.push(say("Проверить связь: /ai test · команды: /ai help", "Check them: /ai test · commands: /ai help"));
+    out.join("\n")
+}
+
+/// /ai remove NAME (the whole AI) or /ai remove NAME/MODEL (that model only).
+fn ai_remove(st: &AppState, what: Option<&str>, ru: bool) -> String {
+    let Some(what) = what else {
+        return if ru {
+            "Как: /ai remove имя или /ai remove имя/модель (список — /ai status)".into()
+        } else {
+            "Usage: /ai remove name or /ai remove name/model (the list: /ai status)".into()
+        };
+    };
+    let r = edit_brain(st, |b| {
+        if let Some((n, m)) = what.split_once('/') {
+            let spec = format!("{n}/{}", presets::model_name(n, m));
+            let before = b.planner_chain.len() + b.verifier_chain.len();
+            b.planner_chain.retain(|c| *c != spec);
+            b.verifier_chain.retain(|c| *c != spec);
+            if b.planner_chain.len() + b.verifier_chain.len() == before {
+                return Err(if ru {
+                    format!("Модели {spec} в цепочке нет (/ai status)")
+                } else {
+                    format!("No {spec} in the chain (/ai status)")
+                });
+            }
+            return Ok(if ru { format!("🗑 {spec} убрана. Сейчас: /ai status") } else { format!("🗑 {spec} removed. Now: /ai status") });
+        }
+        let n = what.to_lowercase();
+        if n == "deepseek" || n == "main" {
+            b.api_key.clear();
+            b.planner_chain.retain(|c| !c.starts_with("main/"));
+            b.verifier_chain.retain(|c| !c.starts_with("main/"));
+            return Ok(if ru { "🗑 Ключ DeepSeek убран.".into() } else { "🗑 The DeepSeek key removed.".into() });
+        }
+        if !b.providers.iter().any(|p| p.name == n) {
+            return Err(if ru { format!("Нет ИИ «{n}» (/ai status)") } else { format!("No AI \"{n}\" (/ai status)") });
+        }
+        b.providers.retain(|p| p.name != n);
+        let mine = format!("{n}/");
+        b.planner_chain.retain(|c| !c.starts_with(&mine));
+        b.verifier_chain.retain(|c| !c.starts_with(&mine));
+        Ok(if ru { format!("🗑 ИИ «{n}» убран вместе с ключом.") } else { format!("🗑 AI \"{n}\" removed with its key.") })
+    });
+    r.unwrap_or_else(|e| format!("⚠️ {e}"))
+}
+
+/// /ai workspace NAME wrkspc_…: an Anthropic key that is not bound to a workspace.
+fn ai_workspace(st: &AppState, args: &[&str], ru: bool) -> String {
+    let (Some(n), Some(w)) = (args.first(), args.get(1)) else {
+        return if ru { "Как: /ai workspace anthropic wrkspc_…".into() } else { "Usage: /ai workspace anthropic wrkspc_…".into() };
+    };
+    let w = if *w == "-" { "" } else { *w };
+    if !w.is_empty() && (!w.starts_with("wrkspc_") || w.len() > 64 || !w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')) {
+        return if ru {
+            "⚠️ ID рабочего пространства начинается с wrkspc_".into()
+        } else {
+            "⚠️ A workspace ID starts with wrkspc_".into()
+        };
+    }
+    let r = edit_brain(st, |b| match b.providers.iter_mut().find(|p| p.name == *n) {
+        Some(p) => {
+            p.workspace = w.to_string();
+            Ok(if ru {
+                format!("✅ {n}: рабочее пространство {}. Проверить: /ai test {n}", if w.is_empty() { "убрано" } else { w })
+            } else {
+                format!("✅ {n}: workspace {}. Check: /ai test {n}", if w.is_empty() { "removed" } else { w })
+            })
+        }
+        None => Err(if ru { format!("Нет ИИ «{n}»") } else { format!("No AI \"{n}\"") }),
+    });
+    r.unwrap_or_else(|e| format!("⚠️ {e}"))
+}
+
 fn add_ai(st: &AppState, args: &[&str], ru: bool) -> Result<String, String> {
     let say = |r: &str, e: &str| if ru { r.to_string() } else { e.to_string() };
     let usage = || {
@@ -1187,6 +1437,16 @@ fn add_ai(st: &AppState, args: &[&str], ru: bool) -> Result<String, String> {
     if !ident_ok(&name) || name == "main" || name == "local" {
         return Err(say("Имя: латиница, цифры, - _ (не main и не local).", "Name: letters, digits, - _ (not main or local)."));
     }
+    let with_url = args.get(1).is_some_and(|u| u.starts_with("http://") || u.starts_with("https://"));
+    let model_at = if with_url { 3 } else { 2 };
+    let joined;
+    let args: Vec<&str> = if args.len() > model_at + 1 {
+        // "Claude sonnet": the model name typed with a space.
+        joined = args[model_at..].join(" ");
+        args[..model_at].iter().copied().chain(std::iter::once(joined.as_str())).collect()
+    } else {
+        args.to_vec()
+    };
     let (url, key, model) = match args.get(1) {
         Some(u) if u.starts_with("http://") || u.starts_with("https://") => (u.to_string(), args.get(2).copied().ok_or_else(usage)?, args.get(3).copied()),
         Some(k) => {
@@ -1201,6 +1461,15 @@ fn add_ai(st: &AppState, args: &[&str], ru: bool) -> Result<String, String> {
         None => return Err(usage()),
     };
     let key = if key == "-" { "" } else { key };
+    let friendly = model.map(|m| presets::model_name(&name, m));
+    let model = friendly.as_deref();
+    if let Some(m) = model.filter(|m| m.contains(char::is_whitespace) || m.chars().any(|c| c.is_uppercase()) && name == "anthropic") {
+        return Err(if ru {
+            format!("«{m}» — не имя модели. Имя — как в документации сервиса, без пробелов (например claude-sonnet-5-5); «-» — взять готовую.")
+        } else {
+            format!("\"{m}\" is not a model name. The name as in the service's docs, no spaces (e.g. claude-sonnet-5-5); \"-\" for the ready one.")
+        });
+    }
     if name == "deepseek" {
         return edit_brain(st, |b| {
             b.api_key = key.to_string();
@@ -1211,11 +1480,16 @@ fn add_ai(st: &AppState, args: &[&str], ru: bool) -> Result<String, String> {
         });
     }
     edit_brain(st, |b| {
+        let workspace = b.providers.iter().find(|p| p.name == name).map(|p| p.workspace.clone()).unwrap_or_default();
         b.providers.retain(|p| p.name != name);
-        b.providers.push(brain::Provider { name: name.clone(), base_url: url, api_key: key.to_string() });
+        b.providers.push(brain::Provider { name: name.clone(), base_url: url, api_key: key.to_string(), workspace });
         let mut note = String::new();
         if let Some(m) = model {
             let spec = format!("{name}/{m}");
+            // Connected again: its new model replaces the old one, nothing piles up.
+            let mine = format!("{name}/");
+            b.planner_chain.retain(|c| !c.starts_with(&mine));
+            b.verifier_chain.retain(|c| !c.starts_with(&mine));
             // Without the main key this AI does the work; with it, it is the backup.
             if b.api_key.is_empty() {
                 b.planner_chain.retain(|c| c != &spec);
@@ -1234,7 +1508,11 @@ fn add_ai(st: &AppState, args: &[&str], ru: bool) -> Result<String, String> {
         } else if b.api_key.is_empty() {
             note = say(" Укажи модель, чтобы он начал работать: /ai имя ключ модель.", " Give a model so it starts working: /ai name key model.");
         }
-        Ok(if ru { format!("✅ ИИ «{name}» подключён.{note}") } else { format!("✅ AI \"{name}\" connected.{note}") })
+        Ok(if ru {
+            format!("✅ ИИ «{name}» подключён.{note} Проверить: /ai test {name}")
+        } else {
+            format!("✅ AI \"{name}\" connected.{note} Check it: /ai test {name}")
+        })
     })
 }
 
@@ -1961,7 +2239,7 @@ fn wiz_prompt(w: &Wiz, ru: bool) -> Reply {
         ),
         Wiz::AiModel { name, .. } => reply(
             if let Some(m) = presets::ai(name).map(|p| p.model).filter(|m| !m.is_empty() && name != "deepseek") {
-                if ru { format!("Шаг 3 из 3. Модель: «-» — взять {m}, или пришли имя другой.") } else { format!("Step 3 of 3. Model: \"-\" for {m}, or send another name.") }
+                if ru { format!("Шаг 3 из 3. Выбери модель кнопкой или пришли её имя («-» — {m}).") } else { format!("Step 3 of 3. Pick a model with a button or send its name (\"-\" for {m}).") }
             } else if name == "deepseek" {
                 t("Шаг 3 из 3. Модель: - (оставить как есть) или имя модели из документации DeepSeek.", "Step 3 of 3. Model: - (keep as is) or a model name from DeepSeek's docs.")
             } else {
@@ -1970,7 +2248,17 @@ fn wiz_prompt(w: &Wiz, ru: bool) -> Reply {
                     "Step 3 of 3. Which model? Its name as in the service's docs (e.g. on OpenRouter: qwen/qwen3-coder).\nWithout a model the AI is saved but starts working only once a model is given.",
                 )
             } + &cancel,
-            None,
+            presets::ai(name).filter(|p| !p.models.is_empty() && !p.local).map(|p| {
+                let kind = |k: &'static str| -> &'static str { match (k, ru) {
+                    ("fast", true) => "быстрая",
+                    ("smart", true) => "умная",
+                    ("reason", true) => "самая сильная",
+                    ("code", true) => "для кода",
+                    ("small", true) => "лёгкая",
+                    (k, _) => k,
+                } };
+                serde_json::json!({ "inline_keyboard": p.models.iter().map(|m| vec![serde_json::json!({ "text": format!("{} · {}", m.0, kind(m.1)), "callback_data": format!("w:{}", m.0) })]).collect::<Vec<_>>() })
+            }),
             false,
         ),
     }
@@ -2127,7 +2415,8 @@ pub fn wiz_input(st: &AppState, chat: i64, ru: bool, input: &str) -> Option<Repl
         Wiz::AiModel { name, url, key } => {
             wiz_set(chat, None);
             let preset_model = presets::ai(&name).map(|p| p.model).filter(|m| !m.is_empty() && name != "deepseek");
-            let model = if skip { preset_model.unwrap_or("") } else { input };
+            let typed = presets::model_name(&name, input);
+            let model = if skip { preset_model.unwrap_or("") } else { typed.as_str() };
             let key = if key.is_empty() { "-".to_string() } else { key };
             let mut args: Vec<&str> = vec![&name];
             if let Some(u) = &url {

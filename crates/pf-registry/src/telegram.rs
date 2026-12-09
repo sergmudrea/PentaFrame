@@ -642,7 +642,15 @@ fn file_url(t: &settings::Telegram, path: &str) -> String {
 async fn transcribe(st: &AppState, t: &settings::Telegram, file_id: &str) -> anyhow::Result<String> {
     let b = st.settings.read().unwrap().brain.clone().unwrap_or_default();
     if b.stt_url.is_empty() {
-        anyhow::bail!("voice messages are off: set a speech-to-text address in the brain settings (the \"Speech to text\" service)");
+        let en = t.lang.get(&t.chats.first().copied().unwrap_or(0).to_string()).is_some_and(|l| l == "en");
+        anyhow::bail!(
+            "{}",
+            if en {
+                "voice messages are off: connect speech to text with /voice (OpenAI, Groq, or the farm's own \"Speech to text\" app)"
+            } else {
+                "голосовые выключены: подключите распознавание речи командой /voice (OpenAI, Groq или своё приложение «Распознавание речи» на ферме)"
+            }
+        );
     }
     let f = call(st, t, "getFile", serde_json::json!({"file_id": file_id})).await?;
     let path = f["file_path"].as_str().ok_or_else(|| anyhow::anyhow!("no file path"))?;

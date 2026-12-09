@@ -258,6 +258,9 @@ pub struct Provider {
     pub base_url: String,
     #[serde(default)]
     pub api_key: String,
+    /// Anthropic: the workspace (wrkspc_…) for a key that is not bound to one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub workspace: String,
 }
 
 impl Default for BrainSettings {
@@ -661,6 +664,8 @@ pub struct Model {
     pub url: String,
     pub key: String,
     pub model: String,
+    /// Sent as anthropic-workspace-id when set.
+    pub workspace: String,
 }
 
 impl Model {
@@ -672,8 +677,8 @@ impl Model {
 /// Every provider: the built-in "main" (base_url/api_key) and "local", plus the extra ones.
 pub fn all_providers(s: &BrainSettings) -> Vec<Provider> {
     let mut v = vec![
-        Provider { name: "main".into(), base_url: s.base_url.clone(), api_key: s.api_key.clone() },
-        Provider { name: "local".into(), base_url: s.local_url.clone(), api_key: String::new() },
+        Provider { name: "main".into(), base_url: s.base_url.clone(), api_key: s.api_key.clone(), workspace: String::new() },
+        Provider { name: "local".into(), base_url: s.local_url.clone(), api_key: String::new(), workspace: String::new() },
     ];
     v.extend(s.providers.iter().cloned());
     v
@@ -683,11 +688,11 @@ pub fn all_providers(s: &BrainSettings) -> Vec<Provider> {
 pub fn resolve(s: &BrainSettings, spec: &str) -> Option<Model> {
     let (p, m) = spec.split_once('/')?;
     let p = all_providers(s).into_iter().find(|x| x.name == p)?;
-    (!m.is_empty()).then(|| Model { url: p.base_url, key: p.api_key, model: m.to_string() })
+    (!m.is_empty()).then(|| Model { url: p.base_url, key: p.api_key, model: m.to_string(), workspace: p.workspace })
 }
 
 fn local_model(s: &BrainSettings) -> Model {
-    Model { url: s.local_url.clone(), key: String::new(), model: s.local_model.clone() }
+    Model { url: s.local_url.clone(), key: String::new(), model: s.local_model.clone(), workspace: String::new() }
 }
 
 /// Workers to try in order.
@@ -757,18 +762,18 @@ pub async fn chat_any(http: &reqwest::Client, models: &[Model], messages: &[Valu
 
 pub fn planner(s: &BrainSettings) -> Model {
     if s.local_only {
-        Model { url: s.local_url.clone(), key: String::new(), model: s.local_model.clone() }
+        Model { url: s.local_url.clone(), key: String::new(), model: s.local_model.clone(), workspace: String::new() }
     } else {
-        Model { url: s.base_url.clone(), key: s.api_key.clone(), model: s.planner_model.clone() }
+        Model { url: s.base_url.clone(), key: s.api_key.clone(), model: s.planner_model.clone(), workspace: String::new() }
     }
 }
 
 pub fn verifier(s: &BrainSettings) -> Option<Model> {
     match s.verifier.as_str() {
         "off" => None,
-        "local" => Some(Model { url: s.local_url.clone(), key: String::new(), model: s.local_model.clone() }),
-        _ if s.local_only => Some(Model { url: s.local_url.clone(), key: String::new(), model: s.local_model.clone() }),
-        _ => Some(Model { url: s.base_url.clone(), key: s.api_key.clone(), model: s.verifier_model.clone() }),
+        "local" => Some(Model { url: s.local_url.clone(), key: String::new(), model: s.local_model.clone(), workspace: String::new() }),
+        _ if s.local_only => Some(Model { url: s.local_url.clone(), key: String::new(), model: s.local_model.clone(), workspace: String::new() }),
+        _ => Some(Model { url: s.base_url.clone(), key: s.api_key.clone(), model: s.verifier_model.clone(), workspace: String::new() }),
     }
 }
 
@@ -784,6 +789,9 @@ pub async fn chat(http: &reqwest::Client, m: &Model, messages: &[Value], tools: 
     if !m.key.is_empty() {
         req = req.bearer_auth(&m.key);
     }
+    if !m.workspace.is_empty() {
+        req = req.header("anthropic-workspace-id", &m.workspace);
+    }
     let r = req.send().await.with_context(|| format!("AI request to {}", m.url))?;
     let status = r.status();
     let v: Value = r.json().await.context("AI answer is not JSON")?;
@@ -795,6 +803,39 @@ pub async fn chat(http: &reqwest::Client, m: &Model, messages: &[Value], tools: 
         bail!("AI answer has no message");
     }
     Ok((msg, v["usage"]["prompt_tokens"].as_u64().unwrap_or(0), v["usage"]["completion_tokens"].as_u64().unwrap_or(0)))
+}
+
+/// An AI service's error in plain words, with what to do about it.
+pub fn explain(e: &str, ru: bool) -> Option<String> {
+    let l = e.to_lowercase();
+    let (r, en) = if l.contains("anthropic-workspace-id") || l.contains("not scoped to a workspace") {
+        (
+            "Ключ Anthropic не привязан к рабочему пространству. Либо сделайте ключ внутри workspace (console.anthropic.com → Settings → API keys, выбрав workspace), либо укажите его ID: /ai workspace anthropic wrkspc_… (ID — в Settings → Workspaces).",
+            "This Anthropic key is not bound to a workspace. Make a key inside a workspace (console.anthropic.com → Settings → API keys, picking a workspace), or give its ID: /ai workspace anthropic wrkspc_… (the ID is in Settings → Workspaces).",
+        )
+    } else if l.contains("401") || l.contains("invalid api key") || l.contains("authentication") || l.contains("invalid x-api-key") {
+        (
+            "Ключ не принят: проверьте, что он скопирован целиком и не отозван. Заменить: /ai",
+            "The key is not accepted: check it is copied whole and not revoked. Replace it: /ai",
+        )
+    } else if l.contains("model") && (l.contains("not found") || l.contains("does not exist") || l.contains("invalid model") || l.contains("not_found")) {
+        (
+            "Такой модели у сервиса нет: имя — как в его документации, без пробелов (например claude-sonnet-5-5). Поменять: /ai",
+            "The service has no such model: the name as in its docs, no spaces (e.g. claude-sonnet-5-5). Change it: /ai",
+        )
+    } else if l.contains("402") || l.contains("insufficient") || l.contains("credit") || l.contains("balance") || l.contains("quota") {
+        (
+            "На счёте сервиса нет денег или кончилась квота: пополните баланс в его кабинете.",
+            "The service account has no credit or quota left: top it up in its console.",
+        )
+    } else if l.contains("429") || l.contains("rate limit") {
+        ("Сервис просит подождать (слишком часто). Через минуту получится.", "The service asks to slow down (too many requests). Try in a minute.")
+    } else if l.contains("error sending request") || l.contains("dns") || l.contains("connect") || l.contains("timed out") {
+        ("Ферма не достучалась до сервиса: нет интернета или адрес API неверный.", "The farm could not reach the service: no internet or a wrong API address.")
+    } else {
+        return None;
+    };
+    Some(if ru { r.to_string() } else { en.to_string() })
 }
 
 /// Runs one command through the runner; returns (exit code, output).
@@ -974,7 +1015,12 @@ mod tests {
     fn providers_and_chains() {
         let mut s = BrainSettings::default();
         s.api_key = "k".into();
-        s.providers.push(Provider { name: "openrouter".into(), base_url: "https://openrouter.ai/api/v1".into(), api_key: "or".into() });
+        s.providers.push(Provider {
+            name: "openrouter".into(),
+            base_url: "https://openrouter.ai/api/v1".into(),
+            api_key: "or".into(),
+            workspace: String::new(),
+        });
         s.planner_chain = vec!["main/deepseek-flash".into(), "openrouter/anthropic/claude-x".into(), "nope/x".into()];
         let p = planner_models(&s, false);
         assert_eq!(p.len(), 2);

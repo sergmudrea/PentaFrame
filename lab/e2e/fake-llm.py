@@ -26,6 +26,11 @@ class H(BaseHTTPRequestHandler):
         body = json.loads(raw)
         with open(f"{W}/llm-requests.log", "a") as f:
             f.write(json.dumps({"auth": self.headers.get("authorization"), "model": body["model"], "tools": "tools" in body}) + "\n")
+        # A key not bound to a workspace: Anthropic wants the workspace header.
+        if self.headers.get("authorization") == "Bearer sk-noworkspace":
+            if self.headers.get("anthropic-workspace-id") != "wrkspc_01Test":
+                return self.reply(400, {"error": {"message": "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header"}})
+            return self.reply(200, {"choices": [{"message": {"role": "assistant", "content": "OK"}}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
         if self.headers.get("authorization") != "Bearer sk-test":
             return self.reply(401, {"error": {"message": "bad key"}})
         msgs = body["messages"]

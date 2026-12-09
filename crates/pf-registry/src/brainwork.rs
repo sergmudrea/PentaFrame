@@ -121,6 +121,10 @@ pub(crate) async fn set_brain(State(st): State<Shared>, headers: HeaderMap, Json
         if p.api_key.is_empty() || p.api_key == "•" {
             p.api_key = old.providers.iter().find(|o| o.name == p.name).map(|o| o.api_key.clone()).unwrap_or_default();
         }
+        // The panel does not edit the workspace: it stays.
+        if p.workspace.is_empty() {
+            p.workspace = old.providers.iter().find(|o| o.name == p.name).map(|o| o.workspace.clone()).unwrap_or_default();
+        }
     }
     for m in &mut b.mcp {
         let o = old.mcp.iter().find(|o| o.name == m.name);
@@ -304,7 +308,8 @@ pub(crate) fn brain_reply(t: &brain::Task) -> String {
             a.unwrap_or_else(|| t.summary.clone())
         }
         brain::Status::Failed => {
-            format!("{} {}\n\n{}", if ru { "⚠️ Не получилось:" } else { "⚠️ It did not work out:" }, t.verdict, t.summary).trim().to_string()
+            let hint = brain::explain(&t.verdict, ru).map(|h| format!("\n💡 {h}")).unwrap_or_default();
+            format!("{} {}{hint}\n\n{}", if ru { "⚠️ Не получилось:" } else { "⚠️ It did not work out:" }, t.verdict, t.summary).trim().to_string()
         }
         brain::Status::Cancelled => (if ru { "⏹ Остановлено." } else { "⏹ Stopped." }).into(),
         brain::Status::WaitingApproval => {
@@ -1115,7 +1120,7 @@ pub(crate) async fn brain_verify(st: &AppState, s: &brain::BrainSettings, t: &mu
         return Ok(());
     }
     let (msg, tin, tout, who) = brain::chat_any(&st.web, &models, &brain::verify_prompt(t), None).await?;
-    let m = brain::Model { url: String::new(), key: String::new(), model: who };
+    let m = brain::Model { url: String::new(), key: String::new(), model: who, workspace: String::new() };
 
     t.tokens_in += tin;
     t.tokens_out += tout;
