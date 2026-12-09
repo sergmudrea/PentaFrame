@@ -251,6 +251,9 @@ pub struct Settings {
     pub remote_endpoint: Option<String>,
     #[serde(default)]
     pub vpn_peers: Vec<crate::remote::VpnPeer>,
+    /// The AmneziaWG entrance's disguise (made once when it is switched on).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub awg: Option<crate::remote::AwgParams>,
     #[serde(default)]
     pub notify: Option<crate::remote::Notify>,
     /// Generated passwords of installed apps (app -> env var -> value).

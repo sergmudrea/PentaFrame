@@ -32,8 +32,17 @@ enabled = false
 [remote]
 dir = "$W/wg"
 wg = ["true"]
+[brain]
+runner = ["bash", "-c"]
 CFG
-$B/pf-registry -c "$W/reg.toml" > "$W/reg.log" 2>&1 &
+# AmneziaWG: a stand-in for setup-awg.sh that makes the key and records what it was given.
+cat > "$W/fake-awg.sh" <<FAKE
+#!/bin/sh
+for a in "\$@"; do eval "\$a"; done
+mkdir -p "$W/wg/awg"; echo "uHYbHXlF0J7CGI0mlGmkKcW2FtD1y4cY0iH8T2iDYlE=" > "$W/wg/awg/pf-awg.key"
+echo "PORT=\$PORT JC=\$JC S1=\$S1 S2=\$S2" > "$W/awg-args"
+FAKE
+PF_AWG_SETUP="$W/fake-awg.sh" $B/pf-registry -c "$W/reg.toml" > "$W/reg.log" 2>&1 &
 for i in $(seq 1 30); do curl -sf $R/healthz >/dev/null && break; sleep 0.3; done
 
 echo "== 1. VPN devices"
@@ -57,7 +66,21 @@ code $R/api/v1/remote >/dev/null; grep -q '"name":"phone"' "$W/out" || fail "dev
 grep -q "PrivateKey" "$W/out" && fail "device private key must not be stored or listed"
 [ "$(code -X DELETE $R/api/v1/remote/peers/phone)" = 204 ] || fail "remove device"
 grep -q "10.78.0.2" "$W/wg/pf-remote.wg" && fail "removed device must leave the peer file"
-pass "devices: key + QR once, peer file follows add/remove, bad input refused"
+[ "$(code -X POST -d '{"name":"laptop","proto":"awg"}' $R/api/v1/remote/peers)" = 409 ] || fail "no AmneziaWG device before it is switched on"
+[ "$(code -X POST $R/api/v1/remote/awg)" = 200 ] && grep -q '"port":51831' "$W/out" || fail "AmneziaWG on: $(cat $W/out)"
+grep -q "PORT=51831 JC=[0-9]" "$W/awg-args" || fail "the setup got the disguise: $(cat $W/awg-args)"
+[ "$(code -X POST -d '{"name":"laptop","proto":"awg"}' $R/api/v1/remote/peers)" = 200 ] || fail "an AmneziaWG device: $(cat $W/out)"
+python3 - "$W/out" <<'PY' || fail "AmneziaWG device config"
+import json,sys
+c=json.load(open(sys.argv[1]))["config"]
+assert "Endpoint = myfarm.duckdns.org:51831" in c and "Address = 10.78.1.2/32" in c, c
+assert "\nJc = " in c and "\nH4 = " in c, c
+PY
+grep -q "AllowedIPs = 10.78.1.2/32" "$W/wg/awg/pf-awg.wg" && grep -q "^S1 = " "$W/wg/awg/pf-awg.wg" || fail "the AmneziaWG peer file: $(cat $W/wg/awg/pf-awg.wg)"
+! grep -q "10.78.1.2" "$W/wg/pf-remote.wg" || fail "an AmneziaWG device stays out of the WireGuard entrance"
+code $R/api/v1/remote >/dev/null; grep -q '"awg":true' "$W/out" && grep -q '"proto":"awg"' "$W/out" || fail "shown in the panel: $(cat $W/out)"
+[ "$(code -X DELETE $R/api/v1/remote/peers/laptop)" = 204 ] && ! grep -q "10.78.1.2" "$W/wg/awg/pf-awg.wg" || fail "removed from AmneziaWG"
+pass "devices: key + QR once, peer file follows add/remove, bad input refused; AmneziaWG: its own entrance, port, addresses and disguise"
 
 echo "== 2. email settings"
 [ "$(code -X PUT -d '{"email":"bad","smtp_host":"smtp.x","smtp_user":"u"}' $R/api/v1/remote/notify)" = 400 ] || fail "bad email"

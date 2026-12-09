@@ -13,6 +13,9 @@ pub(crate) struct RemoteView {
     peers: Vec<RemotePeerView>,
     notify: Option<NotifyView>,
     last_notify: Option<u64>,
+    /// The AmneziaWG entrance (for networks that block WireGuard): set up, and its port.
+    awg: bool,
+    awg_port: Option<u16>,
 }
 
 #[derive(serde::Serialize)]
@@ -20,6 +23,7 @@ pub(crate) struct RemotePeerView {
     name: String,
     ip: String,
     created_at: u64,
+    proto: String,
 }
 
 #[derive(serde::Serialize)]
@@ -45,7 +49,13 @@ pub(crate) async fn get_remote(State(st): State<Shared>, headers: HeaderMap) -> 
         enabled,
         endpoint: s.remote_endpoint,
         listen_port: rc.as_ref().map(|c| c.listen_port),
-        peers: s.vpn_peers.iter().map(|p| RemotePeerView { name: p.name.clone(), ip: p.ip.clone(), created_at: p.created_at }).collect(),
+        peers: s
+            .vpn_peers
+            .iter()
+            .map(|p| RemotePeerView { name: p.name.clone(), ip: p.ip.clone(), created_at: p.created_at, proto: p.proto.clone() })
+            .collect(),
+        awg: s.awg.is_some() && rc.as_ref().is_some_and(remote::awg_ready),
+        awg_port: rc.as_ref().map(|c| c.listen_port + 1),
         notify: s.notify.map(|n| NotifyView {
             password_set: !n.smtp_password.is_empty() || n.oauth.is_some(),
             oauth: n.oauth.as_ref().map(|o| o.provider.clone()).unwrap_or_default(),
@@ -81,6 +91,44 @@ pub(crate) async fn set_remote_endpoint(State(st): State<Shared>, headers: Heade
 #[derive(Deserialize)]
 pub(crate) struct PeerReq {
     name: String,
+    /// "" or "wg": WireGuard; "awg": AmneziaWG.
+    #[serde(default)]
+    proto: String,
+}
+
+/// "Switch on AmneziaWG": a second entrance on the next port, for networks that block WireGuard.
+pub(crate) async fn enable_awg(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let base = st.remote_cfg().ok_or_else(|| err(StatusCode::CONFLICT, "switch the WireGuard entrance on first (Access → VPN)"))?;
+    let custom = std::env::var("PF_AWG_SETUP").unwrap_or_default();
+    let script =
+        [custom.as_str(), "/opt/pentaframe/deploy/setup-awg.sh", "deploy/setup-awg.sh"].into_iter().find(|p| !p.is_empty() && std::path::Path::new(p).exists());
+    let Some(script) = script else { return Err(err(StatusCode::CONFLICT, "setup-awg.sh is not on this computer: update the farm")) };
+    let mut s = st.settings.read().unwrap().clone();
+    let p = s.awg.clone().filter(|p| p.ok()).unwrap_or_else(remote::AwgParams::random);
+    let cfg = remote::awg_cfg(&base);
+    let args = format!(
+        "PORT={} VPN_NET={} JC={} JMIN={} JMAX={} S1={} S2={} H1={} H2={} H3={} H4={}",
+        cfg.listen_port, cfg.address_prefix, p.jc, p.jmin, p.jmax, p.s1, p.s2, p.h1, p.h2, p.h3, p.h4
+    );
+    let (code, out) =
+        brain::run(&st.cfg.brain, &format!("sh {script} {args} 2>&1"), None).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    if code != 0 {
+        return Err(AppError(StatusCode::BAD_GATEWAY, format!("AmneziaWG setup failed (exit {code}): {}", brain::tail(&out, 1500))));
+    }
+    s.awg = Some(p.clone());
+    remote::apply_with(&cfg, &s.vpn_peers, Some(&p)).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    st.save_settings(s)?;
+    tracing::warn!(port = cfg.listen_port, "AmneziaWG entrance switched on");
+    Ok(Json(serde_json::json!({ "log": brain::tail(&out, 3000), "port": cfg.listen_port })))
+}
+
+/// The port of an "address:port" moved to the AmneziaWG entrance's.
+fn awg_endpoint(endpoint: &str, port: u16) -> String {
+    match endpoint.rsplit_once(':') {
+        Some((h, p)) if p.parse::<u16>().is_ok() => format!("{h}:{port}"),
+        _ => format!("{endpoint}:{port}"),
+    }
 }
 
 #[derive(serde::Serialize)]
@@ -125,9 +173,13 @@ pub(crate) async fn set_node_2fa(
 /// The VPN entrance off: its keys and devices are kept, "Switch on" brings it back.
 pub(crate) async fn disable_vpn(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
     require_admin(&st, &headers)?;
-    let (code, out) = brain::run(&st.cfg.brain, "systemctl disable --now wg-quick@pf-remote 2>&1 || ip link del pf-remote 2>&1; true", None)
-        .await
-        .map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    let (code, out) = brain::run(
+        &st.cfg.brain,
+        "systemctl disable --now wg-quick@pf-remote 2>&1 || ip link del pf-remote 2>&1; systemctl disable --now pf-awg 2>/dev/null; true",
+        None,
+    )
+    .await
+    .map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
     tracing::warn!(code, "VPN entrance switched off from the panel");
     Ok(Json(serde_json::json!({ "output": out })))
 }
@@ -214,12 +266,24 @@ pub(crate) async fn add_vpn_peer(State(st): State<Shared>, headers: HeaderMap, J
     if s.vpn_peers.iter().any(|p| p.name == r.name) {
         return Err(err(StatusCode::CONFLICT, "a device with this name exists"));
     }
-    let ip = remote::next_ip(cfg, &s.vpn_peers).ok_or_else(|| err(StatusCode::CONFLICT, "no free VPN addresses"))?;
+    let awg = matches!(r.proto.as_str(), "awg" | "amneziawg");
+    let params = if awg { Some(s.awg.clone().ok_or_else(|| err(StatusCode::CONFLICT, "switch AmneziaWG on first (Access → VPN)"))?) } else { None };
+    let acfg = remote::awg_cfg(cfg);
+    let (cfg, server_pub, endpoint) = if awg {
+        let pubk =
+            remote::server_public(&acfg).ok_or_else(|| err(StatusCode::CONFLICT, "AmneziaWG is not set up on this computer: switch it on in Access → VPN"))?;
+        (&acfg, pubk, awg_endpoint(&endpoint, acfg.listen_port))
+    } else {
+        (cfg, server_pub, endpoint)
+    };
+    let proto = if awg { "awg" } else { "" };
+    let mine: Vec<remote::VpnPeer> = s.vpn_peers.iter().filter(|p| p.proto == proto).cloned().collect();
+    let ip = remote::next_ip(cfg, &mine).ok_or_else(|| err(StatusCode::CONFLICT, "no free VPN addresses"))?;
     let (private, public) = remote::keypair();
-    s.vpn_peers.push(remote::VpnPeer { name: r.name.clone(), public_key: public, ip: ip.clone(), created_at: now() });
-    remote::apply(cfg, &s.vpn_peers).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    s.vpn_peers.push(remote::VpnPeer { name: r.name.clone(), public_key: public, ip: ip.clone(), created_at: now(), proto: proto.into() });
+    remote::apply_with(cfg, &s.vpn_peers, params.as_ref()).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
     st.save_settings(s)?;
-    let config = remote::client_conf(cfg, &endpoint, &server_pub, &private, &ip);
+    let config = remote::client_conf_with(cfg, &endpoint, &server_pub, &private, &ip, params.as_ref());
     let qr_svg = remote::qr_svg(&config).map_err(AppError::from)?;
     tracing::info!(device = %r.name, %ip, "VPN device added");
     Ok(Json(NewPeer { name: r.name, ip, config, qr_svg }))
@@ -230,12 +294,15 @@ pub(crate) async fn remove_vpn_peer(State(st): State<Shared>, Path(name): Path<S
     let rc = st.remote_cfg();
     let cfg = rc.as_ref().ok_or_else(|| err(StatusCode::CONFLICT, "remote access is off"))?;
     let mut s = st.settings.read().unwrap().clone();
-    let before = s.vpn_peers.len();
-    s.vpn_peers.retain(|p| p.name != name);
-    if s.vpn_peers.len() == before {
+    let Some(gone) = s.vpn_peers.iter().find(|p| p.name == name).cloned() else {
         return Err(err(StatusCode::NOT_FOUND, "no such device"));
+    };
+    s.vpn_peers.retain(|p| p.name != name);
+    if gone.proto == "awg" {
+        remote::apply_with(&remote::awg_cfg(cfg), &s.vpn_peers, s.awg.as_ref()).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    } else {
+        remote::apply(cfg, &s.vpn_peers).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
     }
-    remote::apply(cfg, &s.vpn_peers).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
     st.save_settings(s)?;
     tracing::info!(device = %name, "VPN device removed: it can no longer connect");
     Ok(StatusCode::NO_CONTENT)

@@ -56,6 +56,78 @@ pub struct VpnPeer {
     pub public_key: String,
     pub ip: String,
     pub created_at: u64,
+    /// "" — WireGuard; "awg" — AmneziaWG (its own entrance, for networks that block WireGuard).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub proto: String,
+}
+
+/// AmneziaWG's disguise: junk packets before the handshake (Jc, Jmin, Jmax), junk bytes in the
+/// handshake (S1, S2) and changed message types (H1–H4). The same on the farm and every device.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AwgParams {
+    pub jc: u32,
+    pub jmin: u32,
+    pub jmax: u32,
+    pub s1: u32,
+    pub s2: u32,
+    pub h1: u32,
+    pub h2: u32,
+    pub h3: u32,
+    pub h4: u32,
+}
+
+impl AwgParams {
+    pub fn random() -> Self {
+        use rand::Rng;
+        let mut r = rand::thread_rng();
+        let s1 = r.gen_range(15..=150);
+        let mut s2 = r.gen_range(15..=150);
+        if s1 + 56 == s2 {
+            s2 += 1; // the two handshake messages must not end up the same length
+        }
+        let mut h: Vec<u32> = vec![];
+        while h.len() < 4 {
+            let x = r.gen_range(5..=0x7fff_ffffu32);
+            if !h.contains(&x) {
+                h.push(x);
+            }
+        }
+        AwgParams { jc: r.gen_range(3..=10), jmin: 50, jmax: 1000, s1, s2, h1: h[0], h2: h[1], h3: h[2], h4: h[3] }
+    }
+
+    pub fn ok(&self) -> bool {
+        let h = [self.h1, self.h2, self.h3, self.h4];
+        (1..=128).contains(&self.jc)
+            && self.jmin < self.jmax
+            && self.jmax <= 1280
+            && self.s1 + 56 != self.s2
+            && h.iter().all(|x| *x >= 5)
+            && h.iter().enumerate().all(|(i, x)| !h[i + 1..].contains(x))
+    }
+
+    pub fn lines(&self) -> String {
+        format!(
+            "Jc = {}\nJmin = {}\nJmax = {}\nS1 = {}\nS2 = {}\nH1 = {}\nH2 = {}\nH3 = {}\nH4 = {}\n",
+            self.jc, self.jmin, self.jmax, self.s1, self.s2, self.h1, self.h2, self.h3, self.h4
+        )
+    }
+}
+
+/// The AmneziaWG entrance next to the WireGuard one: its own interface, port and addresses.
+pub fn awg_cfg(wg: &RemoteConfig) -> RemoteConfig {
+    RemoteConfig {
+        interface: "pf-awg".into(),
+        dir: if wg.dir == "/etc/wireguard" { "/etc/amnezia/amneziawg".into() } else { format!("{}/awg", wg.dir) },
+        address_prefix: "10.78.1".into(),
+        listen_port: wg.listen_port + 1,
+        routes: wg.routes.clone(),
+        wg: if wg.wg.first().is_some_and(|c| c == "wg") { vec!["awg".into()] } else { wg.wg.clone() },
+    }
+}
+
+/// Is the AmneziaWG entrance set up on this computer (its key is there)?
+pub fn awg_ready(wg: &RemoteConfig) -> bool {
+    std::path::Path::new(&key_path(&awg_cfg(wg))).exists()
 }
 
 /// Where and how to send "the farm is online".
@@ -138,25 +210,40 @@ pub fn next_ip(cfg: &RemoteConfig, peers: &[VpnPeer]) -> Option<String> {
     (2..=254u8).map(|n| format!("{}.{n}", cfg.address_prefix)).find(|ip| !peers.iter().any(|p| &p.ip == ip))
 }
 
-/// What `wg syncconf` loads: the server key and every allowed device.
+/// What `wg syncconf` (or `awg syncconf`) loads: the server key and every allowed device of this
+/// entrance.
+#[cfg(test)]
 pub fn server_conf(cfg: &RemoteConfig, server_private: &str, peers: &[VpnPeer]) -> String {
+    server_conf_with(cfg, server_private, peers, None)
+}
+
+pub fn server_conf_with(cfg: &RemoteConfig, server_private: &str, peers: &[VpnPeer], awg: Option<&AwgParams>) -> String {
     let mut s = format!(
-        "# Managed by pf-registry (panel: Remote access). Do not edit.\n[Interface]\nPrivateKey = {}\nListenPort = {}\n",
+        "# Managed by pf-registry (panel: Remote access). Do not edit.\n[Interface]\nPrivateKey = {}\nListenPort = {}\n{}",
         server_private.trim(),
-        cfg.listen_port
+        cfg.listen_port,
+        awg.map(|a| a.lines()).unwrap_or_default()
     );
-    for p in peers {
+    let want = if awg.is_some() { "awg" } else { "" };
+    for p in peers.iter().filter(|p| p.proto == want) {
         s.push_str(&format!("\n# {}\n[Peer]\nPublicKey = {}\nAllowedIPs = {}/32\n", p.name, p.public_key, p.ip));
     }
     s
 }
 
 /// Config for the device: import the file or scan the QR code in the WireGuard app.
+#[cfg(test)]
 pub fn client_conf(cfg: &RemoteConfig, endpoint: &str, server_public: &str, private: &str, ip: &str) -> String {
+    client_conf_with(cfg, endpoint, server_public, private, ip, None)
+}
+
+/// With AmneziaWG's lines: the AmneziaVPN or AmneziaWG app imports the file or the QR code.
+pub fn client_conf_with(cfg: &RemoteConfig, endpoint: &str, server_public: &str, private: &str, ip: &str, awg: Option<&AwgParams>) -> String {
     let mut allowed = vec![format!("{}.0/24", cfg.address_prefix)];
     allowed.extend(cfg.routes.iter().cloned());
     format!(
-        "[Interface]\nPrivateKey = {private}\nAddress = {ip}/32\n\n[Peer]\nPublicKey = {server_public}\nEndpoint = {endpoint}\nAllowedIPs = {}\nPersistentKeepalive = 25\n",
+        "[Interface]\nPrivateKey = {private}\nAddress = {ip}/32\n{}\n[Peer]\nPublicKey = {server_public}\nEndpoint = {endpoint}\nAllowedIPs = {}\nPersistentKeepalive = 25\n",
+        awg.map(|a| a.lines()).unwrap_or_default(),
         allowed.join(", ")
     )
 }
@@ -183,11 +270,15 @@ pub fn server_public(cfg: &RemoteConfig) -> Option<String> {
 
 /// Writes the peer list and loads it into the running interface.
 pub async fn apply(cfg: &RemoteConfig, peers: &[VpnPeer]) -> Result<()> {
+    apply_with(cfg, peers, None).await
+}
+
+pub async fn apply_with(cfg: &RemoteConfig, peers: &[VpnPeer], awg: Option<&AwgParams>) -> Result<()> {
     let private =
         std::fs::read_to_string(key_path(cfg)).with_context(|| format!("{} missing: run deploy/setup-remote.sh on this control node", key_path(cfg)))?;
     let file = format!("{}/{}.wg", cfg.dir, cfg.interface);
     let tmp = format!("{file}.new");
-    std::fs::write(&tmp, server_conf(cfg, &private, peers))?;
+    std::fs::write(&tmp, server_conf_with(cfg, &private, peers, awg))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -269,7 +360,7 @@ mod tests {
     #[test]
     fn configs() {
         let c = cfg();
-        let peers = vec![VpnPeer { name: "phone".into(), public_key: "PUB=".into(), ip: "10.78.0.2".into(), created_at: 0 }];
+        let peers = vec![VpnPeer { name: "phone".into(), public_key: "PUB=".into(), ip: "10.78.0.2".into(), created_at: 0, proto: String::new() }];
         let s = server_conf(&c, "PRIV=\n", &peers);
         assert!(s.contains("PrivateKey = PRIV=\nListenPort = 51830"));
         assert!(s.contains("PublicKey = PUB=\nAllowedIPs = 10.78.0.2/32"));
@@ -290,5 +381,29 @@ mod tests {
         assert!(!valid_email("a@b.c, other@x.y"));
         assert!(valid_name("my-phone"));
         assert!(!valid_name("My Phone"));
+    }
+
+    #[test]
+    fn amneziawg_lines() {
+        for _ in 0..200 {
+            assert!(AwgParams::random().ok());
+        }
+        let p = AwgParams { jc: 4, jmin: 50, jmax: 1000, s1: 20, s2: 76, h1: 5, h2: 6, h3: 7, h4: 8 };
+        assert!(!p.ok(), "S1 + 56 = S2 makes the two handshakes the same length");
+        let p = AwgParams { s2: 77, ..p };
+        assert!(p.ok());
+        let c = toml::from_str::<RemoteConfig>("").unwrap();
+        let a = awg_cfg(&c);
+        assert_eq!((a.interface.as_str(), a.listen_port, a.address_prefix.as_str()), ("pf-awg", 51831, "10.78.1"));
+        let peers = vec![
+            VpnPeer { name: "phone".into(), public_key: "P1=".into(), ip: "10.78.0.2".into(), created_at: 0, proto: String::new() },
+            VpnPeer { name: "laptop".into(), public_key: "P2=".into(), ip: "10.78.1.2".into(), created_at: 0, proto: "awg".into() },
+        ];
+        let srv = server_conf_with(&a, "K=", &peers, Some(&p));
+        assert!(srv.contains("Jc = 4\nJmin = 50") && srv.contains("H4 = 8") && srv.contains("P2=") && !srv.contains("P1="), "{srv}");
+        let wg = server_conf_with(&c, "K=", &peers, None);
+        assert!(wg.contains("P1=") && !wg.contains("P2=") && !wg.contains("Jc"), "{wg}");
+        let cl = client_conf_with(&a, "home.example.org:51831", "S=", "C=", "10.78.1.2", Some(&p));
+        assert!(cl.contains("Address = 10.78.1.2/32\nJc = 4") && cl.contains("Endpoint = home.example.org:51831"), "{cl}");
     }
 }

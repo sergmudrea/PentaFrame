@@ -153,6 +153,25 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: rustup target add x86_64-unknown-linux-musl
       - run: cargo build --release --target x86_64-unknown-linux-musl --workspace
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+      - name: AmneziaWG for the farms' second entrance (deploy/setup-awg.sh downloads it)
+        continue-on-error: true
+        run: |
+          set -e
+          mkdir -p /tmp/awg dist
+          git clone --depth 1 https://github.com/amnezia-vpn/amneziawg-go /tmp/awg-go
+          (cd /tmp/awg-go && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /tmp/awg/amneziawg-go .)
+          git clone --depth 1 https://github.com/amnezia-vpn/amneziawg-tools /tmp/awg-tools
+          make -C /tmp/awg-tools/src CC=musl-gcc LDFLAGS=-static
+          for b in awg wg; do [ -x /tmp/awg-tools/src/$b ] && cp /tmp/awg-tools/src/$b /tmp/awg/awg && break; done
+          cp /tmp/awg-tools/src/wg-quick/linux.bash /tmp/awg/awg-quick
+          chmod +x /tmp/awg/*
+          file /tmp/awg/awg /tmp/awg/amneziawg-go
+          /tmp/awg/awg --version || true
+          tar -czf dist/amneziawg-linux-x86_64.tar.gz -C /tmp/awg amneziawg-go awg awg-quick
       - name: Package
         run: |
           mkdir -p dist
@@ -460,6 +479,7 @@ jobs:
           cp dl/pentaframe-binaries/pf-registry out/pf-registry-linux-x86_64
           cp dl/pentaframe-binaries/pf-agent out/pf-agent-linux-x86_64
           cp dl/pentaframe-binaries/*.deb out/ 2>/dev/null || true
+          cp dl/pentaframe-binaries/amneziawg-*.tar.gz out/ 2>/dev/null || true
           cp dl/pentaframe-plugins/pf-* out/ 2>/dev/null || true
           cp dl/wsl-rootfs/pentaframe-wsl-x86_64.tar.gz out/ 2>/dev/null || true
           cp deploy/install-windows.ps1 deploy/install-vm.ps1 deploy/install-vm.sh deploy/install-vps.sh out/
@@ -467,7 +487,7 @@ jobs:
           # Not rebuilt this time (nothing changed there): the ones already in the release,
           # so the list of checksums still covers every file.
           for f in pf-agent-windows-x86_64.exe pf-agent-macos-aarch64 pf-agent-macos-x86_64 pf-agent-freebsd-x86_64 pf-agent-freebsd.src \
-                   pf-agent-linux-aarch64 pf-registry-linux-aarch64 pentaframe-wsl-x86_64.tar.gz pentaframe-vm.zip; do
+                   pf-agent-linux-aarch64 pf-registry-linux-aarch64 pentaframe-wsl-x86_64.tar.gz pentaframe-vm.zip amneziawg-linux-x86_64.tar.gz; do
             [ -e "out/$f" ] || gh release download latest -p "$f" -D out --clobber 2>/dev/null || echo "::warning::$f is not in the release"
           done
           # The version of this build ("1.0.0-rc.3 abc1234"): farms compare it with theirs (/version).

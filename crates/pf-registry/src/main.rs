@@ -1660,6 +1660,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/remote/endpoint", axum::routing::put(set_remote_endpoint))
         .route("/api/v1/remote/enable", post(enable_vpn))
         .route("/api/v1/remote/disable", post(disable_vpn))
+        .route("/api/v1/remote/awg", post(remote_api::enable_awg))
         .route("/api/v1/switch/{what}", axum::routing::put(switch_api))
         .route("/api/v1/nodes/{id}/2fa", axum::routing::put(set_node_2fa))
         .route("/api/v1/remote/peers", post(add_vpn_peer))

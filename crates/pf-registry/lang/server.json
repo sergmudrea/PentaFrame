@@ -2040,6 +2040,21 @@
   "where": "remote_api.rs"
  },
  {
+  "en": "switch the WireGuard entrance on first (Access → VPN)",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "setup-awg.sh is not on this computer: update the farm",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "AmneziaWG setup failed (exit {1}): {2}",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
   "en": "level: off, risky, all, or empty for the farm's",
   "ru": "",
   "where": "remote_api.rs"
@@ -2106,6 +2121,16 @@
  },
  {
   "en": "a device with this name exists",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "switch AmneziaWG on first (Access → VPN)",
+  "ru": "",
+  "where": "remote_api.rs"
+ },
+ {
+  "en": "AmneziaWG is not set up on this computer: switch it on in Access → VPN",
   "ru": "",
   "where": "remote_api.rs"
  },
