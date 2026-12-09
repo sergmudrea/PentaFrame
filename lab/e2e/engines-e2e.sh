@@ -6,6 +6,8 @@
 #   - 20 requests at once are spread over both computers;
 #   - one computer paused in the middle of 20 requests (pf-agent pause): none is lost, and
 #     its engine is gone within 10 seconds.
+#   - stage 3: one model over two computers (a shard group, llama.cpp RPC): the worker listens
+#     only for its head, the head starts when the worker is there, /v1 serves "<model>@shard".
 # With LLAMA_TGZ (a real llama.cpp build) and MODEL (a GGUF, e.g. Qwen3 0.6B) it runs the real
 # engine; without them a stand-in with the same flags and API (fake-llama-server.py).
 set -euo pipefail
@@ -19,8 +21,9 @@ J="content-type: application/json"
 pass() { echo "PASS  $*"; }
 fail() {
   echo "FAIL  $*"
-  echo "--- registry"; tail -n 40 "$W/reg.log"
-  for n in 1 2; do echo "--- agent $n"; tail -n 25 "$W/a$n.log"; echo "--- engine $n"; tail -n 15 "$W/s$n/engine/engine.log" 2>/dev/null || true; done
+  echo "--- engines"; curl -s -H "$A" $R/api/v1/engines | python3 -c "import sys,json; e=json.load(sys.stdin); [print(x['name'], json.dumps(x['report'])) for x in e['nodes']]; print('groups', e.get('groups'))" 2>/dev/null || true
+  echo "--- registry"; tail -n 40 "$W/reg.log" | grep -v "engine request" || true
+  for n in 1 2; do echo "--- agent $n"; grep -v "engine firewall: nft" "$W/a$n.log" | tail -n 25; echo "--- engine $n"; tail -n 15 "$W/s$n/engine/engine.log" 2>/dev/null || true; done
   exit 1
 }
 cleanup() {
@@ -40,7 +43,9 @@ else
   mkdir -p "$W/b"
   cp "$HERE/engines/fake-llama-server.py" "$W/b/"
   printf '#!/bin/sh\nexec python3 -I "$(dirname "$0")/fake-llama-server.py" "$@"\n' > "$W/b/llama-server"
-  chmod +x "$W/b/llama-server"; echo "fake" > "$W/b/VERSION"
+  cp "$HERE/engines/fake-rpc-server.py" "$W/b/"
+  printf '#!/bin/sh\nexec python3 -I "$(dirname "$0")/fake-rpc-server.py" "$@"\n' > "$W/b/rpc-server"
+  chmod +x "$W/b/llama-server" "$W/b/rpc-server"; echo "fake" > "$W/b/VERSION"
   tar -czf "$W/build.tgz" -C "$W/b" .
   printf 'GGUF\003\000\000\000pretend model' > "$W/model.gguf"; REAL=0
   echo "stand-in engine (fake-llama-server.py)"
@@ -87,7 +92,7 @@ echo "== 2. the build and the model brought by hand into the farm's store"
 code() { curl -s -o "$W/out" -w '%{http_code}' -H "$A" -H "$J" "$@"; }
 [ "$(code -X POST -d '{"name":"x","url":"https://example.com/x.gguf"}' $R/api/v1/engines/models)" = 403 ] || fail "downloads are off by default"
 pass "no download from the internet while allow_downloads is off"
-[ "$(code -X PUT -d '{"name":"shard_mode","on":true}' $R/api/v1/engines/switches)" = 400 ] || fail "a later stage's switch stays off"
+[ "$(code -X PUT -d '{"name":"public_swarm","on":true}' $R/api/v1/engines/switches)" = 400 ] || fail "a later stage's switch stays off"
 pass "switches of later stages cannot be turned on"
 put() { curl -sf -X PUT -H "$A" --data-binary @"$1" "$R/api/v1/brain/files/$2" | python3 -c "import sys,json; print(json.load(sys.stdin)['path'])"; }
 BP=$(put "$W/build.tgz" engines/build.tgz); MP=$(put "$W/model.gguf" engines/model.gguf)
@@ -232,4 +237,36 @@ pass "engine off from the panel; a model in use stays in the store"
 [ "$(ask 3 '')" = 503 ] || fail "the address off again"
 pass "the /v1 address for engines off again"
 grep -q "engines switch" "$W/reg.log" || true
+
+echo "== 10. one model over two computers (shard group)"
+[ "$(code -X POST -d "{\"name\":\"g1\",\"model\":\"$NAME\",\"head\":\"$N1\",\"workers\":[\"$N1\"],\"on\":true}" $R/api/v1/engines/groups)" = 400 ] || fail "the head is not its own worker"
+[ "$(code -X POST -d "{\"name\":\"g1\",\"model\":\"$NAME\",\"head\":\"$N1\",\"workers\":[\"nobody\"],\"on\":true}" $R/api/v1/engines/groups)" = 400 ] || fail "an unknown computer"
+[ "$(code -X POST -d "{\"model\":\"$NAME\"}" $R/api/v1/engines/groups/plan)" = 200 ] || fail "plan: $(cat "$W/out")"
+python3 -c "import json; p=json.load(open('$W/out')); assert p['need_mb']>0 and p['head'] and isinstance(p['workers'],list) and p['alone'], p" || fail "plan: $(cat "$W/out")"
+pass "a plan: memory needed, head, workers, and the computers that hold the model alone"
+[ "$(code -X POST -d "{\"name\":\"g1\",\"model\":\"$NAME\",\"head\":\"$N1\",\"workers\":[\"$N2\"],\"on\":true,\"rpc_port\":7820}" $R/api/v1/engines/groups)" = 204 ] || fail "group: $(cat "$W/out")"
+sleep 3
+q "assert not any(x['report']['role']=='worker' for x in e['nodes']), 'a group runs only with shard_mode on'"
+pass "a group does nothing while the shard_mode switch is off"
+[ "$(code -X PUT -d '{"name":"shard_mode","on":true}' $R/api/v1/engines/switches)" = 204 ] || fail "shard_mode on"
+[ "$(code -X PUT -d '{"name":"gateway","on":true}' $R/api/v1/engines/switches)" = 204 ] || fail "gateway on"
+wait_for "[x for x in e['nodes'] if x['id']=='$N2'][0]['report'].get('listen','').endswith(':7820') and [x for x in e['nodes'] if x['id']=='$N2'][0]['report']['state']=='ready'" "the worker listens" 90
+pass "the worker runs rpc-server, listening only on its farm address ($(q "print([x for x in e['nodes'] if x['id']=='$N2'][0]['report']['listen'])"))"
+wait_for "[x for x in e['nodes'] if x['id']=='$N1'][0]['report']['state']=='ready' and [x for x in e['nodes'] if x['id']=='$N1'][0]['report']['model_name']=='$NAME@shard'" "the head runs" 90
+if [ "$REAL" = 0 ]; then
+  RL=$(find "$W/files2" -name 'rpc-7820.log' | head -1)
+  grep -q "hello from head" "$RL" || fail "the head did not reach its worker"
+  pass "the head connected to its worker (--rpc $(q "print([x for x in e['nodes'] if x['id']=='$N2'][0]['report']['listen'])"))"
+fi
+curl -sf -H "$A" $R/v1/models | grep -q "\"$NAME@shard\"" || fail "/v1/models lists the shard model"
+ASK='{"model":"'$NAME'@shard","messages":[{"role":"user","content":"2+2? Answer with one number. /no_think"}],"max_tokens":48}'
+[ "$(curl -s -o "$W/rs" -w '%{http_code}' -H "$A" -H "$J" -d "$ASK" $R/v1/chat/completions)" = 200 ] || fail "shard answer: $(cat "$W/rs")"
+[ "$REAL" = 1 ] || grep -q "shard over 1 workers" "$W/rs" || fail "the answer came from the head: $(cat "$W/rs")"
+pass "/v1 answers as $NAME@shard: $(python3 -c "import json; m=json.load(open('$W/rs'))['choices'][0]['message']; print(((m.get('content') or '')+(m.get('reasoning_content') or '')).strip().replace(chr(10),' ')[:60])")"
+[ "$(code -X PUT -d '{"name":"shard_mode","on":false}' $R/api/v1/engines/switches)" = 204 ] || fail "shard_mode off"
+wait_for "[x for x in e['nodes'] if x['id']=='$N2'][0]['report']['state']=='off' and [x for x in e['nodes'] if x['id']=='$N1'][0]['report']['model_name']=='$NAME'" "back as before" 90
+pass "shard_mode off: the worker stops, the head goes back to its own engine"
+[ "$(code -X DELETE $R/api/v1/engines/groups/g1)" = 204 ] || fail "group removed"
+q "assert not e['groups'], e['groups']"
+pass "the group removed"
 echo "ALL ENGINE CHECKS PASSED"

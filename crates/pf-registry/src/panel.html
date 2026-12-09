@@ -3814,7 +3814,7 @@ const ENG_SW = {
   gateway: ["Адрес /v1 для программ", "Open WebUI, скрипты и агенты обращаются к моделям фермы по адресу этой панели + /v1 с ключом программы (Консоль → ключ для программы)."],
   allow_downloads: ["Скачивание из интернета", "Сборку движка (из подписанного релиза фермы) и модели можно скачать кнопкой. Выключено — только файлом, принесённым вручную."],
   cloud_fallback: ["Внешний ИИ, когда ферма занята", "Появится на следующих этапах; пока выключено."],
-  shard_mode: ["Одна модель на несколько компьютеров", "Этап 3 (шардинг); пока выключено."],
+  shard_mode: ["Одна модель на несколько компьютеров", "Группы ниже: модель, которая не влезает в один компьютер, держится в памяти нескольких (llama.cpp RPC). Пока включено, компьютеры группы работают только на неё. Выключено — группы стоят, компьютеры работают как раньше."],
   public_swarm: ["Интернет-рои (Petals, Parallax)", "Поздние этапы и только по желанию; пока выключено."],
   external_brain: ["Подключённый ИИ собирает и проверяет задания", "Сборку и проверку частей map-reduce делает подключённый ИИ фермы (внешний сервис, данные уходят наружу). Выключено — всё делают модели самой фермы."],
 };
@@ -3824,6 +3824,7 @@ async function renderEngines() {
   let e; try { e = await api("/engines"); } catch (er) { $("enginesBox").innerHTML = `<p class="sub">⚠️ ${esc(er.message)}</p>`; return; }
   const box = $("enginesBox");
   if (box.contains(document.activeElement) && document.activeElement.matches("input,textarea,select")) { engTimer = setInterval(renderEngines, 4000); return; }
+  engLast = e;
   if (!e.module_on) { box.innerHTML = `<p class="sub">${esc(t("Модуль «Движки ИИ» выключен: Опции → Модули."))}</p>`; return; }
   const sw = Object.entries(ENG_SW).map(([k, [title, text]]) => {
     const live = e.live_switches.includes(k);
@@ -3859,6 +3860,9 @@ async function renderEngines() {
     <form class="job" id="engFileForm"><label>${esc(t("Что"))}<select name="kind"><option value="model">${esc(t("модель (.gguf)"))}</option><option value="build">${esc(t("сборка движка (.tar.gz)"))}</option></select></label><label>${esc(t("Имя модели"))}<input name="name" placeholder="qwen3-0.6b" pattern="[a-z0-9._\-]{1,48}"></label><label class="wide">${esc(t("Файл с этого компьютера"))}<input name="file" type="file" required></label><div class="actions"><button type="submit" class="ghost">${esc(t("Принести файлом"))}</button></div></form>
     <h3>${esc(t("Компьютеры"))}</h3>
     <div class="scroll"><table><thead><tr><th>${esc(t("Компьютер"))}</th><th>${esc(t("Модель"))}</th><th>${esc(t("Движок"))}</th><th>${esc(t("Состояние"))}</th><th></th></tr></thead><tbody>${nodes}</tbody></table></div>
+    <h3>${esc(t("Одна модель на несколько компьютеров"))}</h3>
+    <p class="sub">${esc(t("Главный компьютер держит модель и считает, рабочие отдают ему свою память. Рабочие слушают только главного, по шифрованной сети фермы, если она есть. Скорость упирается в сеть между ними: лучше один свитч и провод. Модель видна в /v1 как «имя@shard»."))}</p>
+    ${engGroups(e)}
     <h3>${esc(t("Задания: разрезать, раздать, собрать, проверить"))}</h3>
     <p class="sub">${esc(t("Большой документ режется на куски, куски идут на свободные компьютеры, ответы собираются в один и проверяются на другом компьютере. Очередь хранится на диске и переживает перезапуск."))}</p>
     <form class="job" id="engJobForm"><label>${esc(t("Рецепт"))}<select name="recipe"><option value="split-summarize">split-summarize — ${esc(t("выжимка длинного документа"))}</option><option value="extract-merge">extract-merge — ${esc(t("файлы в JSON и слияние"))}</option></select></label>
@@ -3912,6 +3916,23 @@ document.addEventListener("submit", async (ev) => {
   } catch (er) { toast(er.message, true); }
   renderEngJobs();
 });
+let engPlan = null, engLast = null;
+function engGroups(e) {
+  const nm = (id) => (e.nodes.find(n => n.id === id) || { name: id }).name;
+  const st = (id) => { const n = e.nodes.find(x => x.id === id); const r = n && n.report; const [cls, word] = ENG_STATE[(r && r.state) || "off"] || ["s-off", "—"]; return `<span class="badge ${cls}">${esc(nm(id))}: ${esc(t(word))}</span>`; };
+  const rows = (e.groups || []).map(g => `<tr><td><b>${esc(g.name)}</b><div class="sub mono">${esc(g.served)}</div></td><td>${st(g.head)} ${esc(t("главный"))}</td><td>${g.workers.map(st).join(" ")}<div class="sub">${esc(t("порт рабочих"))} ${g.rpc_port}</div></td>
+    <td><label class="switch"><input type="checkbox" data-eng-grp="${esc(g.name)}" ${g.on ? "checked" : ""}><span></span></label></td><td><button type="button" class="ghost" data-eng-grpdel="${esc(g.name)}">${esc(t("Удалить"))}</button></td></tr>`).join("");
+  const p = engPlan || {};
+  const opt = (sel) => e.nodes.map(n => `<option value="${esc(n.id)}" ${n.id === sel ? "selected" : ""}>${esc(n.name)}</option>`).join("");
+  const plan = engPlan ? `<p class="sub">${esc(t("Нужно памяти:"))} ${p.need_mb} MB · ${esc(t("набрано:"))} ${p.total_mb} MB ${p.fits ? "✅" : "⚠️ " + esc(t("не хватает: добавьте компьютеры"))}${p.alone.length ? " · " + esc(t("модель влезает и в один компьютер, группа не нужна:")) + " " + p.alone.map(nm).map(esc).join(", ") : ""}</p>` : "";
+  return `${rows ? `<div class="scroll"><table><thead><tr><th>${esc(t("Группа"))}</th><th>${esc(t("Главный"))}</th><th>${esc(t("Рабочие"))}</th><th>${esc(t("Вкл."))}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}
+    <form class="job" id="engGrpForm"><label>${esc(t("Имя группы"))}<input name="name" value="${esc(p.name || "")}" placeholder="big-1" pattern="[a-z0-9._\-]{1,48}" required></label>
+      <label>${esc(t("Модель"))}<select name="model">${e.models.map(m => `<option ${m.name === p.model ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>
+      <label>${esc(t("Главный"))}<select name="head">${opt(p.head)}</select></label>
+      <label class="wide">${esc(t("Рабочие"))}<span>${e.nodes.map(n => `<label class="chk"><input type="checkbox" name="workers" value="${esc(n.id)}" ${(p.workers || []).includes(n.id) ? "checked" : ""}> ${esc(n.name)}</label>`).join(" ")}</span></label>
+      <label>${esc(t("Порт рабочих"))}<input name="rpc_port" type="number" min="1024" max="65535" placeholder="50052"></label>
+      <div class="actions"><button type="button" class="ghost" id="engGrpPlan">${esc(t("Подобрать компьютеры"))}</button><button type="submit" class="ghost">${esc(t("Сохранить группу"))}</button></div></form>${plan}`;
+}
 async function engPut(path, body) {
   try { await api(path, { method: "PUT", body: JSON.stringify(body) }); toast(t("Сохранено")); } catch (er) { toast(er.message, true); }
   renderEngines();
@@ -3921,13 +3942,26 @@ document.addEventListener("change", (ev) => {
   const on = ev.target.closest("[data-eng-on]");
   if (on) { const m = document.querySelector(`[data-eng-model="${on.dataset.engOn}"]`); return engPut("/engines/nodes/" + on.dataset.engOn, { on: on.checked, model: m ? m.value : undefined }); }
   const m = ev.target.closest("[data-eng-model]"); if (m) return engPut("/engines/nodes/" + m.dataset.engModel, { model: m.value });
+  const g = ev.target.closest("[data-eng-grp]");
+  if (g) { const e = engLast && (engLast.groups || []).find(x => x.name === g.dataset.engGrp); if (!e) return; return engGroupSave({ ...e, on: g.checked }); }
 });
+async function engGroupSave(g) {
+  try { await api("/engines/groups", { method: "POST", body: JSON.stringify({ name: g.name, model: g.model, head: g.head, workers: g.workers, on: !!g.on, rpc_port: +g.rpc_port || 0 }) }); toast(t("Сохранено")); engPlan = null; } catch (er) { toast(er.message, true); }
+  renderEngines();
+}
 document.addEventListener("click", async (ev) => {
   const p = ev.target.closest("[data-eng-pause]"); if (p) return engPut("/engines/nodes/" + p.dataset.engPause, { paused: p.dataset.v === "1" });
   const d = ev.target.closest("[data-eng-del]");
   if (d) { if (!confirm(t("Удалить модель со склада фермы?"))) return; try { await api("/engines/models/" + encodeURIComponent(d.dataset.engDel), { method: "DELETE" }); } catch (er) { toast(er.message, true); } return renderEngines(); }
   const c = ev.target.closest("[data-eng-cat]");
   if (c) { try { await api("/engines/models", { method: "POST", body: JSON.stringify({ name: c.dataset.engCat, url: c.dataset.url }) }); toast(t("Скачивание началось")); } catch (er) { toast(er.message, true); } return renderEngines(); }
+  const gd = ev.target.closest("[data-eng-grpdel]");
+  if (gd) { try { await api("/engines/groups/" + encodeURIComponent(gd.dataset.engGrpdel), { method: "DELETE" }); } catch (er) { toast(er.message, true); } return renderEngines(); }
+  if (ev.target.closest("#engGrpPlan")) {
+    const f = new FormData($("engGrpForm"));
+    try { engPlan = { ...(await api("/engines/groups/plan", { method: "POST", body: JSON.stringify({ model: f.get("model") }) })), name: f.get("name") }; } catch (er) { toast(er.message, true); }
+    return renderEngines();
+  }
   if (ev.target.closest("#engBuild")) { try { await api("/engines/build", { method: "POST" }); toast(t("Скачивание началось")); } catch (er) { toast(er.message, true); } return renderEngines(); }
 });
 document.addEventListener("submit", async (ev) => {
@@ -3935,6 +3969,10 @@ document.addEventListener("submit", async (ev) => {
     ev.preventDefault(); const f = new FormData(ev.target);
     try { await api("/engines/models", { method: "POST", body: JSON.stringify({ name: f.get("name"), url: f.get("url") }) }); toast(t("Скачивание началось")); } catch (er) { toast(er.message, true); }
     return renderEngines();
+  }
+  if (ev.target.id === "engGrpForm") {
+    ev.preventDefault(); const f = new FormData(ev.target);
+    return engGroupSave({ name: f.get("name"), model: f.get("model"), head: f.get("head"), workers: f.getAll("workers").filter(w => w !== f.get("head")), on: false, rpc_port: f.get("rpc_port") });
   }
   if (ev.target.id === "engFileForm") {
     ev.preventDefault(); const f = new FormData(ev.target); const file = f.get("file"); if (!file || !file.size) return;

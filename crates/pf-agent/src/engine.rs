@@ -33,12 +33,48 @@ pub struct EngineCtl {
 /// Everything that, when changed, means a restart of the engine.
 fn signature(w: &EngineWant) -> String {
     let f = |x: &Option<EngineFile>| x.as_ref().map(|f| f.sha256.clone()).unwrap_or_default();
-    format!("{}|{}|{}|{}|{}|{}|{}|{}|{}|{}", w.engine, f(&w.binary), f(&w.model), w.model_name, w.port, w.key, w.ctx, w.parallel, w.threads, w.memory_max_mb)
+    format!(
+        "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        w.engine,
+        f(&w.binary),
+        f(&w.model),
+        w.model_name,
+        w.port,
+        w.key,
+        w.ctx,
+        w.parallel,
+        w.threads,
+        w.memory_max_mb,
+        w.role,
+        w.rpc_workers.join(","),
+        w.rpc_port,
+        w.bind
+    )
 }
 
 fn safe_sha(s: &str) -> Result<&str> {
     anyhow::ensure!(s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()), "bad SHA-256 from the farm");
     Ok(s)
+}
+
+/// The port the firewall guards: a worker's rpc port, else the engine's.
+fn port_of(w: &EngineWant) -> u16 {
+    if w.role == "worker" {
+        w.rpc_port
+    } else {
+        w.port
+    }
+}
+
+/// This computer's address on the farm's encrypted network (k3s flannel over WireGuard).
+pub fn overlay_ip() -> String {
+    let o = std::process::Command::new("ip").args(["-4", "-o", "addr", "show", "dev", "flannel-wg"]).output();
+    o.ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| {
+            String::from_utf8_lossy(&o.stdout).split_whitespace().skip_while(|w| *w != "inet").nth(1).map(|a| a.split('/').next().unwrap_or("").to_string())
+        })
+        .unwrap_or_default()
 }
 
 /// The nftables table that keeps the engine's port for the farm alone.
@@ -101,7 +137,7 @@ impl EngineCtl {
         let current = self.running.lock().unwrap().clone();
         if let Some((h, s)) = &current {
             if *s == sig {
-                self.open_firewall(want.port, &want.allow).await;
+                self.open_firewall(port_of(want), &want.allow).await;
                 let health = self.adapter("").health(h).await;
                 self.set(|r| match health {
                     Ok(x) => {
@@ -125,21 +161,54 @@ impl EngineCtl {
             self.stop_running().await;
         }
         // Fetch and check the build and the model, then start.
+        let overlay = overlay_ip();
         self.set(|r| {
             *r = EngineReport {
                 state: "preparing".into(),
                 engine: want.engine.clone(),
                 model_name: want.model_name.clone(),
                 port: want.port,
+                role: want.role.clone(),
+                overlay_ip: overlay.clone(),
                 ..Default::default()
             };
         });
         let bin = want.binary.as_ref().context("the farm has no engine build to give yet")?;
-        let model = want.model.as_ref().context("no model chosen for this computer")?;
         let engine_dir = self.ensure_build(bin, base, node_key).await?;
-        let model_path = self.ensure_model(model, base, node_key).await?;
         let version = std::fs::read_to_string(engine_dir.join("VERSION")).unwrap_or_default().trim().to_string();
         let adapter = self.adapter(&version);
+        if want.role == "worker" {
+            // A part of a model for the group's head: only the build, no model file here.
+            let bind = if overlay.is_empty() { want.bind.clone() } else { overlay.clone() };
+            anyhow::ensure!(bind.parse::<std::net::IpAddr>().is_ok(), "no address to listen on for the shard group");
+            let avx2 = std::fs::read_to_string("/proc/cpuinfo")
+                .unwrap_or_default()
+                .lines()
+                .any(|l| l.starts_with("flags") && l.split_whitespace().any(|f| f == "avx2"));
+            let program = pf_engine_llamacpp::rpc_program(&engine_dir, avx2)?;
+            let spec = ModelSpec {
+                engine_dir,
+                port: want.rpc_port,
+                threads: want.threads,
+                memory_max_mb: want.memory_max_mb,
+                bind: bind.clone(),
+                ..Default::default()
+            };
+            let prepared = pf_engine::PreparedModel { spec, program, backend: if avx2 { "cpu-avx2" } else { "cpu" }.into() };
+            self.open_firewall(want.rpc_port, &want.allow).await;
+            let h = adapter.start(&prepared, ShardRole::Worker).await?;
+            tracing::info!(listen = %format!("{bind}:{}", want.rpc_port), "shard worker started: llama.cpp {version}");
+            *self.running.lock().unwrap() = Some((h, sig));
+            self.set(|r| {
+                r.state = "starting".into();
+                r.version = version.clone();
+                r.backend = prepared.backend.clone();
+                r.listen = format!("{bind}:{}", want.rpc_port);
+            });
+            return Ok(());
+        }
+        let model = want.model.as_ref().context("no model chosen for this computer")?;
+        let model_path = self.ensure_model(model, base, node_key).await?;
         let spec = ModelSpec {
             name: want.model_name.clone(),
             path: model_path,
@@ -151,11 +220,13 @@ impl EngineCtl {
             parallel: want.parallel,
             threads: want.threads,
             memory_max_mb: want.memory_max_mb,
+            bind: String::new(),
         };
         let prepared = adapter.prepare(&spec).await?;
         self.open_firewall(want.port, &want.allow).await;
-        let h = adapter.start(&prepared, ShardRole::Single).await?;
-        tracing::info!(model = %want.model_name, backend = %prepared.backend, "engine started: llama.cpp {version}");
+        let role = if want.role == "head" { ShardRole::Head { workers: want.rpc_workers.clone() } } else { ShardRole::Single };
+        let h = adapter.start(&prepared, role).await?;
+        tracing::info!(model = %want.model_name, backend = %prepared.backend, role = %want.role, "engine started: llama.cpp {version}");
         *self.running.lock().unwrap() = Some((h, sig));
         self.set(|r| {
             r.state = "starting".into();

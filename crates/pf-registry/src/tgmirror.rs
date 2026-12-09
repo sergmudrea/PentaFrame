@@ -90,15 +90,16 @@ fn engines_view(st: &AppState, ru: bool, head: Option<String>) -> Reply {
         rows.push(Value::Array(row));
     }
     if !e.models.is_empty() {
+        rows.push(json!([btn(if ru { "🧩 Группы (одна модель на несколько)" } else { "🧩 Groups (one model, several computers)" }, "engine group")]));
         rows.push(json!([
             btn(if ru { "📦 Модели на складе" } else { "📦 Models in the store" }, "engine models"),
             btn(if ru { "🧮 Задания" } else { "🧮 Jobs" }, "engine jobs")
         ]));
     }
     let tail = if ru {
-        "\n\nКоманды: /engine switch имя on|off · /engine node @компьютер on [модель] | off | pause | resume | model имя · /engine models · /engine jobs · /engine job ID · /engine run split-summarize текст"
+        "\n\nКоманды: /engine switch имя on|off · /engine node @компьютер on [модель] | off | pause | resume | model имя · /engine group … · /engine models · /engine jobs · /engine job ID · /engine run split-summarize текст"
     } else {
-        "\n\nCommands: /engine switch name on|off · /engine node @computer on [model] | off | pause | resume | model name · /engine models · /engine jobs · /engine job ID · /engine run split-summarize text"
+        "\n\nCommands: /engine switch name on|off · /engine node @computer on [model] | off | pause | resume | model name · /engine group … · /engine models · /engine jobs · /engine job ID · /engine run split-summarize text"
     };
     text.push_str(tail);
     reply(text, rows)
@@ -171,6 +172,7 @@ pub fn engines(st: &AppState, args: &[&str], text: &str, ru: bool, who: &str) ->
             };
             engines_view(st, ru, Some(head))
         }
+        Some("group") | Some("groups") => groups(st, &args[1..], ru, who),
         Some("models") => {
             let s = st.settings.read().unwrap().engines.clone();
             let mut out = vec![say("📦 Склад фермы:", "📦 The farm's store:")];
@@ -317,4 +319,130 @@ pub fn invites(st: &AppState, args: &[&str], ru: bool, who: &str) -> Reply {
     }
     out.push(if ru { "\nНовое: /invite new viewer 24 (роль, часы)".into() } else { "\nA new one: /invite new viewer 24 (role, hours)".into() });
     reply(out.join("\n"), vec![json!([btn(if ru { "➕ Новое (просмотр, 24 ч)" } else { "➕ New (viewer, 24 h)" }, "invite new viewer 24")])])
+}
+
+/// /engine group: shard groups (one model over several computers), as in the panel.
+fn groups(st: &AppState, args: &[&str], ru: bool, who: &str) -> Reply {
+    let say = |r: &str, e: &str| if ru { r.to_string() } else { e.to_string() };
+    let name_of = |id: &str| find_node(st, id).map(|n| n.name).unwrap_or_else(|| id.to_string());
+    let mut head = String::new();
+    match args.first().map(|a| a.to_lowercase()).as_deref() {
+        Some("plan") => {
+            let Some(m) = args.get(1) else { return reply(say("Пример: /engine group plan qwen3-32b", "Example: /engine group plan qwen3-32b"), vec![]) };
+            head = match engines::plan(st, m) {
+                Ok(p) => format!(
+                    "{} {} MB · {} {} · {} {} · {}{}",
+                    say("Нужно памяти:", "Memory needed:"),
+                    p.need_mb,
+                    say("главный", "head"),
+                    name_of(&p.head),
+                    say("рабочие", "workers"),
+                    p.workers.iter().map(|w| name_of(w)).collect::<Vec<_>>().join(", "),
+                    if p.fits { "✅".to_string() } else { say("⚠️ не хватает памяти", "⚠️ not enough memory") },
+                    if p.alone.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · {} {}", say("влезает и в один:", "fits on one alone:"), p.alone.iter().map(|w| name_of(w)).collect::<Vec<_>>().join(", "))
+                    }
+                ),
+                Err(e) => format!("⚠️ {e}"),
+            };
+        }
+        Some("new") => {
+            // /engine group new NAME MODEL @head @worker...
+            if args.len() < 5 {
+                return reply(
+                    say(
+                        "Пример: /engine group new big-1 qwen3-32b @pc1 @pc2 @pc3 (первый — главный)",
+                        "Example: /engine group new big-1 qwen3-32b @pc1 @pc2 @pc3 (the first is the head)",
+                    ),
+                    vec![],
+                );
+            }
+            let ids: Option<Vec<String>> = args[3..].iter().map(|w| find_node(st, w).map(|n| n.node_id)).collect();
+            head = match ids {
+                None => say("⚠️ нет такого компьютера", "⚠️ no such computer"),
+                Some(ids) => {
+                    let r = engines::GroupReq {
+                        name: args[1].to_string(),
+                        model: args[2].to_string(),
+                        head: ids[0].clone(),
+                        workers: ids[1..].to_vec(),
+                        on: false,
+                        rpc_port: 0,
+                    };
+                    match engines::group(st, r, who) {
+                        Ok(()) => say(
+                            "✅ Группа сохранена, выключена. Включите её и переключатель shard_mode.",
+                            "✅ Group saved, off. Turn it on and the shard_mode switch.",
+                        ),
+                        Err(e) => format!("⚠️ {e}"),
+                    }
+                }
+            };
+        }
+        Some(name) => {
+            let g = st.settings.read().unwrap().engines.groups.iter().find(|g| g.name == name).cloned();
+            head = match (g, args.get(1).map(|a| a.to_lowercase()).as_deref()) {
+                (None, _) => say("⚠️ нет такой группы", "⚠️ no such group"),
+                (Some(g), Some("delete") | Some("удалить")) => {
+                    let mut s = st.settings.read().unwrap().clone();
+                    s.engines.groups.retain(|x| x.name != g.name);
+                    match st.save_settings(s) {
+                        Ok(_) => {
+                            crate::forensic::write(st, "", who, "shard group removed", &g.name, None);
+                            format!("🗑 {}", g.name)
+                        }
+                        Err(e) => format!("⚠️ {e}"),
+                    }
+                }
+                (Some(g), Some(v)) => {
+                    let on = matches!(v, "on" | "вкл");
+                    let r = engines::GroupReq { name: g.name.clone(), model: g.model, head: g.head, workers: g.workers, on, rpc_port: g.rpc_port };
+                    match engines::group(st, r, who) {
+                        Ok(()) => format!("{} {}", onoff(on), g.name),
+                        Err(e) => format!("⚠️ {e}"),
+                    }
+                }
+                (Some(_), None) => String::new(),
+            };
+        }
+        None => {}
+    }
+    let e = st.settings.read().unwrap().engines.clone();
+    let mut text = if head.is_empty() { String::new() } else { format!("{head}\n\n") };
+    text.push_str(&format!(
+        "🧩 {} · shard_mode {}\n",
+        say("Группы: одна модель на несколько компьютеров", "Groups: one model over several computers"),
+        onoff(e.switches.shard_mode)
+    ));
+    let mut rows: Vec<Value> = vec![];
+    for g in &e.groups {
+        text.push_str(&format!(
+            "\n{} {} · {} · {} {} · {} {}",
+            onoff(g.on),
+            g.name,
+            g.served_name(),
+            say("главный", "head"),
+            name_of(&g.head),
+            say("рабочие", "workers"),
+            g.workers.iter().map(|w| name_of(w)).collect::<Vec<_>>().join(", ")
+        ));
+        rows.push(json!([
+            btn(&format!("{} {}", onoff(g.on), g.name), &format!("engine group {} {}", g.name, if g.on { "off" } else { "on" })),
+            btn("🗑", &format!("engine group {} delete", g.name))
+        ]));
+    }
+    if e.groups.is_empty() {
+        text.push_str(&say("\nГрупп нет.", "\nNo groups."));
+    }
+    rows.push(json!([btn(
+        &format!("{} shard_mode", onoff(e.switches.shard_mode)),
+        &format!("engine switch shard_mode {}", if e.switches.shard_mode { "off" } else { "on" })
+    )]));
+    text.push_str(&say(
+        "\n\nКоманды: /engine group plan МОДЕЛЬ · /engine group new ИМЯ МОДЕЛЬ @главный @рабочий… · /engine group ИМЯ on|off|delete",
+        "\n\nCommands: /engine group plan MODEL · /engine group new NAME MODEL @head @worker… · /engine group NAME on|off|delete",
+    ));
+    reply(text, rows)
 }

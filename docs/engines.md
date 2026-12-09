@@ -38,7 +38,7 @@ computers: pf-agent ── pf-engine (llama-server, its own user, port closed to
 | `allow_downloads` | yes | Download buttons for the engine build and models |
 | `external_brain` | stage 2 | Jobs: the farm's connected AI joins and checks (data leaves the farm) |
 | `cloud_fallback` | later | An outside AI when the farm is busy |
-| `shard_mode` | stage 3 | One model over several computers |
+| `shard_mode` | stage 3 | One model over several computers (shard groups, below) |
 | `public_swarm` | stage 3+ | Internet swarms (Petals, Parallax) |
 
 Per computer: on/off, pause (panel), and on the computer itself `pf-agent pause` (the engine
@@ -97,6 +97,37 @@ or `"paths": ["<files on the farm>"]` (.txt, .md, .csv, .json, .log, .pdf with p
 `GET /pf/v1/jobs`, `GET /pf/v1/jobs/{id}`, `DELETE /pf/v1/jobs/{id}`. On `/v1/chat/completions`
 the model `pf/split-summarize` (or `pf/split-summarize@qwen3-0.6b`) runs a job on the last user
 message and answers when it is done and checked. Panel: Computations → AI engines → Jobs.
+
+## Stage 3: one model over several computers (shard groups)
+
+A model that does not fit in one computer's memory is held by several: llama.cpp's RPC mode.
+A **group** has a head and workers. The head loads the model and computes; each worker runs
+`rpc-server` and lends the head its memory. The group's model appears on `/v1` as
+`<model>@shard`.
+
+- Nothing runs until the owner makes a group, turns it on, **and** turns on `shard_mode`.
+  Turning `shard_mode` off stops every group; its computers go back to what they did before.
+- A computer of a group that is on works only for that group.
+- A worker listens only on the farm's encrypted network (k3s flannel over WireGuard,
+  interface `flannel-wg`) when there is one, otherwise on its farm address. nftables lets only
+  the head reach its port (`50052` by default). `rpc-server` has no key of its own, so this
+  firewall rule is what protects it: a worker without nftables is open to its whole network.
+- The head starts only when every worker is listening.
+- **Plan** (panel button, `POST /api/v1/engines/groups/plan`, `/engine group plan MODEL`) picks
+  computers whose free memory together holds 1.2 × the model, head's network first. It also
+  names the computers that hold the model alone; for those a group is not needed.
+- Speed is bounded by the network between the computers: activations cross it for every
+  token. One switch and cables are better than Wi-Fi. No speed figures are given here until
+  they are measured on real hardware.
+
+| Where | How |
+| --- | --- |
+| Panel | AI engines → One model over several computers |
+| Telegram | `/engine group`, `/engine group plan MODEL`, `/engine group new NAME MODEL @head @worker…`, `/engine group NAME on\|off\|delete` |
+| API | `POST /api/v1/engines/groups`, `DELETE /api/v1/engines/groups/{name}`, `POST /api/v1/engines/groups/plan` |
+
+The engine build in the signed release carries `rpc-server` (llama.cpp built with
+`GGML_RPC=ON`). An older build answers "this engine build has no rpc-server".
 
 ## Engines
 

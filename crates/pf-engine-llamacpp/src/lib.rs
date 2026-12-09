@@ -44,6 +44,24 @@ impl LlamaCpp {
     fn pid_file(&self) -> PathBuf {
         self.run_dir.join("engine.pid")
     }
+
+    /// No systemd (containers, tests): a child process of its own session, lowest priority.
+    fn spawn(&self, program: &Path, args: Vec<String>) -> anyhow::Result<u32> {
+        let log = std::fs::File::create(self.run_dir.join("engine.log"))?;
+        let mut cmd = tokio::process::Command::new(program);
+        cmd.args(args).stdout(log.try_clone()?).stderr(log).stdin(std::process::Stdio::null()).kill_on_drop(false);
+        #[cfg(unix)]
+        cmd.process_group(0);
+        let child = cmd.spawn()?;
+        let pid = child.id().unwrap_or(0);
+        std::fs::write(self.pid_file(), pid.to_string())?;
+        // Reaped in the background so it does not linger as a zombie.
+        tokio::spawn(async move {
+            let mut child = child;
+            let _ = child.wait().await;
+        });
+        Ok(pid)
+    }
 }
 
 fn is_root() -> bool {
@@ -76,6 +94,56 @@ pub fn sha256_file(path: &Path) -> anyhow::Result<String> {
     Ok(hex::encode(h.finalize()))
 }
 
+/// The shard worker's program next to the server: `rpc-server` (or its AVX2 build).
+pub fn rpc_program(dir: &Path, avx2: bool) -> anyhow::Result<PathBuf> {
+    let fast = dir.join("rpc-server-avx2");
+    let any = dir.join("rpc-server");
+    if avx2 && fast.is_file() {
+        return Ok(fast);
+    }
+    anyhow::ensure!(any.is_file(), "this engine build has no rpc-server: get a newer build for shard mode");
+    Ok(any)
+}
+
+/// A shard worker's command line: it listens only on `bind` (the firewall lets only the head in).
+pub fn rpc_args(m: &PreparedModel) -> Vec<String> {
+    let mut a = vec!["-H".to_string(), m.spec.bind.clone(), "-p".into(), m.spec.port.to_string()];
+    if m.spec.threads > 0 {
+        a.push("-t".into());
+        a.push(m.spec.threads.to_string());
+    }
+    a
+}
+
+/// The head's extra flags: the workers' memory as devices, every layer offloaded to them and
+/// to this computer, split by their memory.
+pub fn head_args(workers: &[String]) -> Vec<String> {
+    if workers.is_empty() {
+        return vec![];
+    }
+    vec!["--rpc".into(), workers.join(","), "-ngl".into(), "999".into()]
+}
+
+fn quote(a: &str) -> String {
+    if a.contains(' ') {
+        format!("\"{a}\"")
+    } else {
+        a.to_string()
+    }
+}
+
+/// The same hardening for a shard worker (no key: rpc-server has none, so the firewall and
+/// the farm's encrypted network are what keep it for the head alone).
+pub fn rpc_unit_text(m: &PreparedModel) -> String {
+    let exec = std::iter::once(m.program.display().to_string()).chain(rpc_args(m)).map(|a| quote(&a)).collect::<Vec<_>>().join(" ");
+    let mem = if m.spec.memory_max_mb > 0 { format!("MemoryMax={}M\nMemorySwapMax=0\n", m.spec.memory_max_mb) } else { String::new() };
+    format!(
+        "# Written by pf-agent: a part of a model for the farm's shard group. Stop it: pf-agent pause\n\
+[Unit]\nDescription=PENTAFRAME engine: llama.cpp shard worker\nAfter=network-online.target\n\n\
+[Service]\nExecStart={exec}\nDynamicUser=yes\nProtectSystem=strict\nProtectHome=yes\nPrivateTmp=yes\nPrivateDevices=yes\nNoNewPrivileges=yes\nProtectKernelTunables=yes\nProtectKernelModules=yes\nProtectControlGroups=yes\nRestrictSUIDSGID=yes\nLockPersonality=yes\nRestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX\nCapabilityBoundingSet=\n{mem}CPUWeight=50\nNice=10\nIOSchedulingClass=idle\nTimeoutStopSec=8\nKillMode=mixed\nRestart=on-failure\nRestartSec=5\n"
+    )
+}
+
 /// The engine's command line (the key is read from a file, never shown in `ps`).
 pub fn args(m: &PreparedModel, key_file: &str) -> Vec<String> {
     let s = &m.spec;
@@ -106,8 +174,13 @@ pub fn args(m: &PreparedModel, key_file: &str) -> Vec<String> {
 /// The hardened systemd service: a user of its own (DynamicUser), the system read-only, its own
 /// /tmp, memory and processor limits, stopped (or killed) within 10 seconds.
 pub fn unit_text(m: &PreparedModel, key_path: &Path) -> String {
+    unit_text_with(m, key_path, &[])
+}
+
+pub fn unit_text_with(m: &PreparedModel, key_path: &Path, workers: &[String]) -> String {
     let exec = std::iter::once(m.program.display().to_string())
         .chain(args(m, "${CREDENTIALS_DIRECTORY}/key"))
+        .chain(head_args(workers))
         .map(|a| if a.contains(' ') { format!("\"{a}\"") } else { a })
         .collect::<Vec<_>>()
         .join(" ");
@@ -130,6 +203,17 @@ pub fn parse_metrics(text: &str) -> (f64, u32) {
         })
     };
     (val("llamacpp:predicted_tokens_seconds").unwrap_or(0.0), val("llamacpp:requests_processing").unwrap_or(0.0) as u32)
+}
+
+/// Something on this computer listens on the TCP port (/proc/net/tcp and tcp6, state 0A).
+pub fn listening(port: u16) -> bool {
+    let want = format!("{port:04X}");
+    ["/proc/net/tcp", "/proc/net/tcp6"].iter().any(|f| {
+        std::fs::read_to_string(f).unwrap_or_default().lines().skip(1).any(|l| {
+            let c: Vec<&str> = l.split_whitespace().collect();
+            c.len() > 3 && c[3] == "0A" && c[1].rsplit(':').next() == Some(want.as_str())
+        })
+    })
 }
 
 fn rss_mb(pid: u32) -> u64 {
@@ -192,36 +276,50 @@ impl EngineAdapter for LlamaCpp {
     }
 
     async fn start(&self, m: &PreparedModel, role: ShardRole) -> anyhow::Result<EngineHandle> {
-        anyhow::ensure!(role == ShardRole::Single, "shard mode comes in stage 3");
         std::fs::create_dir_all(&self.run_dir)?;
+        if role == ShardRole::Worker {
+            let url = format!("tcp://{}:{}", m.spec.bind, m.spec.port);
+            if self.systemd {
+                std::fs::write(format!("/etc/systemd/system/{UNIT}.service"), rpc_unit_text(m))?;
+                run("systemctl", &["daemon-reload"]).await?;
+                run("systemctl", &["restart", UNIT]).await?;
+                return Ok(EngineHandle { url, key: String::new(), pid: None, unit: Some(UNIT.into()) });
+            }
+            let pid = self.spawn(&m.program, rpc_args(m))?;
+            return Ok(EngineHandle { url, key: String::new(), pid: Some(pid), unit: None });
+        }
+        let workers = match &role {
+            ShardRole::Head { workers } => workers.clone(),
+            _ => vec![],
+        };
         let key_path = self.run_dir.join("engine.key");
         write_private(&key_path, &m.spec.key)?;
         let url = format!("http://127.0.0.1:{}", m.spec.port);
         if self.systemd {
             let unit = format!("/etc/systemd/system/{UNIT}.service");
-            std::fs::write(&unit, unit_text(m, &key_path))?;
+            std::fs::write(&unit, unit_text_with(m, &key_path, &workers))?;
             run("systemctl", &["daemon-reload"]).await?;
             run("systemctl", &["restart", UNIT]).await?;
             return Ok(EngineHandle { url, key: m.spec.key.clone(), pid: None, unit: Some(UNIT.into()) });
         }
-        // No systemd (containers, tests): a child process of its own session, lowest priority.
-        let log = std::fs::File::create(self.run_dir.join("engine.log"))?;
-        let mut cmd = tokio::process::Command::new(&m.program);
-        cmd.args(args(m, &key_path.display().to_string())).stdout(log.try_clone()?).stderr(log).stdin(std::process::Stdio::null()).kill_on_drop(false);
-        #[cfg(unix)]
-        cmd.process_group(0);
-        let child = cmd.spawn()?;
-        let pid = child.id().unwrap_or(0);
-        std::fs::write(self.pid_file(), pid.to_string())?;
-        // Reaped in the background so it does not linger as a zombie.
-        tokio::spawn(async move {
-            let mut child = child;
-            let _ = child.wait().await;
-        });
+        let mut a = args(m, &key_path.display().to_string());
+        a.extend(head_args(&workers));
+        let pid = self.spawn(&m.program, a)?;
         Ok(EngineHandle { url, key: m.spec.key.clone(), pid: Some(pid), unit: None })
     }
 
     async fn health(&self, h: &EngineHandle) -> anyhow::Result<EngineHealth> {
+        if let Some(addr) = h.url.strip_prefix("tcp://") {
+            // A shard worker: listening is all it does until the head connects. Read from the
+            // kernel's table, not by connecting (rpc-server serves one client at a time).
+            let port: u16 = addr.rsplit(':').next().and_then(|p| p.parse().ok()).unwrap_or(0);
+            let ok = listening(port);
+            let pid = match (&h.unit, h.pid) {
+                (Some(u), _) => run("systemctl", &["show", "-p", "MainPID", "--value", u]).await.ok().and_then(|s| s.trim().parse().ok()),
+                (None, p) => p,
+            };
+            return Ok(EngineHealth { loaded: ok, busy: 0, tokens_per_sec: 0.0, rss_mb: pid.map(rss_mb).unwrap_or(0) });
+        }
         let r = self.http.get(format!("{}/health", h.url)).bearer_auth(&h.key).timeout(Duration::from_secs(3)).send().await?;
         let loaded = r.status().is_success();
         let (tokens_per_sec, busy) = match self.http.get(format!("{}/metrics", h.url)).bearer_auth(&h.key).timeout(Duration::from_secs(3)).send().await {

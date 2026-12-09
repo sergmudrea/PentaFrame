@@ -1,6 +1,7 @@
 """A stand-in for llama.cpp's llama-server in tests without a model: the same flags, the same
 HTTP API (/health, /metrics, /v1/chat/completions, streamed or whole), the key checked."""
 import json
+import socket
 import sys
 import threading
 import time
@@ -17,6 +18,15 @@ PORT = int(arg("--port", "8080"))
 KEY = open(arg("--api-key-file")).read().strip() if "--api-key-file" in args else ""
 ALIAS = arg("--alias", "model")
 open(arg("-m"), "rb").read(4)  # the model file must be there
+# Shard mode (--rpc host:port,...): like llama.cpp, the head connects to every worker at start and
+# fails if one is not there; it says hello on each so the worker can log who came.
+WORKERS = [w for w in arg("--rpc").split(",") if w]
+LINKS = []
+for w in WORKERS:
+    host, port = w.rsplit(":", 1)
+    s = socket.create_connection((host, int(port)), timeout=5)
+    s.sendall(b"hello from head\n")
+    LINKS.append(s)
 busy = 0
 lock = threading.Lock()
 
@@ -54,7 +64,7 @@ class H(BaseHTTPRequestHandler):
         msgs = req.get("messages", [])
         system = next((m.get("content", "") for m in msgs if m.get("role") == "system"), "")
         user = next((m.get("content", "") for m in reversed(msgs) if m.get("role") == "user"), "")
-        text = "4"
+        text = "4" if not WORKERS else "4 (shard over %d workers)" % len(WORKERS)
         # Stage 2 (map-reduce): answers shaped like a model's, from the request itself.
         if "map step: summarize" in system:
             piece = user.split("\n", 2)[-1].strip()

@@ -61,7 +61,7 @@ pub struct Switches {
 }
 
 /// Switches that do something now; the others are kept off until their stage.
-const LIVE_SWITCHES: &[&str] = &["gateway", "allow_downloads", "external_brain"];
+const LIVE_SWITCHES: &[&str] = &["gateway", "allow_downloads", "external_brain", "shard_mode"];
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct NodeEngine {
@@ -116,6 +116,40 @@ pub struct EngineSettings {
     pub build: Option<StoredFile>,
     #[serde(default)]
     pub port: u16,
+    /// Shard groups: one model over several computers (stage 3).
+    #[serde(default)]
+    pub groups: Vec<ShardGroup>,
+}
+
+/// One model over several computers: the head serves it with the workers' memory (llama.cpp
+/// RPC). While a group is on, its computers take no other engine work.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct ShardGroup {
+    pub name: String,
+    pub model: String,
+    pub head: String,
+    pub workers: Vec<String>,
+    #[serde(default)]
+    pub on: bool,
+    /// The workers' port (50052 by default).
+    #[serde(default)]
+    pub rpc_port: u16,
+    /// The head's key (as an engine's own key).
+    #[serde(default)]
+    pub key: String,
+}
+
+impl ShardGroup {
+    pub fn rpc_port(&self) -> u16 {
+        if self.rpc_port == 0 {
+            50052
+        } else {
+            self.rpc_port
+        }
+    }
+    pub fn served_name(&self) -> String {
+        format!("{}@shard", self.model)
+    }
 }
 
 impl EngineSettings {
@@ -180,6 +214,9 @@ pub fn seen(node_id: &str, report: Option<&EngineReport>, ip: &str) {
         *s = short(s, 64);
     }
     r.model_sha256 = short(&r.model_sha256, 64);
+    for x in [&mut r.role, &mut r.overlay_ip, &mut r.listen] {
+        *x = short(x, 64);
+    }
     r.detail = short(&r.detail, 300);
     live().lock().unwrap().insert(node_id.into(), Seen { report: r, at: now(), ip: ip.into() });
 }
@@ -222,6 +259,11 @@ fn file_of(f: &StoredFile) -> EngineFile {
 pub fn want_for(st: &AppState, node: &NodeRow) -> EngineWant {
     let e = st.settings.read().unwrap().engines.clone();
     let off = EngineWant::default();
+    // A computer of a shard group that is on works only for its group.
+    // With shard_mode off every group stands, and its computers work as before.
+    if let Some(g) = e.groups.iter().find(|g| e.switches.shard_mode && g.on && (g.head == node.node_id || g.workers.contains(&node.node_id))) {
+        return shard_want(st, &e, g, node);
+    }
     let Some(cfg) = e.nodes.get(&node.node_id) else { return off };
     let model = e.models.iter().find(|m| m.name == cfg.model);
     let (Some(model), Some(build)) = (model, &e.build) else { return off };
@@ -246,7 +288,118 @@ pub fn want_for(st: &AppState, node: &NodeRow) -> EngineWant {
         threads: if cfg.threads > 0 { cfg.threads.min(node.passport.cpu_threads.max(1)) } else { node.passport.cpu_threads },
         memory_max_mb,
         allow: farm_addresses(st),
+        ..Default::default()
     }
+}
+
+/// What a computer of a shard group runs.
+fn shard_want(st: &AppState, e: &EngineSettings, g: &ShardGroup, node: &NodeRow) -> EngineWant {
+    let off = EngineWant::default();
+    let (Some(build), Some(model)) = (&e.build, e.models.iter().find(|m| m.name == g.model)) else { return off };
+    if !e.switches.shard_mode || !modules::on(st, "engines") || node.status != NodeStatus::Active {
+        return off;
+    }
+    let ram = node.passport.ram_mb;
+    let rows = st.db.lock().unwrap().list().unwrap_or_default();
+    let ip_of = |id: &str| rows.iter().find(|n| n.node_id == id).and_then(|n| n.last_ip.clone().or(n.address.clone()));
+    if node.node_id == g.head {
+        // The head starts when every worker listens; it reaches them where they listen.
+        let l = live().lock().unwrap();
+        let mut workers = vec![];
+        for w in &g.workers {
+            match l.get(w).filter(|x| x.report.state == "ready" && x.report.role == "worker" && !x.report.listen.is_empty()) {
+                Some(x) => workers.push(x.report.listen.clone()),
+                None => return EngineWant { role: "head".into(), ..off },
+            }
+        }
+        drop(l);
+        let rec = pf_engine::recommend(&hardware(node));
+        return EngineWant {
+            run: true,
+            engine: "llama.cpp".into(),
+            binary: Some(file_of(build)),
+            model: Some(file_of(model)),
+            model_name: g.served_name(),
+            port: e.nodes.get(&g.head).map(|c| c.port).filter(|p| *p > 0).unwrap_or(e.port()),
+            key: g.key.clone(),
+            ctx: rec.ctx,
+            parallel: 1,
+            threads: node.passport.cpu_threads,
+            memory_max_mb: ram.saturating_sub(256).max(512),
+            allow: farm_addresses(st),
+            role: "head".into(),
+            rpc_workers: workers,
+            ..Default::default()
+        };
+    }
+    // A worker: only the head may reach it, on the farm's encrypted network when there is one.
+    let mut allow: Vec<String> = ip_of(&g.head).into_iter().collect();
+    if let Some(x) = live().lock().unwrap().get(&g.head) {
+        if !x.report.overlay_ip.is_empty() {
+            allow.push(x.report.overlay_ip.clone());
+        }
+    }
+    EngineWant {
+        run: true,
+        engine: "llama.cpp".into(),
+        binary: Some(file_of(build)),
+        port: e.port(),
+        threads: node.passport.cpu_threads,
+        memory_max_mb: ram.saturating_sub(256).max(512),
+        allow,
+        role: "worker".into(),
+        rpc_port: g.rpc_port(),
+        bind: ip_of(&node.node_id).unwrap_or_default(),
+        ..Default::default()
+    }
+}
+
+/// A shard plan for a model: the computers whose free memory together holds 1.2 × the model,
+/// most memory first, in the head's network when the farm spans several.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ShardPlan {
+    pub model: String,
+    pub need_mb: u64,
+    pub head: String,
+    pub workers: Vec<String>,
+    pub total_mb: u64,
+    pub fits: bool,
+    /// Computers that hold the model alone (then a group is not needed).
+    pub alone: Vec<String>,
+}
+
+pub fn plan(st: &AppState, model: &str) -> Result<ShardPlan, String> {
+    let e = st.settings.read().unwrap().engines.clone();
+    let m = e.models.iter().find(|m| m.name == model).ok_or("no such model in the farm's store")?;
+    let need_mb = (m.size as f64 * 1.2 / 1048576.0).ceil() as u64;
+    let busy: Vec<String> = e.groups.iter().filter(|g| g.on).flat_map(|g| std::iter::once(g.head.clone()).chain(g.workers.clone())).collect();
+    let mut rows: Vec<NodeRow> = st
+        .db
+        .lock()
+        .unwrap()
+        .list()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|n| n.status == NodeStatus::Active && n.host.is_none() && n.passport.os == "linux" && !busy.contains(&n.node_id))
+        .collect();
+    let free = |n: &NodeRow| n.mem_available_mb.unwrap_or(n.passport.ram_mb / 2) * 9 / 10;
+    let alone: Vec<String> = rows.iter().filter(|n| free(n) >= need_mb).map(|n| n.node_id.clone()).collect();
+    rows.sort_by_key(|n| std::cmp::Reverse(free(n)));
+    let net = |n: &NodeRow| n.last_ip.clone().unwrap_or_default().rsplit_once('.').map(|(a, _)| a.to_string()).unwrap_or_default();
+    let head_net = rows.first().map(net).unwrap_or_default();
+    // The head's network first: activations cross between them on every token.
+    rows.sort_by_key(|n| (net(n) != head_net, std::cmp::Reverse(free(n))));
+    let mut total = 0;
+    let mut chosen = vec![];
+    for n in &rows {
+        if total >= need_mb && chosen.len() >= 2 {
+            break;
+        }
+        total += free(n);
+        chosen.push(n.node_id.clone());
+    }
+    let head = chosen.first().cloned().unwrap_or_default();
+    Ok(ShardPlan { model: model.into(), need_mb, head, workers: chosen.into_iter().skip(1).collect(), total_mb: total, fits: total >= need_mb, alone })
 }
 
 // ---------- the scheduler ----------
@@ -276,6 +429,7 @@ pub fn candidates(st: &AppState, model: &str) -> Vec<Candidate> {
         .nodes
         .iter()
         .filter(|(_, c)| c.on && !c.paused && !c.key.is_empty())
+        .filter(|(id, _)| !(s.engines.switches.shard_mode && s.engines.groups.iter().any(|g| g.on && (&g.head == *id || g.workers.contains(id)))))
         .filter_map(|(id, c)| {
             let seen = l.get(id)?;
             let r = &seen.report;
@@ -290,6 +444,20 @@ pub fn candidates(st: &AppState, model: &str) -> Vec<Candidate> {
                 slots: if c.parallel > 0 { c.parallel } else { passports.get(id).map(|h| pf_engine::recommend(h).parallel).unwrap_or(1) },
             })
         })
+        .chain(s.engines.groups.iter().filter(|g| g.on && s.engines.switches.shard_mode).filter_map(|g| {
+            let seen = l.get(&g.head)?;
+            let r = &seen.report;
+            let ok = r.state == "ready" && r.role == "head" && now.saturating_sub(seen.at) <= fresh && (any || r.model_name == model);
+            ok.then(|| Candidate {
+                node_id: g.head.clone(),
+                url: format!("http://{}:{}", seen.ip, r.port),
+                key: g.key.clone(),
+                model: r.model_name.clone(),
+                tokens_per_sec: r.tokens_per_sec,
+                busy: r.busy,
+                slots: 1,
+            })
+        }))
         .collect()
 }
 
@@ -425,7 +593,8 @@ fn gateway_on(st: &AppState) -> bool {
 
 /// A request for one of the farm's engine models (the rest of /v1 is the farm's AI chat).
 fn is_engine_model(st: &AppState, model: &str) -> bool {
-    !model.is_empty() && st.settings.read().unwrap().engines.models.iter().any(|m| m.name == model)
+    let base = model.strip_suffix("@shard").unwrap_or(model);
+    !base.is_empty() && st.settings.read().unwrap().engines.models.iter().any(|m| m.name == base)
 }
 
 /// GET /v1/models: the farm's AI chat models, and the engine models ready now.
@@ -663,6 +832,7 @@ pub async fn get(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serd
         "port": s.port(),
         "build": s.build,
         "models": s.models,
+        "groups": s.groups.iter().map(|g| serde_json::json!({"name": g.name, "model": g.model, "served": g.served_name(), "head": g.head, "workers": g.workers, "on": g.on, "rpc_port": g.rpc_port()})).collect::<Vec<_>>(),
         "downloads": downloads().lock().unwrap().clone(),
         "catalog": catalog,
         "nodes": nodes,
@@ -772,6 +942,92 @@ pub fn node(st: &AppState, id: &str, r: NodeReq, who: &str) -> Result<(), String
     tracing::warn!("engine: {what}");
     crate::forensic::write(st, "", who, "engine of a computer", &what, None);
     Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct GroupReq {
+    pub name: String,
+    pub model: String,
+    pub head: String,
+    pub workers: Vec<String>,
+    #[serde(default)]
+    pub on: bool,
+    #[serde(default)]
+    pub rpc_port: u16,
+}
+
+/// POST /api/v1/engines/groups: a shard group made or changed (by its name).
+pub async fn set_group(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<GroupReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    group(&st, r, "admin").map_err(|e| err(StatusCode::BAD_REQUEST, &e))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub fn group(st: &AppState, r: GroupReq, who: &str) -> Result<(), String> {
+    if !valid_model_name(&r.name) {
+        return Err("group name: lowercase letters, digits, '.', '-', '_'".into());
+    }
+    if r.workers.is_empty() {
+        return Err("a group needs at least one worker besides its head".into());
+    }
+    let rows = st.db.lock().unwrap().list().map_err(|e| e.to_string())?;
+    for id in std::iter::once(&r.head).chain(r.workers.iter()) {
+        let n = rows.iter().find(|n| &n.node_id == id).ok_or(format!("unknown computer {id}"))?;
+        if n.host.is_some() || n.passport.os != "linux" {
+            return Err(format!("{}: shard groups are made of the farm's Linux computers", n.name));
+        }
+    }
+    if r.workers.contains(&r.head) || r.workers.iter().collect::<std::collections::HashSet<_>>().len() != r.workers.len() {
+        return Err("each computer once: the head is not a worker".into());
+    }
+    if r.rpc_port != 0 && r.rpc_port < 1024 {
+        return Err("the workers' port: 1024 or higher".into());
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    if !s.engines.models.iter().any(|m| m.name == r.model) {
+        return Err("no such model in the farm's store".into());
+    }
+    let taken: Vec<String> =
+        s.engines.groups.iter().filter(|g| g.name != r.name && g.on).flat_map(|g| std::iter::once(g.head.clone()).chain(g.workers.clone())).collect();
+    if r.on && std::iter::once(&r.head).chain(r.workers.iter()).any(|id| taken.contains(id)) {
+        return Err("a computer is already in another group that is on".into());
+    }
+    let key = s
+        .engines
+        .groups
+        .iter()
+        .find(|g| g.name == r.name)
+        .map(|g| g.key.clone())
+        .filter(|k| !k.is_empty())
+        .unwrap_or_else(|| format!("pfe_{}", random_hex(24)));
+    s.engines.groups.retain(|g| g.name != r.name);
+    let what = format!("{} {} head={} workers={} on={}", r.name, r.model, r.head, r.workers.join(","), r.on);
+    s.engines.groups.push(ShardGroup { name: r.name, model: r.model, head: r.head, workers: r.workers, on: r.on, rpc_port: r.rpc_port, key });
+    st.save_settings(s).map_err(|e| e.to_string())?;
+    tracing::warn!("shard group: {what}");
+    crate::forensic::write(st, "", who, "shard group", &what, None);
+    Ok(())
+}
+
+/// DELETE /api/v1/engines/groups/{name}
+pub async fn delete_group(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let mut s = st.settings.read().unwrap().clone();
+    s.engines.groups.retain(|g| g.name != name);
+    st.save_settings(s)?;
+    crate::forensic::write(&st, "", "admin", "shard group removed", &name, None);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct PlanReq {
+    model: String,
+}
+
+/// POST /api/v1/engines/groups/plan: which computers would hold the model together.
+pub async fn plan_group(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<PlanReq>) -> ApiResult<ShardPlan> {
+    require_admin(&st, &headers)?;
+    plan(&st, &r.model).map(Json).map_err(|e| err(StatusCode::BAD_REQUEST, &e))
 }
 
 #[derive(Deserialize)]
