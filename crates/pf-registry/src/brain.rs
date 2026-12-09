@@ -814,6 +814,64 @@ pub fn verifier(s: &BrainSettings) -> Option<Model> {
 /// One chat completion. Returns the assistant message as the API sent it
 /// (kept whole: thinking models need their reasoning back) and token usage.
 pub async fn chat(http: &reqwest::Client, m: &Model, messages: &[Value], tools: Option<&Value>) -> Result<(Value, u64, u64)> {
+    let with = attach_images(messages);
+    if with.as_slice() != messages {
+        match chat_once(http, m, &with, tools).await {
+            Ok(x) => return Ok(x),
+            // A model without eyes: the same question without the pictures (their names stay).
+            Err(e) if e.to_string().contains(" 400") || e.to_string().to_lowercase().contains("image") => {
+                tracing::warn!("the AI did not take the pictures, asking without them: {e:#}");
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    chat_once(http, m, messages, tools).await
+}
+
+/// Where pictures sent to the bot are kept; only files there go to the AI as pictures.
+pub static IMAGE_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+pub const IMAGE_MARK: &str = "[📎 image: ";
+
+/// The owner's pictures (marked in their messages) as image parts, the last 3 at most.
+pub fn attach_images(messages: &[Value]) -> Vec<Value> {
+    let Some(dir) = IMAGE_DIR.get().and_then(|d| d.canonicalize().ok()) else { return messages.to_vec() };
+    let mut left = 3;
+    let mut out: Vec<Value> = messages.to_vec();
+    for m in out.iter_mut().rev() {
+        if m["role"] != "user" || left == 0 {
+            continue;
+        }
+        let Some(text) = m["content"].as_str().map(str::to_string) else { continue };
+        let mut parts = vec![json!({"type": "text", "text": text})];
+        for chunk in text.split(IMAGE_MARK).skip(1) {
+            let Some(path) = chunk.split(']').next() else { continue };
+            let Ok(p) = std::path::Path::new(path.trim()).canonicalize() else { continue };
+            if !p.starts_with(&dir) || left == 0 {
+                continue;
+            }
+            let Ok(bytes) = std::fs::read(&p) else { continue };
+            if bytes.len() > 10 << 20 {
+                continue;
+            }
+            let mime = if bytes.starts_with(b"\x89PNG") {
+                "image/png"
+            } else if bytes.starts_with(b"RIFF") {
+                "image/webp"
+            } else {
+                "image/jpeg"
+            };
+            let b64 = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes);
+            parts.push(json!({"type": "image_url", "image_url": {"url": format!("data:{mime};base64,{b64}")}}));
+            left -= 1;
+        }
+        if parts.len() > 1 {
+            m["content"] = Value::Array(parts);
+        }
+    }
+    out
+}
+
+async fn chat_once(http: &reqwest::Client, m: &Model, messages: &[Value], tools: Option<&Value>) -> Result<(Value, u64, u64)> {
     let mut body = json!({ "model": m.model, "messages": messages });
     if let Some(t) = tools {
         body["tools"] = t.clone();
@@ -1001,6 +1059,27 @@ pub fn parse_verdict(text: &str) -> (bool, String, String) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pictures_go_to_the_ai_only_from_their_folder() {
+        let d = std::env::temp_dir().join(format!("pf-pics-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let _ = super::IMAGE_DIR.set(d.clone());
+        let dir = super::IMAGE_DIR.get().unwrap().clone();
+        std::fs::create_dir_all(&dir).unwrap();
+        let pic = dir.join("1-2.jpg");
+        std::fs::write(&pic, b"\xff\xd8jpeg").unwrap();
+        let msgs = vec![
+            serde_json::json!({"role": "user", "content": format!("plan the yard\n\n{}{}]", super::IMAGE_MARK, pic.display())}),
+            serde_json::json!({"role": "user", "content": format!("{}/etc/passwd]", super::IMAGE_MARK)}),
+            serde_json::json!({"role": "assistant", "content": format!("{}{}]", super::IMAGE_MARK, pic.display())}),
+        ];
+        let out = super::attach_images(&msgs);
+        assert_eq!(out[0]["content"][1]["type"], "image_url");
+        assert!(out[0]["content"][1]["image_url"]["url"].as_str().unwrap().starts_with("data:image/jpeg;base64,"));
+        assert!(out[1]["content"].is_string(), "only files from the pictures folder");
+        assert!(out[2]["content"].is_string(), "only the owner's own messages");
+    }
+
     use super::*;
 
     #[test]

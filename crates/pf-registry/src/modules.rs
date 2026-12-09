@@ -42,6 +42,13 @@ pub const MODULES: &[(&str, &str, &str, &str, &str)] = &[
         "Micro-agents, links without a network card, IoT and OT, finding devices on the network",
     ),
     ("telegram", "Telegram", "Telegram", "Бот фермы в Telegram", "The farm's Telegram bot"),
+    (
+        "engines",
+        "Движки ИИ",
+        "AI engines",
+        "llama.cpp на компьютерах фермы, один адрес /v1 в формате OpenAI",
+        "llama.cpp on the farm's computers, one OpenAI-style /v1 address",
+    ),
 ];
 
 /// The modules a fresh install starts with when it asks for the simple start.
@@ -78,6 +85,7 @@ pub fn of_path(p: &str) -> Option<&'static str> {
         "farms" | "farms-name" | "farm-guests" | "peer" | "farm-relation" | "farm-link" => "farms",
         "micro" | "links" | "ot" | "found" | "serial" => "devices",
         "telegram" => "telegram",
+        "engines" => "engines",
         _ => return None,
     })
 }
@@ -90,6 +98,7 @@ pub fn of_command(cmd: &str) -> Option<&'static str> {
         "vm" | "vms" | "kali" | "parrot" | "usb" => "pentest",
         "vpn" | "tunnel" | "entry" | "vless" | "remote" | "wg" => "remote",
         "family" => "family",
+        "engines" | "engine" => "engines",
         "farms" | "farm-name" => "farms",
         "micro" | "links" | "link" | "ot" | "discover" | "found" => "devices",
         _ => return None,

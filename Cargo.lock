@@ -1262,16 +1262,52 @@ dependencies = [
  "clap",
  "ed25519-dalek",
  "hex",
+ "pf-engine",
+ "pf-engine-llamacpp",
  "pf-proto",
  "rand 0.8.8",
  "reqwest",
  "serde",
  "serde_json",
+ "sha2",
  "sysinfo",
  "tokio",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "pf-engine"
+version = "1.0.0-rc"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "bytes",
+ "futures-util",
+ "pf-proto",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "pf-engine-llamacpp"
+version = "1.0.0-rc"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "bytes",
+ "futures-util",
+ "hex",
+ "pf-engine",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -1299,6 +1335,8 @@ dependencies = [
  "hex",
  "hmac",
  "lettre",
+ "pf-engine",
+ "pf-engine-llamacpp",
  "pf-proto",
  "qrcode",
  "rand 0.8.8",

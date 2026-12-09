@@ -7,6 +7,8 @@ license.workspace = true
 
 [dependencies]
 pf-proto = { path = "../pf-proto" }
+pf-engine = { path = "../pf-engine" }
+pf-engine-llamacpp = { path = "../pf-engine-llamacpp" }
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

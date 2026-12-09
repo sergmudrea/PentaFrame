@@ -555,6 +555,91 @@
   "where": "discovery.rs"
  },
  {
+  "en": "🧠 AI engines:",
+  "ru": "🧠 Движки ИИ:",
+  "where": "engines.rs"
+ },
+ {
+  "en": "on no computer yet (panel → Engines)",
+  "ru": "ни на одном компьютере не включён (панель → Движки)",
+  "where": "engines.rs"
+ },
+ {
+  "en": "Address",
+  "ru": "Адрес",
+  "where": "engines.rs"
+ },
+ {
+  "en": "on",
+  "ru": "включён",
+  "where": "engines.rs"
+ },
+ {
+  "en": "off",
+  "ru": "выключен",
+  "where": "engines.rs"
+ },
+ {
+  "en": "no such file in the farm's store",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "the file is gone from the store",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "this switch belongs to a later stage of PentaFrame Engines and stays off",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "no such switch",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "unknown computer",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "engines run on the farm's Linux computers (a Windows or Mac host runs a farm VM for that)",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "no such model in the farm's store",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "downloads from the internet are off: Engines → switches → allow_downloads",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "model name: lowercase letters, digits, '.', '-', '_' (up to 48)",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "a model comes by an https:// link to a .gguf file",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "already downloading",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "a computer runs this model: switch its engine off or give it another model first",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
   "en": "the exit server's link must be Reality over TCP (the farm's own servers are)",
   "ru": "",
   "where": "entry.rs"
@@ -1062,11 +1147,6 @@
  {
   "en": "gateway",
   "ru": "шлюз",
-  "where": "links.rs"
- },
- {
-  "en": "on",
-  "ru": "включено",
   "where": "links.rs"
  },
  {
@@ -1682,6 +1762,11 @@
  {
   "en": "Devices",
   "ru": "Устройства",
+  "where": "modules.rs"
+ },
+ {
+  "en": "AI engines",
+  "ru": "Движки ИИ",
   "where": "modules.rs"
  },
  {
@@ -2525,6 +2610,21 @@
   "where": "telegram.rs"
  },
  {
+  "en": "What is in this picture?",
+  "ru": "Что на этой картинке?",
+  "where": "telegram.rs"
+ },
+ {
+  "en": "could not take the picture",
+  "ru": "картинку не получил",
+  "where": "telegram.rs"
+ },
+ {
+  "en": "📎 The bot does not take this kind of file yet: send a picture as a photo and text as a message. Files for tasks: the panel (Files) or pentaframe.py.",
+  "ru": "📎 Такой файл бот пока не принимает: пришлите картинку как фото, а текст — сообщением. Файлы для задач — через панель (Файлы) или pentaframe.py.",
+  "where": "telegram.rs"
+ },
+ {
   "en": "this does not look like a bot token from @BotFather",
   "ru": "",
   "where": "telegram.rs"
@@ -3207,11 +3307,6 @@
  {
   "en": "Voice",
   "ru": "Голосовые",
-  "where": "tgcmd.rs"
- },
- {
-  "en": "off",
-  "ru": "выключены",
   "where": "tgcmd.rs"
  },
  {

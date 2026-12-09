@@ -9,6 +9,7 @@
 //! **host**: it joins without k3s and runs the farm VM the panel asks for.
 
 mod apply;
+mod engine;
 mod host;
 mod links;
 mod net;
@@ -84,6 +85,17 @@ struct Cli {
     /// Exit after this many heartbeats (for tests; 0 = run forever).
     #[arg(long, default_value_t = 0)]
     heartbeats: u64,
+    #[command(subcommand)]
+    cmd: Option<Cmd>,
+}
+
+#[derive(clap::Subcommand, Clone, Copy)]
+enum Cmd {
+    /// Take this computer's inference engine out of work now (its memory is freed within
+    /// 10 seconds) and keep it out, whatever the farm asks.
+    Pause,
+    /// Let the farm run the engine here again.
+    Resume,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -170,6 +182,8 @@ struct Agent {
     exec_out: std::sync::Arc<Mutex<Vec<ExecResult>>>,
     /// Heartbeat every 2 s until then (a command is running or was just asked for).
     fast_until: Mutex<Option<std::time::Instant>>,
+    /// The inference engine (Linux computers of the farm; None on hosts and in dry runs).
+    engine: Option<std::sync::Arc<engine::EngineCtl>>,
 }
 
 /// Runs one of the farm's commands (PowerShell on Windows, sh elsewhere), at most 2 minutes.
@@ -400,6 +414,7 @@ impl Agent {
             disk: if self.host.is_some() { None } else { disk_use(if std::path::Path::new("/var/lib/rancher").exists() { "/var/lib/rancher" } else { "/" }) },
             accepts_commands: self.host.is_none() || self.cli.allow_commands,
             exec_results: std::mem::take(&mut *self.exec_out.lock().unwrap()),
+            engine: self.engine.as_ref().map(|e| e.report()),
         };
         let r = self.http.post(self.url(&format!("/nodes/{}/heartbeat", st.node_id))).bearer_auth(&st.node_key).json(&hb).send().await?;
         let status = r.status();
@@ -482,6 +497,11 @@ async fn main() -> Result<()> {
         println!("{}", serde_json::to_string_pretty(&p)?);
         return Ok(());
     }
+    match cli.cmd {
+        Some(Cmd::Pause) => return engine::pause(&state_dir).await,
+        Some(Cmd::Resume) => return engine::resume(&state_dir),
+        None => {}
+    }
     let sys = apply::System::new(cli.dry_run, &state_dir.join("dry-run"));
     if cli.pairing_code {
         let key = load_identity(&sys, &state_dir.join("identity.key").to_string_lossy())?;
@@ -513,6 +533,14 @@ async fn main() -> Result<()> {
     } else {
         tracing::warn!("registry over plain http: tokens travel in clear text");
     }
+    // Models are big: no overall time limit for fetching them, only for connecting.
+    let mut files_http = reqwest::Client::builder().connect_timeout(Duration::from_secs(10)).read_timeout(Duration::from_secs(60));
+    if let Ok(pem) = std::fs::read(&ca) {
+        if bases.iter().any(|b| b.starts_with("https://")) {
+            files_http = files_http.tls_built_in_root_certs(false).add_root_certificate(reqwest::Certificate::from_pem(&pem)?);
+        }
+    }
+    let files_http = files_http.build()?;
     let http = http.build()?;
     if cli.open_panel {
         return open_panel(&http, &bases, &sys, &state_dir).await;
@@ -537,7 +565,13 @@ async fn main() -> Result<()> {
             power::prepare_laptop(&sys, passport::battery_dir().as_deref(), power::limit_from_env()).await;
         }
     }
+    let engine = (platform::os() == "linux" && host.is_none() && !cli.dry_run).then(|| {
+        let root = std::process::Command::new("id").arg("-u").output().map(|o| String::from_utf8_lossy(&o.stdout).trim() == "0").unwrap_or(false);
+        let files = if root { PathBuf::from("/var/lib/pf-engine") } else { state_dir.join("engine-files") };
+        std::sync::Arc::new(engine::EngineCtl::new(files, state_dir.clone(), files_http))
+    });
     let agent = Agent {
+        engine,
         host,
         state_dir,
         metrics: Mutex::new(platform::Metrics::new()),
@@ -603,6 +637,10 @@ async fn main() -> Result<()> {
                             if let Err(e) = usb::attach_from(&agent.sys, &a.host, &a.busids).await {
                                 tracing::warn!("USB from the host: {e:#}");
                             }
+                        }
+                        if let (Some(want), Some(e)) = (reply.engine.clone(), agent.engine.clone()) {
+                            let (base, key) = (agent.base(), st.node_key.clone());
+                            tokio::spawn(async move { e.reconcile(want, base, key).await });
                         }
                         for x in reply.exec {
                             *agent.fast_until.lock().unwrap() = Some(std::time::Instant::now() + Duration::from_secs(150));

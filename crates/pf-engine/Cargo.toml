@@ -1,0 +1,18 @@
+[package]
+name = "pf-engine"
+description = "PENTAFRAME Engines: the contract every inference engine adapter implements"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pf-proto = { path = "../pf-proto" }
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+async-trait = "0.1"
+bytes = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+tokio.workspace = true

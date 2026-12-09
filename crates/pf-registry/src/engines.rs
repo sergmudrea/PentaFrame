@@ -1,0 +1,945 @@
+//! PentaFrame Engines, stage 1: inference engines on the farm's computers behind one
+//! OpenAI-compatible address.
+//!
+//! - The owner turns the engine on per computer and picks a model; nothing starts by itself.
+//! - The farm keeps the engine's build and the models in its own store and hands them to the
+//!   computers over the local network, checked by SHA-256. Fetching anything from the
+//!   internet is a button, and only with the `allow_downloads` switch on.
+//! - The gateway (`/v1/models`, `/v1/chat/completions`) sends each request to one computer:
+//!   only computers whose engine is ready and recently heard from, those with the model first,
+//!   the least busy for their speed. A computer that fails is skipped and the request goes to
+//!   another (at most 2 more tries); with none free the request waits in line up to a minute.
+//!   Answers that are not streamed are only sent once whole, so a computer pulled out midway
+//!   loses nothing.
+//! - Everything here has a switch, off by default (see [`Switches`]).
+
+use crate::*;
+use axum::body::Body;
+use axum::response::{IntoResponse, Response};
+use futures_util::StreamExt;
+use pf_engine::{EngineAdapter, EngineHandle};
+use serde::Serialize;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::OnceLock;
+use std::time::Duration;
+
+pub const DEFAULT_PORT: u16 = 7710;
+/// A computer not heard from for longer is left out.
+const FRESH_SECS: u64 = 15;
+/// How long a request waits in line for a free computer.
+const QUEUE_SECS: u64 = 60;
+const RETRIES: usize = 2;
+const RELEASE: &str = "https://github.com/sergmudrea/PentaFrame/releases/download/latest";
+pub const BUILD_FILE: &str = "llama.cpp-linux-x86_64.tar.gz";
+const RELEASE_KEY: &str = include_str!("../../../deploy/release-key.pub");
+
+/// The owner's switches. Every one is off until the owner turns it on.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Switches {
+    /// The OpenAI-compatible address /v1 for programs (Open WebUI, scripts).
+    #[serde(default)]
+    pub gateway: bool,
+    /// Downloading engines and models from the internet (by the owner's button only).
+    #[serde(default)]
+    pub allow_downloads: bool,
+    /// Sending a request to an outside AI when the farm is busy (not in stage 1: stays off).
+    #[serde(default)]
+    pub cloud_fallback: bool,
+    /// One model over several computers (stage 3).
+    #[serde(default)]
+    pub shard_mode: bool,
+    /// Taking part in internet swarms (Petals, Parallax): stage 3 at the earliest.
+    #[serde(default)]
+    pub public_swarm: bool,
+}
+
+/// Switches that do something in stage 1; the others are kept off until their stage.
+const LIVE_SWITCHES: &[&str] = &["gateway", "allow_downloads"];
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct NodeEngine {
+    #[serde(default)]
+    pub on: bool,
+    /// The model's name in the store.
+    #[serde(default)]
+    pub model: String,
+    /// Taken out of work from the panel (the computer's owner has `pf-agent pause`).
+    #[serde(default)]
+    pub paused: bool,
+    /// The engine's own key (only the gateway and the engine know it).
+    #[serde(default)]
+    pub key: String,
+    /// 0: as recommended for this computer.
+    #[serde(default)]
+    pub ctx: u32,
+    #[serde(default)]
+    pub parallel: u32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct StoredFile {
+    /// For models, the name clients ask for ("qwen3-0.6b"); for the build, its version.
+    pub name: String,
+    /// The file in the store.
+    pub file: String,
+    pub sha256: String,
+    pub size: u64,
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub added: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct EngineSettings {
+    #[serde(default)]
+    pub switches: Switches,
+    #[serde(default)]
+    pub nodes: BTreeMap<String, NodeEngine>,
+    #[serde(default)]
+    pub models: Vec<StoredFile>,
+    /// The llama.cpp build from the farm's own signed release.
+    #[serde(default)]
+    pub build: Option<StoredFile>,
+    #[serde(default)]
+    pub port: u16,
+}
+
+impl EngineSettings {
+    pub fn port(&self) -> u16 {
+        if self.port == 0 {
+            DEFAULT_PORT
+        } else {
+            self.port
+        }
+    }
+}
+
+/// Models offered in the panel: small first. The owner can give any other GGUF link.
+pub const CATALOG: &[(&str, &str, &str)] = &[
+    ("qwen3-0.6b", "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf", "0.4 GB · tests, weak computers"),
+    ("qwen3-4b", "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf", "2.5 GB · 8 GB RAM"),
+    (
+        "llama-3.1-8b",
+        "https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+        "4.9 GB · 16 GB RAM",
+    ),
+];
+
+// ---------- what the computers report ----------
+
+struct Seen {
+    report: EngineReport,
+    at: u64,
+    ip: String,
+}
+
+fn live() -> &'static Mutex<HashMap<String, Seen>> {
+    static L: OnceLock<Mutex<HashMap<String, Seen>>> = OnceLock::new();
+    L.get_or_init(Default::default)
+}
+
+/// Requests each computer works on now (counted by the gateway).
+fn inflight() -> &'static Mutex<HashMap<String, u32>> {
+    static I: OnceLock<Mutex<HashMap<String, u32>>> = OnceLock::new();
+    I.get_or_init(Default::default)
+}
+
+/// Downloads in progress: name → plain-words status.
+fn downloads() -> &'static Mutex<BTreeMap<String, String>> {
+    static D: OnceLock<Mutex<BTreeMap<String, String>>> = OnceLock::new();
+    D.get_or_init(Default::default)
+}
+
+fn short(s: &str, n: usize) -> String {
+    s.chars().filter(|c| !c.is_control()).take(n).collect()
+}
+
+/// With every heartbeat.
+pub fn seen(node_id: &str, report: Option<&EngineReport>, ip: &str) {
+    let Some(r) = report else { return };
+    let mut r = r.clone();
+    for s in [&mut r.state, &mut r.engine, &mut r.version, &mut r.model_name, &mut r.backend] {
+        *s = short(s, 64);
+    }
+    r.model_sha256 = short(&r.model_sha256, 64);
+    r.detail = short(&r.detail, 300);
+    live().lock().unwrap().insert(node_id.into(), Seen { report: r, at: now(), ip: ip.into() });
+}
+
+// ---------- what each computer should run ----------
+
+fn store(st: &AppState) -> std::path::PathBuf {
+    files::root(st).parent().unwrap_or(std::path::Path::new("/var/lib/pf-registry")).join("engines")
+}
+
+pub fn hardware(node: &NodeRow) -> pf_engine::HardwareProfile {
+    pf_engine::HardwareProfile::from(&node.passport)
+}
+
+/// The addresses allowed through the engines' firewall: the farm's computers and this one.
+fn farm_addresses(st: &AppState) -> Vec<String> {
+    let mut v: Vec<String> = st
+        .db
+        .lock()
+        .unwrap()
+        .list()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|n| n.status == NodeStatus::Active)
+        .filter_map(|n| n.last_ip.or(n.address))
+        .collect();
+    v.extend(lan_ip());
+    v.extend(crate::tls::local_ipv4s());
+    v.retain(|a| a.parse::<std::net::Ipv4Addr>().is_ok());
+    v.sort();
+    v.dedup();
+    v
+}
+
+fn file_of(f: &StoredFile) -> EngineFile {
+    EngineFile { name: f.file.clone(), sha256: f.sha256.clone(), size: f.size }
+}
+
+/// The heartbeat reply's engine part for a Linux computer of the farm.
+pub fn want_for(st: &AppState, node: &NodeRow) -> EngineWant {
+    let e = st.settings.read().unwrap().engines.clone();
+    let off = EngineWant::default();
+    let Some(cfg) = e.nodes.get(&node.node_id) else { return off };
+    let model = e.models.iter().find(|m| m.name == cfg.model);
+    let (Some(model), Some(build)) = (model, &e.build) else { return off };
+    if !cfg.on || cfg.paused || node.status != NodeStatus::Active || cfg.key.is_empty() || !modules::on(st, "engines") {
+        return off;
+    }
+    let rec = pf_engine::recommend(&hardware(node));
+    // The engine may take most of the memory, but always leaves room for the system.
+    let ram = node.passport.ram_mb;
+    let memory_max_mb = (ram * 85 / 100).max(model.size / (1 << 20) + 512).min(ram.saturating_sub(256).max(512));
+    let port = e.port();
+    EngineWant {
+        run: true,
+        engine: "llama.cpp".into(),
+        binary: Some(file_of(build)),
+        model: Some(file_of(model)),
+        model_name: model.name.clone(),
+        port,
+        key: cfg.key.clone(),
+        ctx: if cfg.ctx > 0 { cfg.ctx } else { rec.ctx },
+        parallel: if cfg.parallel > 0 { cfg.parallel } else { rec.parallel },
+        threads: node.passport.cpu_threads,
+        memory_max_mb,
+        allow: farm_addresses(st),
+    }
+}
+
+// ---------- the scheduler ----------
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Candidate {
+    pub node_id: String,
+    pub url: String,
+    pub key: String,
+    pub model: String,
+    pub tokens_per_sec: f64,
+    pub busy: u32,
+}
+
+/// Computers able to take a request for `model` now ("" or "pentaframe": any model).
+fn candidates(st: &AppState, model: &str) -> Vec<Candidate> {
+    let s = st.settings.read().unwrap();
+    let now = now();
+    let any = model.is_empty() || model == "pentaframe" || model == "default";
+    let l = live().lock().unwrap();
+    s.engines
+        .nodes
+        .iter()
+        .filter(|(_, c)| c.on && !c.paused && !c.key.is_empty())
+        .filter_map(|(id, c)| {
+            let seen = l.get(id)?;
+            let r = &seen.report;
+            let ok = r.state == "ready" && !r.paused_here && now.saturating_sub(seen.at) <= FRESH_SECS && (any || r.model_name == model);
+            ok.then(|| Candidate {
+                node_id: id.clone(),
+                url: format!("http://{}:{}", seen.ip, r.port),
+                key: c.key.clone(),
+                model: r.model_name.clone(),
+                tokens_per_sec: r.tokens_per_sec,
+                busy: r.busy,
+            })
+        })
+        .collect()
+}
+
+/// The least busy for its speed: requests in flight (ours and the engine's own count) per
+/// token/s; a computer not yet measured counts as 1 token/s.
+pub fn pick(c: &[Candidate], inflight: &HashMap<String, u32>, skip: &[String]) -> Option<Candidate> {
+    c.iter()
+        .filter(|x| !skip.contains(&x.node_id))
+        .min_by(|a, b| {
+            let load = |x: &Candidate| (inflight.get(&x.node_id).copied().unwrap_or(0).max(x.busy) as f64 + 1.0) / x.tokens_per_sec.max(1.0);
+            load(a).partial_cmp(&load(b)).unwrap_or(std::cmp::Ordering::Equal).then(a.node_id.cmp(&b.node_id))
+        })
+        .cloned()
+}
+
+/// Counts a request against a computer until dropped.
+struct InFlight(String);
+impl InFlight {
+    fn new(id: &str) -> Self {
+        *inflight().lock().unwrap().entry(id.into()).or_insert(0) += 1;
+        InFlight(id.into())
+    }
+}
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        if let Some(n) = inflight().lock().unwrap().get_mut(&self.0) {
+            *n = n.saturating_sub(1);
+        }
+    }
+}
+
+fn adapter() -> &'static pf_engine_llamacpp::LlamaCpp {
+    static A: OnceLock<pf_engine_llamacpp::LlamaCpp> = OnceLock::new();
+    A.get_or_init(pf_engine_llamacpp::LlamaCpp::remote)
+}
+
+// ---------- the gateway ----------
+
+fn openai_error(code: StatusCode, msg: &str) -> Response {
+    (code, Json(serde_json::json!({"error": {"message": msg, "type": "pentaframe"}}))).into_response()
+}
+
+/// Admin, or any of the farm's program keys (Console → Create a key for a program).
+fn gateway_caller(st: &AppState, headers: &HeaderMap) -> Result<String, Response> {
+    let s = st.settings.read().unwrap();
+    if !s.engines.switches.gateway || !modules::on(st, "engines") {
+        return Err(openai_error(StatusCode::SERVICE_UNAVAILABLE, "the farm's /v1 address is off: Engines → switches → gateway"));
+    }
+    drop(s);
+    if let Some(t) = bearer(headers).filter(|t| t.starts_with("pfk_")) {
+        let h = sha256_hex(t);
+        let s = st.settings.read().unwrap();
+        return s
+            .chat_keys
+            .iter()
+            .find(|k| secret_eq(&k.hash, &h))
+            .map(|k| format!("key:{}", k.name))
+            .ok_or_else(|| openai_error(StatusCode::UNAUTHORIZED, "unknown key"));
+    }
+    require_admin(st, headers).map(|_| "admin".to_string()).map_err(|e| openai_error(e.0, &e.1))
+}
+
+/// The engines' side of /v1 is on (switch and module).
+fn gateway_on(st: &AppState) -> bool {
+    st.settings.read().unwrap().engines.switches.gateway && modules::on(st, "engines")
+}
+
+/// A request for one of the farm's engine models (the rest of /v1 is the farm's AI chat).
+fn is_engine_model(st: &AppState, model: &str) -> bool {
+    !model.is_empty() && st.settings.read().unwrap().engines.models.iter().any(|m| m.name == model)
+}
+
+/// GET /v1/models: the farm's AI chat models, and the engine models ready now.
+pub async fn models(State(st): State<Shared>, headers: HeaderMap) -> Response {
+    let mut data: Vec<serde_json::Value> = vec![];
+    let chat_err = match crate::chat::models(State(st.clone()), headers.clone()).await {
+        Ok(Json(v)) => {
+            data.extend(v["data"].as_array().cloned().unwrap_or_default());
+            None
+        }
+        Err(e) => Some(e),
+    };
+    let engines_ok = gateway_on(&st) && gateway_caller(&st, &headers).is_ok();
+    if engines_ok {
+        let mut names: Vec<String> = candidates(&st, "").into_iter().map(|c| c.model).collect();
+        names.sort();
+        names.dedup();
+        data.extend(names.iter().map(|n| serde_json::json!({"id": n, "object": "model", "created": 0, "owned_by": "pentaframe-engines"})));
+    }
+    if let (Some(e), false) = (chat_err, engines_ok) {
+        return e.into_response();
+    }
+    Json(serde_json::json!({"object": "list", "data": data})).into_response()
+}
+
+/// POST /v1/chat/completions: an engine model goes to the farm's computers, anything else to
+/// the farm's AI chat (as before).
+pub async fn chat(State(st): State<Shared>, headers: HeaderMap, body: axum::body::Bytes) -> Response {
+    let model = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v["model"].as_str().map(str::to_string)).unwrap_or_default();
+    if !is_engine_model(&st, &model) {
+        let req = match serde_json::from_slice::<crate::chat::ChatReq>(&body) {
+            Ok(r) => r,
+            Err(e) => return openai_error(StatusCode::BAD_REQUEST, &format!("bad request: {e}")),
+        };
+        return match crate::chat::completions(State(st), headers, Json(req)).await {
+            Ok(r) => r,
+            Err(e) => e.into_response(),
+        };
+    }
+    engine_chat(st, headers, body).await
+}
+
+async fn engine_chat(st: Shared, headers: HeaderMap, body: axum::body::Bytes) -> Response {
+    let who = match gateway_caller(&st, &headers) {
+        Ok(w) => w,
+        Err(r) => return r,
+    };
+    let Ok(req) = serde_json::from_slice::<serde_json::Value>(&body) else {
+        return openai_error(StatusCode::BAD_REQUEST, "the body is not JSON");
+    };
+    if !req["messages"].is_array() {
+        return openai_error(StatusCode::BAD_REQUEST, "messages: an array is required");
+    }
+    let model = req["model"].as_str().unwrap_or("").to_string();
+    let stream = req["stream"].as_bool().unwrap_or(false);
+    let mut skip: Vec<String> = vec![];
+    let mut last_error = String::new();
+    let waited_until = now() + QUEUE_SECS;
+    loop {
+        let c = candidates(&st, &model);
+        let next = pick(&c, &inflight().lock().unwrap(), &skip);
+        let Some(node) = next else {
+            let all_failed = !skip.is_empty() && c.iter().all(|x| skip.contains(&x.node_id));
+            if all_failed || now() >= waited_until {
+                break;
+            }
+            // In line: a computer may get free or come back.
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            continue;
+        };
+        let guard = InFlight::new(&node.node_id);
+        let h = EngineHandle { url: node.url.clone(), key: node.key.clone(), pid: None, unit: None };
+        let mut req = req.clone();
+        req["model"] = serde_json::json!(node.model);
+        match adapter().infer(&h, req).await {
+            Ok(s) if stream => {
+                tracing::info!(node = %node.node_id, %who, model = %node.model, "engine request (streamed)");
+                // The count drops when the answer is sent whole (or the client goes away).
+                let s = s.map(move |b| {
+                    let _keep = &guard;
+                    b.map_err(std::io::Error::other)
+                });
+                return Response::builder()
+                    .header("content-type", "text/event-stream")
+                    .header("cache-control", "no-cache")
+                    .header("x-pentaframe-node", node.node_id.as_str())
+                    .body(Body::from_stream(s))
+                    .unwrap_or_else(|_| openai_error(StatusCode::INTERNAL_SERVER_ERROR, "response"));
+            }
+            Ok(mut s) => {
+                // Whole before it is sent: a computer lost midway means another try, not a cut answer.
+                let mut all = Vec::new();
+                let mut broke = None;
+                while let Some(b) = s.next().await {
+                    match b {
+                        Ok(b) => all.extend_from_slice(&b),
+                        Err(e) => {
+                            broke = Some(e);
+                            break;
+                        }
+                    }
+                }
+                drop(guard);
+                match broke {
+                    None => {
+                        tracing::info!(node = %node.node_id, %who, model = %node.model, "engine request");
+                        return Response::builder()
+                            .header("content-type", "application/json")
+                            .header("x-pentaframe-node", node.node_id.as_str())
+                            .body(Body::from(all))
+                            .unwrap_or_else(|_| openai_error(StatusCode::INTERNAL_SERVER_ERROR, "response"));
+                    }
+                    Some(e) => last_error = format!("{}: {e}", node.node_id),
+                }
+            }
+            Err(e) => {
+                drop(guard);
+                last_error = format!("{}: {e}", node.node_id);
+            }
+        }
+        tracing::warn!("engine request failed, trying another computer: {last_error}");
+        skip.push(node.node_id);
+        if skip.len() > RETRIES {
+            break;
+        }
+    }
+    let msg = if last_error.is_empty() {
+        if model.is_empty() {
+            "no computer of the farm has an engine ready".to_string()
+        } else {
+            format!("no computer of the farm has {model} ready")
+        }
+    } else {
+        format!("the farm's computers failed: {last_error}")
+    };
+    openai_error(StatusCode::SERVICE_UNAVAILABLE, &msg)
+}
+
+// ---------- the store ----------
+
+/// Who may fetch the store's files: a computer of the farm (its node key) or the admin.
+fn node_or_admin(st: &AppState, headers: &HeaderMap) -> Result<String, AppError> {
+    if let Some(k) = bearer(headers) {
+        let h = sha256_hex(k);
+        let rows = st.db.lock().unwrap().list()?;
+        if let Some(n) = rows.iter().find(|n| n.status == NodeStatus::Active && n.node_key_hash.as_deref().is_some_and(|x| secret_eq(x, &h))) {
+            return Ok(n.name.clone());
+        }
+    }
+    require_admin(st, headers).map(|_| "admin".into())
+}
+
+/// GET /api/v1/engines/files/{file}
+pub async fn file(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<Response, AppError> {
+    let who = node_or_admin(&st, &headers)?;
+    let known = {
+        let s = st.settings.read().unwrap();
+        s.engines.models.iter().chain(s.engines.build.iter()).any(|f| f.file == name)
+    };
+    if !known || files::safe_rel(&name).is_none_or(|p| p.components().count() != 1) {
+        return Err(err(StatusCode::NOT_FOUND, "no such file in the farm's store"));
+    }
+    let path = store(&st).join(&name);
+    let f = tokio::fs::File::open(&path).await.map_err(|_| err(StatusCode::NOT_FOUND, "the file is gone from the store"))?;
+    let len = f.metadata().await.map(|m| m.len()).unwrap_or(0);
+    tracing::info!(%who, file = %name, "engine file handed out");
+    Ok(Response::builder()
+        .header("content-type", "application/octet-stream")
+        .header("content-length", len)
+        .body(Body::from_stream(tokio_util::io::ReaderStream::new(f)))
+        .map_err(|e| anyhow::anyhow!(e))?)
+}
+
+#[derive(Serialize)]
+struct NodeView {
+    id: String,
+    name: String,
+    status: NodeStatus,
+    hardware: pf_engine::HardwareProfile,
+    recommendation: pf_engine::Recommendation,
+    config: NodeEngine,
+    report: Option<EngineReport>,
+    heard_secs_ago: Option<u64>,
+    inflight: u32,
+}
+
+/// GET /api/v1/engines
+pub async fn get(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let rows = st.db.lock().unwrap().list()?;
+    let s = st.settings.read().unwrap().engines.clone();
+    let l = live().lock().unwrap();
+    let infl = inflight().lock().unwrap().clone();
+    let now = now();
+    let nodes: Vec<NodeView> = rows
+        .iter()
+        .filter(|n| n.host.is_none() && n.status != NodeStatus::Retired && n.passport.os == "linux")
+        .map(|n| {
+            let mut config = s.nodes.get(&n.node_id).cloned().unwrap_or_default();
+            config.key.clear();
+            let seen = l.get(&n.node_id);
+            NodeView {
+                id: n.node_id.clone(),
+                name: n.name.clone(),
+                status: n.status,
+                hardware: hardware(n),
+                recommendation: pf_engine::recommend(&hardware(n)),
+                config,
+                report: seen.map(|x| x.report.clone()),
+                heard_secs_ago: seen.map(|x| now.saturating_sub(x.at)),
+                inflight: infl.get(&n.node_id).copied().unwrap_or(0),
+            }
+        })
+        .collect();
+    let catalog: Vec<_> = CATALOG.iter().map(|(n, u, d)| serde_json::json!({"name": n, "url": u, "about": d})).collect();
+    Ok(Json(serde_json::json!({
+        "switches": s.switches,
+        "live_switches": LIVE_SWITCHES,
+        "port": s.port(),
+        "build": s.build,
+        "models": s.models,
+        "downloads": downloads().lock().unwrap().clone(),
+        "catalog": catalog,
+        "nodes": nodes,
+        "module_on": modules::on(&st, "engines"),
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct SwitchReq {
+    name: String,
+    on: bool,
+}
+
+/// PUT /api/v1/engines/switches
+pub async fn set_switch(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<SwitchReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    if r.on && !LIVE_SWITCHES.contains(&r.name.as_str()) {
+        return Err(err(StatusCode::BAD_REQUEST, "this switch belongs to a later stage of PentaFrame Engines and stays off"));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    let sw = &mut s.engines.switches;
+    match r.name.as_str() {
+        "gateway" => sw.gateway = r.on,
+        "allow_downloads" => sw.allow_downloads = r.on,
+        "cloud_fallback" => sw.cloud_fallback = r.on,
+        "shard_mode" => sw.shard_mode = r.on,
+        "public_swarm" => sw.public_swarm = r.on,
+        _ => return Err(err(StatusCode::BAD_REQUEST, "no such switch")),
+    }
+    st.save_settings(s)?;
+    tracing::warn!(switch = %r.name, on = r.on, "engines switch");
+    crate::forensic::write(&st, "", "admin", "engines switch", &format!("{} {}", r.name, if r.on { "on" } else { "off" }), None);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct NodeReq {
+    on: Option<bool>,
+    model: Option<String>,
+    paused: Option<bool>,
+    ctx: Option<u32>,
+    parallel: Option<u32>,
+}
+
+/// PUT /api/v1/engines/nodes/{id}
+pub async fn set_node(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap, Json(r): Json<NodeReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let node = st.db.lock().unwrap().by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown computer"))?;
+    if node.host.is_some() || node.passport.os != "linux" {
+        return Err(err(StatusCode::BAD_REQUEST, "engines run on the farm's Linux computers (a Windows or Mac host runs a farm VM for that)"));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    if let Some(m) = &r.model {
+        if !m.is_empty() && !s.engines.models.iter().any(|x| &x.name == m) {
+            return Err(err(StatusCode::BAD_REQUEST, "no such model in the farm's store"));
+        }
+    }
+    let c = s.engines.nodes.entry(id.clone()).or_default();
+    if let Some(v) = r.on {
+        c.on = v;
+    }
+    if let Some(m) = r.model {
+        c.model = m;
+    }
+    if let Some(p) = r.paused {
+        c.paused = p;
+    }
+    if let Some(x) = r.ctx {
+        c.ctx = x.min(131_072);
+    }
+    if let Some(x) = r.parallel {
+        c.parallel = x.min(64);
+    }
+    if c.on && c.key.is_empty() {
+        c.key = format!("pfe_{}", random_hex(24));
+    }
+    let what = format!("{}: on={} model={} paused={}", node.name, c.on, c.model, c.paused);
+    st.save_settings(s)?;
+    tracing::warn!("engine: {what}");
+    crate::forensic::write(&st, "", "admin", "engine of a computer", &what, None);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct FetchReq {
+    name: String,
+    url: String,
+}
+
+fn valid_model_name(n: &str) -> bool {
+    (1..=48).contains(&n.len()) && n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '-' | '_')) && !n.starts_with('.')
+}
+
+/// POST /api/v1/engines/models: the owner's button "download this model" (allow_downloads on).
+pub async fn fetch_model(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<FetchReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    if !st.settings.read().unwrap().engines.switches.allow_downloads {
+        return Err(err(StatusCode::FORBIDDEN, "downloads from the internet are off: Engines → switches → allow_downloads"));
+    }
+    let name = r.name.trim().to_lowercase();
+    if !valid_model_name(&name) {
+        return Err(err(StatusCode::BAD_REQUEST, "model name: lowercase letters, digits, '.', '-', '_' (up to 48)"));
+    }
+    let url = r.url.trim().to_string();
+    if !url.starts_with("https://") || url.len() > 600 {
+        return Err(err(StatusCode::BAD_REQUEST, "a model comes by an https:// link to a .gguf file"));
+    }
+    if downloads().lock().unwrap().contains_key(&name) {
+        return Err(err(StatusCode::CONFLICT, "already downloading"));
+    }
+    downloads().lock().unwrap().insert(name.clone(), "starting".into());
+    crate::forensic::write(&st, "", "admin", "engine model download", &format!("{name} {url}"), None);
+    tokio::spawn(async move {
+        let res = download(&st, &name, &url, 64 << 30).await;
+        match res {
+            Ok(f) => {
+                let mut s = st.settings.read().unwrap().clone();
+                s.engines.models.retain(|m| m.name != f.name);
+                s.engines.models.push(f);
+                let _ = st.save_settings(s);
+                downloads().lock().unwrap().remove(&name);
+                tracing::info!(model = %name, "engine model in the store");
+            }
+            Err(e) => {
+                tracing::warn!(model = %name, "model download: {e:#}");
+                downloads().lock().unwrap().insert(name, format!("failed: {e:#}"));
+            }
+        }
+    });
+    Ok(StatusCode::ACCEPTED)
+}
+
+async fn download(st: &AppState, name: &str, url: &str, max: u64) -> anyhow::Result<StoredFile> {
+    use sha2::Digest;
+    use tokio::io::AsyncWriteExt;
+    let dir = store(st);
+    tokio::fs::create_dir_all(&dir).await?;
+    let http = reqwest::Client::builder().connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(120)).build()?;
+    let mut r = http.get(url).send().await?.error_for_status()?;
+    let total = r.content_length().unwrap_or(0);
+    anyhow::ensure!(total <= max, "too big ({} GB)", total >> 30);
+    let tmp = dir.join(format!(".{name}.part"));
+    let mut out = tokio::fs::File::create(&tmp).await?;
+    let mut h = Sha256::new();
+    let mut got = 0u64;
+    while let Some(c) = r.chunk().await? {
+        got += c.len() as u64;
+        anyhow::ensure!(got <= max, "too big");
+        h.update(&c);
+        out.write_all(&c).await?;
+        let pct = match (got * 100).checked_div(total) {
+            Some(p) => format!("{p}%"),
+            None => format!("{} MB", got >> 20),
+        };
+        downloads().lock().unwrap().insert(name.into(), pct);
+    }
+    out.flush().await?;
+    drop(out);
+    let sha = hex::encode(h.finalize());
+    let mut head = [0u8; 4];
+    {
+        use tokio::io::AsyncReadExt;
+        let mut f = tokio::fs::File::open(&tmp).await?;
+        let _ = f.read_exact(&mut head).await;
+    }
+    if &head != b"GGUF" {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        anyhow::bail!("this is not a GGUF model file");
+    }
+    let file = format!("{}.gguf", &sha[..16]);
+    tokio::fs::rename(&tmp, dir.join(&file)).await?;
+    Ok(StoredFile { name: name.into(), file, sha256: sha, size: got, source: url.into(), added: now() })
+}
+
+/// DELETE /api/v1/engines/models/{name}
+pub async fn delete_model(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let mut s = st.settings.read().unwrap().clone();
+    if s.engines.nodes.values().any(|n| n.on && n.model == name) {
+        return Err(err(StatusCode::CONFLICT, "a computer runs this model: switch its engine off or give it another model first"));
+    }
+    let Some(f) = s.engines.models.iter().find(|m| m.name == name).cloned() else {
+        downloads().lock().unwrap().remove(&name);
+        return Ok(StatusCode::NO_CONTENT);
+    };
+    s.engines.models.retain(|m| m.name != name);
+    st.save_settings(s)?;
+    let _ = tokio::fs::remove_file(store(&st).join(&f.file)).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The llama.cpp build from the farm's own release, checked against the release's signed
+/// SHA256SUMS (the same key as the farm's updates).
+async fn fetch_build(st: &AppState) -> anyhow::Result<StoredFile> {
+    let dir = store(st);
+    tokio::fs::create_dir_all(&dir).await?;
+    let http = reqwest::Client::builder().connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(120)).build()?;
+    let sums = http.get(format!("{RELEASE}/SHA256SUMS")).send().await?.error_for_status()?.bytes().await?;
+    let sig = http.get(format!("{RELEASE}/SHA256SUMS.sig")).send().await?.error_for_status()?.bytes().await?;
+    let t = dir.join(".sig-check");
+    tokio::fs::create_dir_all(&t).await?;
+    tokio::fs::write(t.join("SUMS"), &sums).await?;
+    tokio::fs::write(t.join("SUMS.sig"), &sig).await?;
+    tokio::fs::write(t.join("key.pem"), RELEASE_KEY).await?;
+    let ok = tokio::process::Command::new("openssl")
+        .args(["pkeyutl", "-verify", "-pubin", "-inkey"])
+        .arg(t.join("key.pem"))
+        .args(["-rawin", "-in"])
+        .arg(t.join("SUMS"))
+        .arg("-sigfile")
+        .arg(t.join("SUMS.sig"))
+        .output()
+        .await?;
+    let _ = tokio::fs::remove_dir_all(&t).await;
+    anyhow::ensure!(ok.status.success(), "the release's signature is BAD: nothing taken");
+    let want = String::from_utf8_lossy(&sums)
+        .lines()
+        .find_map(|l| {
+            let (h, f) = l.split_once(char::is_whitespace)?;
+            (f.trim().trim_start_matches('*') == BUILD_FILE).then(|| h.to_string())
+        })
+        .ok_or_else(|| anyhow::anyhow!("the release has no {BUILD_FILE} yet"))?;
+    let mut f = download_raw(&http, &format!("{RELEASE}/{BUILD_FILE}"), &dir.join(".build.part"), 512 << 20).await?;
+    anyhow::ensure!(f.sha256 == want, "the engine build does not match the signed checksum");
+    let file = format!("llama.cpp-{}.tar.gz", &want[..16]);
+    tokio::fs::rename(dir.join(".build.part"), dir.join(&file)).await?;
+    let version = tokio::process::Command::new("tar").arg("-xzOf").arg(dir.join(&file)).arg("./VERSION").output().await.ok();
+    let version =
+        version.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|v| !v.is_empty() && v.len() < 40).unwrap_or_else(|| "llama.cpp".into());
+    f.name = version;
+    f.file = file;
+    f.source = format!("{RELEASE}/{BUILD_FILE}");
+    f.added = now();
+    Ok(f)
+}
+
+async fn download_raw(http: &reqwest::Client, url: &str, dest: &std::path::Path, max: u64) -> anyhow::Result<StoredFile> {
+    use sha2::Digest;
+    use tokio::io::AsyncWriteExt;
+    let mut r = http.get(url).send().await?.error_for_status()?;
+    let mut out = tokio::fs::File::create(dest).await?;
+    let mut h = Sha256::new();
+    let mut got = 0u64;
+    while let Some(c) = r.chunk().await? {
+        got += c.len() as u64;
+        anyhow::ensure!(got <= max, "too big");
+        h.update(&c);
+        out.write_all(&c).await?;
+    }
+    out.flush().await?;
+    Ok(StoredFile { sha256: hex::encode(h.finalize()), size: got, ..Default::default() })
+}
+
+/// POST /api/v1/engines/build: the owner's button "get the engine" (allow_downloads on).
+pub async fn get_build(State(st): State<Shared>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    if !st.settings.read().unwrap().engines.switches.allow_downloads {
+        return Err(err(StatusCode::FORBIDDEN, "downloads from the internet are off: Engines → switches → allow_downloads"));
+    }
+    if downloads().lock().unwrap().contains_key("llama.cpp") {
+        return Err(err(StatusCode::CONFLICT, "already downloading"));
+    }
+    downloads().lock().unwrap().insert("llama.cpp".into(), "starting".into());
+    crate::forensic::write(&st, "", "admin", "engine build download", BUILD_FILE, None);
+    tokio::spawn(async move {
+        match fetch_build(&st).await {
+            Ok(f) => {
+                let mut s = st.settings.read().unwrap().clone();
+                let old = s.engines.build.replace(f.clone());
+                let _ = st.save_settings(s);
+                if let Some(o) = old.filter(|o| o.file != f.file) {
+                    let _ = tokio::fs::remove_file(store(&st).join(&o.file)).await;
+                }
+                downloads().lock().unwrap().remove("llama.cpp");
+                tracing::info!(version = %f.name, "engine build in the store");
+            }
+            Err(e) => {
+                tracing::warn!("engine build: {e:#}");
+                downloads().lock().unwrap().insert("llama.cpp".into(), format!("failed: {e:#}"));
+            }
+        }
+    });
+    Ok(StatusCode::ACCEPTED)
+}
+
+/// /engines in the console and Telegram: a short state of the farm's engines.
+pub fn summary(st: &AppState, ru: bool) -> String {
+    let s = st.settings.read().unwrap().engines.clone();
+    let l = live().lock().unwrap();
+    let names: HashMap<String, String> = st.db.lock().unwrap().list().unwrap_or_default().into_iter().map(|n| (n.node_id, n.name)).collect();
+    let mut out = vec![if ru { "🧠 Движки ИИ:".to_string() } else { "🧠 AI engines:".to_string() }];
+    for (id, c) in s.nodes.iter().filter(|(_, c)| c.on) {
+        let r = l.get(id).map(|x| x.report.clone()).unwrap_or_default();
+        out.push(format!(
+            "  {} {} · {} · {}{}",
+            match r.state.as_str() {
+                "ready" => "✅",
+                "error" => "⚠️",
+                "paused" => "⏸",
+                _ => "⏳",
+            },
+            names.get(id).cloned().unwrap_or_else(|| id.clone()),
+            c.model,
+            r.state,
+            if r.tokens_per_sec > 0.0 { format!(" · {:.1} tok/s", r.tokens_per_sec) } else { String::new() }
+        ));
+    }
+    if out.len() == 1 {
+        out.push(if ru {
+            "  ни на одном компьютере не включён (панель → Движки)".into()
+        } else {
+            "  on no computer yet (panel → Engines)".into()
+        });
+    }
+    out.push(format!(
+        "{} /v1: {}",
+        if ru { "Адрес" } else { "Address" },
+        if s.switches.gateway {
+            if ru {
+                "включён"
+            } else {
+                "on"
+            }
+        } else if ru {
+            "выключен"
+        } else {
+            "off"
+        }
+    ));
+    out.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn c(id: &str, tps: f64, busy: u32) -> Candidate {
+        Candidate { node_id: id.into(), url: String::new(), key: String::new(), model: "m".into(), tokens_per_sec: tps, busy }
+    }
+
+    #[test]
+    fn least_busy_for_its_speed() {
+        let all = [c("slow", 5.0, 0), c("fast", 20.0, 0)];
+        let mut inf = HashMap::new();
+        assert_eq!(pick(&all, &inf, &[]).unwrap().node_id, "fast");
+        inf.insert("fast".to_string(), 5);
+        assert_eq!(pick(&all, &inf, &[]).unwrap().node_id, "slow", "6/20 > 1/5");
+        assert_eq!(pick(&all, &HashMap::new(), &["fast".into()]).unwrap().node_id, "slow", "a failed computer is skipped");
+        assert!(pick(&all, &HashMap::new(), &["fast".into(), "slow".into()]).is_none());
+        let busy_engine = [c("a", 10.0, 3), c("b", 10.0, 0)];
+        assert_eq!(pick(&busy_engine, &HashMap::new(), &[]).unwrap().node_id, "b", "the engine's own count matters too");
+    }
+
+    #[test]
+    fn spread_over_equal_computers() {
+        let all = [c("a", 10.0, 0), c("b", 10.0, 0), c("c", 10.0, 0)];
+        let mut inf: HashMap<String, u32> = HashMap::new();
+        let mut got = vec![];
+        for _ in 0..6 {
+            let p = pick(&all, &inf, &[]).unwrap();
+            *inf.entry(p.node_id.clone()).or_default() += 1;
+            got.push(p.node_id);
+        }
+        assert_eq!(got, ["a", "b", "c", "a", "b", "c"]);
+    }
+
+    #[test]
+    fn names_and_switches() {
+        assert!(valid_model_name("qwen3-0.6b") && !valid_model_name("../x") && !valid_model_name("Big Model"));
+        let s = Switches::default();
+        assert!(!s.gateway && !s.allow_downloads && !s.cloud_fallback && !s.shard_mode && !s.public_swarm, "everything off by default");
+        assert_eq!(EngineSettings::default().port(), DEFAULT_PORT);
+    }
+
+    #[test]
+    fn reports_are_trimmed() {
+        let r = EngineReport { state: "ready".into(), detail: "x".repeat(5000), model_name: "m\n\u{7}".into(), ..Default::default() };
+        seen("n-trim", Some(&r), "10.0.0.5");
+        let l = live().lock().unwrap();
+        let s = &l["n-trim"];
+        assert_eq!(s.report.detail.len(), 300);
+        assert_eq!(s.report.model_name, "m");
+        assert_eq!(s.ip, "10.0.0.5");
+    }
+}

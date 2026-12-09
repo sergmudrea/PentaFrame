@@ -71,6 +71,13 @@ pub struct Passport {
     /// RustDesk ID when the RustDesk client is installed: connect by ID through any NAT.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub rustdesk_id: String,
+    /// CPU features that decide which engine build runs fast here: "avx2", "avx512f", "fma",
+    /// "f16c", "neon".
+    #[serde(default)]
+    pub cpu_features: Vec<String>,
+    /// Memory of the graphics cards, MB (NVIDIA through nvidia-smi; 0: none or unknown).
+    #[serde(default)]
+    pub vram_mb: u64,
 }
 
 /// A USB device that can be shared over the network (USB/IP).
@@ -322,6 +329,9 @@ pub struct Heartbeat {
     /// Results of commands the farm asked this computer to run.
     #[serde(default)]
     pub exec_results: Vec<ExecResult>,
+    /// The inference engine on this computer (None: an old agent).
+    #[serde(default)]
+    pub engine: Option<EngineReport>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -477,6 +487,94 @@ pub struct HeartbeatReply {
     /// Links this computer is the gateway of; everything else is let go. None: leave them alone.
     #[serde(default)]
     pub gateways: Option<Vec<Gateway>>,
+    /// The inference engine this computer should run (run: false stops it). None: an old
+    /// registry, leave the engine alone.
+    #[serde(default)]
+    pub engine: Option<EngineWant>,
+}
+
+/// A file the computer fetches from its farm (never from the internet), checked by SHA-256.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct EngineFile {
+    /// Name in the farm's store; fetched at GET /api/v1/engines/files/{name} with the node key.
+    pub name: String,
+    pub sha256: String,
+    pub size: u64,
+}
+
+/// What the farm wants of a computer's engine.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct EngineWant {
+    /// false: stop the engine and free its memory.
+    pub run: bool,
+    /// "llama.cpp".
+    #[serde(default)]
+    pub engine: String,
+    /// The engine's build (a tar.gz with its programs) and the model (GGUF).
+    #[serde(default)]
+    pub binary: Option<EngineFile>,
+    #[serde(default)]
+    pub model: Option<EngineFile>,
+    /// The model's name for clients (OpenAI "model"), e.g. "qwen3-0.6b".
+    #[serde(default)]
+    pub model_name: String,
+    /// TCP port the engine listens on.
+    #[serde(default)]
+    pub port: u16,
+    /// The engine's own key: only the farm's gateway knows it.
+    #[serde(default)]
+    pub key: String,
+    #[serde(default)]
+    pub ctx: u32,
+    #[serde(default)]
+    pub parallel: u32,
+    #[serde(default)]
+    pub threads: u32,
+    /// The most memory the engine may take, MB (0: no limit).
+    #[serde(default)]
+    pub memory_max_mb: u64,
+    /// Addresses allowed to reach the engine's port (the farm's computers); everyone else is
+    /// dropped by the firewall.
+    #[serde(default)]
+    pub allow: Vec<String>,
+}
+
+/// What a computer's engine is doing now.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct EngineReport {
+    /// "off", "paused", "preparing", "starting", "ready", "error".
+    pub state: String,
+    #[serde(default)]
+    pub engine: String,
+    #[serde(default)]
+    pub version: String,
+    #[serde(default)]
+    pub model_name: String,
+    /// SHA-256 of the model it runs (the farm checks it is the one it sent).
+    #[serde(default)]
+    pub model_sha256: String,
+    #[serde(default)]
+    pub port: u16,
+    /// "cpu-avx2", "cpu", "cuda", "vulkan"...
+    #[serde(default)]
+    pub backend: String,
+    /// Generation speed measured by the engine, tokens/s (0: not yet).
+    #[serde(default)]
+    pub tokens_per_sec: f64,
+    /// Requests it works on now.
+    #[serde(default)]
+    pub busy: u32,
+    /// Memory the engine process takes, MB.
+    #[serde(default)]
+    pub rss_mb: u64,
+    /// The firewall closes the port to everyone but the farm.
+    #[serde(default)]
+    pub firewall: bool,
+    /// Paused on this computer by its owner (pf-agent pause).
+    #[serde(default)]
+    pub paused_here: bool,
+    #[serde(default)]
+    pub detail: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]

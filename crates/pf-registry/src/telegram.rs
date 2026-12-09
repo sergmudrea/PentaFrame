@@ -694,8 +694,62 @@ async fn on_voice(st: &Shared, t: &settings::Telegram, chat: i64, file_id: &str)
     }
 }
 
+/// A photo (its biggest size) or a picture sent as a file.
+fn picture(m: &serde_json::Value) -> Option<String> {
+    if let Some(p) = m["photo"].as_array().and_then(|a| a.last()) {
+        return p["file_id"].as_str().map(str::to_string);
+    }
+    let d = &m["document"];
+    let image = d["mime_type"].as_str().is_some_and(|t| matches!(t, "image/jpeg" | "image/png" | "image/webp"));
+    (image && d["file_size"].as_u64().unwrap_or(0) <= 10 << 20).then(|| d["file_id"].as_str().map(str::to_string)).flatten()
+}
+
+/// A picture with its caption: kept on the farm and shown to the AI with the words.
+async fn on_picture(st: &Shared, t: &settings::Telegram, chat: i64, msg_id: i64, lang: &str, file_id: &str, caption: &str) {
+    if !t.chats.contains(&chat) {
+        return on_message(st, t, chat, 0, "", "").await; // asks for the pairing code
+    }
+    let ru = lang != "en";
+    let saved = async {
+        let f = call(st, t, "getFile", serde_json::json!({"file_id": file_id})).await?;
+        let path = f["file_path"].as_str().ok_or_else(|| anyhow::anyhow!("no file path"))?;
+        let bytes = st.web.get(file_url(t, path)).send().await?.error_for_status()?.bytes().await?;
+        anyhow::ensure!(bytes.len() <= 10 << 20, "the picture is over 10 MB");
+        let dir = crate::brain::IMAGE_DIR.get().cloned().ok_or_else(|| anyhow::anyhow!("no folder for pictures"))?;
+        tokio::fs::create_dir_all(&dir).await?;
+        let ext = if bytes.starts_with(b"\x89PNG") {
+            "png"
+        } else if bytes.starts_with(b"RIFF") {
+            "webp"
+        } else {
+            "jpg"
+        };
+        let file = dir.join(format!("{}-{msg_id}.{ext}", chat.unsigned_abs()));
+        tokio::fs::write(&file, &bytes).await?;
+        anyhow::Ok(file)
+    }
+    .await;
+    match saved {
+        Ok(file) => {
+            let words = if caption.trim().is_empty() {
+                if ru {
+                    "Что на этой картинке?"
+                } else {
+                    "What is in this picture?"
+                }
+            } else {
+                caption.trim()
+            };
+            let text = format!("{words}\n\n{}{}]", crate::brain::IMAGE_MARK, file.display());
+            on_message(st, t, chat, msg_id, lang, &text).await;
+        }
+        Err(e) => send(st, t, chat, &format!("⚠️ {}: {e:#}", if ru { "картинку не получил" } else { "could not take the picture" }), None).await,
+    }
+}
+
 /// Long-polls the Bot API on the leader. No webhook: works behind home NAT.
 pub async fn bot_loop(st: Shared) {
+    let _ = crate::brain::IMAGE_DIR.set(crate::files::root(&st).join("telegram-pictures"));
     let mut offset: i64 = 0;
     let mut menu_for = String::new();
     loop {
@@ -726,6 +780,21 @@ pub async fn bot_loop(st: Shared) {
                 on_message(&st, &t, chat, u["message"]["message_id"].as_i64().unwrap_or(0), lang, text).await;
             } else if let Some(fid) = voice {
                 on_voice(&st, &t, chat, fid).await;
+            } else if let Some(fid) = picture(&u["message"]) {
+                let lang = u["message"]["from"]["language_code"].as_str().unwrap_or("");
+                let caption = u["message"]["caption"].as_str().unwrap_or("");
+                on_picture(&st, &t, chat, u["message"]["message_id"].as_i64().unwrap_or(0), lang, &fid, caption).await;
+            } else if u["message"]["document"].is_object() || u["message"]["video"].is_object() || u["message"]["sticker"].is_object() {
+                // Never silent: say what the bot cannot take yet.
+                if t.chats.contains(&chat) {
+                    let ru = u["message"]["from"]["language_code"].as_str().unwrap_or("ru") != "en";
+                    let msg = if ru {
+                        "📎 Такой файл бот пока не принимает: пришлите картинку как фото, а текст — сообщением. Файлы для задач — через панель (Файлы) или pentaframe.py."
+                    } else {
+                        "📎 The bot does not take this kind of file yet: send a picture as a photo and text as a message. Files for tasks: the panel (Files) or pentaframe.py."
+                    };
+                    send(&st, &t, chat, msg, None).await;
+                }
             } else if u["callback_query"].is_object() {
                 on_button(&st, &t, &u["callback_query"]).await;
             }

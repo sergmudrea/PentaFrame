@@ -303,6 +303,9 @@ pub struct Settings {
     /// Nightly encrypted backups (restic): where, when, its key; each computer's last result.
     #[serde(default)]
     pub backup: crate::backup::BackupSettings,
+    /// PentaFrame Engines: inference engines on the farm's computers (all switches off).
+    #[serde(default)]
+    pub engines: crate::engines::EngineSettings,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

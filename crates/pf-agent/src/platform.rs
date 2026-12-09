@@ -144,6 +144,8 @@ pub fn host_passport(vm_backend: Option<String>) -> Passport {
         battery: false,
         gpus_ready: vec![],
         rustdesk_id: String::new(),
+        cpu_features: vec![],
+        vram_mb: 0,
     }
 }
 

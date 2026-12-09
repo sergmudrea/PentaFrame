@@ -294,6 +294,7 @@ pub(crate) async fn heartbeat(
     }
     tracing::debug!(node = %node.name, load1 = hb.load1, mem_mb = hb.mem_available_mb, "heartbeat");
     st.live.lock().unwrap().insert(node_id.clone(), (hb.disk, hb.accepts_commands));
+    crate::engines::seen(&node_id, hb.engine.as_ref(), &ip);
     if !hb.exec_results.is_empty() {
         let mut done = st.exec_done.lock().unwrap();
         for r in hb.exec_results.iter().take(32) {
@@ -387,7 +388,9 @@ pub(crate) async fn heartbeat(
     let net_tune = Some(st.settings.read().unwrap().options.net_tune);
     // Linux computers: the links they are the gateway of (an empty list lets them all go).
     let gateways = node.host.is_none().then(|| crate::links::for_node(&st, &node_id));
-    Ok(Json(HeartbeatReply { directive, registries, usb_share, exec, net_tune, usb_attach, gateways }))
+    // Only an agent that reports an engine gets told what to run (old agents: nothing changes).
+    let engine = (node.host.is_none() && hb.engine.is_some()).then(|| crate::engines::want_for(&st, &node));
+    Ok(Json(HeartbeatReply { directive, registries, usb_share, exec, net_tune, usb_attach, gateways, engine }))
 }
 
 /// This computer's address in its network: a private IPv4 that is not the cluster's own

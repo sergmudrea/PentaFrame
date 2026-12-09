@@ -307,6 +307,7 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
     }
     match cmd.as_str() {
         "modules" | "module" => plain(crate::modules::command(st, &cmd, &args, ru)),
+        "engines" | "engine" => plain(crate::engines::summary(st, ru)),
         "help" | "commands" => plain(help(ru)),
         "menu" | "start" => {
             Some(Reply { text: say("Что показать?", "What to show?"), secret: false, keyboard: Some(menu_keyboard(ru)), danger: None, open: None })

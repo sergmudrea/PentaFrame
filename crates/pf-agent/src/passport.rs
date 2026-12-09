@@ -133,7 +133,36 @@ pub fn collect() -> Passport {
         battery: battery_dir().is_some(),
         gpus_ready: gpus_ready(Path::new("/")),
         rustdesk_id: crate::platform::rustdesk_id().unwrap_or_default(),
+        cpu_features: cpu_features(&fs::read_to_string("/proc/cpuinfo").unwrap_or_default()),
+        vram_mb: vram_mb(),
     }
+}
+
+/// The processor features an engine build cares about, from /proc/cpuinfo.
+pub fn cpu_features(cpuinfo: &str) -> Vec<String> {
+    let flags: std::collections::BTreeSet<&str> = cpuinfo
+        .lines()
+        .find(|l| l.starts_with("flags") || l.starts_with("Features"))
+        .and_then(|l| l.split_once(':'))
+        .map(|(_, v)| v.split_whitespace().collect())
+        .unwrap_or_default();
+    let mut out: Vec<String> = ["avx2", "avx512f", "fma", "f16c"].iter().filter(|f| flags.contains(**f)).map(|f| f.to_string()).collect();
+    // ARM: NEON is "asimd" on 64 bits.
+    if flags.contains("asimd") || flags.contains("neon") {
+        out.push("neon".into());
+    }
+    out
+}
+
+/// Memory of NVIDIA cards (nvidia-smi), MB; 0 when there is none.
+fn vram_mb() -> u64 {
+    std::process::Command::new("nvidia-smi")
+        .args(["--query-gpu=memory.total", "--format=csv,noheader,nounits"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.trim().parse::<u64>().ok()).max().unwrap_or(0))
+        .unwrap_or(0)
 }
 
 /// GPU makers whose card containers can use now: NVIDIA needs the driver
@@ -273,6 +302,14 @@ pub fn default_route_iface() -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cpu_flags() {
+        let x86 = "processor\t: 0\nflags\t\t: fpu sse4_2 avx avx2 fma f16c\n";
+        assert_eq!(super::cpu_features(x86), vec!["avx2", "fma", "f16c"]);
+        assert_eq!(super::cpu_features("Features\t: fp asimd evtstrm\n"), vec!["neon"]);
+        assert!(super::cpu_features("flags : fpu sse2\n").is_empty(), "old CPUs: the build for any x86-64");
+    }
+
     use super::*;
 
     #[test]

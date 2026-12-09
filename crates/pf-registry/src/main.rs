@@ -17,6 +17,7 @@ mod config;
 mod console;
 mod db;
 mod discovery;
+mod engines;
 mod entry;
 mod family;
 mod farms;
@@ -1679,8 +1680,8 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/chat/keys/{name}", axum::routing::delete(chat::delete_key))
         .route("/api/v1/telegram", get(telegram::get_view).put(telegram::set_token))
         .route("/api/v1/telegram/chats/{id}", axum::routing::delete(telegram::unpair))
-        .route("/v1/models", get(chat::models))
-        .route("/v1/chat/completions", post(chat::completions))
+        .route("/v1/models", get(engines::models))
+        .route("/v1/chat/completions", post(engines::chat).layer(axum::extract::DefaultBodyLimit::max(16 << 20)))
         .route("/api/v1/remote", get(get_remote))
         .route("/api/v1/remote/endpoint", axum::routing::put(set_remote_endpoint))
         .route("/api/v1/remote/enable", post(enable_vpn))
@@ -1758,6 +1759,13 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/run/{id}/result", get(run::result))
         .route("/api/v1/nodes/{id}/owner-device", axum::routing::put(owner_device::mark))
         .route("/api/v1/nodes/{id}/owner-session", post(owner_device::session))
+        .route("/api/v1/engines", get(engines::get))
+        .route("/api/v1/engines/switches", axum::routing::put(engines::set_switch))
+        .route("/api/v1/engines/nodes/{id}", axum::routing::put(engines::set_node))
+        .route("/api/v1/engines/models", post(engines::fetch_model))
+        .route("/api/v1/engines/models/{name}", axum::routing::delete(engines::delete_model))
+        .route("/api/v1/engines/build", post(engines::get_build))
+        .route("/api/v1/engines/files/{file}", get(engines::file))
         .route("/api/v1/micro/history", get(watch_micro::api_history))
         .route("/api/v1/micro/alarms", get(watch_micro::api_alarms).put(watch_micro::api_set_alarms))
         .route("/api/v1/farms/{name}/relation", axum::routing::put(farms::set_relation))

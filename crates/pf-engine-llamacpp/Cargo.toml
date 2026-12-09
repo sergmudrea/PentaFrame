@@ -1,0 +1,23 @@
+[package]
+name = "pf-engine-llamacpp"
+description = "PENTAFRAME Engines: llama.cpp (llama-server) as a separate program"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pf-engine = { path = "../pf-engine" }
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+async-trait = "0.1"
+bytes = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
+sha2 = "0.10"
+hex = "0.4"
+
+[dev-dependencies]
+axum = "0.8"

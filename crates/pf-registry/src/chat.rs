@@ -116,10 +116,10 @@ pub async fn models(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<s
 #[derive(Deserialize)]
 pub struct ChatReq {
     #[serde(default)]
-    model: String,
-    messages: Vec<serde_json::Value>,
+    pub model: String,
+    pub messages: Vec<serde_json::Value>,
     #[serde(default)]
-    stream: bool,
+    pub stream: bool,
 }
 
 /// Finds or starts the conversation for this request; returns the task id.
