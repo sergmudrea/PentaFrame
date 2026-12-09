@@ -198,6 +198,16 @@ curl -sf -X POST -H "$A" https://127.0.0.1:7701/api/v1/apps/monitor/remove
 sleep 3
 kubectl -n pf-apps get deploy monitor 2>/dev/null && fail "deployment still exists" || pass "app removed"
 
+echo "== 6b. a map-reduce job waits in the queue (it must outlive the leader)"
+printf 'GGUF\003\000\000\000pretend model' > "$W/m.gguf"
+MP=$(curl -s -X PUT -H "$A" --data-binary @"$W/m.gguf" https://127.0.0.1:7701/api/v1/brain/files/engines/m.gguf | python3 -c 'import sys,json;print(json.load(sys.stdin)["path"])')
+curl -sf -X POST -H "$A" -H "$J" -d "{\"kind\":\"model\",\"name\":\"tiny\",\"path\":\"$MP\"}" https://127.0.0.1:7701/api/v1/engines/local >/dev/null || fail "a model in the store"
+curl -sf -X PUT -H "$A" -H "$J" -d '{"name":"gateway","on":true}' https://127.0.0.1:7701/api/v1/engines/switches || fail "gateway on"
+TXT=$(python3 -c "import json; print(json.dumps(' '.join('Section %d: the pump runs at %d units.' % (i, i*7) for i in range(400))))")
+JOB=$(curl -s -X POST -H "$A" -H "$J" -d "{\"recipe\":\"split-summarize\",\"model\":\"tiny\",\"text\":$TXT}" https://127.0.0.1:7701/pf/v1/jobs | python3 -c 'import sys,json;j=json.load(sys.stdin);print(j["job_id"])')
+PIECES=$(curl -s -H "$A" https://127.0.0.1:7701/pf/v1/jobs/$JOB | python3 -c 'import sys,json;print(json.load(sys.stdin)["pieces"])')
+pass "job $JOB with $PIECES pieces waits in the queue (no engine runs)"
+
 echo "== 7. leader failover"
 sleep 6   # let A write a fresh state snapshot
 kubectl -n pf-system get secret pf-registry-state >/dev/null || fail "no state snapshot"
@@ -211,6 +221,11 @@ pass "B became leader after ${i}s"
 A="Authorization: Bearer $(login 7702 1)"
 curl -s -H "$A" https://127.0.0.1:7702/api/v1/nodes | python3 -c 'import sys,json;n=json.load(sys.stdin);assert any(x["passport"]["machine_id"]=="ci-node-1" for x in n),n;print("  nodes on new leader:",[x["name"] for x in n])'
 pass "new leader restored node table from the cluster"
+for i in $(seq 1 20); do
+  [ "$(curl -s -o "$W/job-b" -w '%{http_code}' -H "$A" https://127.0.0.1:7702/pf/v1/jobs/$JOB)" = 200 ] && break; sleep 1
+done
+python3 -c "import json;j=json.load(open('$W/job-b'));assert j['job_id']=='$JOB' and j['pieces']==$PIECES and j['state'] in ('map','queued'),j" || fail "the queue on the new leader: $(head -c 400 "$W/job-b")"
+pass "the map-reduce queue survived the change of leader: $JOB, $PIECES pieces, still waiting"
 kubectl -n pf-system get lease pf-registry -o jsonpath='{.spec.holderIdentity} transitions={.spec.leaseTransitions}'; echo
 
 kill "$(cat $W/b.pid)" || true

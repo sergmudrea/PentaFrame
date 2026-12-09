@@ -174,6 +174,15 @@ Checked in CI on Qwen3 0.6B (2026-12-09, GitHub runner):
 These show the cost of the parts and the links, not the speed of a group of real computers,
 which depends on their network.
 
+### The queue and a change of the main computer
+
+The leader copies each job (its state and pieces) into the cluster, one Secret per job, when it
+changes. A control computer that becomes the leader writes them back and takes the queue over:
+pieces that were in flight go back in line (at most 3 deliveries each). A job over 900 KB is not
+copied (a Secret holds 1 MiB): it survives a restart, not a change of the main computer, and the
+log says so. Checked in the k3s end-to-end run: a waiting job is there, with all its pieces, on
+the new leader.
+
 ## Stage 4: outside servers and the same checks for every engine
 
 **Outside servers.** LocalAI, vLLM, GPUStack, exo, distributed-llama or any server with

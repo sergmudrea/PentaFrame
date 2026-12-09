@@ -312,6 +312,100 @@ fn piece(st: &AppState, r: &str) -> String {
     std::fs::read_to_string(dir(st).join(rel)).unwrap_or_default()
 }
 
+// ---------- the queue survives a change of the farm's main computer ----------
+//
+// The leader copies each job (its state and its pieces) into the cluster, one Secret per job,
+// when it changes; a control computer that becomes leader writes them back to its disk and
+// takes the queue over. A Secret holds at most 1 MiB: a bigger job survives a restart, not a
+// change of leader, and the log says so.
+
+/// The most a job may weigh to be copied into the cluster.
+pub const REPLICA_MAX: usize = 900 * 1024;
+
+fn replicated() -> &'static Mutex<HashMap<String, u64>> {
+    static R: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
+    R.get_or_init(Default::default)
+}
+
+fn fingerprint(b: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    b.hash(&mut h);
+    h.finish()
+}
+
+/// A job's files as (name, text): job.json and its pieces.
+pub fn job_files(st: &AppState, id: &str) -> Vec<(String, String)> {
+    let d = dir(st).join(id);
+    let mut out = vec![];
+    if let Ok(rd) = std::fs::read_dir(&d) {
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            let ok_name = !name.ends_with(".tmp") && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+            if ok_name && e.path().is_file() {
+                if let Ok(t) = std::fs::read_to_string(e.path()) {
+                    out.push((name, t));
+                }
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Jobs changed since they were last copied, with their files (too big ones only logged).
+pub fn to_replicate(st: &AppState) -> Vec<(String, Vec<(String, String)>)> {
+    let ids: Vec<String> = jobs().lock().unwrap().keys().cloned().collect();
+    let mut out = vec![];
+    for id in ids {
+        let files = job_files(st, &id);
+        if files.is_empty() {
+            continue;
+        }
+        let size: usize = files.iter().map(|(k, v)| k.len() + v.len()).sum();
+        let fp = fingerprint(serde_json::to_string(&files).unwrap_or_default().as_bytes());
+        if replicated().lock().unwrap().get(&id) == Some(&fp) {
+            continue;
+        }
+        if size > REPLICA_MAX {
+            tracing::warn!(job = %id, size, "job too big to copy into the cluster: it survives a restart, not a change of the main computer");
+            replicated().lock().unwrap().insert(id, fp);
+            continue;
+        }
+        out.push((id, files));
+    }
+    out
+}
+
+pub fn mark_replicated(st: &AppState, id: &str) {
+    let files = job_files(st, id);
+    replicated().lock().unwrap().insert(id.to_string(), fingerprint(serde_json::to_string(&files).unwrap_or_default().as_bytes()));
+}
+
+/// A new leader: the jobs copied in the cluster onto this disk, then into the queue.
+pub fn take_over(st: &AppState, copies: Vec<(String, Vec<(String, String)>)>) -> usize {
+    let mut n = 0;
+    for (id, files) in copies {
+        if id.contains(['/', '.']) || !id.starts_with("j-") {
+            continue;
+        }
+        let d = dir(st).join(&id);
+        if std::fs::create_dir_all(&d).is_err() {
+            continue;
+        }
+        for (name, text) in &files {
+            if name.contains('/') || name.starts_with('.') {
+                continue;
+            }
+            let _ = std::fs::write(d.join(name), text);
+        }
+        replicated().lock().unwrap().insert(id.clone(), fingerprint(serde_json::to_string(&files).unwrap_or_default().as_bytes()));
+        n += 1;
+    }
+    restore(st);
+    n
+}
+
 /// At start: the jobs on disk come back; pieces that were in flight go back in line.
 pub fn restore(st: &AppState) {
     let Ok(rd) = std::fs::read_dir(dir(st)) else { return };
