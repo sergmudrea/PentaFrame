@@ -2187,6 +2187,15 @@ async fn ha_loop(st: Shared) {
                 }
             }
             apply_reset_2fa(&st);
+            // The map-reduce queue: what the last leader copied into the cluster.
+            match leader::load_jobs(&st.kube).await {
+                Ok(copies) if !copies.is_empty() => {
+                    let n = reduce::take_over(&st, copies);
+                    tracing::info!(jobs = n, "job queue taken over from the cluster");
+                }
+                Ok(_) => {}
+                Err(e) => tracing::warn!("job queue from the cluster: {e:#}"),
+            }
             let mut files = vec![("registry.toml".to_string(), st.cfg_text.clone())];
             if st.cfg.tls.enabled {
                 // New control nodes need the CA to issue their own certificates.
@@ -2211,6 +2220,12 @@ async fn ha_loop(st: Shared) {
             since_save += 1;
             if gained || since_save >= 2 {
                 since_save = 0;
+                for (id, files) in reduce::to_replicate(&st) {
+                    match leader::put_job(&st.kube, &id, &files).await {
+                        Ok(()) => reduce::mark_replicated(&st, &id),
+                        Err(e) => tracing::warn!(job = %id, "job copy into the cluster: {e:#}"),
+                    }
+                }
                 let rows = st.db.lock().unwrap().list();
                 let settings_json = serde_json::to_string(&*st.settings.read().unwrap()).unwrap_or_default();
                 match rows.map(|r| serde_json::to_string(&r)) {
