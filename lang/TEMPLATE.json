@@ -10558,6 +10558,48 @@
       "where": "engines.rs"
     },
     {
+      "en": "group name: lowercase letters, digits, '.', '-', '_'",
+      "key": "group name: lowercase letters, digits, '.', '-', '_'",
+      "ru": "",
+      "text": "",
+      "where": "engines.rs"
+    },
+    {
+      "en": "a group needs at least one worker besides its head",
+      "key": "a group needs at least one worker besides its head",
+      "ru": "",
+      "text": "",
+      "where": "engines.rs"
+    },
+    {
+      "en": "{1}: shard groups are made of the farm's Linux computers",
+      "key": "{1}: shard groups are made of the farm's Linux computers",
+      "ru": "",
+      "text": "",
+      "where": "engines.rs"
+    },
+    {
+      "en": "each computer once: the head is not a worker",
+      "key": "each computer once: the head is not a worker",
+      "ru": "",
+      "text": "",
+      "where": "engines.rs"
+    },
+    {
+      "en": "the workers' port: 1024 or higher",
+      "key": "the workers' port: 1024 or higher",
+      "ru": "",
+      "text": "",
+      "where": "engines.rs"
+    },
+    {
+      "en": "a computer is already in another group that is on",
+      "key": "a computer is already in another group that is on",
+      "ru": "",
+      "text": "",
+      "where": "engines.rs"
+    },
+    {
       "en": "downloads from the internet are off: Engines → switches → allow_downloads",
       "key": "downloads from the internet are off: Engines → switches → allow_downloads",
       "ru": "",
@@ -16725,6 +16767,13 @@
       "where": "tgmirror.rs"
     },
     {
+      "en": "🧩 Groups (one model, several computers)",
+      "key": "🧩 Groups (one model, several computers)",
+      "ru": "🧩 Группы (одна модель на несколько)",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
       "en": "📦 Models in the store",
       "key": "📦 Models in the store",
       "ru": "📦 Модели на складе",
@@ -16739,9 +16788,9 @@
       "where": "tgmirror.rs"
     },
     {
-      "en": "Commands: /engine switch name on|off · /engine node @computer on [model] | off | pause | resume | model name · /engine models · /engine jobs · /engine job ID · /engine run split-summarize text",
-      "key": "Commands: /engine switch name on|off · /engine node @computer on [model] | off | pause | resume | model name · /engine models · /engine jobs · /engine job ID · /engine run split-summarize text",
-      "ru": "Команды: /engine switch имя on|off · /engine node @компьютер on [модель] | off | pause | resume | model имя · /engine models · /engine jobs · /engine job ID · /engine run split-summarize текст",
+      "en": "Commands: /engine switch name on|off · /engine node @computer on [model] | off | pause | resume | model name · /engine group … · /engine models · /engine jobs · /engine job ID · /engine run split-summarize text",
+      "key": "Commands: /engine switch name on|off · /engine node @computer on [model] | off | pause | resume | model name · /engine group … · /engine models · /engine jobs · /engine job ID · /engine run split-summarize text",
+      "ru": "Команды: /engine switch имя on|off · /engine node @компьютер on [модель] | off | pause | resume | model имя · /engine group … · /engine models · /engine jobs · /engine job ID · /engine run split-summarize текст",
       "text": "",
       "where": "tgmirror.rs"
     },
@@ -16903,6 +16952,90 @@
       "en": "pieces in line. The result: /engine job",
       "key": "pieces in line. The result: /engine job",
       "ru": "кусков в очереди. Итог: /engine job",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "Example: /engine group plan qwen3-32b",
+      "key": "Example: /engine group plan qwen3-32b",
+      "ru": "Пример: /engine group plan qwen3-32b",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "Memory needed:",
+      "key": "Memory needed:",
+      "ru": "Нужно памяти:",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "head",
+      "key": "head",
+      "ru": "главный",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "⚠️ not enough memory",
+      "key": "⚠️ not enough memory",
+      "ru": "⚠️ не хватает памяти",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "fits on one alone:",
+      "key": "fits on one alone:",
+      "ru": "влезает и в один:",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "Example: /engine group new big-1 qwen3-32b @pc1 @pc2 @pc3 (the first is the head)",
+      "key": "Example: /engine group new big-1 qwen3-32b @pc1 @pc2 @pc3 (the first is the head)",
+      "ru": "Пример: /engine group new big-1 qwen3-32b @pc1 @pc2 @pc3 (первый — главный)",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "⚠️ no such computer",
+      "key": "⚠️ no such computer",
+      "ru": "⚠️ нет такого компьютера",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "✅ Group saved, off. Turn it on and the shard_mode switch.",
+      "key": "✅ Group saved, off. Turn it on and the shard_mode switch.",
+      "ru": "✅ Группа сохранена, выключена. Включите её и переключатель shard_mode.",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "⚠️ no such group",
+      "key": "⚠️ no such group",
+      "ru": "⚠️ нет такой группы",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "Groups: one model over several computers",
+      "key": "Groups: one model over several computers",
+      "ru": "Группы: одна модель на несколько компьютеров",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "No groups.",
+      "key": "No groups.",
+      "ru": "Групп нет.",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "Commands: /engine group plan MODEL · /engine group new NAME MODEL @head @worker… · /engine group NAME on|off|delete",
+      "key": "Commands: /engine group plan MODEL · /engine group new NAME MODEL @head @worker… · /engine group NAME on|off|delete",
+      "ru": "Команды: /engine group plan МОДЕЛЬ · /engine group new ИМЯ МОДЕЛЬ @главный @рабочий… · /engine group ИМЯ on|off|delete",
       "text": "",
       "where": "tgmirror.rs"
     },
