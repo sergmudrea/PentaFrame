@@ -214,7 +214,7 @@ sleep 31
 S=$(curl -s -X POST -H "$J" -d "{\"token\":\"$T\",\"code\":\"$(otp)\"}" $R/api/v1/login | python3 -c "import sys,json; print(json.load(sys.stdin)['session'])")
 SA="Authorization: Bearer $S"
 sleep 31
-[ "$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H "$SA" -H "$J" -d "{\"on\":true,\"code\":\"$(otp)\"}" $R/api/v1/nodes/$HID/owner-device)" = 204 ] || fail "the owner marks their computer with a code"
+[ "$(curl -s -o "$W/od" -w '%{http_code}' -X PUT -H "$SA" -H "$J" -d "{\"on\":true,\"code\":\"$(otp)\"}" $R/api/v1/nodes/$HID/owner-device)" = 204 ] || fail "the owner marks their computer with a code: $(cat $W/od) (node $HID, session ${S:0:8})"
 PF_BROWSER_OPEN="$W/open.sh" $B/pf-agent --registry $R --state-dir "$W/host" --dry-run --open-panel >> "$W/host.log" 2>&1 || fail "--open-panel on the owner's computer"
 grep -qE "^$R/#pfs=pfs_[0-9a-f]{64}$" "$W/opened" || fail "the panel opened with a session: $(cat $W/opened)"
 OS=$(sed 's/.*#pfs=//' "$W/opened")

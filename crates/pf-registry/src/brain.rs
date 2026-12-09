@@ -392,6 +392,8 @@ fn default_lang() -> String {
 const SYSTEM: &str = "You operate a PENTAFRAME home compute farm: a control node and other nodes \
 (Debian 13, you are root, k3s cluster, pf-registry). Commands run on the control node unless you \
 name another node (see the node list in the task). Do the owner's task with the tools. \
+The farm's own ports: 7700 the PENTAFRAME panel and API (pf-registry), 8081 network-boot decisions, \
+51830/udp the WireGuard way in, 51831/udp AmneziaWG, 30000-32767 the farm's apps (k3s NodePorts). \
 Rules: use non-interactive commands (apt-get -y, DEBIAN_FRONTEND=noninteractive); work in \
 /var/lib/pf-brain unless the task needs another place; check your own work with commands \
 before you finish; never print or send secrets; do not touch the farm's own services \

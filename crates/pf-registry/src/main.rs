@@ -1340,6 +1340,7 @@ async fn start_split(st: &AppState, mut j: orchestrator::JobRequest) -> Result<o
         j.completions = parts;
         j.parallelism = par;
     }
+    farms::split_to_farms(st, &mut j, true).await;
     j.parallelism = j.parallelism.clamp(1, j.completions.max(1));
     orchestrator::validate_job(&j).map_err(bad_request)?;
     st.kube.run_job(&j).await.map_err(kube_error)?;

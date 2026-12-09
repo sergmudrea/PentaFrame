@@ -360,6 +360,73 @@ pub async fn remove(State(st): State<Shared>, Path(name): Path<String>, headers:
     Ok(Json(serde_json::json!({ "removed": name })))
 }
 
+/// The parts of a /split that went to farms working as computers of this one: job → lines.
+fn split_notes() -> &'static std::sync::Mutex<std::collections::HashMap<String, Vec<String>>> {
+    static N: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, Vec<String>>>> = std::sync::OnceLock::new();
+    N.get_or_init(Default::default)
+}
+
+pub fn split_note(job: &str) -> Vec<String> {
+    split_notes().lock().unwrap().get(job).cloned().unwrap_or_default()
+}
+
+/// A /split over numbers or a list: farms working as computers of this one take their share
+/// (by their power) as a /split of their own; this farm keeps the rest. A part that came from
+/// another farm is not passed on again.
+pub async fn split_to_farms(st: &AppState, j: &mut crate::orchestrator::JobRequest, ru: bool) {
+    if j.name.contains("-f-") || (j.items.is_empty() && j.range_to <= j.range_from) {
+        return;
+    }
+    // The farm's power: asked now (the pool's sweeper asks only while it has work).
+    crate::pool::refresh_power(st).await;
+    let shares = crate::pool::farm_shares(st);
+    if shares.is_empty() {
+        return;
+    }
+    let mine = crate::pool::local_threads(st) as u64;
+    let total: u64 = mine + shares.iter().map(|s| s.1 as u64).sum::<u64>();
+    let mut notes = vec![];
+    for (l, threads) in shares {
+        // A job name the other farm's cluster takes: latin, short (a farm's name may be "Дача").
+        let part = format!("{}-f-{}", j.name.chars().take(40).collect::<String>().trim_end_matches('-'), &crate::sha256_hex(&l.name)[..6]);
+        let spec = if !j.items.is_empty() {
+            let n = (j.items.len() as u64 * threads as u64 / total) as usize;
+            if n == 0 || n >= j.items.len() {
+                continue;
+            }
+            let taken: Vec<String> = j.items.split_off(j.items.len() - n);
+            format!("items={}", taken.join(","))
+        } else {
+            let span = j.range_to - j.range_from + 1;
+            let n = span * threads as i64 / total as i64;
+            if n <= 0 || n >= span {
+                continue;
+            }
+            let from = j.range_to - n + 1;
+            let s = format!("range={from}-{}", j.range_to);
+            j.range_to = from - 1;
+            s
+        };
+        let image = if j.image.is_empty() { String::new() } else { format!(" image={}", j.image) };
+        let line = format!("/split name={part}{image} {spec} {}", j.shell);
+        let a = send(st, &l, &line, "", if ru { "ru" } else { "en" }, false, 0).await;
+        let ok = a.text.contains(&part);
+        tracing::info!(farm = %l.name, %part, ok, "a share of the split went to a junior farm");
+        notes.push(if ok {
+            if ru {
+                format!("🏝 {}: своя часть ({spec}) — результат: @{} /result {part}", l.name, l.name)
+            } else {
+                format!("🏝 {}: its share ({spec}) — result: @{} /result {part}", l.name, l.name)
+            }
+        } else {
+            format!("⚠️ {}: {}", l.name, a.text.lines().last().unwrap_or(""))
+        });
+    }
+    if !notes.is_empty() {
+        split_notes().lock().unwrap().insert(j.name.clone(), notes);
+    }
+}
+
 /// Who is who: "equals" (both admins), "junior" (this farm runs it), "senior" (it runs this
 /// farm), "view" (only looks).
 pub fn relation(there: &str, here: &str) -> &'static str {

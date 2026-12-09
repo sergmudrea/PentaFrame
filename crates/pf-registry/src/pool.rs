@@ -427,7 +427,7 @@ fn farm_power() -> &'static Power {
 }
 
 /// Asks each farm-computer for its power every 30 seconds.
-async fn refresh_power(st: &AppState) {
+pub async fn refresh_power(st: &AppState) {
     let links = farm_computers(st);
     let names: Vec<String> = links.iter().map(|l| l.name.clone()).collect();
     farm_power().lock().unwrap().retain(|n, _| names.contains(n));
@@ -456,6 +456,17 @@ async fn refresh_power(st: &AppState) {
         .unwrap_or((0, false));
         farm_power().lock().unwrap().insert(l.name.clone(), (power.0, power.1, now));
     }
+}
+
+/// This farm's own computer threads (the share of a split it keeps).
+pub fn local_threads(st: &AppState) -> u32 {
+    computers(st).iter().map(|c| c.2).sum::<u32>().max(1)
+}
+
+/// The farms working as one computer of this one, with their power (threads), for /split.
+pub fn farm_shares(st: &AppState) -> Vec<(crate::farms::FarmLink, u32)> {
+    let p = farm_power().lock().unwrap().clone();
+    farm_computers(st).into_iter().filter_map(|l| p.get(&l.name).map(|x| x.0).filter(|t| *t > 0).map(|t| (l, t))).collect()
 }
 
 /// The farm-computers and their threads, for the capacity line.

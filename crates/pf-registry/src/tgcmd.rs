@@ -2655,7 +2655,9 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
         },
         Danger::Split(j) => match start_split(st, *j).await {
             Ok(j) => {
-                if ru {
+                let farms = crate::farms::split_note(&j.name);
+                let farms = if farms.is_empty() { String::new() } else { format!("\n{}", farms.join("\n")) };
+                (if ru {
                     format!(
                         "🧩 «{}»: {} частей, по {} одновременно на компьютерах фермы. Ход: /jobs · результат: /result {}",
                         j.name, j.completions, j.parallelism, j.name
@@ -2665,7 +2667,7 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
                         "🧩 \"{}\": {} parts, {} at a time over the farm's computers. Progress: /jobs · result: /result {}",
                         j.name, j.completions, j.parallelism, j.name
                     )
-                }
+                }) + &farms
             }
             Err(AppError(_, e)) => format!("⚠️ {e}"),
         },

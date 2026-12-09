@@ -640,6 +640,11 @@ python3 -c "
 import json; s=json.load(open('$W/out'))
 assert s['result']==2668667000 and s['failed']==0, s
 assert any('Дача' in w for w in s['workers']), s['workers']" || fail "the laptop's job computed by the farm as one computer: $(head -c 600 $W/out) $(tail -3 $W/py2.log)"
+# /split over numbers: the farm, as the laptop's computer, gets its share (by its power) as a
+# /split of its own.
+code -X POST -d '{"text":"/split name=sq range=1-1000 echo $PF_FROM-$PF_TO"}' $P/api/v1/console >/dev/null
+H=""; for i in $(seq 1 20); do H=$(curl -s -H "$A" "$R/api/v1/history?limit=500&q=sq-f-"); echo "$H" | grep -q 'name=sq-f-' && break; sleep 0.5; done
+echo "$H" | grep -oE 'name=sq-f-[0-9a-f]{6} [^"]* range=[0-9]+-1000' | head -1 | grep -q range || fail "the farm got its share of the laptop's split: $(echo "$H" | head -c 600)"
 kill $PY2 2>/dev/null; code -X DELETE $R/api/v1/micro/device/py-2 >/dev/null
 [ "$(code -X PUT -d '{"on":false}' $P/api/v1/farms/$D/computer)" = 204 ] || fail "the farm back from a computer"
 pass "a junior farm as one computer: the laptop's pool job spread over the farm's own devices (2668667000)"

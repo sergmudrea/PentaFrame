@@ -10600,6 +10600,13 @@
       "where": "family.rs"
     },
     {
+      "en": "🏝 {1}: its share ({2}) — result: @{3} /result {4}",
+      "key": "🏝 {1}: its share ({2}) — result: @{3} /result {4}",
+      "ru": "🏝 {1}: своя часть ({2}) — результат: @{3} /result {4}",
+      "text": "",
+      "where": "farms.rs"
+    },
+    {
       "en": "🪟 Window {1} is open on that farm: Farms → {2}",
       "key": "🪟 Window {1} is open on that farm: Farms → {2}",
       "ru": "🪟 Окно {1} открыто на той ферме: Фермы → {2}",
