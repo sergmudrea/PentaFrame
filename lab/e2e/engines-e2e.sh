@@ -188,7 +188,7 @@ import random
 random.seed(7)
 words = 'farm node engine model piece report audit plant valve sensor network budget invoice schedule'.split()
 paras = []
-for p in range(60):
+for p in range($([ "$REAL" = 1 ] && echo 20 || echo 60)):
     paras.append('Section %d. ' % (p + 1) + ' '.join(random.choice(words) for _ in range(90)) + ' Total for section %d: %d units.' % (p + 1, p * 37 + 5))
 open('$W/doc.txt', 'w').write('\\n\\n'.join(paras))
 "

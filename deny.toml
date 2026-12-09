@@ -1,0 +1,46 @@
+# cargo deny: what the farm's own programs may be built from (checked on every PR).
+# Licenses: permissive only. Copyleft (GPL, AGPL, LGPL alone) would bind the farm's own code;
+# an engine under such a licence runs as a separate program the owner adds, never linked in.
+
+[graph]
+all-features = false
+
+[licenses]
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-1-Clause",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unlicense",
+    "0BSD",
+    "CC0-1.0",
+    "BSL-1.0",
+    "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[advisories]
+# Known vulnerabilities fail the build; unmaintained crates are reported, not fatal.
+unmaintained = "workspace"
+yanked = "warn"
+ignore = [
+    # curve25519-dalek 4.x: only with the AVX-512 backend, which needs a nightly compiler and
+    # that CPU feature chosen at build time; the farm is built on stable without it.
+    { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend not built (stable rustc, no avx512 cfg)" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

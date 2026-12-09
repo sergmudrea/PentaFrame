@@ -3,6 +3,7 @@ name = "pf-pipe"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 description = "PentaFrame's own pipeline engine: one GGUF model's layers over several computers"
 
 [dependencies]

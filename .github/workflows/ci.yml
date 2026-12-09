@@ -56,6 +56,10 @@ jobs:
           fetch-depth: 0  # the version counts the commits
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
+      # Licences, known vulnerabilities and where the crates come from (deny.toml).
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses bans sources advisories
       - run: cargo clippy --workspace -- -D warnings
       - run: cargo test --workspace
       # Language packs: the list of texts to translate is up to date.
@@ -68,37 +72,68 @@ jobs:
           diff -q /tmp/tpl.json lang/TEMPLATE.json || { echo "lang/TEMPLATE.json is out of date, run: cargo run -p pf-registry -- --lang-template > lang/TEMPLATE.json"; exit 1; }
       - name: Hardware check script
         run: sh pxe/check-hardware.sh
-      # The e2e suites run the debug build: it is already compiled by the tests above (minutes saved).
-      - run: cargo build --workspace
-      - name: Windows/macOS/FreeBSD hosts (fake hypervisor)
-        run: B=target/debug bash lab/e2e/host-e2e.sh
-      - name: Farm brain (AI tasks with a scripted fake AI)
-        run: B=target/debug bash lab/e2e/brain-e2e.sh
-      - name: Remote access (VPN devices, email, app passwords)
-        run: B=target/debug bash lab/e2e/remote-e2e.sh
+
+  # The e2e suites, in three parallel groups (about a third of the time each): each builds the
+  # debug binaries once (shared cache) and runs its suites.
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [spider, farm, network]
+    name: e2e (${{ matrix.group }})
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # the version counts the commits
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: e2e
+      - run: cargo build --workspace --exclude pf-pipe
       - name: Browser for the brain (Playwright + Chromium)
+        if: matrix.group == 'spider'
         run: |
           python3 -m pip install --quiet --break-system-packages playwright
           python3 -m playwright install --with-deps chromium
       - name: Spider mode (providers, chat API, Telegram, voice, schedules, memory, browser, standalone agent)
+        if: matrix.group == 'spider'
         run: |
           sudo apt-get install -y -qq restic mosquitto mosquitto-clients >/dev/null && python3 -m pip install --quiet --break-system-packages paho-mqtt
           B=target/debug bash lab/e2e/spider-e2e.sh
+      - name: Windows/macOS/FreeBSD hosts (fake hypervisor)
+        if: matrix.group == 'farm'
+        run: B=target/debug bash lab/e2e/host-e2e.sh
+      - name: Farm brain (AI tasks with a scripted fake AI)
+        if: matrix.group == 'farm'
+        run: B=target/debug bash lab/e2e/brain-e2e.sh
       - name: Password vault in a browser (import from Bitwarden and KeePass, sites' 2FA codes)
+        if: matrix.group == 'farm'
         run: B=target/debug bash lab/e2e/vault-e2e.sh
       - name: Farms senior, junior, equals (the other side's 2FA code passed on)
+        if: matrix.group == 'farm'
         run: B=target/debug bash lab/e2e/farm-rank-e2e.sh
       - name: PentaFrame Engines (two computers, a stand-in llama-server, pause in the middle)
+        if: matrix.group == 'farm'
         run: B=target/debug bash lab/e2e/engines-e2e.sh
+      - name: Remote access (VPN devices, email, app passwords)
+        if: matrix.group == 'network'
+        run: B=target/debug bash lab/e2e/remote-e2e.sh
       - name: Devices found on the farm network (cameras, printers, NAS)
+        if: matrix.group == 'network'
         run: B=target/debug bash lab/e2e/discovery-e2e.sh
       - name: Outside VPN for real (a fake provider, the pentest namespace, the farm point)
+        if: matrix.group == 'network'
         run: B=target/debug bash lab/e2e/vpn-e2e.sh
       - name: VLESS configs pass sing-box check
+        if: matrix.group == 'network'
         run: B=target/debug bash lab/e2e/vless-check.sh
       - name: VLESS entrance for real (phone → entry → farm bridge, latest Xray)
+        if: matrix.group == 'network'
         run: B=target/debug bash lab/e2e/entry-e2e.sh
       - name: Virtual machines for real (QEMU/KVM, CirrOS)
+        if: matrix.group == 'network'
         run: B=target/debug bash lab/e2e/vm-e2e.sh
 
   e2e-k3s:
@@ -282,8 +317,26 @@ jobs:
           chmod +x dist/pf-agent dist/pf-registry
           [ -f dist/llama.cpp-linux-x86_64.tar.gz ] || { echo "no llama.cpp build in this release"; exit 1; }
           B=dist LLAMA_TGZ=dist/llama.cpp-linux-x86_64.tar.gz PIPE_TGZ=dist/pf-pipe-linux-x86_64.tar.gz MODEL=/tmp/m/qwen3-0.6b.gguf bash lab/e2e/engines-e2e.sh
+
+  # The measurements run beside the real checks (their own runner), not after them.
+  engines-bench:
+    runs-on: ubuntu-latest
+    needs: [changes, release-build]
+    if: needs.changes.outputs.code == 'true'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: pentaframe-binaries
+          path: dist
+      - name: Qwen3 0.6B (GGUF, Apache-2.0)
+        run: |
+          mkdir -p /tmp/m
+          curl -fsSL --retry 5 --retry-delay 5 -o /tmp/m/qwen3-0.6b.gguf https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf
       - name: Map-reduce on one computer and on three (engines of one thread each)
-        run: B=dist LLAMA_TGZ=dist/llama.cpp-linux-x86_64.tar.gz MODEL=/tmp/m/qwen3-0.6b.gguf bash lab/bench/mapreduce-bench.sh | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          chmod +x dist/pf-agent dist/pf-registry
+          B=dist LLAMA_TGZ=dist/llama.cpp-linux-x86_64.tar.gz MODEL=/tmp/m/qwen3-0.6b.gguf bash lab/bench/mapreduce-bench.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
   node-image:
     # Builds the Debian 13 node image and boots it in QEMU over PXE -> iPXE -> HTTP.
@@ -522,7 +575,7 @@ jobs:
       && needs.release-build.result == 'success'
       && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    needs: [changes, test, release-build, plugins, wsl-rootfs, e2e-k3s, node-image, vps-install]
+    needs: [changes, test, e2e, release-build, plugins, wsl-rootfs, e2e-k3s, node-image, vps-install]
     permissions:
       contents: write
     steps:

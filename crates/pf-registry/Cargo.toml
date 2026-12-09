@@ -4,6 +4,7 @@ description = "PENTAFRAME node registry: registration, approval, one-time join t
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
 pf-proto = { path = "../pf-proto" }
@@ -17,7 +18,7 @@ tracing-subscriber.workspace = true
 clap.workspace = true
 anyhow.workspace = true
 axum = "0.8"
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 toml = "0.8"
 # PentaFrame Engines recipes (recipes/*.yaml).
 serde_yaml = "0.9"

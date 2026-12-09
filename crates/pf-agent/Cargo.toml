@@ -4,6 +4,7 @@ description = "PENTAFRAME node agent: hardware passport, join, heartbeat"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
 pf-proto = { path = "../pf-proto" }
