@@ -50,14 +50,18 @@ IDS=$(q "print(' '.join(sorted(x['id'] for x in e['nodes'])))")
 engine() { # node on port
   curl -sf -o /dev/null -X PUT -H "$A" -H "$J" -d "{\"on\":$2,\"model\":\"$NAME\",\"port\":$3,\"threads\":1,\"parallel\":1}" $R/api/v1/engines/nodes/$1; }
 ready() { for i in $(seq 1 240); do q "sys.exit(0 if sum(1 for x in e['nodes'] if x['report']['state']=='ready')==$1 else 1)" 2>/dev/null && return 0; sleep 1; done; fail "$1 engines ready"; }
-python3 -c "
+# A new document for each run: llama-server keeps prompts in its cache, and the same document
+# twice would make the second run look faster than it is.
+make_doc() { # seed
+  python3 -c "
 import random
-random.seed(11)
+random.seed($1)
 words = 'plant valve sensor network budget invoice schedule audit pump motor drive controller firmware'.split()
-paras = ['Section %d. ' % (p + 1) + ' '.join(random.choice(words) for _ in range(380)) + ' Total for section %d: %d units.' % (p + 1, p * 37 + 5) for p in range($PIECES)]
-open('$W/doc.txt', 'w').write('\n\n'.join(paras))
+paras = ['Section %d. ' % (p + 1) + ' '.join(random.choice(words) for _ in range(380)) + ' Total for section %d: %d units.' % (p + 1, random.randint(1, 9999)) for p in range($PIECES)]
+open('$W/doc.txt', 'w').write('\\n\\n'.join(paras))
 "
-DOC=$(python3 -c "import json; print(json.dumps(open('$W/doc.txt').read()))")
+  DOC=$(python3 -c "import json; print(json.dumps(open('$W/doc.txt').read()))")
+}
 run() { # label
   curl -sf -o "$W/job" -H "$A" -H "$J" -d "{\"recipe\":\"split-summarize\",\"model\":\"$NAME\",\"text\":$DOC}" $R/pf/v1/jobs
   JID=$(python3 -c "import json; print(json.load(open('$W/job'))['job_id'])")
@@ -76,6 +80,8 @@ echo "PentaFrame Engines stage 2 bench: $(tar -xzOf "$LLAMA_TGZ" ./VERSION), $(b
 echo "| computers | pieces | pieces per computer | map | all (map + join + check) | verified |"
 echo "| --- | --- | --- | --- | --- | --- |"
 engine $1 true 7821; ready 1
+make_doc 11
 run "1"
 engine $2 true 7822; engine $3 true 7823; ready 3
+make_doc 23
 run "3"
