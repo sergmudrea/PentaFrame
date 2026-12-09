@@ -551,7 +551,7 @@ sleep 31  # a new 30-second step: a 2FA code works once
 
 echo "== company sign-in (OpenID Connect, fake provider) — only with an invitation"
 python3 -c "import cryptography" 2>/dev/null || pip install -q cryptography 2>/dev/null || pip install -q --break-system-packages cryptography
-python3 lab/e2e/fake-oidc.py 7813 & sleep 1
+python3 lab/e2e/fake-oidc.py 7813 & for i in $(seq 1 40); do curl -sf http://127.0.0.1:7813/.well-known/openid-configuration >/dev/null && break; sleep 0.25; done
 [ "$(code -X POST -d '{"issuer":"http://127.0.0.1:7813","client_id":"farm","client_secret":"s3cret","label":"Corp"}' $R/api/v1/sso-config)" = 200 ] || fail "SSO saved: $(cat $W/out)"
 ! grep -q s3cret "$W/out" && grep -q '"has_secret":true' "$W/out" || fail "the client secret is not shown back"
 [ "$(code -X POST -d '{"issuer":"http://127.0.0.1:9","client_id":"farm"}' $R/api/v1/sso-config)" = 502 ] || fail "an unreachable provider is refused at once"
