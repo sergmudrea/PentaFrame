@@ -97,15 +97,16 @@ fn engines_view(st: &AppState, ru: bool, head: Option<String>) -> Reply {
     }
     if !e.models.is_empty() {
         rows.push(json!([btn(if ru { "🧩 Группы (одна модель на несколько)" } else { "🧩 Groups (one model, several computers)" }, "engine group")]));
+        rows.push(json!([btn(if ru { "🌐 Внешние серверы ИИ" } else { "🌐 Outside AI servers" }, "engine server")]));
         rows.push(json!([
             btn(if ru { "📦 Модели на складе" } else { "📦 Models in the store" }, "engine models"),
             btn(if ru { "🧮 Задания" } else { "🧮 Jobs" }, "engine jobs")
         ]));
     }
     let tail = if ru {
-        "\n\nКоманды: /engine switch имя on|off · /engine node @компьютер on [модель] | off | pause | resume | model имя · /engine group … · /engine get llama.cpp|pf-pipe · /engine models · /engine jobs · /engine job ID · /engine run split-summarize текст"
+        "\n\nКоманды: /engine switch имя on|off · /engine node @компьютер on [модель] | off | pause | resume | model имя · /engine group … · /engine server … · /engine get llama.cpp|pf-pipe · /engine models · /engine jobs · /engine job ID · /engine run split-summarize текст"
     } else {
-        "\n\nCommands: /engine switch name on|off · /engine node @computer on [model] | off | pause | resume | model name · /engine group … · /engine get llama.cpp|pf-pipe · /engine models · /engine jobs · /engine job ID · /engine run split-summarize text"
+        "\n\nCommands: /engine switch name on|off · /engine node @computer on [model] | off | pause | resume | model name · /engine group … · /engine server … · /engine get llama.cpp|pf-pipe · /engine models · /engine jobs · /engine job ID · /engine run split-summarize text"
     };
     text.push_str(tail);
     reply(text, rows)
@@ -179,6 +180,7 @@ pub fn engines(st: &std::sync::Arc<AppState>, args: &[&str], text: &str, ru: boo
             engines_view(st, ru, Some(head))
         }
         Some("group") | Some("groups") => groups(st, &args[1..], ru, who),
+        Some("server") | Some("servers") => servers(st, &args[1..], ru, who),
         // The engines' builds from the farm's signed release, as the panel's buttons.
         Some("get") => {
             let pipe = match args.get(1).map(|a| a.to_lowercase()).as_deref() {
@@ -483,6 +485,90 @@ fn groups(st: &AppState, args: &[&str], ru: bool, who: &str) -> Reply {
     text.push_str(&say(
         "\n\nКоманды: /engine group plan МОДЕЛЬ · /engine group new ИМЯ МОДЕЛЬ @главный @рабочий… · /engine group ИМЯ on|off|delete",
         "\n\nCommands: /engine group plan MODEL · /engine group new NAME MODEL @head @worker… · /engine group NAME on|off|delete",
+    ));
+    reply(text, rows)
+}
+
+/// /engine server: outside servers with OpenAI's API (LocalAI, vLLM, GPUStack, exo,
+/// distributed-llama), as in the panel. A key is set in the panel only: not in a chat's history.
+fn servers(st: &AppState, args: &[&str], ru: bool, who: &str) -> Reply {
+    let say = |r: &str, e: &str| if ru { r.to_string() } else { e.to_string() };
+    let mut head = String::new();
+    match args.first().map(|a| a.to_lowercase()).as_deref() {
+        Some("add") => {
+            let (Some(name), Some(flavor), Some(base)) = (args.get(1), args.get(2), args.get(3)) else {
+                return reply(
+                    say(
+                        "Пример: /engine server add gpu-box vllm http://192.168.1.50:8000/v1 (движки: localai, vllm, gpustack, exo, distributed-llama, openai; ключ — только в панели)",
+                        "Example: /engine server add gpu-box vllm http://192.168.1.50:8000/v1 (engines: localai, vllm, gpustack, exo, distributed-llama, openai; a key: in the panel only)",
+                    ),
+                    vec![],
+                );
+            };
+            let r = engines::ServerReq { name: name.to_string(), flavor: flavor.to_lowercase(), base: base.to_string(), key: None, on: true };
+            head = match engines::server(st, r, who) {
+                Ok(()) => {
+                    say("✅ Сервер сохранён и включён: ферма проверит его за 20 секунд.", "✅ Server saved and on: the farm checks it within 20 seconds.")
+                }
+                Err(e) => format!("⚠️ {e}"),
+            };
+        }
+        Some(name) => {
+            let x = st.settings.read().unwrap().engines.servers.iter().find(|x| x.name == name).cloned();
+            head = match (x, args.get(1).map(|a| a.to_lowercase()).as_deref()) {
+                (None, _) => say("⚠️ нет такого сервера", "⚠️ no such server"),
+                (Some(x), Some("delete") | Some("удалить")) => {
+                    let mut s = st.settings.read().unwrap().clone();
+                    s.engines.servers.retain(|y| y.name != x.name);
+                    match st.save_settings(s) {
+                        Ok(_) => {
+                            engines::ext_live().lock().unwrap().remove(&x.name);
+                            crate::forensic::write(st, "", who, "outside engine server removed", &x.name, None);
+                            format!("🗑 {}", x.name)
+                        }
+                        Err(e) => format!("⚠️ {e}"),
+                    }
+                }
+                (Some(x), Some(v)) => {
+                    let on = matches!(v, "on" | "вкл");
+                    match engines::server(st, engines::ServerReq { name: x.name.clone(), flavor: x.flavor, base: x.base, key: None, on }, who) {
+                        Ok(()) => format!("{} {}", onoff(on), x.name),
+                        Err(e) => format!("⚠️ {e}"),
+                    }
+                }
+                (Some(_), None) => String::new(),
+            };
+        }
+        None => {}
+    }
+    let e = st.settings.read().unwrap().engines.clone();
+    let l = engines::ext_live().lock().unwrap().clone();
+    let mut text = if head.is_empty() { String::new() } else { format!("{head}\n\n") };
+    text.push_str(&say(
+        "🌐 Внешние серверы ИИ (LocalAI, vLLM, GPUStack, exo, distributed-llama):",
+        "🌐 Outside AI servers (LocalAI, vLLM, GPUStack, exo, distributed-llama):",
+    ));
+    let mut rows: Vec<Value> = vec![];
+    for x in &e.servers {
+        let seen = l.get(&x.name);
+        let state = match (x.on, seen) {
+            (false, _) => say("выключен", "off"),
+            (true, None) => say("проверяю", "checking"),
+            (true, Some(s)) if s.ok => format!("✅ {}", s.models.join(", ")),
+            (true, Some(s)) => format!("⚠️ {}", s.detail.chars().take(120).collect::<String>()),
+        };
+        text.push_str(&format!("\n{} {} · {} · {} · {}", onoff(x.on), x.name, x.flavor, x.base, state));
+        rows.push(json!([
+            btn(&format!("{} {}", onoff(x.on), x.name), &format!("engine server {} {}", x.name, if x.on { "off" } else { "on" })),
+            btn("🗑", &format!("engine server {} delete", x.name))
+        ]));
+    }
+    if e.servers.is_empty() {
+        text.push_str(&say("\nСерверов нет.", "\nNo servers."));
+    }
+    text.push_str(&say(
+        "\n\nКоманды: /engine server add ИМЯ ДВИЖОК АДРЕС · /engine server ИМЯ on|off|delete. Ключ сервера — в панели (не в истории чата).",
+        "\n\nCommands: /engine server add NAME ENGINE ADDRESS · /engine server NAME on|off|delete. A server's key: in the panel (not in the chat's history).",
     ));
     reply(text, rows)
 }

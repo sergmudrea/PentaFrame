@@ -123,6 +123,69 @@ pub struct EngineSettings {
     /// pf-pipe, the farm's own engine for groups (from the farm's signed release).
     #[serde(default)]
     pub pipe: Option<StoredFile>,
+    /// Servers that speak OpenAI's API, run by their owner (LocalAI, vLLM, GPUStack, exo,
+    /// distributed-llama…): the farm checks them and routes requests to them (stage 4).
+    #[serde(default)]
+    pub servers: Vec<ExtServer>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct ExtServer {
+    pub name: String,
+    /// pf_engine_openai::FLAVORS: localai, vllm, gpustack, exo, distributed-llama, openai.
+    pub flavor: String,
+    /// The OpenAI base address (…/v1).
+    pub base: String,
+    /// Its key, if it wants one (never shown back).
+    #[serde(default)]
+    pub key: String,
+    #[serde(default)]
+    pub on: bool,
+}
+
+/// What the farm last heard from each outside server.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ExtSeen {
+    pub ok: bool,
+    pub models: Vec<String>,
+    pub detail: String,
+    pub at: u64,
+}
+
+pub fn ext_live() -> &'static Mutex<HashMap<String, ExtSeen>> {
+    static L: OnceLock<Mutex<HashMap<String, ExtSeen>>> = OnceLock::new();
+    L.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Every 20 seconds: each outside server that is on — does it answer, which models does it offer.
+pub async fn ext_watch(st: Shared) {
+    loop {
+        let servers = st.settings.read().unwrap().engines.servers.clone();
+        let on_engines = modules::on(&st, "engines");
+        for x in servers {
+            if !x.on || !on_engines {
+                ext_live().lock().unwrap().remove(&x.name);
+                continue;
+            }
+            let seen = match pf_engine_openai::Endpoint::new(&x.flavor, &x.base) {
+                Ok(e) => match e.models(&x.key).await {
+                    Ok(models) => ExtSeen {
+                        ok: !models.is_empty(),
+                        detail: if models.is_empty() { "no models offered".into() } else { String::new() },
+                        models,
+                        at: now(),
+                    },
+                    Err(err) => ExtSeen { ok: false, models: vec![], detail: format!("{err:#}"), at: now() },
+                },
+                Err(err) => ExtSeen { ok: false, models: vec![], detail: format!("{err:#}"), at: now() },
+            };
+            let was = ext_live().lock().unwrap().insert(x.name.clone(), seen.clone());
+            if was.map(|w| w.ok) != Some(seen.ok) {
+                tracing::info!(server = %x.name, ok = seen.ok, models = %seen.models.join(","), "outside engine server");
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(20)).await;
+    }
 }
 
 /// One model over several computers: the head serves it with the workers' memory (llama.cpp
@@ -491,6 +554,27 @@ pub fn candidates(st: &AppState, model: &str) -> Vec<Candidate> {
                 slots: 1,
             })
         }))
+        .chain({
+            let ext = ext_live().lock().unwrap();
+            s.engines
+                .servers
+                .iter()
+                .filter(|x| x.on)
+                .filter_map(|x| ext.get(&x.name).filter(|e| e.ok && now.saturating_sub(e.at) <= 90).map(|e| (x.clone(), e.models.clone())))
+                .flat_map(|(x, models)| {
+                    models.into_iter().filter(|m| any || m == model).map(move |m| Candidate {
+                        node_id: format!("ext:{}", x.name),
+                        url: x.base.clone(),
+                        key: x.key.clone(),
+                        model: m,
+                        // Not measured by the farm: counted as a middling computer.
+                        tokens_per_sec: 10.0,
+                        busy: 0,
+                        slots: 4,
+                    })
+                })
+                .collect::<Vec<_>>()
+        })
         .collect()
 }
 
@@ -627,7 +711,16 @@ fn gateway_on(st: &AppState) -> bool {
 /// A request for one of the farm's engine models (the rest of /v1 is the farm's AI chat).
 fn is_engine_model(st: &AppState, model: &str) -> bool {
     let base = model.strip_suffix("@shard").unwrap_or(model);
-    !base.is_empty() && st.settings.read().unwrap().engines.models.iter().any(|m| m.name == base)
+    if base.is_empty() {
+        return false;
+    }
+    if st.settings.read().unwrap().engines.models.iter().any(|m| m.name == base) {
+        return true;
+    }
+    // A model an outside server offers now.
+    let servers: Vec<String> = st.settings.read().unwrap().engines.servers.iter().filter(|x| x.on).map(|x| x.name.clone()).collect();
+    let l = ext_live().lock().unwrap();
+    servers.iter().any(|n| l.get(n).is_some_and(|e| e.models.iter().any(|m| m == model)))
 }
 
 /// GET /v1/models: the farm's AI chat models, and the engine models ready now.
@@ -718,7 +811,18 @@ async fn engine_chat(st: Shared, headers: HeaderMap, body: axum::body::Bytes) ->
         let h = EngineHandle { url: node.url.clone(), key: node.key.clone(), pid: None, unit: None };
         let mut req = req.clone();
         req["model"] = serde_json::json!(node.model);
-        match adapter().infer(&h, req).await {
+        let sent = match node.node_id.strip_prefix("ext:") {
+            Some(name) => {
+                let x = st.settings.read().unwrap().engines.servers.iter().find(|x| x.name == name).cloned();
+                match x.map(|x| pf_engine_openai::Endpoint::new(&x.flavor, &x.base)) {
+                    Some(Ok(e)) => e.infer(&h, req).await,
+                    Some(Err(e)) => Err(e),
+                    None => Err(anyhow::anyhow!("the server {name} was removed")),
+                }
+            }
+            None => adapter().infer(&h, req).await,
+        };
+        match sent {
             Ok(s) if stream => {
                 tracing::info!(node = %node.node_id, %who, model = %node.model, "engine request (streamed)");
                 // The count drops when the answer is sent whole (or the client goes away).
@@ -859,6 +963,13 @@ pub async fn get(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serd
         })
         .collect();
     let catalog: Vec<_> = CATALOG.iter().map(|(n, u, d)| serde_json::json!({"name": n, "url": u, "about": d})).collect();
+    let servers: Vec<serde_json::Value> = {
+        let l = ext_live().lock().unwrap();
+        s.servers
+            .iter()
+            .map(|x| serde_json::json!({"name": x.name, "flavor": x.flavor, "base": x.base, "on": x.on, "has_key": !x.key.is_empty(), "seen": l.get(&x.name)}))
+            .collect()
+    };
     Ok(Json(serde_json::json!({
         "switches": s.switches,
         "live_switches": LIVE_SWITCHES,
@@ -867,6 +978,8 @@ pub async fn get(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serd
         "models": s.models,
         "groups": s.groups.iter().map(|g| serde_json::json!({"name": g.name, "model": g.model, "served": g.served_name(), "head": g.head, "workers": g.workers, "on": g.on, "rpc_port": g.rpc_port(), "engine": if g.is_pipe() { "pf-pipe" } else { "llama.cpp" }})).collect::<Vec<_>>(),
         "pipe": s.pipe,
+        "servers": servers,
+        "flavors": pf_engine_openai::FLAVORS.iter().map(|f| serde_json::json!({"id": f.id, "title": f.title, "example": f.example, "license": f.license})).collect::<Vec<_>>(),
         "downloads": downloads().lock().unwrap().clone(),
         "catalog": catalog,
         "nodes": nodes,
@@ -1064,6 +1177,63 @@ pub async fn delete_group(State(st): State<Shared>, Path(name): Path<String>, he
     s.engines.groups.retain(|g| g.name != name);
     st.save_settings(s)?;
     crate::forensic::write(&st, "", "admin", "shard group removed", &name, None);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct ServerReq {
+    pub name: String,
+    pub flavor: String,
+    pub base: String,
+    /// Empty: keep the key it has.
+    #[serde(default)]
+    pub key: Option<String>,
+    #[serde(default)]
+    pub on: bool,
+}
+
+/// POST /api/v1/engines/servers: an outside server added or changed (by its name).
+pub async fn set_server(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<ServerReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    server(&st, r, "admin").map_err(|e| err(StatusCode::BAD_REQUEST, &e))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub fn server(st: &AppState, r: ServerReq, who: &str) -> Result<(), String> {
+    if !valid_model_name(&r.name) {
+        return Err("name: lowercase letters, digits, '.', '-', '_'".into());
+    }
+    let base = pf_engine_openai::check_base(&r.base).map_err(|e| e.to_string())?;
+    if pf_engine_openai::flavor(&r.flavor).is_none() {
+        return Err(format!("engine: {}", pf_engine_openai::FLAVORS.iter().map(|f| f.id).collect::<Vec<_>>().join(", ")));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    let old_key = s.engines.servers.iter().find(|x| x.name == r.name).map(|x| x.key.clone()).unwrap_or_default();
+    let key = match r.key {
+        Some(k) if !k.trim().is_empty() => k.trim().to_string(),
+        _ => old_key,
+    };
+    if key.len() > 512 || key.contains(char::is_whitespace) {
+        return Err("the key: one line without spaces".into());
+    }
+    s.engines.servers.retain(|x| x.name != r.name);
+    let what = format!("{} {} {} on={}", r.name, r.flavor, base, r.on);
+    s.engines.servers.push(ExtServer { name: r.name.clone(), flavor: r.flavor, base, key, on: r.on });
+    st.save_settings(s).map_err(|e| e.to_string())?;
+    ext_live().lock().unwrap().remove(&r.name);
+    tracing::warn!("outside engine server: {what}");
+    crate::forensic::write(st, "", who, "outside engine server", &what, None);
+    Ok(())
+}
+
+/// DELETE /api/v1/engines/servers/{name}
+pub async fn delete_server(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let mut s = st.settings.read().unwrap().clone();
+    s.engines.servers.retain(|x| x.name != name);
+    st.save_settings(s)?;
+    ext_live().lock().unwrap().remove(&name);
+    crate::forensic::write(&st, "", "admin", "outside engine server removed", &name, None);
     Ok(StatusCode::NO_CONTENT)
 }
 

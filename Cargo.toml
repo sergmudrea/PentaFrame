@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/pf-proto", "crates/pf-engine", "crates/pf-engine-llamacpp", "crates/pf-registry", "crates/pf-agent", "crates/pf-pipe"]
+members = ["crates/pf-proto", "crates/pf-engine", "crates/pf-engine-llamacpp", "crates/pf-registry", "crates/pf-agent", "crates/pf-pipe", "crates/pf-engine-conformance", "crates/pf-engine-openai"]
 
 [workspace.package]
 version = "1.0.0-rc"

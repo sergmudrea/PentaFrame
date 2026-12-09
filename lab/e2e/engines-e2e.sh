@@ -308,4 +308,26 @@ pass "/v1 answers through pf-pipe as $NAME@shard: $(python3 -c "import json; pri
 [ "$(code -X PUT -d '{"name":"shard_mode","on":false}' $R/api/v1/engines/switches)" = 204 ] || fail "shard_mode off"
 [ "$(code -X DELETE $R/api/v1/engines/groups/g2)" = 204 ] || fail "pipe group removed"
 pass "the pf-pipe group stopped and removed"
+
+echo "== 12. an outside server with OpenAI's API (vLLM, LocalAI, GPUStack, exo, distributed-llama)"
+mkdir -p "$W/ext"; printf 'GGUF' > "$W/ext/m.gguf"; echo "extkey-0123456789" > "$W/ext/key"
+python3 -I "$HERE/engines/fake-llama-server.py" -m "$W/ext/m.gguf" --port 7851 --api-key-file "$W/ext/key" --alias gpu-model-7b > "$W/ext.log" 2>&1 &
+for i in $(seq 1 30); do curl -sf localhost:7851/health >/dev/null && break; sleep 0.3; done
+[ "$(code -X POST -d '{"name":"gpu","flavor":"nope","base":"http://127.0.0.1:7851/v1"}' $R/api/v1/engines/servers)" = 400 ] || fail "an unknown engine kind"
+[ "$(code -X POST -d '{"name":"gpu","flavor":"vllm","base":"http://127.0.0.1:7851/v1","key":"extkey-0123456789","on":true}' $R/api/v1/engines/servers)" = 204 ] || fail "server: $(cat "$W/out")"
+eng | grep -q "extkey-0123456789" && fail "the server's key is shown"
+pass "an outside vLLM server added; its key is never shown"
+[ "$(code -X PUT -d '{"name":"gateway","on":true}' $R/api/v1/engines/switches)" = 204 ] || fail "gateway on"
+wait_for "[x for x in e['servers'] if x['name']=='gpu'][0]['seen'] and [x for x in e['servers'] if x['name']=='gpu'][0]['seen']['ok']" "the farm checks the server" 40
+curl -sf -H "$A" $R/v1/models | grep -q '"gpu-model-7b"' || fail "/v1/models lists the server's model"
+ASK3='{"model":"gpu-model-7b","messages":[{"role":"user","content":"2+2?"}],"max_tokens":8}'
+[ "$(curl -s -o "$W/rx" -D "$W/hx" -w '%{http_code}' -H "$A" -H "$J" -d "$ASK3" $R/v1/chat/completions)" = 200 ] || fail "through the server: $(cat "$W/rx")"
+grep -qi "x-pentaframe-node: ext:gpu" "$W/hx" || fail "answered by the server: $(cat "$W/hx")"
+pass "/v1 sends gpu-model-7b to the outside server (with its key)"
+[ "$(code -X POST -d '{"text":"/engine server"}' $R/api/v1/console)" = 200 ] && grep -q "gpu" "$W/out" && grep -q "m:engine server gpu off" "$W/out" || fail "Telegram/console: $(cat "$W/out")"
+pass "the console and Telegram show the server with its switch"
+[ "$(code -X POST -d '{"text":"/engine server gpu off"}' $R/api/v1/console)" = 200 ] || fail "server off"
+curl -sf -H "$A" $R/v1/models | grep -q '"gpu-model-7b"' && fail "a switched-off server's model is still listed"
+[ "$(code -X DELETE $R/api/v1/engines/servers/gpu)" = 204 ] || fail "server removed"
+pass "switched off from Telegram, removed from the panel"
 echo "ALL ENGINE CHECKS PASSED"

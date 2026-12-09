@@ -1,0 +1,18 @@
+[package]
+name = "pf-engine-conformance"
+description = "PENTAFRAME Engines: the same checks for every engine adapter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+pf-engine = { path = "../pf-engine" }
+serde_json.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+pf-engine-llamacpp = { path = "../pf-engine-llamacpp" }
+pf-engine-openai = { path = "../pf-engine-openai" }
