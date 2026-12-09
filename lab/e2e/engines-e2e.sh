@@ -296,7 +296,9 @@ if [ "$REAL" = 0 ]; then
   AL=$(find "$W/files1" "$W/files2" -name args.log | head -2 | xargs cat)
   echo "$AL" | grep -q "^worker .*--layers part:1:" || fail "the worker's layers: $AL"
   echo "$AL" | grep -q "^head .*--layers part:0:.*--workers " || fail "the head's layers and workers: $AL"
-  echo "$AL" | grep -Eq '[0-9a-f]{64}|pfe_' && fail "a key on the command line: $AL"
+  GK=$(cat "$W/s1/engine/group.key"); AK=$(cat "$W/s1/engine/engine.key")
+  [ ${#GK} -ge 16 ] && [ -n "$AK" ] || fail "the keys' files"
+  echo "$AL" | grep -qF -e "$GK" -e "$AK" && fail "a key on the command line: $AL"
   pass "head part:0, worker part:1 of the layers by memory; keys only in files"
 fi
 ASK2='{"model":"'$NAME'@shard","messages":[{"role":"user","content":"2+2? Answer with one number."}],"max_tokens":24,"temperature":0,"chat_template_kwargs":{"enable_thinking":false}}'
