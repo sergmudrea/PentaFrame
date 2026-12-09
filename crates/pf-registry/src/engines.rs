@@ -74,6 +74,9 @@ pub struct NodeEngine {
     pub ctx: u32,
     #[serde(default)]
     pub parallel: u32,
+    /// 0: the farm's port for engines.
+    #[serde(default)]
+    pub port: u16,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -215,7 +218,7 @@ pub fn want_for(st: &AppState, node: &NodeRow) -> EngineWant {
     // The engine may take most of the memory, but always leaves room for the system.
     let ram = node.passport.ram_mb;
     let memory_max_mb = (ram * 85 / 100).max(model.size / (1 << 20) + 512).min(ram.saturating_sub(256).max(512));
-    let port = e.port();
+    let port = if cfg.port > 0 { cfg.port } else { e.port() };
     EngineWant {
         run: true,
         engine: "llama.cpp".into(),
@@ -600,6 +603,7 @@ pub struct NodeReq {
     paused: Option<bool>,
     ctx: Option<u32>,
     parallel: Option<u32>,
+    port: Option<u16>,
 }
 
 /// PUT /api/v1/engines/nodes/{id}
@@ -630,6 +634,12 @@ pub async fn set_node(State(st): State<Shared>, Path(id): Path<String>, headers:
     }
     if let Some(x) = r.parallel {
         c.parallel = x.min(64);
+    }
+    if let Some(x) = r.port {
+        if x != 0 && x < 1024 {
+            return Err(err(StatusCode::BAD_REQUEST, "the engine's port: 1024 or higher"));
+        }
+        c.port = x;
     }
     if c.on && c.key.is_empty() {
         c.key = format!("pfe_{}", random_hex(24));
@@ -730,6 +740,80 @@ async fn download(st: &AppState, name: &str, url: &str, max: u64) -> anyhow::Res
     let file = format!("{}.gguf", &sha[..16]);
     tokio::fs::rename(&tmp, dir.join(&file)).await?;
     Ok(StoredFile { name: name.into(), file, sha256: sha, size: got, source: url.into(), added: now() })
+}
+
+#[derive(Deserialize)]
+pub struct LocalReq {
+    /// "model" or "build".
+    kind: String,
+    #[serde(default)]
+    name: String,
+    /// A file already on the farm (uploaded to the farm's files, /api/v1/brain/files/...).
+    path: String,
+}
+
+/// POST /api/v1/engines/local: a model or an engine build brought by hand (no internet): the
+/// file is moved from the farm's files into the store.
+pub async fn add_local(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<LocalReq>) -> ApiResult<StoredFile> {
+    require_admin(&st, &headers)?;
+    let root = files::root(&st).canonicalize().map_err(|_| err(StatusCode::BAD_REQUEST, "the farm has no files yet"))?;
+    let src = std::path::Path::new(&r.path).canonicalize().map_err(|_| err(StatusCode::BAD_REQUEST, "no such file on the farm"))?;
+    if !src.starts_with(&root) || !src.is_file() {
+        return Err(err(StatusCode::BAD_REQUEST, "only a file from the farm's files can go to the store"));
+    }
+    let dir = store(&st);
+    tokio::fs::create_dir_all(&dir).await.map_err(anyhow::Error::from)?;
+    let s2 = src.clone();
+    let (sha, size, head) = tokio::task::spawn_blocking(move || -> anyhow::Result<(String, u64, Vec<u8>)> {
+        let sha = pf_engine_llamacpp::sha256_file(&s2)?;
+        let size = std::fs::metadata(&s2)?.len();
+        let mut head = vec![0u8; 4];
+        use std::io::Read;
+        let _ = std::fs::File::open(&s2)?.read(&mut head)?;
+        Ok((sha, size, head))
+    })
+    .await
+    .map_err(anyhow::Error::from)??;
+    let f = match r.kind.as_str() {
+        "model" => {
+            let name = r.name.trim().to_lowercase();
+            if !valid_model_name(&name) {
+                return Err(err(StatusCode::BAD_REQUEST, "model name: lowercase letters, digits, '.', '-', '_' (up to 48)"));
+            }
+            if head != b"GGUF" {
+                return Err(err(StatusCode::BAD_REQUEST, "this is not a GGUF model file"));
+            }
+            StoredFile { name, file: format!("{}.gguf", &sha[..16]), sha256: sha, size, source: "brought by hand".into(), added: now() }
+        }
+        "build" => {
+            let list = tokio::process::Command::new("tar").arg("-tzf").arg(&src).output().await.map_err(anyhow::Error::from)?;
+            let names = String::from_utf8_lossy(&list.stdout).to_string();
+            if !list.status.success() || !names.lines().any(|l| l.trim_start_matches("./") == "llama-server") {
+                return Err(err(StatusCode::BAD_REQUEST, "an engine build is a .tar.gz with llama-server in it"));
+            }
+            let v = tokio::process::Command::new("tar").arg("-xzOf").arg(&src).arg("./VERSION").output().await.ok();
+            let version = v
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .filter(|v| !v.is_empty() && v.len() < 40)
+                .unwrap_or_else(|| "llama.cpp".into());
+            StoredFile { name: version, file: format!("llama.cpp-{}.tar.gz", &sha[..16]), sha256: sha, size, source: "brought by hand".into(), added: now() }
+        }
+        _ => return Err(err(StatusCode::BAD_REQUEST, "kind: model or build")),
+    };
+    if tokio::fs::rename(&src, dir.join(&f.file)).await.is_err() {
+        tokio::fs::copy(&src, dir.join(&f.file)).await.map_err(anyhow::Error::from)?;
+        let _ = tokio::fs::remove_file(&src).await;
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    if r.kind == "model" {
+        s.engines.models.retain(|m| m.name != f.name);
+        s.engines.models.push(f.clone());
+    } else {
+        s.engines.build = Some(f.clone());
+    }
+    st.save_settings(s)?;
+    crate::forensic::write(&st, "", "admin", "engine store", &format!("{} {} {}", r.kind, f.name, f.sha256), None);
+    Ok(Json(f))
 }
 
 /// DELETE /api/v1/engines/models/{name}

@@ -1765,6 +1765,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/engines/models", post(engines::fetch_model))
         .route("/api/v1/engines/models/{name}", axum::routing::delete(engines::delete_model))
         .route("/api/v1/engines/build", post(engines::get_build))
+        .route("/api/v1/engines/local", post(engines::add_local))
         .route("/api/v1/engines/files/{file}", get(engines::file))
         .route("/api/v1/micro/history", get(watch_micro::api_history))
         .route("/api/v1/micro/alarms", get(watch_micro::api_alarms).put(watch_micro::api_set_alarms))

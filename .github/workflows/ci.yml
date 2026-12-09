@@ -35,6 +35,8 @@ jobs:
             agent:
               - 'crates/pf-agent/**'
               - 'crates/pf-proto/**'
+              - 'crates/pf-engine/**'
+              - 'crates/pf-engine-llamacpp/**'
               - 'Cargo.lock'
             image:
               - 'pxe/**'
@@ -86,6 +88,8 @@ jobs:
         run: B=target/debug bash lab/e2e/vault-e2e.sh
       - name: Farms senior, junior, equals (the other side's 2FA code passed on)
         run: B=target/debug bash lab/e2e/farm-rank-e2e.sh
+      - name: PentaFrame Engines (two computers, a stand-in llama-server, pause in the middle)
+        run: B=target/debug bash lab/e2e/engines-e2e.sh
       - name: Devices found on the farm network (cameras, printers, NAS)
         run: B=target/debug bash lab/e2e/discovery-e2e.sh
       - name: Outside VPN for real (a fake provider, the pentest namespace, the farm point)
@@ -174,9 +178,26 @@ jobs:
           file /tmp/awg/awg /tmp/awg/amneziawg-go
           /tmp/awg/awg --version || true
           tar -czf dist/amneziawg-linux-x86_64.tar.gz -C /tmp/awg amneziawg-go awg awg-quick
+      # PentaFrame Engines: llama-server, static, for AVX2 and for any x86-64 (MIT, its LICENSE inside).
+      - name: llama.cpp version
+        id: llama
+        run: |
+          REF=$(cat lab/ci/llama.cpp.ref)
+          [ "$REF" = latest ] && REF=$(git ls-remote --tags --refs https://github.com/ggml-org/llama.cpp | awk -F/ '{print $3}' | grep -E '^b[0-9]+$' | sort -V | tail -1)
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: llama-cache
+        with:
+          path: /tmp/llama-out
+          key: llama-static-${{ steps.llama.outputs.ref }}-${{ hashFiles('lab/ci/build-llama.sh') }}
+      - name: llama.cpp build for the farms' engines
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: bash lab/ci/build-llama.sh /tmp/llama-out ${{ steps.llama.outputs.ref }}
       - name: Package
         run: |
           mkdir -p dist
+          [ -f /tmp/llama-out/llama.cpp-linux-x86_64.tar.gz ] && cp /tmp/llama-out/llama.cpp-linux-x86_64.tar.gz dist/ || echo "no llama.cpp build this time" 
           cp target/x86_64-unknown-linux-musl/release/pf-agent target/x86_64-unknown-linux-musl/release/pf-registry dist/
           sh deploy/make-deb.sh "0.1.${GITHUB_RUN_NUMBER}" dist dist
           file dist/pf-agent
@@ -225,6 +246,28 @@ jobs:
           systemctl is-enabled pf-firewall.service
       - name: Updates are signed, a broken version is rolled back
         run: bash lab/e2e/update-e2e.sh
+
+  # The real engine: the release's llama.cpp build and Qwen3 0.6B on two computers of a farm.
+  engines-real:
+    runs-on: ubuntu-latest
+    needs: [changes, release-build]
+    if: needs.changes.outputs.code == 'true'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: pentaframe-binaries
+          path: dist
+      - name: Qwen3 0.6B (GGUF, Apache-2.0)
+        run: |
+          mkdir -p /tmp/m
+          curl -fsSL --retry 5 --retry-delay 5 -o /tmp/m/qwen3-0.6b.gguf https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf
+          ls -la /tmp/m
+      - name: Two computers, one /v1 address, a pause in the middle
+        run: |
+          chmod +x dist/pf-agent dist/pf-registry
+          [ -f dist/llama.cpp-linux-x86_64.tar.gz ] || { echo "no llama.cpp build in this release"; exit 1; }
+          B=dist LLAMA_TGZ=dist/llama.cpp-linux-x86_64.tar.gz MODEL=/tmp/m/qwen3-0.6b.gguf bash lab/e2e/engines-e2e.sh
 
   node-image:
     # Builds the Debian 13 node image and boots it in QEMU over PXE -> iPXE -> HTTP.

@@ -565,9 +565,11 @@ async fn main() -> Result<()> {
             power::prepare_laptop(&sys, passport::battery_dir().as_deref(), power::limit_from_env()).await;
         }
     }
-    let engine = (platform::os() == "linux" && host.is_none() && !cli.dry_run).then(|| {
+    // PF_ENGINE_DIR: where builds and models go (tests run the engine next to a dry-run agent).
+    let engine_dir = std::env::var_os("PF_ENGINE_DIR").map(PathBuf::from);
+    let engine = (platform::os() == "linux" && host.is_none() && (!cli.dry_run || engine_dir.is_some())).then(|| {
         let root = std::process::Command::new("id").arg("-u").output().map(|o| String::from_utf8_lossy(&o.stdout).trim() == "0").unwrap_or(false);
-        let files = if root { PathBuf::from("/var/lib/pf-engine") } else { state_dir.join("engine-files") };
+        let files = engine_dir.clone().unwrap_or_else(|| if root { PathBuf::from("/var/lib/pf-engine") } else { state_dir.join("engine-files") });
         std::sync::Arc::new(engine::EngineCtl::new(files, state_dir.clone(), files_http))
     });
     let agent = Agent {

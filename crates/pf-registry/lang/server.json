@@ -615,6 +615,11 @@
   "where": "engines.rs"
  },
  {
+  "en": "the engine's port: 1024 or higher",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
   "en": "downloads from the internet are off: Engines → switches → allow_downloads",
   "ru": "",
   "where": "engines.rs"
@@ -631,6 +636,36 @@
  },
  {
   "en": "already downloading",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "the farm has no files yet",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "no such file on the farm",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "only a file from the farm's files can go to the store",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "this is not a GGUF model file",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "an engine build is a .tar.gz with llama-server in it",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "kind: model or build",
   "ru": "",
   "where": "engines.rs"
  },
