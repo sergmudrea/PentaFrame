@@ -578,7 +578,26 @@ m -H "Authorization: Bearer $FK" -X POST -d '{"text":"@Ноут /status"}' $R/ap
 [ "$(code -X PUT -d '{"onward":"full"}' $R/api/v1/farm-guests/$G/onward)" = 204 ] || fail "full"
 m -H "Authorization: Bearer $FK" -X POST -d '{"text":"@Ноут echo x"}' $R/api/v1/console >/dev/null; grep -q '🏝 Ноут' "$W/out" && ! grep -q 'look only' "$W/out" || fail "full: through the chat, that farm decides: $(cat $W/out)"
 [ "$(code -X PUT -d '{"onward":"none"}' $R/api/v1/farm-guests/$G/onward)" = 204 ] && [ "$(m -H "Authorization: Bearer $FK" $R/api/v1/farms)" = 403 ] || fail "back to none"
+# The farm as one computer of the laptop: only with the admin level there.
+[ "$(code -X PUT -d '{"on":true}' $P/api/v1/farms/$D/computer)" = 409 ] || fail "an operator link cannot make the farm its computer: $(cat $W/out)"
+[ "$(code $P/api/v1/farms)" = 200 ] && grep -q '"role":"admin"' "$W/out" && grep -q '"relation":"junior"' "$W/out" || fail "the raised level is seen, the farm is junior: $(cat $W/out)"
+[ "$(code -X PUT -d '{"on":true}' $P/api/v1/farms/$D/computer)" = 204 ] || fail "the farm as a computer: $(cat $W/out)"
+[ "$(code -X POST $R/api/v1/micro/code)" = 200 ] || fail "a code for the farm's device"
+MC=$(python3 -c "import json; print(json.load(open('$W/out'))['code'])")
+python3 agents/micro/micro_agent.py --farm $R --state $W/py2.json --code "$MC" --name py-2 --every 1 > "$W/py2.log" 2>&1 &
+PY2=$!
+[ "$(code -X POST -d '{"lang":"py","code":"def f(x): return x * x","range":"1-2000","chunk":500,"reduce":"sum"}' $P/api/v1/pool)" = 200 ] || fail "a pool job on the laptop: $(cat $W/out)"
+PJ=$(python3 -c "import json; print(json.load(open('$W/out'))['id'])")
+for i in $(seq 1 180); do code $P/api/v1/pool/$PJ >/dev/null; grep -q '"finished":[0-9]' "$W/out" && break; sleep 0.5; done
+python3 -c "
+import json; s=json.load(open('$W/out'))
+assert s['result']==2668667000 and s['failed']==0, s
+assert any('Дача' in w for w in s['workers']), s['workers']" || fail "the laptop's job computed by the farm as one computer: $(head -c 600 $W/out) $(tail -3 $W/py2.log)"
+kill $PY2 2>/dev/null; code -X DELETE $R/api/v1/micro/device/py-2 >/dev/null
+[ "$(code -X PUT -d '{"on":false}' $P/api/v1/farms/$D/computer)" = 204 ] || fail "the farm back from a computer"
+pass "a junior farm as one computer: the laptop's pool job spread over the farm's own devices (2668667000)"
 [ "$(code -X POST -d '{"name":"farm:ноут","role":"operator"}' $R/api/v1/accounts)" = 200 ] || fail "the laptop back to operator"
+code $P/api/v1/farms >/dev/null; grep -q '"role":"operator"' "$W/out" || fail "the laptop sees its level lowered: $(cat $W/out)"
 code -X POST -d '{"text":"@Дача echo hop $((6*7))"}' $P/api/v1/console >/dev/null; grep -q 'hop 42' "$W/out" && grep -q '🏝 Дача' "$W/out" || fail "@farm command: that farm runs it: $(cat $W/out)"
 code -X POST -d '{"text":"@дача@this echo hop2"}' $P/api/v1/console >/dev/null; grep -q 'hop2' "$W/out" || fail "@farm@computer command: $(cat $W/out)"
 code -X POST -d '{"text":"@Дача"}' $P/api/v1/console >/dev/null; grep -q '🏝 Дача' "$W/out" && grep -q '"farm":{"name":"Дача","role":"operator"}' "$W/out" || fail "@farm alone: its status: $(cat $W/out)"

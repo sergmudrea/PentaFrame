@@ -751,6 +751,10 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
     <section class="view" data-view="farms" hidden>
       <div class="view-head"><div><h1>Фермы</h1><p>Все ваши фермы в одной панели: нажмите на остров — и панель работает с той фермой (компьютеры, приложения, консоль, ИИ — всё), сверху будет полоса «← Своя ферма». Что можно делать там, решает та ферма — уровнем в своём токене.</p></div></div>
       <div class="islands" id="islands"></div>
+      <div class="block" id="rankBlock" hidden>
+        <div class="block-head"><h2>Кто кому даёт задачи</h2><p>Сначала фермы равные. Старшая отдаёт задачи младшей как одному своему компьютеру — с учётом её мощности, а младшая раскидывает их по своим. Перемена — только с согласия той фермы: введите здесь код 2FA её владельца, он уйдёт туда сам. Младшая возвращается к равным своим кодом.</p></div>
+        <div id="rankList"></div>
+      </div>
       <div class="block">
         <div class="block-head"><h2>Подключить ферму</h2><p>На той ферме: Приглашения → новый токен с галочкой «Другой ферме» и нужным уровнем → скопировать строку подключения сюда.</p></div>
         <form class="job" id="farmLinkForm">
@@ -3190,6 +3194,21 @@ async function renderFarms() {
       <b>${esc(f.name)}</b><span class="big">${s.online ?? "?"}<small style="font-size:14px"> / ${s.nodes ?? "?"}</small></span>
       <small>${esc(t("компьютеров в сети · приложений {a} из {b} · ВМ {v} · {ver}", { a: s.apps_running ?? 0, b: s.apps_installed ?? 0, v: s.vms ?? 0, ver: s.version || "" }))}</small></button>`;
   }).join("");
+  const REL = { equals: "равные", senior: "эта ферма старшая", junior: "эта ферма младшая" };
+  $("rankBlock").hidden = !r.farms.length || !!peer;
+  if (!typing($("rankList"))) $("rankList").innerHTML = r.farms.map(f => {
+    const rel = f.relation || "equals";
+    const opts = [["equals", "Равные"], ["senior", "Сделать её младшей (её мощность — сюда)"], ["junior", "Сделать её старшей (эта — её компьютер)"]].filter(([v]) => v !== rel);
+    return `<form class="row rank" data-rank="${esc(f.name)}" data-rel="${esc(rel)}" style="gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0">
+      <span class="mono" style="min-width:110px">${esc(f.name)}</span><span class="sub" style="min-width:150px">${esc(t(REL[rel]))}${f.computer ? " · " + esc(t("её мощность в пуле")) : ""}</span>
+      <select name="want">${opts.map(([v, l]) => `<option value="${v}">${esc(t(l))}</option>`).join("")}</select>
+      <input name="code" inputmode="numeric" maxlength="6" placeholder="${esc(t("код 2FA фермы «{n}»", { n: f.name }))}" style="width:190px" autocomplete="one-time-code">
+      <input name="own_code" inputmode="numeric" maxlength="6" placeholder="${esc(t("код 2FA этой фермы"))}" style="width:150px" hidden autocomplete="one-time-code">
+      <button class="ghost" type="submit">${esc(t("Применить"))}</button>
+      ${rel === "equals" && f.role === "admin" ? `<label class="sub"><input type="checkbox" data-farm-computer="${esc(f.name)}"${f.computer ? " checked" : ""}> ${esc(t("брать и её мощность (равные помогают друг другу)"))}</label>` : ""}
+    </form>`;
+  }).join("");
+  $("rankList").querySelectorAll("form.rank").forEach(syncRank);
   const ownerHere = me && me.name === "owner" && !peer;
   $("farmGuests").innerHTML = r.guests.length ? r.guests.map(g => `<div class="row" style="justify-content:space-between;align-items:center"><span class="mono">${esc(g.name)}</span><span class="sub">${esc(t({ admin: "администратор", operator: "оператор", viewer: "только просмотр" }[g.role] || g.role))}</span>`
     + (g.role === "admin" && ownerHere ? `<label class="sub" title="${esc(t("Может ли эта ферма идти дальше — к фермам, подключённым к этой"))}">${esc(t("Доступ к другим фермам"))} <select data-onward="${esc(g.name)}">${[["none", "без доступа к другим фермам"], ["limited", "ограниченный: только смотреть"], ["full", "полный доступ к другим фермам"]].map(([v, l]) => `<option value="${v}"${(g.onward || "none") === v ? " selected" : ""}>${esc(t(l))}</option>`).join("")}</select></label>` : "")
@@ -3197,6 +3216,24 @@ async function renderFarms() {
   $("farmNameForm").elements.name.value = r.me;
   if (!$("farmLinkForm").elements.back_url.value) $("farmLinkForm").elements.back_url.value = location.origin;
 }
+// A junior farm steps back to equals with its own code; every other change needs the other's.
+function syncRank(f) {
+  const back = f.dataset.rel === "junior" && f.elements.want.value === "equals";
+  f.elements.code.hidden = back; f.elements.own_code.hidden = !back;
+}
+document.addEventListener("change", async (ev) => {
+  const f = ev.target.closest("form.rank"); if (f && ev.target.name === "want") syncRank(f);
+  const c = ev.target.closest("[data-farm-computer]"); if (!c) return;
+  try { await api(`/farms/${encodeURIComponent(c.dataset.farmComputer)}/computer`, { method: "PUT", body: JSON.stringify({ on: c.checked }) }); toast(t("Сохранено")); } catch (e) { toast(e.message, true); }
+  renderFarms();
+});
+document.addEventListener("submit", async (ev) => {
+  const f = ev.target.closest("form.rank"); if (!f) return;
+  ev.preventDefault();
+  const body = { want: f.elements.want.value, code: f.elements.code.value.trim(), own_code: f.elements.own_code.value.trim() };
+  try { await api(`/farms/${encodeURIComponent(f.dataset.rank)}/relation`, { method: "PUT", body: JSON.stringify(body) }); toast(t("Готово: {n} согласна", { n: f.dataset.rank })); renderFarms(); }
+  catch (e) { toast(e.message, true); f.elements.code.value = ""; f.elements.own_code.value = ""; }
+});
 async function enterFarm(name, role) {
   // From inside another farm: one more step along (that farm's owner decides whether it may).
   const path = peer ? [...peer.path, name] : [name];

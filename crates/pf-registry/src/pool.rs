@@ -230,12 +230,14 @@ pub fn create(r: NewJob, by: &str) -> Result<String, String> {
 }
 
 /// The next chunk for a worker that speaks `lang`; None: nothing for it.
-fn take(worker: &str, langs: &[&str], device: bool) -> Option<(String, String, String, serde_json::Value, String)> {
+/// `relay`: the worker is another farm; jobs that came from a farm are not passed on (no loops).
+fn take(worker: &str, langs: &[&str], device: bool, relay: bool) -> Option<(String, String, String, serde_json::Value, String)> {
     let mut j = jobs().lock().unwrap();
     let now = now();
     let mut list: Vec<&mut Job> = j
         .values_mut()
         .filter(|x| x.finished.is_none() && !x.stopped && langs.contains(&x.lang.as_str()))
+        .filter(|x| !(relay && x.by.starts_with("farm:")))
         .filter(|x| x.on == "all" || (device && x.on == "devices") || (!device && x.on == "computers"))
         .collect();
     list.sort_by_key(|x| x.created);
@@ -263,7 +265,7 @@ pub fn task_for_device(name: &str, caps: &[String]) -> Option<crate::micro::Task
     if langs.is_empty() {
         return None;
     }
-    let (tid, lang, src, input, reduce) = take(&format!("📟 {name}"), &langs, true)?;
+    let (tid, lang, src, input, reduce) = take(&format!("📟 {name}"), &langs, true, false)?;
     Some(if lang == "python" {
         crate::micro::Task { id: tid, cap: "compute.py".into(), args: serde_json::json!({ "script": python_script(&src, &input, &reduce) }) }
     } else {
@@ -377,7 +379,7 @@ pub async fn sweeper(st: Shared) {
             let worker = format!("🖥 {name}");
             let mut free = (threads as usize).saturating_sub(*busy.get(&worker).unwrap_or(&0));
             while free > 0 {
-                let Some((tid, _, src, input, reduce)) = take(&worker, &["python"], false) else { break };
+                let Some((tid, _, src, input, reduce)) = take(&worker, &["python"], false, false) else { break };
                 let script = python_script(&src, &input, &reduce);
                 let b64 = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, script.as_bytes());
                 // Lowest priority, as nobody: the computer's own apps come first.
@@ -388,7 +390,131 @@ pub async fn sweeper(st: Shared) {
                 free -= 1;
             }
         }
+        // Other farms as one computer each: a chunk becomes a job there, spread over its computers.
+        refresh_power(&st).await;
+        let me = crate::farms::own_name(&st);
+        for l in farm_computers(&st) {
+            let Some((threads, js)) = farm_power().lock().unwrap().get(&l.name).map(|p| (p.0, p.1)) else { continue };
+            if threads == 0 {
+                continue;
+            }
+            let worker = format!("🏝 {}", l.name);
+            let mut free = (threads as usize).min(FARM_SLOTS).saturating_sub(*busy.get(&worker).unwrap_or(&0));
+            let langs: &[&str] = if js { &["python", "js"] } else { &["python"] };
+            while free > 0 {
+                let Some((tid, lang, src, input, reduce)) = take(&worker, langs, false, true) else { break };
+                tokio::spawn(relay(l.clone(), me.clone(), tid, lang, src, input, reduce, threads));
+                free -= 1;
+            }
+        }
     }
+}
+
+/// At most this many chunks at a time on one other farm (each is a whole job there).
+const FARM_SLOTS: usize = 8;
+
+/// Linked farms switched to "as one computer" (only with the admin level there).
+fn farm_computers(st: &AppState) -> Vec<crate::farms::FarmLink> {
+    st.settings.read().unwrap().links.iter().filter(|l| l.computer && l.role == "admin").cloned().collect()
+}
+
+/// A farm-computer's power: (threads, runs JavaScript, checked at).
+type Power = Mutex<HashMap<String, (u32, bool, u64)>>;
+
+fn farm_power() -> &'static Power {
+    static P: OnceLock<Power> = OnceLock::new();
+    P.get_or_init(Default::default)
+}
+
+/// Asks each farm-computer for its power every 30 seconds.
+async fn refresh_power(st: &AppState) {
+    let links = farm_computers(st);
+    let names: Vec<String> = links.iter().map(|l| l.name.clone()).collect();
+    farm_power().lock().unwrap().retain(|n, _| names.contains(n));
+    let now = now();
+    for l in links {
+        if farm_power().lock().unwrap().get(&l.name).is_some_and(|p| now.saturating_sub(p.2) < 30) {
+            continue;
+        }
+        let power = async {
+            let c = crate::farms::client(&l.ca_pem).ok()?;
+            let v: serde_json::Value = c
+                .get(format!("{}/api/v1/farm-summary", l.url))
+                .bearer_auth(&l.key)
+                .timeout(std::time::Duration::from_secs(8))
+                .send()
+                .await
+                .ok()?
+                .json()
+                .await
+                .ok()?;
+            let p = &v["pool"];
+            let threads = p["computer_threads"].as_u64().unwrap_or(0) + p["device_threads"].as_u64().unwrap_or(0);
+            Some((threads.min(512) as u32, p["devices_js"].as_u64().unwrap_or(0) > 0))
+        }
+        .await
+        .unwrap_or((0, false));
+        farm_power().lock().unwrap().insert(l.name.clone(), (power.0, power.1, now));
+    }
+}
+
+/// The farm-computers and their threads, for the capacity line.
+pub fn farm_threads() -> Vec<(String, u32)> {
+    farm_power().lock().unwrap().iter().map(|(n, p)| (n.clone(), p.0)).collect()
+}
+
+/// One chunk on another farm: a job there, split over its own computers; its result comes back
+/// as this chunk's answer.
+#[allow(clippy::too_many_arguments)]
+async fn relay(l: crate::farms::FarmLink, me: String, tid: String, lang: String, src: String, input: serde_json::Value, reduce: String, threads: u32) {
+    let res: Result<serde_json::Value, String> = async {
+        let c = crate::farms::client(&l.ca_pem).map_err(|e| e.to_string())?;
+        let n = match (input["from"].as_i64(), input["to"].as_i64(), input["items"].as_array()) {
+            (Some(a), Some(b), _) => (b - a + 1).max(1) as usize,
+            (_, _, Some(i)) => i.len().max(1),
+            _ => 1,
+        };
+        let mut body = serde_json::json!({
+            "name": format!("{me} · {tid}").chars().take(60).collect::<String>(), "lang": lang, "code": src, "reduce": reduce,
+            "chunk": n.div_ceil(threads.max(1) as usize).max(1),
+        });
+        match (input["from"].as_i64(), input["to"].as_i64()) {
+            (Some(a), Some(b)) => body["range"] = serde_json::json!(format!("{a}-{b}")),
+            _ => body["items"] = input["items"].clone(),
+        }
+        let r =
+            c.post(format!("{}/api/v1/pool", l.url)).bearer_auth(&l.key).json(&body).send().await.map_err(|e| format!("{} does not answer: {e}", l.name))?;
+        let status = r.status();
+        let v: serde_json::Value = r.json().await.unwrap_or_default();
+        if !status.is_success() {
+            return Err(format!("{}: {}", l.name, v["error"].as_str().unwrap_or(status.as_str())));
+        }
+        let id = v["id"].as_str().ok_or("no job id")?.to_string();
+        let until = now() + CHUNK_TIMEOUT - 10;
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            if now() > until {
+                let _ = c.delete(format!("{}/api/v1/pool/{id}", l.url)).bearer_auth(&l.key).send().await;
+                return Err(format!("{}: no answer in time", l.name));
+            }
+            let Ok(r) = c.get(format!("{}/api/v1/pool/{id}", l.url)).bearer_auth(&l.key).send().await else { continue };
+            let s: serde_json::Value = r.json().await.unwrap_or_default();
+            if s["stopped"].as_bool() == Some(true) {
+                return Err(format!("{}: the job was stopped there", l.name));
+            }
+            if s["finished"].is_u64() {
+                if s["failed"].as_u64().unwrap_or(0) > 0 {
+                    return Err(format!("{}: {}", l.name, s["errors"]));
+                }
+                return Ok(s["result"].clone());
+            }
+        }
+    }
+    .await;
+    match res {
+        Ok(v) => answer(&tid, true, &format!("PFPOOL{v}")),
+        Err(e) => answer(&tid, false, &e),
+    };
 }
 
 // ---------- results and views ----------
@@ -481,6 +607,9 @@ fn summary(job: &Job, with_result: bool) -> Summary {
 
 #[derive(Serialize)]
 pub struct Capacity {
+    /// Other farms working as one computer each: name and threads.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    farms: Vec<(String, u32)>,
     computers: usize,
     computer_threads: u32,
     devices: usize,
@@ -493,6 +622,7 @@ pub fn capacity(st: &AppState) -> Capacity {
     let comps = computers(st);
     let devs: Vec<_> = crate::micro::online_with(st, &["compute.py", "compute.js"]);
     Capacity {
+        farms: farm_threads(),
         computers: comps.len(),
         computer_threads: comps.iter().map(|c| c.2).sum(),
         devices: devs.len(),

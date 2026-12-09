@@ -24,6 +24,15 @@ pub struct FarmLink {
     pub farm_id: String,
     #[serde(default)]
     pub since: u64,
+    /// "As one computer": this farm's compute jobs go to it too, by its power, and it spreads
+    /// them over its own computers. Only with the admin level there (equals or a junior farm).
+    #[serde(default)]
+    pub computer: bool,
+    /// Who gives the tasks: "" or "equals", "senior" (this farm gives that one tasks: it is our
+    /// computer), "junior" (that farm gives this one tasks). Changed only with the other side's
+    /// 2FA code, typed here and passed on.
+    #[serde(default)]
+    pub relation: String,
 }
 
 /// This farm's name for other farms (set in the panel; else the main computer's name).
@@ -165,6 +174,8 @@ pub async fn connect(st: &AppState, c: Connect, back: Option<Back>) -> Result<Fa
         role: v["role"].as_str().unwrap_or("viewer").into(),
         farm_id: v["farm_id"].as_str().unwrap_or("").chars().take(64).collect(),
         since: now(),
+        computer: false,
+        relation: String::new(),
     };
     let mut s = st.settings.read().unwrap().clone();
     // The same farm again: replace; another with the same name: a number.
@@ -242,6 +253,7 @@ pub async fn summary(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<
         "nodes": total, "online": online,
         "apps_installed": apps.iter().filter(|a| a.installed).count(), "apps_running": apps.iter().filter(|a| a.ready).count(),
         "vms": s.vms.len(), "you": who,
+        "pool": crate::pool::capacity(&st),
     })))
 }
 
@@ -265,9 +277,41 @@ pub async fn list(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<ser
         }));
     }
     let mut out = vec![];
+    let accounts = st.settings.read().unwrap().accounts.clone();
+    let mut changed: Vec<(String, String)> = vec![];
     for (l, t) in links.iter().zip(tasks) {
         let sum = t.await.unwrap_or_default();
-        out.push(serde_json::json!({ "name": l.name, "url": l.url, "role": l.role, "since": l.since, "summary": sum }));
+        // The other farm may have changed our level there: keep the link in step.
+        let mut l = l.clone();
+        if let Some(r) = sum["you"]["role"].as_str().filter(|r| accounts::ROLES.contains(r) && *r != l.role) {
+            changed.push((l.name.clone(), r.to_string()));
+            l.role = r.to_string();
+            if r != "admin" {
+                l.computer = false;
+            }
+        }
+        // Its level here: the account it made with its farm id.
+        let here = accounts
+            .iter()
+            .find(|a| a.kind == "farm" && ((!l.farm_id.is_empty() && a.salt == l.farm_id) || a.name == format!("farm:{}", slug(&l.name))))
+            .map(|a| a.role.clone())
+            .unwrap_or_default();
+        out.push(serde_json::json!({
+            "name": l.name, "url": l.url, "role": l.role, "since": l.since, "summary": sum,
+            "here": here, "access": relation(&l.role, &here), "computer": l.computer,
+            "relation": if l.relation.is_empty() { "equals" } else { l.relation.as_str() },
+        }));
+    }
+    if !changed.is_empty() {
+        let mut s = st.settings.read().unwrap().clone();
+        for (n, r) in changed {
+            if let Some(l) = s.links.iter_mut().find(|l| l.name == n) {
+                tracing::warn!(farm = %n, from = %l.role, to = %r, "our level on another farm changed");
+                l.computer &= r == "admin";
+                l.role = r;
+            }
+        }
+        st.save_settings(s)?;
     }
     // Farms that have access here.
     let guests: Vec<_> = st
@@ -314,6 +358,195 @@ pub async fn remove(State(st): State<Shared>, Path(name): Path<String>, headers:
         let _ = c.delete(format!("{}/api/v1/farm-link", l.url)).bearer_auth(&l.key).timeout(std::time::Duration::from_secs(8)).send().await;
     }
     Ok(Json(serde_json::json!({ "removed": name })))
+}
+
+/// Who is who: "equals" (both admins), "junior" (this farm runs it), "senior" (it runs this
+/// farm), "view" (only looks).
+pub fn relation(there: &str, here: &str) -> &'static str {
+    match (there == "admin", here == "admin") {
+        (true, true) => "equals",
+        (true, false) => "junior",
+        (false, true) => "senior",
+        _ => "view",
+    }
+}
+
+#[derive(Deserialize)]
+pub struct ComputerReq {
+    on: bool,
+}
+
+/// PUT /api/v1/farms/{name}/computer: that farm as one more computer of this one (or back).
+pub async fn set_computer(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap, Json(r): Json<ComputerReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let mut s = st.settings.read().unwrap().clone();
+    let Some(l) = s.links.iter_mut().find(|l| l.name == name) else { return Err(err(StatusCode::NOT_FOUND, "no such farm")) };
+    if r.on && l.role != "admin" {
+        return Err(err(StatusCode::CONFLICT, "only an equal or a junior farm can be a computer of this one: it has to give this farm the admin level"));
+    }
+    l.computer = r.on;
+    st.save_settings(s)?;
+    tracing::warn!(farm = %name, on = r.on, "another farm as one computer of this farm");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct RelationReq {
+    /// What this farm becomes: "senior", "junior" or "equals".
+    want: String,
+    /// The other farm's owner's 2FA code (its consent), passed on to it.
+    #[serde(default)]
+    code: String,
+    /// This farm's owner's own code: a junior farm steps back to equals by itself.
+    #[serde(default)]
+    own_code: String,
+}
+
+fn flip(want: &str) -> &'static str {
+    match want {
+        "senior" => "junior",
+        "junior" => "senior",
+        _ => "equals",
+    }
+}
+
+/// Wrong 2FA codes from other farms: (count, locked until).
+fn relation_fails() -> &'static std::sync::Mutex<(u32, u64)> {
+    static F: std::sync::OnceLock<std::sync::Mutex<(u32, u64)>> = std::sync::OnceLock::new();
+    F.get_or_init(Default::default)
+}
+
+/// PUT /api/v1/farms/{name}/relation: become senior, junior or equals with that farm. Its
+/// owner's 2FA code goes there from here: nobody has to open the other farm's panel.
+pub async fn set_relation(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap, Json(r): Json<RelationReq>) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    let want = match r.want.as_str() {
+        "senior" | "junior" | "equals" => r.want.clone(),
+        _ => return Err(err(StatusCode::BAD_REQUEST, "want: senior, junior or equals")),
+    };
+    let l = st.settings.read().unwrap().links.iter().find(|l| l.name == name).cloned().ok_or_else(|| err(StatusCode::NOT_FOUND, "no such farm"))?;
+    // A junior farm takes itself back with its own owner's code: the hardware is its owner's.
+    let release = want == "equals" && l.relation == "junior";
+    if release {
+        if let Some(key) = st.totp_secret() {
+            if !st.sessions.use_code(&key, &r.own_code, now()) {
+                return Err(err(StatusCode::FORBIDDEN, "this farm's own 2FA code is needed to step back to equals"));
+            }
+        }
+    } else if r.code.trim().is_empty() {
+        return Err(err(StatusCode::BAD_REQUEST, "the other farm's 2FA code: its owner agrees by it"));
+    }
+    let c = client(&l.ca_pem).map_err(|e| err(StatusCode::BAD_GATEWAY, &e.to_string()))?;
+    let resp = c
+        .post(format!("{}/api/v1/farm-relation", l.url))
+        .bearer_auth(&l.key)
+        .json(&serde_json::json!({ "want": flip(&want), "code": r.code.trim(), "release": release }))
+        .send()
+        .await
+        .map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{} does not answer: {e}", l.name)))?;
+    if !resp.status().is_success() {
+        let s = resp.status();
+        let v: serde_json::Value = resp.json().await.unwrap_or_default();
+        let code = if s == StatusCode::FORBIDDEN { StatusCode::FORBIDDEN } else { StatusCode::BAD_GATEWAY };
+        return Err(AppError(code, format!("{}: {}", l.name, v["error"].as_str().unwrap_or(s.as_str()))));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    if want == "junior" {
+        // The senior farm gives the tasks here: its account gets the admin level.
+        if let Some(a) =
+            s.accounts.iter_mut().find(|a| a.kind == "farm" && ((!l.farm_id.is_empty() && a.salt == l.farm_id) || a.name == format!("farm:{}", slug(&l.name))))
+        {
+            a.role = "admin".into();
+        }
+    }
+    if let Some(x) = s.links.iter_mut().find(|x| x.name == name) {
+        x.relation = want.clone();
+        if want == "senior" {
+            x.role = "admin".into();
+        }
+        x.computer = want == "senior";
+    }
+    st.save_settings(s)?;
+    tracing::warn!(farm = %name, relation = %want, "farm seniority changed, agreed by the other side");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct PeerRelationReq {
+    want: String,
+    #[serde(default)]
+    code: String,
+    #[serde(default)]
+    release: bool,
+}
+
+/// POST /api/v1/farm-relation: another farm asks for a new order between us with our owner's
+/// 2FA code. A farm that is our junior steps back to equals without it (its owner's call).
+pub async fn accept_relation(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<PeerRelationReq>) -> Result<StatusCode, AppError> {
+    let token = bearer(&headers).unwrap_or("");
+    let acct = farm_account(&st, token).ok_or_else(|| err(StatusCode::FORBIDDEN, "only a connected farm"))?;
+    let want = match r.want.as_str() {
+        "senior" | "junior" | "equals" => r.want.clone(),
+        _ => return Err(err(StatusCode::BAD_REQUEST, "want: senior, junior or equals")),
+    };
+    let mut s = st.settings.read().unwrap().clone();
+    let back = s.links.iter().position(|l| (!acct.salt.is_empty() && l.farm_id == acct.salt) || format!("farm:{}", slug(&l.name)) == acct.name);
+    let current = back.map(|i| s.links[i].relation.clone()).unwrap_or_default();
+    // A farm that is our junior may always go back to equals: its owner already said so there.
+    let free = r.release && want == "equals" && current == "senior";
+    if !free {
+        let n = now();
+        let mut f = relation_fails().lock().unwrap();
+        if n < f.1 {
+            return Err(AppError(StatusCode::TOO_MANY_REQUESTS, format!("too many wrong codes: wait {} s", f.1 - n)));
+        }
+        match st.totp_secret() {
+            Some(key) if st.sessions.use_code(&key, &r.code, n) => *f = (0, 0),
+            Some(_) => {
+                f.0 += 1;
+                if f.0 >= 5 {
+                    *f = (0, n + 300);
+                }
+                return Err(err(StatusCode::FORBIDDEN, "wrong 2FA code of this farm's owner"));
+            }
+            None => {
+                return Err(err(
+                    StatusCode::FORBIDDEN,
+                    "this farm has no two-factor sign-in: its owner agrees only in its own panel (Settings → Signing in first)",
+                ))
+            }
+        }
+    }
+    match want.as_str() {
+        // We become junior: that farm gives us tasks with the admin level here.
+        "junior" => {
+            if let Some(a) = s.accounts.iter_mut().find(|a| a.name == acct.name) {
+                a.role = "admin".into();
+            }
+            if let Some(i) = back {
+                s.links[i].relation = "junior".into();
+                s.links[i].computer = false;
+            }
+        }
+        // We become senior: that farm is our computer; we need our own way to it.
+        "senior" => {
+            let Some(i) = back else {
+                return Err(err(StatusCode::CONFLICT, "connect both ways first: the senior farm needs its own link to the junior one"));
+            };
+            s.links[i].relation = "senior".into();
+            s.links[i].role = "admin".into();
+            s.links[i].computer = true;
+        }
+        _ => {
+            if let Some(i) = back {
+                s.links[i].relation = "equals".into();
+                s.links[i].computer = false;
+            }
+        }
+    }
+    st.save_settings(s)?;
+    tracing::warn!(farm = %acct.name, relation = %want, "farm seniority changed by the other farm");
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// The other farm says goodbye: its account here goes.

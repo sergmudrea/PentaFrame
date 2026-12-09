@@ -730,6 +730,56 @@
   "where": "farms.rs"
  },
  {
+  "en": "only an equal or a junior farm can be a computer of this one: it has to give this farm the admin level",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "want: senior, junior or equals",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "this farm's own 2FA code is needed to step back to equals",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "the other farm's 2FA code: its owner agrees by it",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "{1} does not answer: {2}",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "only a connected farm",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "too many wrong codes: wait {1} s",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "wrong 2FA code of this farm's owner",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "this farm has no two-factor sign-in: its owner agrees only in its own panel (Settings → Signing in first)",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
+  "en": "connect both ways first: the senior farm needs its own link to the junior one",
+  "ru": "",
+  "where": "farms.rs"
+ },
+ {
   "en": "a farm key",
   "ru": "",
   "where": "farms.rs"
@@ -756,11 +806,6 @@
  },
  {
   "en": "too large",
-  "ru": "",
-  "where": "farms.rs"
- },
- {
-  "en": "{1} does not answer: {2}",
   "ru": "",
   "where": "farms.rs"
  },
@@ -801,11 +846,6 @@
  },
  {
   "en": "the 2FA code is needed",
-  "ru": "",
-  "where": "forensic.rs"
- },
- {
-  "en": "too many wrong codes: wait {1} s",
   "ru": "",
   "where": "forensic.rs"
  },
@@ -1871,6 +1911,16 @@
  },
  {
   "en": "{1} jobs are running already",
+  "ru": "",
+  "where": "pool.rs"
+ },
+ {
+  "en": "{1}: no answer in time",
+  "ru": "",
+  "where": "pool.rs"
+ },
+ {
+  "en": "{1}: the job was stopped there",
   "ru": "",
   "where": "pool.rs"
  },
