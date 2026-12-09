@@ -290,7 +290,7 @@ mod tests {
     #[test]
     fn sparks() {
         let p: Vec<(u64, f64)> = (0..16).map(|i| (i, i as f64)).collect();
-        assert_eq!(spark(&p, 8), "▁▂▃▄▄▅▆█");
+        assert_eq!(spark(&p, 8), "▁▂▃▄▅▆▇█");
         assert_eq!(spark(&[(1, 5.0)], 8), "▄");
         assert!(check(&Alarm { key: "temperature".into(), above: Some(30.0), ..Default::default() }).is_ok());
         assert!(check(&Alarm { key: "temperature".into(), ..Default::default() }).is_err());
