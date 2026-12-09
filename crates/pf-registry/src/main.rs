@@ -2154,9 +2154,10 @@ async fn ha_loop(st: Shared) {
             continue;
         }
         let ls = leader::round(&st.kube, &st.election, now()).await;
-        let gained = st.election.set(ls);
+        // Take over the replicated state BEFORE answering as leader: else the first requests
+        // to a new leader see an empty farm for a moment.
+        let gained = ls.is_leader && !st.election.is_leader();
         if gained {
-            // Take over the replicated state before serving anything.
             match leader::load_state(&st.kube).await {
                 Ok(Some(json)) => match serde_json::from_str::<Vec<NodeRow>>(&json) {
                     Ok(rows) => {
@@ -2202,6 +2203,7 @@ async fn ha_loop(st: Shared) {
                 tracing::error!("publishing registry config failed: {e:#}");
             }
         }
+        st.election.set(ls);
         if st.election.is_leader() {
             since_save += 1;
             if gained || since_save >= 2 {
