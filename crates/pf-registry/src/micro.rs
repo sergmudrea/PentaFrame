@@ -102,7 +102,16 @@ pub const USES: &[(&str, &str, &str)] = &[
     ("relay", "включить/выключить: /micro do relay {\"on\":true}", "switch it: /micro do relay {\"on\":true}"),
     ("led", "включить/выключить: /micro do led {\"on\":true}", "switch it: /micro do led {\"on\":true}"),
     ("buzzer", "сигнал: /micro do buzzer {\"ms\":300}", "a beep: /micro do buzzer {\"ms\":300}"),
-    ("say", "сказать вслух: /micro do say {\"text\":\"…\"}", "speak: /micro do say {\"text\":\"…\"}"),
+    (
+        "say",
+        "сказать вслух: /micro do say {\"text\":\"…\"}; голос фермы: /micro voice on",
+        "speak: /micro do say {\"text\":\"…\"}; the farm's voice: /micro voice on",
+    ),
+    (
+        "display",
+        "табло: /micro do display {\"text\":\"…\"}; тревоги фермы на нём: /micro voice on",
+        "a board: /micro do display {\"text\":\"…\"}; the farm's alerts on it: /micro voice on",
+    ),
     ("shell", "команда на устройстве: /micro do shell {…}", "a command on the device: /micro do shell {…}"),
 ];
 
@@ -330,6 +339,8 @@ pub async fn api_poll(State(st): State<Shared>, headers: HeaderMap, body: axum::
             t.output = res.output.chars().take(4000).collect();
         }
     }
+    let kept: BTreeMap<String, serde_json::Value> =
+        r.readings.iter().take(32).filter(|(k, v)| valid_word(k, 32) && !v.is_object() && !v.is_array()).map(|(k, v)| (k.clone(), v.clone())).collect();
     let live = rt.live.entry(d.id.clone()).or_default();
     live.seen = now;
     for (k, v) in r.readings.into_iter().take(32) {
@@ -340,6 +351,9 @@ pub async fn api_poll(State(st): State<Shared>, headers: HeaderMap, body: axum::
     // Tasks are handed out once; a device that loses them reports nothing and they expire.
     let mut tasks: Vec<Task> = live.queue.drain(..).collect();
     drop(rt);
+    if !kept.is_empty() {
+        crate::watch_micro::record(&st, &d.name, &kept);
+    }
     // Nothing else to do: a share of a pool computation.
     if tasks.is_empty() {
         if let Some(t) = crate::pool::task_for_device(&d.name, &d.passport.caps) {
@@ -535,6 +549,7 @@ pub async fn command(st: &AppState, args: &[&str], ru: bool) -> String {
                 Err(e) => format!("❌ {e}"),
             }
         }
+        "chart" | "alarm" | "alarms" | "voice" => crate::watch_micro::command(st, args, ru),
         "rm" | "remove" => {
             let Some(n) = args.get(1) else { return "/micro rm NAME".into() };
             let mut s = st.settings.read().unwrap().clone();
@@ -556,9 +571,9 @@ pub async fn command(st: &AppState, args: &[&str], ru: bool) -> String {
         }
         _ => {
             if ru {
-                "Как: /micro · /micro code · /micro do ВОЗМОЖНОСТЬ [место] [{json}] · /micro rm ИМЯ".into()
+                "Как: /micro · /micro code · /micro do ВОЗМОЖНОСТЬ [место] [{json}] · /micro chart ИМЯ показание · /micro alarm temperature >30 [ИМЯ] [say] · /micro alarms · /micro voice on|off · /micro rm ИМЯ".into()
             } else {
-                "Usage: /micro · /micro code · /micro do CAPABILITY [place] [{json}] · /micro rm NAME".into()
+                "Usage: /micro · /micro code · /micro do CAPABILITY [place] [{json}] · /micro chart NAME reading · /micro alarm temperature >30 [NAME] [say] · /micro alarms · /micro voice on|off · /micro rm NAME".into()
             }
         }
     }

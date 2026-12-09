@@ -580,6 +580,9 @@ systemctl try-restart wg-quick@pf-remote 2>&1; true";
 
 /// A short alert to every paired Telegram chat and to the status email.
 pub(crate) async fn alert(st: Shared, text: String) {
+    if !text.starts_with('🚨') && !text.starts_with('✅') {
+        crate::watch_micro::on_alert(&st, &text); // micro alarms speak by their own setting
+    }
     let (tg, mail) = {
         let s = st.settings.read().unwrap();
         (s.telegram.clone().filter(|t| !t.off), s.notify.clone().filter(|n| !n.off))

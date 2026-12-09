@@ -58,6 +58,7 @@ mod vault;
 mod vm;
 mod vpn;
 mod watch;
+mod watch_micro;
 mod weak;
 
 use anyhow::Context;
@@ -1714,6 +1715,8 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/farms/{name}", axum::routing::delete(farms::remove))
         .route("/api/v1/farms/{name}/computer", axum::routing::put(farms::set_computer))
         .route("/api/v1/modules", get(modules::api_get).put(modules::api_set))
+        .route("/api/v1/micro/history", get(watch_micro::api_history))
+        .route("/api/v1/micro/alarms", get(watch_micro::api_alarms).put(watch_micro::api_set_alarms))
         .route("/api/v1/farms/{name}/relation", axum::routing::put(farms::set_relation))
         .route("/api/v1/farm-relation", post(farms::accept_relation))
         .route("/api/v1/farms-name", axum::routing::put(farms::rename_self))

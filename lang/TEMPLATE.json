@@ -11755,9 +11755,9 @@
       "where": "micro.rs"
     },
     {
-      "en": "Usage: /micro · /micro code · /micro do CAPABILITY [place] [{json}] · /micro rm NAME",
-      "key": "Usage: /micro · /micro code · /micro do CAPABILITY [place] [{json}] · /micro rm NAME",
-      "ru": "Как: /micro · /micro code · /micro do ВОЗМОЖНОСТЬ [место] [{json}] · /micro rm ИМЯ",
+      "en": "Usage: /micro · /micro code · /micro do CAPABILITY [place] [{json}] · /micro chart NAME reading · /micro alarm temperature >30 [NAME] [say] · /micro alarms · /micro voice on|off · /micro rm NAME",
+      "key": "Usage: /micro · /micro code · /micro do CAPABILITY [place] [{json}] · /micro chart NAME reading · /micro alarm temperature >30 [NAME] [say] · /micro alarms · /micro voice on|off · /micro rm NAME",
+      "ru": "Как: /micro · /micro code · /micro do ВОЗМОЖНОСТЬ [место] [{json}] · /micro chart ИМЯ показание · /micro alarm temperature >30 [ИМЯ] [say] · /micro alarms · /micro voice on|off · /micro rm ИМЯ",
       "text": "",
       "where": "micro.rs"
     },
@@ -11797,9 +11797,16 @@
       "where": "micro.rs"
     },
     {
-      "en": "speak: /micro do say {\"text\":\"…\"}",
-      "key": "speak: /micro do say {\"text\":\"…\"}",
-      "ru": "сказать вслух: /micro do say {\"text\":\"…\"}",
+      "en": "speak: /micro do say {\"text\":\"…\"}; the farm's voice: /micro voice on",
+      "key": "speak: /micro do say {\"text\":\"…\"}; the farm's voice: /micro voice on",
+      "ru": "сказать вслух: /micro do say {\"text\":\"…\"}; голос фермы: /micro voice on",
+      "text": "",
+      "where": "micro.rs"
+    },
+    {
+      "en": "a board: /micro do display {\"text\":\"…\"}; the farm's alerts on it: /micro voice on",
+      "key": "a board: /micro do display {\"text\":\"…\"}; the farm's alerts on it: /micro voice on",
+      "ru": "табло: /micro do display {\"text\":\"…\"}; тревоги фермы на нём: /micro voice on",
       "text": "",
       "where": "micro.rs"
     },
@@ -16261,6 +16268,104 @@
       "ru": "",
       "text": "",
       "where": "vpn.rs"
+    },
+    {
+      "en": "Usage: /micro chart DEVICE reading",
+      "key": "Usage: /micro chart DEVICE reading",
+      "ru": "Как: /micro chart УСТРОЙСТВО показание",
+      "text": "",
+      "where": "watch_micro.rs"
+    },
+    {
+      "en": "No readings in the last day",
+      "key": "No readings in the last day",
+      "ru": "Показаний за сутки нет",
+      "text": "",
+      "where": "watch_micro.rs"
+    },
+    {
+      "en": "points",
+      "key": "points",
+      "ru": "точек",
+      "text": "",
+      "where": "watch_micro.rs"
+    },
+    {
+      "en": "🔊 The farm's alerts are now spoken by devices with say and shown by devices with display",
+      "key": "🔊 The farm's alerts are now spoken by devices with say and shown by devices with display",
+      "ru": "🔊 Оповещения фермы теперь говорят устройства с say и показывают устройства с display",
+      "text": "",
+      "where": "watch_micro.rs"
+    },
+    {
+      "en": "🔇 The farm's voice and board are off",
+      "key": "🔇 The farm's voice and board are off",
+      "ru": "🔇 Голос и табло фермы выключены",
+      "text": "",
+      "where": "watch_micro.rs"
+    },
+    {
+      "en": "No alarms. Example: /micro alarm temperature >30 kitchen say",
+      "key": "No alarms. Example: /micro alarm temperature >30 kitchen say",
+      "ru": "Тревог нет. Пример: /micro alarm temperature >30 kitchen say",
+      "text": "",
+      "where": "watch_micro.rs"
+    },
+    {
+      "en": "(any)",
+      "key": "(any)",
+      "ru": "(любое)",
+      "text": "",
+      "where": "watch_micro.rs"
+    },
+    {
+      "en": "Usage: /micro alarm rm NUMBER (/micro alarms)",
+      "key": "Usage: /micro alarm rm NUMBER (/micro alarms)",
+      "ru": "Как: /micro alarm rm НОМЕР (/micro alarms)",
+      "text": "",
+      "where": "watch_micro.rs"
+    },
+    {
+      "en": "🗑 Alarm removed",
+      "key": "🗑 Alarm removed",
+      "ru": "🗑 Тревога убрана",
+      "text": "",
+      "where": "watch_micro.rs"
+    },
+    {
+      "en": "Example: /micro alarm temperature >30 kitchen say",
+      "key": "Example: /micro alarm temperature >30 kitchen say",
+      "ru": "Пример: /micro alarm temperature >30 kitchen say",
+      "text": "",
+      "where": "watch_micro.rs"
+    },
+    {
+      "en": "🚨 Alarm added: it comes to Telegram and the email (/micro alarms)",
+      "key": "🚨 Alarm added: it comes to Telegram and the email (/micro alarms)",
+      "ru": "🚨 Тревога добавлена: придёт в Telegram и на почту (/micro alarms)",
+      "text": "",
+      "where": "watch_micro.rs"
+    },
+    {
+      "en": "a reading name: temperature, humidity…",
+      "key": "a reading name: temperature, humidity…",
+      "ru": "",
+      "text": "",
+      "where": "watch_micro.rs"
+    },
+    {
+      "en": "{1}: above or below what?",
+      "key": "{1}: above or below what?",
+      "ru": "",
+      "text": "",
+      "where": "watch_micro.rs"
+    },
+    {
+      "en": "at most 50 alarms",
+      "key": "at most 50 alarms",
+      "ru": "",
+      "text": "",
+      "where": "watch_micro.rs"
     },
     {
       "en": "🏭 OT allowed ({1}, {2}). The farm may knock on PLC and industrial ports and give tasks to OT devices. Take it back: /ot off",

@@ -230,6 +230,12 @@ pub struct Settings {
     /// Micro-agents: small devices with a capability passport.
     #[serde(default)]
     pub micro: Vec<crate::micro::MicroDevice>,
+    /// Alarms on small devices' readings.
+    #[serde(default)]
+    pub micro_alarms: Vec<crate::watch_micro::Alarm>,
+    /// The farm's alerts spoken by devices with `say` and shown on devices with `display`.
+    #[serde(default)]
+    pub micro_voice: bool,
     /// Servers with a management controller (IPMI): power and console.
     #[serde(default)]
     pub ipmi: Vec<crate::ipmi::IpmiHost>,

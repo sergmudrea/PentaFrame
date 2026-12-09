@@ -333,6 +333,26 @@ assert '📟 py-1' in s['workers'], s['workers']" || fail "the pool job sums squ
 [ "$(code -X POST -d '{"lang":"py","code":"print(1)","range":"1-5"}' $R/api/v1/pool)" = 400 ] || fail "Python without f is refused"
 [ "$(code -X POST -d '{"text":"/pool"}' $R/api/v1/console)" = 200 ] && grep -q "py-1\|$PJ" "$W/out" || fail "/pool lists it: $(cat $W/out)"
 kill $PY1 2>/dev/null; code -X DELETE $R/api/v1/micro/device/py-1 >/dev/null
+# Readings over time, an alarm by threshold, and the farm's voice.
+echo 22 > "$W/temp"
+[ "$(code -X POST $R/api/v1/micro/code)" = 200 ] || fail "a code for the sensor"
+MC=$(python3 -c "import json; print(json.load(open('$W/out'))['code'])")
+python3 agents/micro/micro_agent.py --farm $R --state $W/t1.json --code "$MC" --name t-1 --every 1 --no-compute --read "temperature=cat $W/temp" --run "say=echo \"\$PF_TEXT\" >> $W/said" > "$W/t1.log" 2>&1 &
+T1=$!
+[ "$(code -X POST -d '{"text":"/micro alarm temperature >30 t-1 say"}' $R/api/v1/console)" = 200 ] && grep -q "🚨" "$W/out" || fail "an alarm added: $(cat $W/out)"
+for i in $(seq 1 30); do code "$R/api/v1/micro/history?device=t-1&key=temperature" >/dev/null; grep -q '22' "$W/out" && break; sleep 0.5; done
+grep -q '\[[0-9]*,22' "$W/out" || fail "the reading is kept for the chart: $(cat $W/out)"
+echo 35 > "$W/temp"
+for i in $(seq 1 30); do grep -q "temperature = 35" "$W/said" 2>/dev/null && break; sleep 0.5; done
+grep -q "🚨 t-1: temperature = 35" "$W/reg.log" && grep -q "temperature = 35" "$W/said" || fail "over the threshold: an alert, and the device says it: $(tail -3 $W/reg.log) $(cat $W/said 2>/dev/null) $(tail -3 $W/t1.log)"
+[ "$(code $R/api/v1/micro/alarms)" = 200 ] && grep -q '"firing":\[\[0,"t-1"\]\]' "$W/out" || fail "the alarm is shown as firing: $(cat $W/out)"
+echo 21 > "$W/temp"
+for i in $(seq 1 30); do grep -q "back to normal" "$W/reg.log" && break; sleep 0.5; done
+grep -q "t-1: temperature = 21, back to normal" "$W/reg.log" || fail "back to normal is announced"
+[ "$(code -X POST -d '{"text":"/micro chart t-1 temperature"}' $R/api/v1/console)" = 200 ] && grep -q "📈 t-1 temperature" "$W/out" || fail "/micro chart: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/micro alarm rm 0"}' $R/api/v1/console)" = 200 ] && [ "$(code $R/api/v1/micro/alarms)" = 200 ] && grep -q '"alarms":\[\]' "$W/out" || fail "alarm removed: $(cat $W/out)"
+kill $T1 2>/dev/null; code -X DELETE $R/api/v1/micro/device/t-1 >/dev/null
+pass "readings over time: a chart, an alarm over 30 (Telegram, email and the device's voice), back to normal"
 pass "common pool: a small device takes chunks, the farm sums them (2668667000), who did what is shown"
 # Any device with a browser: the browser agent page.
 curl -s $R/m > "$W/m.html"; grep -q "XMLHttpRequest" "$W/m.html" && grep -q "/api/v1/micro/hello" "$W/m.html" || fail "the browser agent page is served"
