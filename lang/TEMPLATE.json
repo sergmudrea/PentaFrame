@@ -5336,6 +5336,27 @@
       "where": "panel"
     },
     {
+      "en": "core: cannot be switched off",
+      "key": "ядро: не выключается",
+      "ru": "ядро: не выключается",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Core",
+      "key": "Ядро",
+      "ru": "Ядро",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Farm, Console, Jobs, Log, Options, Settings and Access: accounts, your own domain, backups, the farm's certificate. The farm cannot be run without them, so they cannot be switched off. The parts of Access that do switch off: the ways in from outside (Remote access module), SSO (Team and invitations module), file links (Apps module).",
+      "key": "Ферма, Консоль, Задания, Журнал, Опции, Настройки и «Доступ»: учётные записи, свой домен, резервные копии, сертификат фермы. Без них фермой не управлять, поэтому они не выключаются. Части «Доступа», которые выключаются: вход снаружи (модуль «Доступ снаружи»), SSO (модуль «Команда и приглашения»), ссылки на файлы (модуль «Приложения»).",
+      "ru": "Ферма, Консоль, Задания, Журнал, Опции, Настройки и «Доступ»: учётные записи, свой домен, резервные копии, сертификат фермы. Без них фермой не управлять, поэтому они не выключаются. Части «Доступа», которые выключаются: вход снаружи (модуль «Доступ снаружи»), SSO (модуль «Команда и приглашения»), ссылки на файлы (модуль «Приложения»).",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Settings",
       "key": "Настройки",
       "ru": "Настройки",
