@@ -21,8 +21,9 @@ J="content-type: application/json"
 pass() { echo "PASS  $*"; }
 fail() {
   echo "FAIL  $*"
-  echo "--- registry"; tail -n 40 "$W/reg.log"
-  for n in 1 2; do echo "--- agent $n"; tail -n 25 "$W/a$n.log"; echo "--- engine $n"; tail -n 15 "$W/s$n/engine/engine.log" 2>/dev/null || true; done
+  echo "--- engines"; curl -s -H "$A" $R/api/v1/engines | python3 -c "import sys,json; e=json.load(sys.stdin); [print(x['name'], json.dumps(x['report'])) for x in e['nodes']]; print('groups', e.get('groups'))" 2>/dev/null || true
+  echo "--- registry"; tail -n 40 "$W/reg.log" | grep -v "engine request" || true
+  for n in 1 2; do echo "--- agent $n"; grep -v "engine firewall: nft" "$W/a$n.log" | tail -n 25; echo "--- engine $n"; tail -n 15 "$W/s$n/engine/engine.log" 2>/dev/null || true; done
   exit 1
 }
 cleanup() {
