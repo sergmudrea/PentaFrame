@@ -156,7 +156,19 @@ jobs:
           key: musl
       - run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: rustup target add x86_64-unknown-linux-musl
-      - run: cargo build --release --target x86_64-unknown-linux-musl --workspace
+      - run: cargo build --release --target x86_64-unknown-linux-musl --workspace --exclude pf-pipe
+      # pf-pipe (our own engine for one model over several computers), for any x86-64 and AVX2.
+      - name: pf-pipe
+        run: |
+          cargo build --profile pipe --target x86_64-unknown-linux-musl -p pf-pipe
+          RUSTFLAGS="-C target-feature=+avx,+avx2,+fma,+f16c" cargo build --profile pipe --target x86_64-unknown-linux-musl -p pf-pipe --target-dir target/avx2
+          mkdir -p /tmp/pipe dist
+          cp target/x86_64-unknown-linux-musl/pipe/pf-pipe /tmp/pipe/pf-pipe
+          cp target/avx2/x86_64-unknown-linux-musl/pipe/pf-pipe /tmp/pipe/pf-pipe-avx2
+          git describe --tags --always > /tmp/pipe/VERSION
+          cp LICENSE /tmp/pipe/LICENSE
+          file /tmp/pipe/pf-pipe
+          tar -czf dist/pf-pipe-linux-x86_64.tar.gz -C /tmp/pipe .
       - uses: actions/setup-go@v5
         with:
           go-version: '1.24'
@@ -263,6 +275,8 @@ jobs:
           mkdir -p /tmp/m
           curl -fsSL --retry 5 --retry-delay 5 -o /tmp/m/qwen3-0.6b.gguf https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf
           ls -la /tmp/m
+      - name: pf-pipe against llama.cpp, in parts and over TCP
+        run: PIPE_TGZ=dist/pf-pipe-linux-x86_64.tar.gz LLAMA_TGZ=dist/llama.cpp-linux-x86_64.tar.gz MODEL=/tmp/m/qwen3-0.6b.gguf bash lab/e2e/pipe-real.sh | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Two computers, one /v1 address, a pause in the middle
         run: |
           chmod +x dist/pf-agent dist/pf-registry
