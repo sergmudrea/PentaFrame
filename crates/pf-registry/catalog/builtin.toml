@@ -415,3 +415,46 @@ node_port = 30042
 cpu_millis = 300
 mem_mb = 384
 min_node_ram_gb = 1
+
+[[app]]
+name = "icecream"
+title = "Build farm (icecream)"
+title_ru = "Сборка на всей ферме (icecream)"
+description = "icecream: make -j sends C/C++ compiling to every farm computer. On your computer install icecc, start iceccd and build with make -j32 CC='icecc gcc' CXX='icecc g++'; in the farm's network it finds the scheduler itself, through the VPN set ICECC_SCHEDULER_HOST to a farm computer's address"
+description_ru = "icecream: make -j раздаёт компиляцию C/C++ на все компьютеры фермы. На своём компьютере поставьте icecc, запустите iceccd и собирайте make -j32 CC='icecc gcc' CXX='icecc g++'; в сети фермы он сам найдёт планировщик, через VPN — укажите ICECC_SCHEDULER_HOST=адрес компьютера фермы"
+image = "debian:trixie-slim"
+container_port = 8765
+node_port = 30765
+cpu_millis = 100
+mem_mb = 128
+min_node_ram_gb = 0
+host_network = true
+no_web = true
+command = ["sh", "-c", "apt-get update -qq && apt-get install -y -qq icecc >/dev/null && exec icecc-scheduler -vv -p 8765"]
+
+[app.every_node]
+image = "debian:trixie-slim"
+host_network = true
+mem_mb = 2048
+command = ["sh", "-c", "apt-get update -qq && apt-get install -y -qq icecc >/dev/null && mkdir -p /var/cache/icecc && exec iceccd -vv -m $(nproc) -N $(cat /etc/hostname 2>/dev/null || hostname)"]
+
+[[app]]
+name = "ray"
+title = "Python on the whole farm (Ray)"
+title_ru = "Python на всей ферме (Ray)"
+description = "Ray: the head here and a worker on every farm computer. From your computer: pip install 'ray[client]' of the same version, then ray.init('ray://FARM:30101') and @ray.remote functions run on the whole farm"
+description_ru = "Ray: голова здесь и рабочий на каждом компьютере фермы. Со своего компьютера: pip install 'ray[client]' той же версии, затем ray.init('ray://ФЕРМА:30101') — функции с @ray.remote считаются на всей ферме"
+image = "rayproject/ray:2.61.0-py311-cpu"
+container_port = 10001
+node_port = 30101
+inner_ports = [6379, 8265]
+cpu_millis = 500
+mem_mb = 1024
+min_node_ram_gb = 2
+no_web = true
+command = ["sh", "-c", "exec ray start --head --port=6379 --ray-client-server-port=10001 --dashboard-host=0.0.0.0 --num-cpus=1 --block"]
+
+[app.every_node]
+image = "rayproject/ray:2.61.0-py311-cpu"
+mem_mb = 4096
+command = ["sh", "-c", "exec ray start --address=ray.pf-apps.svc.cluster.local:6379 --block"]

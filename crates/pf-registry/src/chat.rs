@@ -40,6 +40,7 @@ pub fn conv_key(key_name: &str, first: &str) -> String {
 pub struct KeyView {
     name: String,
     created_at: u64,
+    compute: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -50,13 +51,16 @@ pub struct KeysView {
 
 pub async fn list_keys(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<KeysView> {
     require_admin(&st, &headers)?;
-    let keys = st.settings.read().unwrap().chat_keys.iter().map(|k| KeyView { name: k.name.clone(), created_at: k.created_at }).collect();
+    let keys = st.settings.read().unwrap().chat_keys.iter().map(|k| KeyView { name: k.name.clone(), created_at: k.created_at, compute: k.compute }).collect();
     Ok(Json(KeysView { keys, models: [MODEL, MODEL_LOCAL] }))
 }
 
 #[derive(Deserialize)]
 pub struct NewKeyReq {
     name: String,
+    /// Also for computing on the farm (programs from a computer, pool jobs).
+    #[serde(default)]
+    compute: bool,
 }
 
 pub async fn new_key(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<NewKeyReq>) -> ApiResult<serde_json::Value> {
@@ -70,7 +74,7 @@ pub async fn new_key(State(st): State<Shared>, headers: HeaderMap, Json(r): Json
         return Err(err(StatusCode::CONFLICT, "a key with this name already exists"));
     }
     let key = format!("pfk_{}", random_hex(24));
-    s.chat_keys.push(settings::ChatKey { name: name.clone(), hash: sha256_hex(&key), created_at: now() });
+    s.chat_keys.push(settings::ChatKey { name: name.clone(), hash: sha256_hex(&key), created_at: now(), compute: r.compute });
     st.save_settings(s)?;
     Ok(Json(serde_json::json!({ "name": name, "key": key, "model": MODEL })))
 }

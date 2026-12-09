@@ -192,6 +192,33 @@ assert s['result']==5050 and s['failed']==0, s
 assert any(w.startswith('🖥') for w in s['workers']), s['workers']" || fail "farm computers compute the pool job: $(head -c 600 $W/pj)"
 pass "common pool on the farm computers: chunks as commands at the lowest priority, 1..100 = 5050"
 
+# The farm from your own computer: a key that may compute, pentaframe.py run and map.
+K=$(curl -s -X POST -H "$A" -H "$J" -d '{"name":"laptop","compute":true}' $R/api/v1/chat/keys | python3 -c "import sys,json; print(json.load(sys.stdin)['key'])")
+KC=$(curl -s -X POST -H "$A" -H "$J" -d '{"name":"webui"}' $R/api/v1/chat/keys | python3 -c "import sys,json; print(json.load(sys.stdin)['key'])")
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $KC" $R/api/v1/pool)" = 403 ] || fail "a chat-only key does not compute"
+curl -s $R/pentaframe.py > "$W/pentaframe.py"; grep -q "def map(f, items" "$W/pentaframe.py" || fail "the farm serves the client"
+mkdir -p "$W/proj"; echo "from the laptop" > "$W/proj/in.txt"; echo "old" > "$W/proj/keep.txt"
+export HOME="$W/home"
+python3 "$W/pentaframe.py" login $R "$K" --yes > "$W/login.out" 2>&1 || fail "login: $(cat $W/login.out)"
+(cd "$W/proj" && python3 "$W/pentaframe.py" run -- sh -c 'cat in.txt; echo made > out.txt; mkdir -p res; echo 42 > res/n.txt; echo done') > "$W/run.out" 2> "$W/run.err" || fail "pentaframe run: $(cat $W/run.out $W/run.err)"
+grep -q "from the laptop" "$W/run.out" && grep -q done "$W/run.out" || fail "the program's output comes back: $(cat $W/run.out $W/run.err)"
+[ "$(cat $W/proj/out.txt)" = made ] && [ "$(cat $W/proj/res/n.txt)" = 42 ] && [ "$(cat $W/proj/keep.txt)" = old ] || fail "the files it made come back, the rest stay: $(ls -R $W/proj)"
+rc=0; (cd "$W/proj" && python3 "$W/pentaframe.py" run -- sh -c 'exit 3') >/dev/null 2>&1 || rc=$?; [ "$rc" = 3 ] || fail "the program's exit code comes back ($rc)"
+cat > "$W/sq.py" <<'PY'
+import sys; sys.path.insert(0, sys.argv[1])
+import pentaframe
+def sq(x):
+    return x * x
+assert pentaframe.map(sq, range(1, 101), reduce="sum") == 338350
+assert pentaframe.map(sq, [3, 1, 2]) == [9, 1, 4]
+with pentaframe.Pool() as p:
+    assert p.map(sq, range(5)) == [0, 1, 4, 9, 16]
+print("ok")
+PY
+python3 "$W/sq.py" "$W" > "$W/map.out" 2>&1 && grep -q ok "$W/map.out" || fail "pentaframe.map: $(cat $W/map.out)"
+unset HOME
+pass "the farm from your own computer: pentaframe run (folder there, made files back, exit code), pentaframe.map and Pool on the farm's computers"
+
 else
   echo "SKIP  device links and the pool on computers (Linux only)"
 fi
@@ -214,7 +241,8 @@ sleep 31
 S=$(curl -s -X POST -H "$J" -d "{\"token\":\"$T\",\"code\":\"$(otp)\"}" $R/api/v1/login | python3 -c "import sys,json; print(json.load(sys.stdin)['session'])")
 SA="Authorization: Bearer $S"
 sleep 31
-[ "$(curl -s -o "$W/od" -w '%{http_code}' -X PUT -H "$SA" -H "$J" -d "{\"on\":true,\"code\":\"$(otp)\"}" $R/api/v1/nodes/$HID/owner-device)" = 204 ] || fail "the owner marks their computer with a code: $(cat $W/od) (node $HID, session ${S:0:8})"
+python3 -c "import json,sys; print(json.dumps({'on': True, 'code': sys.argv[1]}))" "$(otp)" > "$W/mark.json"
+[ "$(curl -s -o "$W/od" -w '%{http_code}' -X PUT -H "$SA" -H "$J" --data-binary @"$W/mark.json" $R/api/v1/nodes/$HID/owner-device)" = 204 ] || fail "the owner marks their computer with a code: $(cat $W/od) (node $HID, session ${S:0:8})"
 PF_BROWSER_OPEN="$W/open.sh" $B/pf-agent --registry $R --state-dir "$W/host" --dry-run --open-panel >> "$W/host.log" 2>&1 || fail "--open-panel on the owner's computer"
 grep -qE "^$R/#pfs=pfs_[0-9a-f]{64}$" "$W/opened" || fail "the panel opened with a session: $(cat $W/opened)"
 OS=$(sed 's/.*#pfs=//' "$W/opened")

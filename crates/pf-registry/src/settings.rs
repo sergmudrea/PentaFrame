@@ -311,6 +311,10 @@ pub struct ChatKey {
     /// sha256 of the key; the key itself is shown once.
     pub hash: String,
     pub created_at: u64,
+    /// The key may also compute on the farm: run programs (pentaframe run) and pool jobs
+    /// (pentaframe map). Off: chat only.
+    #[serde(default)]
+    pub compute: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]

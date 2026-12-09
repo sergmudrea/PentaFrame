@@ -467,10 +467,11 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
         <div class="block-head"><h2>Где ещё говорить с ассистентом</h2>
           <p>Open WebUI, LibreChat, Chatbox и другие чат-приложения подключаются по ключу; Telegram — через своего бота.</p></div>
         <div class="apps" id="chat"></div>
-        <details class="add"><summary>Создать ключ для чат-приложения</summary>
+        <details class="add"><summary>Создать ключ для программы или чат-приложения</summary>
           <form class="job" id="keyForm">
-            <label class="wide">Имя ключа<input name="name" placeholder="webui" pattern="[A-Za-z0-9_\-]{1,40}" required></label>
-            <div class="actions"><button class="primary" type="submit">Создать ключ для чата</button></div>
+            <label class="wide">Имя ключа<input name="name" placeholder="laptop" pattern="[A-Za-z0-9_\-]{1,40}" required></label>
+            <label class="wide"><input type="checkbox" name="compute"> Ещё и вычисления: программы с компьютера на ферме (<code>pentaframe run</code>) и общий пул (<code>pentaframe.map</code>)</label>
+            <div class="actions"><button class="primary" type="submit">Создать ключ</button></div>
           </form>
         </details>
         <div id="keyNew" hidden class="card" style="margin-top:12px"></div>
@@ -1962,7 +1963,7 @@ $("taskReply").addEventListener("submit", async (ev) => {
 });
 function renderChat(k, tg) {
   const url = location.origin + "/v1";
-  const keys = k.keys.length ? k.keys.map(x => `<div class="row"><span class="mono">${esc(x.name)} · ${ago(x.created_at)}</span><button class="danger" data-act="delkey" data-key="${esc(x.name)}">Отозвать</button></div>`).join("") : `<p class="sub">Ключей пока нет.</p>`;
+  const keys = k.keys.length ? k.keys.map(x => `<div class="row"><span class="mono">${esc(x.name)} · ${ago(x.created_at)}${x.compute ? " · " + esc(t("вычисления")) : ""}</span><button class="danger" data-act="delkey" data-key="${esc(x.name)}">Отозвать</button></div>`).join("") : `<p class="sub">Ключей пока нет.</p>`;
   const chats = (tg.chats || []).map(c => `<div class="row"><span class="mono">${esc(String(c))}${tg.members && tg.members[c] ? " · " + esc(ROLE_T(tg.members[c].role)) + (tg.members[c].nodes.length ? " (" + esc(tg.members[c].nodes.join(", ")) + ")" : "") : ""}</span><button class="danger" data-act="unpair" data-chat="${esc(String(c))}">Отвязать</button></div>`).join("");
   $("chat").innerHTML = `
     <div class="card"><h3>Чат-приложения (OpenAI-совместимый API)</h3>
@@ -1974,8 +1975,10 @@ function renderChat(k, tg) {
 $("keyForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   try {
-    const r = await api("/chat/keys", { method: "POST", body: JSON.stringify({ name: new FormData(ev.target).get("name").trim() }) });
-    $("keyNew").innerHTML = `<p>${t("Ключ «{n}» — скопируйте сейчас, он больше не покажется:", { n: esc(r.name) })}</p><code class="cmd">${esc(r.key)}</code>`;
+    const fd = new FormData(ev.target), compute = !!fd.get("compute");
+    const r = await api("/chat/keys", { method: "POST", body: JSON.stringify({ name: fd.get("name").trim(), compute }) });
+    $("keyNew").innerHTML = `<p>${t("Ключ «{n}» — скопируйте сейчас, он больше не покажется:", { n: esc(r.name) })}</p><code class="cmd">${esc(r.key)}</code>`
+      + (compute ? `<p>${t("На своём компьютере (нужен Python 3):")}</p><code class="cmd">curl -fsSLk ${esc(location.origin)}/pentaframe.py -o pentaframe.py && python3 pentaframe.py login ${esc(location.origin)} ${esc(r.key)}</code><p class="sub">${t("Дальше: python3 pentaframe.py run -- команда · в своём Python: import pentaframe; pentaframe.map(f, данные)")}</p>` : "");
     $("keyNew").hidden = false; ev.target.reset(); refresh();
   } catch (e) { toast(e.message, true); }
 });

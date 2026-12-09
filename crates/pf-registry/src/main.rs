@@ -45,6 +45,7 @@ mod pxe;
 mod remote;
 mod remote_api;
 mod rules;
+mod run;
 mod serial;
 mod sessions;
 mod settings;
@@ -1590,6 +1591,17 @@ async fn tls_watch(st: Shared) {
 
 /// The farm's CA certificate, for installing on phones and laptops (it is public).
 /// The browser micro-agent: any device with a browser works for the farm.
+/// The client for your own computer: pentaframe run, pentaframe.map (Python, one file).
+async fn python_client() -> impl axum::response::IntoResponse {
+    (
+        [
+            (axum::http::header::CONTENT_TYPE, "text/x-python; charset=utf-8"),
+            (axum::http::header::CONTENT_DISPOSITION, "attachment; filename=\"pentaframe.py\""),
+        ],
+        include_str!("../../../clients/python/pentaframe.py"),
+    )
+}
+
 async fn micro_page() -> axum::response::Html<&'static str> {
     axum::response::Html(include_str!("m.html"))
 }
@@ -1630,6 +1642,7 @@ fn app(state: Shared) -> Router {
         .route("/", get(panel))
         .route("/me", get(family::me_page))
         .route("/m", get(micro_page))
+        .route("/pentaframe.py", get(python_client))
         .route("/healthz", get(health))
         .route("/ca.crt", get(ca_pem))
         .route("/ca.cer", get(ca_der))
@@ -1738,6 +1751,11 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/farms/{name}/computer", axum::routing::put(farms::set_computer))
         .route("/api/v1/modules", get(modules::api_get).put(modules::api_set))
         .route("/api/v1/owner-devices", get(owner_device::list))
+        .route("/api/v1/run", post(run::start))
+        .route("/api/v1/run/{id}", get(run::status).delete(run::stop))
+        .route("/api/v1/run/{id}/in", get(run::input))
+        .route("/api/v1/run/{id}/out", axum::routing::put(run::output).layer(axum::extract::DefaultBodyLimit::max(8 << 30)))
+        .route("/api/v1/run/{id}/result", get(run::result))
         .route("/api/v1/nodes/{id}/owner-device", axum::routing::put(owner_device::mark))
         .route("/api/v1/nodes/{id}/owner-session", post(owner_device::session))
         .route("/api/v1/micro/history", get(watch_micro::api_history))

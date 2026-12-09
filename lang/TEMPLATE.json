@@ -12700,6 +12700,90 @@
       "where": "remote_api.rs"
     },
     {
+      "en": "unknown key",
+      "key": "unknown key",
+      "ru": "",
+      "text": "",
+      "where": "run.rs"
+    },
+    {
+      "en": "this key only chats: make a key with \"computing\" on (Console → Create a key for a program)",
+      "key": "this key only chats: make a key with \"computing\" on (Console → Create a key for a program)",
+      "ru": "",
+      "text": "",
+      "where": "run.rs"
+    },
+    {
+      "en": "the command: up to 8000 characters",
+      "key": "the command: up to 8000 characters",
+      "ru": "",
+      "text": "",
+      "where": "run.rs"
+    },
+    {
+      "en": "input: a path from the files upload",
+      "key": "input: a path from the files upload",
+      "ru": "",
+      "text": "",
+      "where": "run.rs"
+    },
+    {
+      "en": "the uploaded folder is not there: upload it first",
+      "key": "the uploaded folder is not there: upload it first",
+      "ru": "",
+      "text": "",
+      "where": "run.rs"
+    },
+    {
+      "en": "no computer of the farm takes commands right now",
+      "key": "no computer of the farm takes commands right now",
+      "ru": "",
+      "text": "",
+      "where": "run.rs"
+    },
+    {
+      "en": "no such run",
+      "key": "no such run",
+      "ru": "",
+      "text": "",
+      "where": "run.rs"
+    },
+    {
+      "en": "not this run's token",
+      "key": "not this run's token",
+      "ru": "",
+      "text": "",
+      "where": "run.rs"
+    },
+    {
+      "en": "no folder for this run",
+      "key": "no folder for this run",
+      "ru": "",
+      "text": "",
+      "where": "run.rs"
+    },
+    {
+      "en": "this run has its results already",
+      "key": "this run has its results already",
+      "ru": "",
+      "text": "",
+      "where": "run.rs"
+    },
+    {
+      "en": "still running",
+      "key": "still running",
+      "ru": "",
+      "text": "",
+      "where": "run.rs"
+    },
+    {
+      "en": "no results (the start failed?)",
+      "key": "no results (the start failed?)",
+      "ru": "",
+      "text": "",
+      "where": "run.rs"
+    },
+    {
       "en": "🔌 No USB-serial adapters. Plug one in (in a virtual machine: Devices → USB) and try again: {1}/serial",
       "key": "🔌 No USB-serial adapters. Plug one in (in a virtual machine: Devices → USB) and try again: {1}/serial",
       "ru": "🔌 USB-serial адаптеров нет. Вставьте адаптер (в виртуальной машине: Устройства → USB) и повторите: {1}/serial",

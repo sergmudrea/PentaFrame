@@ -60,6 +60,21 @@ fn default_catalog_dir() -> PathBuf {
 
 // ---------- catalog ----------
 
+/// The part of an app that runs on every computer (a DaemonSet "<app>-worker").
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct EveryNode {
+    #[serde(default)]
+    pub image: String,
+    #[serde(default)]
+    pub command: Vec<String>,
+    #[serde(default)]
+    pub env: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub host_network: bool,
+    #[serde(default)]
+    pub mem_mb: u32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct App {
     pub name: String,
@@ -106,6 +121,13 @@ pub struct App {
     /// Use the node's network directly (many ports, UDP: RustDesk).
     #[serde(default)]
     pub host_network: bool,
+    /// A worker on every computer of the farm next to the app (icecream's daemons, Ray's
+    /// workers): the farm's power behind one address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every_node: Option<EveryNode>,
+    /// More ports of the app for the farm inside (Ray's 6379 for its workers).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inner_ports: Vec<u16>,
     /// Env vars the farm fills with a generated password at install; shown in the panel.
     #[serde(default)]
     pub secret_env: Vec<String>,
@@ -505,12 +527,55 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
             "ports": [{ "port": app.container_port, "targetPort": app.container_port, "nodePort": app.node_port }]
         }
     });
+    let mut service = service;
+    if !app.inner_ports.is_empty() {
+        let ports = service["spec"]["ports"].as_array_mut().unwrap();
+        ports[0]["name"] = json!("main");
+        for p in &app.inner_ports {
+            ports.push(json!({ "name": format!("p{p}"), "port": p, "targetPort": p }));
+        }
+        if let Some(c) = deployment["spec"]["template"]["spec"]["containers"][0]["ports"].as_array_mut() {
+            c.extend(app.inner_ports.iter().map(|p| json!({ "containerPort": p })));
+        }
+    }
     let mut out = vec![namespace(APPS_NS)];
     if gpu_runtime.is_some() {
         // Newer k3s creates it too; applying it again is harmless.
         out.push(json!({ "apiVersion": "node.k8s.io/v1", "kind": "RuntimeClass", "metadata": { "name": "nvidia" }, "handler": "nvidia" }));
     }
     out.extend([deployment, service]);
+    if let Some(w) = &app.every_node {
+        let name = format!("{}-worker", app.name);
+        let wl = json!({ "app.kubernetes.io/name": name, "pf/managed": "true", "pf/app": app.name });
+        let env: Vec<Value> = w.env.iter().map(|(k, v)| json!({ "name": k, "value": v })).collect();
+        let mut c = json!({
+            "name": "worker",
+            "image": if w.image.is_empty() { app.image.clone() } else { w.image.clone() },
+            "env": env,
+            // A worker is a guest on its computer: small reservation, the rest when it is free.
+            "resources": { "requests": { "cpu": "50m", "memory": "64Mi" }, "limits": { "memory": format!("{}Mi", w.mem_mb.max(512)) } }
+        });
+        if !w.command.is_empty() {
+            c["command"] = json!(w.command);
+        }
+        let mut ds = json!({
+            "apiVersion": "apps/v1",
+            "kind": "DaemonSet",
+            "metadata": { "name": name, "namespace": APPS_NS, "labels": wl },
+            "spec": {
+                "selector": { "matchLabels": { "app.kubernetes.io/name": name } },
+                "template": { "metadata": { "labels": wl }, "spec": { "containers": [c], "priorityClassName": "" } }
+            }
+        });
+        if let Some(spec) = ds["spec"]["template"]["spec"].as_object_mut() {
+            spec.remove("priorityClassName");
+            if w.host_network {
+                spec.insert("hostNetwork".into(), json!(true));
+                spec.insert("dnsPolicy".into(), json!("ClusterFirstWithHostNet"));
+            }
+        }
+        out.push(ds);
+    }
     out
 }
 
@@ -1069,6 +1134,9 @@ impl Kube {
         }
         // Data on the node's disk is kept on purpose.
         self.kubectl(&["delete", "-n", APPS_NS, "deployment,service", &app.name, "--ignore-not-found"], None).await?;
+        if app.every_node.is_some() {
+            self.kubectl(&["delete", "-n", APPS_NS, "daemonset", &format!("{}-worker", app.name), "--ignore-not-found"], None).await?;
+        }
         Ok(())
     }
 
@@ -1474,5 +1542,22 @@ mod tests {
         assert_eq!(m[1]["spec"]["parallelism"], 4);
         assert!(m[1]["spec"]["template"]["spec"]["topologySpreadConstraints"].is_array());
         assert!(m[1]["spec"]["template"]["spec"]["containers"][0].get("command").is_none());
+    }
+
+    #[test]
+    fn workers_on_every_computer() {
+        let cat = load_catalog(None).unwrap();
+        let ray = cat.iter().find(|a| a.name == "ray").unwrap();
+        let m = app_manifests(ray, "/var/lib/pf-data", &Storage::Local);
+        let ds = m.iter().find(|x| x["kind"] == "DaemonSet").expect("a worker on every computer");
+        assert_eq!(ds["metadata"]["name"], "ray-worker");
+        let svc = m.iter().find(|x| x["kind"] == "Service").unwrap();
+        let ports: Vec<u64> = svc["spec"]["ports"].as_array().unwrap().iter().map(|p| p["port"].as_u64().unwrap()).collect();
+        assert_eq!(ports, vec![10001, 6379, 8265]);
+        let ice = cat.iter().find(|a| a.name == "icecream").unwrap();
+        let m = app_manifests(ice, "/var/lib/pf-data", &Storage::Local);
+        let ds = m.iter().find(|x| x["kind"] == "DaemonSet").unwrap();
+        assert_eq!(ds["spec"]["template"]["spec"]["hostNetwork"], true);
+        assert!(m.iter().all(|x| x["kind"] != "DaemonSet" || x["metadata"]["namespace"] == APPS_NS));
     }
 }

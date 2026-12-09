@@ -2160,6 +2160,66 @@
   "where": "remote_api.rs"
  },
  {
+  "en": "unknown key",
+  "ru": "",
+  "where": "run.rs"
+ },
+ {
+  "en": "this key only chats: make a key with \"computing\" on (Console → Create a key for a program)",
+  "ru": "",
+  "where": "run.rs"
+ },
+ {
+  "en": "the command: up to 8000 characters",
+  "ru": "",
+  "where": "run.rs"
+ },
+ {
+  "en": "input: a path from the files upload",
+  "ru": "",
+  "where": "run.rs"
+ },
+ {
+  "en": "the uploaded folder is not there: upload it first",
+  "ru": "",
+  "where": "run.rs"
+ },
+ {
+  "en": "no computer of the farm takes commands right now",
+  "ru": "",
+  "where": "run.rs"
+ },
+ {
+  "en": "no such run",
+  "ru": "",
+  "where": "run.rs"
+ },
+ {
+  "en": "not this run's token",
+  "ru": "",
+  "where": "run.rs"
+ },
+ {
+  "en": "no folder for this run",
+  "ru": "",
+  "where": "run.rs"
+ },
+ {
+  "en": "this run has its results already",
+  "ru": "",
+  "where": "run.rs"
+ },
+ {
+  "en": "still running",
+  "ru": "",
+  "where": "run.rs"
+ },
+ {
+  "en": "no results (the start failed?)",
+  "ru": "",
+  "where": "run.rs"
+ },
+ {
   "en": "🔌 No USB-serial adapters. Plug one in (in a virtual machine: Devices → USB) and try again: {1}/serial",
   "ru": "🔌 USB-serial адаптеров нет. Вставьте адаптер (в виртуальной машине: Устройства → USB) и повторите: {1}/serial",
   "where": "serial.rs"

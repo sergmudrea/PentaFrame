@@ -144,7 +144,8 @@ pub fn create(r: NewJob, by: &str) -> Result<String, String> {
     if code.is_empty() || code.len() > 20_000 {
         return Err("the code: a function, up to 20 000 characters".into());
     }
-    if lang == "python" && !code.contains("def f(") && !code.contains("f = lambda") && !code.contains("f=lambda") {
+    let defines_f = code.contains("def f(") || code.lines().any(|l| l.starts_with("f =") || l.starts_with("f="));
+    if lang == "python" && !defines_f {
         return Err("Python: define f, e.g. def f(x): return x * x".into());
     }
     if lang == "js" && !code.starts_with("function") && !code.contains("=>") {
@@ -644,26 +645,26 @@ pub fn capacity(st: &AppState) -> Capacity {
 }
 
 pub async fn api_list(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
-    require_admin(&st, &headers)?;
+    crate::run::compute_caller(&st, &headers)?;
     let mut list: Vec<Summary> = jobs().lock().unwrap().values().map(|j| summary(j, false)).collect();
     list.sort_by_key(|s| std::cmp::Reverse(s.job.created));
     Ok(Json(serde_json::json!({ "capacity": capacity(&st), "jobs": list })))
 }
 
 pub async fn api_get(State(st): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Summary> {
-    require_admin(&st, &headers)?;
+    crate::run::compute_caller(&st, &headers)?;
     jobs().lock().unwrap().get(&id).map(|j| Json(summary(j, true))).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such pool job"))
 }
 
 pub async fn api_create(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<NewJob>) -> ApiResult<serde_json::Value> {
-    require_admin(&st, &headers)?;
-    let by = accounts::who(&st, &headers).map(|w| w.0).unwrap_or_else(|| "owner".into());
+    let caller = crate::run::compute_caller(&st, &headers)?;
+    let by = if caller.starts_with("key:") { caller } else { accounts::who(&st, &headers).map(|w| w.0).unwrap_or_else(|| "owner".into()) };
     let id = create(r, &by).map_err(|e| err(StatusCode::BAD_REQUEST, &e))?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
 
 pub async fn api_stop(State(st): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> Result<StatusCode, AppError> {
-    require_admin(&st, &headers)?;
+    crate::run::compute_caller(&st, &headers)?;
     let mut j = jobs().lock().unwrap();
     let job = j.get_mut(&id).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such pool job"))?;
     job.stopped = true;

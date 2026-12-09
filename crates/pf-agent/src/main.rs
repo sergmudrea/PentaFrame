@@ -173,7 +173,8 @@ struct Agent {
 }
 
 /// Runs one of the farm's commands (PowerShell on Windows, sh elsewhere), at most 2 minutes.
-async fn run_command(command: &str) -> (i32, String) {
+/// PF_REGISTRY and PF_CA tell it where the farm is (a program that sends its results back).
+async fn run_command(command: &str, registry: &str, ca: &std::path::Path) -> (i32, String) {
     let mut c = if cfg!(windows) {
         let mut c = tokio::process::Command::new("powershell.exe");
         // UTF-8 out, so Cyrillic and other letters reach the farm intact.
@@ -185,7 +186,7 @@ async fn run_command(command: &str) -> (i32, String) {
         c.args(["-c", command]);
         c
     };
-    c.kill_on_drop(true).stdin(std::process::Stdio::null());
+    c.kill_on_drop(true).stdin(std::process::Stdio::null()).env("PF_REGISTRY", registry).env("PF_CA", ca);
     match tokio::time::timeout(Duration::from_secs(120), c.output()).await {
         Ok(Ok(o)) => {
             let mut text = String::from_utf8_lossy(&o.stdout).to_string();
@@ -607,10 +608,14 @@ async fn main() -> Result<()> {
                             *agent.fast_until.lock().unwrap() = Some(std::time::Instant::now() + Duration::from_secs(150));
                             let out = agent.exec_out.clone();
                             let allowed = agent.host.is_none() || agent.cli.allow_commands;
+                            let (base, ca) = (agent.base(), agent.cli.ca.clone().unwrap_or_else(platform::default_ca));
                             tracing::info!(id = %x.id, command = %x.command, "running a command from the farm");
                             tokio::spawn(async move {
-                                let (code, output) =
-                                    if allowed { run_command(&x.command).await } else { (-1, "commands from the farm are switched off here".into()) };
+                                let (code, output) = if allowed {
+                                    run_command(&x.command, &base, &ca).await
+                                } else {
+                                    (-1, "commands from the farm are switched off here".into())
+                                };
                                 out.lock().unwrap().push(ExecResult { id: x.id, code, output });
                             });
                         }
