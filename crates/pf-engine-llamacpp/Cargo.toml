@@ -4,6 +4,7 @@ description = "PENTAFRAME Engines: llama.cpp (llama-server) as a separate progra
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
 pf-engine = { path = "../pf-engine" }

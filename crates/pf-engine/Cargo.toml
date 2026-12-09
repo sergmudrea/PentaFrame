@@ -4,6 +4,7 @@ description = "PENTAFRAME Engines: the contract every inference engine adapter i
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
 pf-proto = { path = "../pf-proto" }
