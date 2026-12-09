@@ -758,9 +758,11 @@ pub async fn bot_loop(st: Shared) {
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             continue;
         };
-        if menu_for != t.token {
-            tgcmd::set_menu(&st, &t).await; // the "/" menu in Telegram
-            menu_for = t.token.clone();
+        // The "/" menu in Telegram, again whenever a module is switched on or off.
+        let key = format!("{}|{:?}", t.token, st.settings.read().unwrap().modules);
+        if menu_for != key {
+            tgcmd::set_menu(&st, &t).await;
+            menu_for = key;
         }
         let updates =
             match call(&st, &t, "getUpdates", serde_json::json!({"offset": offset, "timeout": 25, "allowed_updates": ["message", "callback_query"]})).await {

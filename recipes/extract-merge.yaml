@@ -1,0 +1,43 @@
+# Many files (scans as text, invoices, configs): each one turned into JSON by the schema on a
+# free computer of the farm, then merged by code (no model) and checked against the schema.
+name: extract-merge
+about: "Пачка файлов: каждый в JSON по схеме на свободном компьютере, слияние кодом и проверка схемы"
+about_en: "A batch of files: each one to JSON by a schema on a free computer, merged by code, schema checked"
+input: files
+chunk_tokens: 1200
+overlap: 0.0
+output_schema:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items:
+        type: object
+        required: [name]
+        properties:
+          name: { type: string }
+          value: { type: string }
+          source: { type: string }
+map:
+  template: extract_json_v1
+  json: true
+  system: |
+    ### PentaFrame map step: extract JSON
+    You turn one document into JSON by this schema and answer only with the JSON, no words
+    around it:
+    {schema}
+    Every item is a named thing from the document (a person, a company, an amount, a date, a
+    device, a setting) with its value; "source" is the document's name. Only what is in the
+    document.
+  user: |
+    Document "{name}":
+
+    {input}
+  max_tokens: 500
+reduce:
+  kind: merge
+verify:
+  checklist:
+    - every file gave valid JSON
+    - the merged result matches the schema

@@ -36,6 +36,7 @@ computers: pf-agent ── pf-engine (llama-server, its own user, port closed to
 | --- | --- | --- |
 | `gateway` | yes | The engines' side of the `/v1` address |
 | `allow_downloads` | yes | Download buttons for the engine build and models |
+| `external_brain` | stage 2 | Jobs: the farm's connected AI joins and checks (data leaves the farm) |
 | `cloud_fallback` | later | An outside AI when the farm is busy |
 | `shard_mode` | stage 3 | One model over several computers |
 | `public_swarm` | stage 3+ | Internet swarms (Petals, Parallax) |
@@ -67,7 +68,35 @@ stops at once, its memory is free within 10 seconds, and the farm cannot start i
 | `DELETE /api/v1/engines/models/{name}` | |
 | `GET /v1/models`, `POST /v1/chat/completions` | OpenAI-compatible |
 
-Console and Telegram: `/engines`.
+Console and Telegram, with a button for every switch: `/engines`, `/engine switch NAME on|off`, `/engine node @computer on [model] | off | pause | resume | model NAME`, `/engine models`, `/engine jobs`, `/engine job ID`, `/engine run split-summarize TEXT`.
+
+## Stage 2: jobs (map-reduce)
+
+A big job is cut into pieces, the pieces go to the free computers that have the model, their
+answers are joined into one, and the result is checked on another computer.
+
+| Recipe | Map (each piece) | Reduce | Check |
+| --- | --- | --- | --- |
+| `split-summarize` | a summary of each piece (pieces of ~700 tokens, 10% overlap) | one summary of the summaries (in batches when they do not fit) | another computer: every piece in, nothing invented; one more join with its remarks, then `verified: false` |
+| `extract-merge` | each file to JSON by the recipe's schema | merged by code, no model | the schema by code; a piece that is not valid JSON gives `verified: false` |
+
+Recipes are YAML files in `recipes/` (built into the farm), not code.
+
+**The queue** is the farm's own, with what NATS JetStream would give here and no extra server:
+every job and piece is kept on disk (`engines/jobs/<id>/`, pieces as `blob://<job>/chunk-007`);
+after a restart the pieces that were in flight go back in line; a piece is done only when its
+answer came back whole (and parsed, for JSON recipes); a failing computer is skipped for that
+piece, at most 3 deliveries; pieces fill only free places, so people's own requests still get
+through.
+
+**Who joins and checks:** the farm's own model, unless the owner turns on `external_brain`
+(then the farm's connected AI does it and the pieces' answers leave the farm).
+
+**API:** `POST /pf/v1/jobs` `{"recipe": "split-summarize", "model": "qwen3-0.6b", "text": "..."}`
+or `"paths": ["<files on the farm>"]` (.txt, .md, .csv, .json, .log, .pdf with pdftotext);
+`GET /pf/v1/jobs`, `GET /pf/v1/jobs/{id}`, `DELETE /pf/v1/jobs/{id}`. On `/v1/chat/completions`
+the model `pf/split-summarize` (or `pf/split-summarize@qwen3-0.6b`) runs a job on the last user
+message and answers when it is done and checked. Panel: Computations → AI engines → Jobs.
 
 ## Engines
 

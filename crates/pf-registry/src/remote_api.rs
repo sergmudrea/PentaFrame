@@ -647,6 +647,11 @@ systemctl try-restart wg-quick@pf-remote 2>&1; true";
 
 /// A short alert to every paired Telegram chat and to the status email.
 pub(crate) async fn alert(st: Shared, text: String) {
+    // Options → "The farm writes about trouble": off, the logs keep it and nobody is written to.
+    if !st.settings.read().unwrap().options.alerts {
+        tracing::info!("alert not sent (alerts are off in Options): {text}");
+        return;
+    }
     if !text.starts_with('🚨') && !text.starts_with('✅') {
         crate::watch_micro::on_alert(&st, &text); // micro alarms speak by their own setting
     }

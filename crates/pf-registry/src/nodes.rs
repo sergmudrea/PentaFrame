@@ -390,7 +390,11 @@ pub(crate) async fn heartbeat(
     let gateways = node.host.is_none().then(|| crate::links::for_node(&st, &node_id));
     // Only an agent that reports an engine gets told what to run (old agents: nothing changes).
     let engine = (node.host.is_none() && hb.engine.is_some()).then(|| crate::engines::want_for(&st, &node));
-    Ok(Json(HeartbeatReply { directive, registries, usb_share, exec, net_tune, usb_attach, gateways, engine }))
+    let options = {
+        let o = &st.settings.read().unwrap().options;
+        Some(pf_proto::NodeOptions { auto_packages: o.auto_packages, laptop_power: o.laptop_power })
+    };
+    Ok(Json(HeartbeatReply { directive, registries, usb_share, exec, net_tune, usb_attach, gateways, engine, options }))
 }
 
 /// This computer's address in its network: a private IPv4 that is not the cluster's own

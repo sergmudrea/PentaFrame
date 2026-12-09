@@ -45,9 +45,13 @@ pub struct Switches {
     /// Downloading engines and models from the internet (by the owner's button only).
     #[serde(default)]
     pub allow_downloads: bool,
-    /// Sending a request to an outside AI when the farm is busy (not in stage 1: stays off).
+    /// Sending a request to an outside AI when the farm is busy (later stage: stays off).
     #[serde(default)]
     pub cloud_fallback: bool,
+    /// Jobs: the farm's connected AI (an outside service) joins and checks the pieces' answers.
+    /// Off: the farm's own models do it, nothing leaves the farm.
+    #[serde(default)]
+    pub external_brain: bool,
     /// One model over several computers (stage 3).
     #[serde(default)]
     pub shard_mode: bool,
@@ -56,8 +60,8 @@ pub struct Switches {
     pub public_swarm: bool,
 }
 
-/// Switches that do something in stage 1; the others are kept off until their stage.
-const LIVE_SWITCHES: &[&str] = &["gateway", "allow_downloads"];
+/// Switches that do something now; the others are kept off until their stage.
+const LIVE_SWITCHES: &[&str] = &["gateway", "allow_downloads", "external_brain"];
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct NodeEngine {
@@ -80,6 +84,9 @@ pub struct NodeEngine {
     /// 0: the farm's port for engines.
     #[serde(default)]
     pub port: u16,
+    /// Processor threads for the engine (0: all of the computer's).
+    #[serde(default)]
+    pub threads: u32,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -122,6 +129,10 @@ impl EngineSettings {
 }
 
 /// Models offered in the panel: small first. The owner can give any other GGUF link.
+pub fn is_live(name: &str) -> bool {
+    LIVE_SWITCHES.contains(&name)
+}
+
 pub const CATALOG: &[(&str, &str, &str)] = &[
     ("qwen3-0.6b", "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf", "0.4 GB · tests, weak computers"),
     ("qwen3-4b", "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf", "2.5 GB · 8 GB RAM"),
@@ -232,7 +243,7 @@ pub fn want_for(st: &AppState, node: &NodeRow) -> EngineWant {
         key: cfg.key.clone(),
         ctx: if cfg.ctx > 0 { cfg.ctx } else { rec.ctx },
         parallel: if cfg.parallel > 0 { cfg.parallel } else { rec.parallel },
-        threads: node.passport.cpu_threads,
+        threads: if cfg.threads > 0 { cfg.threads.min(node.passport.cpu_threads.max(1)) } else { node.passport.cpu_threads },
         memory_max_mb,
         allow: farm_addresses(st),
     }
@@ -248,10 +259,14 @@ pub struct Candidate {
     pub model: String,
     pub tokens_per_sec: f64,
     pub busy: u32,
+    /// Requests it takes at once (its engine's parallel slots).
+    pub slots: u32,
 }
 
 /// Computers able to take a request for `model` now ("" or "pentaframe": any model).
-fn candidates(st: &AppState, model: &str) -> Vec<Candidate> {
+pub fn candidates(st: &AppState, model: &str) -> Vec<Candidate> {
+    let passports: HashMap<String, pf_engine::HardwareProfile> =
+        st.db.lock().unwrap().list().unwrap_or_default().iter().map(|n| (n.node_id.clone(), hardware(n))).collect();
     let s = st.settings.read().unwrap();
     let now = now();
     let fresh = fresh_secs(st);
@@ -272,6 +287,7 @@ fn candidates(st: &AppState, model: &str) -> Vec<Candidate> {
                 model: r.model_name.clone(),
                 tokens_per_sec: r.tokens_per_sec,
                 busy: r.busy,
+                slots: if c.parallel > 0 { c.parallel } else { passports.get(id).map(|h| pf_engine::recommend(h).parallel).unwrap_or(1) },
             })
         })
         .collect()
@@ -310,6 +326,68 @@ fn adapter() -> &'static pf_engine_llamacpp::LlamaCpp {
     A.get_or_init(pf_engine_llamacpp::LlamaCpp::remote)
 }
 
+/// Free places for requests with `model` now (the farm's jobs fill them, no more).
+pub fn free_slots(st: &AppState, model: &str) -> usize {
+    let inf = inflight().lock().unwrap().clone();
+    candidates(st, model).iter().map(|c| c.slots.saturating_sub(inf.get(&c.node_id).copied().unwrap_or(0)) as usize).sum()
+}
+
+/// One whole (not streamed) request for the farm's own jobs: to a computer with the model,
+/// skipping the computers in `skip` (and adding the ones that fail to it), waiting in line up
+/// to `wait`. Returns the answer and the computer that gave it.
+pub async fn ask(
+    st: &AppState,
+    mut req: serde_json::Value,
+    skip: &mut Vec<String>,
+    timeout: Duration,
+    wait: Duration,
+) -> Result<(serde_json::Value, String), String> {
+    let model = req["model"].as_str().unwrap_or("").to_string();
+    req["stream"] = serde_json::json!(false);
+    let until = std::time::Instant::now() + wait;
+    let mut tries = 0;
+    let mut last = String::new();
+    loop {
+        let c = candidates(st, &model);
+        let node = {
+            let inf = inflight().lock().unwrap();
+            // A free place first; a busy computer only when no other is left.
+            let free: Vec<Candidate> = c.iter().filter(|x| inf.get(&x.node_id).copied().unwrap_or(0) < x.slots).cloned().collect();
+            pick(&free, &inf, skip).or_else(|| (std::time::Instant::now() >= until).then(|| pick(&c, &inf, skip)).flatten())
+        };
+        let Some(node) = node else {
+            if std::time::Instant::now() >= until || (!c.is_empty() && c.iter().all(|x| skip.contains(&x.node_id))) {
+                return Err(if last.is_empty() { format!("no computer of the farm has {model} ready") } else { last });
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            continue;
+        };
+        let guard = InFlight::new(&node.node_id);
+        let h = EngineHandle { url: node.url.clone(), key: node.key.clone(), pid: None, unit: None };
+        let r = tokio::time::timeout(timeout, async {
+            let mut s = adapter().infer(&h, req.clone()).await.map_err(|e| e.to_string())?;
+            let mut all = Vec::new();
+            while let Some(b) = s.next().await {
+                all.extend_from_slice(&b.map_err(|e| e.to_string())?);
+            }
+            serde_json::from_slice::<serde_json::Value>(&all).map_err(|e| format!("not JSON: {e}"))
+        })
+        .await;
+        drop(guard);
+        match r {
+            Ok(Ok(v)) => return Ok((v, node.node_id)),
+            Ok(Err(e)) => last = format!("{}: {e}", node.node_id),
+            Err(_) => last = format!("{}: no answer in {} s", node.node_id, timeout.as_secs()),
+        }
+        tracing::warn!("job request failed, another computer: {last}");
+        skip.push(node.node_id);
+        tries += 1;
+        if tries > RETRIES {
+            return Err(last);
+        }
+    }
+}
+
 // ---------- the gateway ----------
 
 fn openai_error(code: StatusCode, msg: &str) -> Response {
@@ -317,6 +395,10 @@ fn openai_error(code: StatusCode, msg: &str) -> Response {
 }
 
 /// Admin, or any of the farm's program keys (Console → Create a key for a program).
+pub fn caller(st: &AppState, headers: &HeaderMap) -> Result<String, Response> {
+    gateway_caller(st, headers)
+}
+
 fn gateway_caller(st: &AppState, headers: &HeaderMap) -> Result<String, Response> {
     let s = st.settings.read().unwrap();
     if !s.engines.switches.gateway || !modules::on(st, "engines") {
@@ -362,6 +444,13 @@ pub async fn models(State(st): State<Shared>, headers: HeaderMap) -> Response {
         names.sort();
         names.dedup();
         data.extend(names.iter().map(|n| serde_json::json!({"id": n, "object": "model", "created": 0, "owned_by": "pentaframe-engines"})));
+        if !names.is_empty() {
+            data.extend(
+                crate::reduce::recipes()
+                    .iter()
+                    .map(|r| serde_json::json!({"id": format!("pf/{}", r.name), "object": "model", "created": 0, "owned_by": "pentaframe-jobs"})),
+            );
+        }
     }
     if let (Some(e), false) = (chat_err, engines_ok) {
         return e.into_response();
@@ -372,7 +461,16 @@ pub async fn models(State(st): State<Shared>, headers: HeaderMap) -> Response {
 /// POST /v1/chat/completions: an engine model goes to the farm's computers, anything else to
 /// the farm's AI chat (as before).
 pub async fn chat(State(st): State<Shared>, headers: HeaderMap, body: axum::body::Bytes) -> Response {
-    let model = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v["model"].as_str().map(str::to_string)).unwrap_or_default();
+    let parsed = serde_json::from_slice::<serde_json::Value>(&body).ok();
+    let model = parsed.as_ref().and_then(|v| v["model"].as_str().map(str::to_string)).unwrap_or_default();
+    // "pf/split-summarize": a job of the farm (map-reduce), answered when done and checked.
+    if model.starts_with("pf/") {
+        let who = match gateway_caller(&st, &headers) {
+            Ok(w) => w,
+            Err(r) => return r,
+        };
+        return crate::reduce::as_chat(st, who, &parsed.unwrap_or_default()).await;
+    }
     if !is_engine_model(&st, &model) {
         let req = match serde_json::from_slice::<crate::chat::ChatReq>(&body) {
             Ok(r) => r,
@@ -581,54 +679,72 @@ pub struct SwitchReq {
 /// PUT /api/v1/engines/switches
 pub async fn set_switch(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<SwitchReq>) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
-    if r.on && !LIVE_SWITCHES.contains(&r.name.as_str()) {
-        return Err(err(StatusCode::BAD_REQUEST, "this switch belongs to a later stage of PentaFrame Engines and stays off"));
-    }
-    let mut s = st.settings.read().unwrap().clone();
-    let sw = &mut s.engines.switches;
-    match r.name.as_str() {
-        "gateway" => sw.gateway = r.on,
-        "allow_downloads" => sw.allow_downloads = r.on,
-        "cloud_fallback" => sw.cloud_fallback = r.on,
-        "shard_mode" => sw.shard_mode = r.on,
-        "public_swarm" => sw.public_swarm = r.on,
-        _ => return Err(err(StatusCode::BAD_REQUEST, "no such switch")),
-    }
-    st.save_settings(s)?;
-    tracing::warn!(switch = %r.name, on = r.on, "engines switch");
-    crate::forensic::write(&st, "", "admin", "engines switch", &format!("{} {}", r.name, if r.on { "on" } else { "off" }), None);
+    switch(&st, &r.name, r.on, "admin").map_err(|e| err(StatusCode::BAD_REQUEST, &e))?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize)]
+/// A switch from the panel, the console or Telegram.
+pub fn switch(st: &AppState, name: &str, on: bool, who: &str) -> Result<(), String> {
+    if on && !LIVE_SWITCHES.contains(&name) {
+        return Err("this switch belongs to a later stage of PentaFrame Engines and stays off".into());
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    let sw = &mut s.engines.switches;
+    match name {
+        "gateway" => sw.gateway = on,
+        "allow_downloads" => sw.allow_downloads = on,
+        "cloud_fallback" => sw.cloud_fallback = on,
+        "external_brain" => sw.external_brain = on,
+        "shard_mode" => sw.shard_mode = on,
+        "public_swarm" => sw.public_swarm = on,
+        _ => return Err("no such switch: gateway, allow_downloads, external_brain, cloud_fallback, shard_mode, public_swarm".to_string()),
+    }
+    st.save_settings(s).map_err(|e| e.to_string())?;
+    tracing::warn!(switch = %name, on, "engines switch");
+    crate::forensic::write(st, "", who, "engines switch", &format!("{name} {}", if on { "on" } else { "off" }), None);
+    Ok(())
+}
+
+#[derive(Deserialize, Default)]
 pub struct NodeReq {
-    on: Option<bool>,
-    model: Option<String>,
-    paused: Option<bool>,
-    ctx: Option<u32>,
-    parallel: Option<u32>,
-    port: Option<u16>,
+    pub on: Option<bool>,
+    pub model: Option<String>,
+    pub paused: Option<bool>,
+    pub ctx: Option<u32>,
+    pub parallel: Option<u32>,
+    pub port: Option<u16>,
+    pub threads: Option<u32>,
 }
 
 /// PUT /api/v1/engines/nodes/{id}
 pub async fn set_node(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap, Json(r): Json<NodeReq>) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
-    let node = st.db.lock().unwrap().by_id(&id)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown computer"))?;
+    node(&st, &id, r, "admin").map_err(|e| err(StatusCode::BAD_REQUEST, &e))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A computer's engine from the panel, the console or Telegram.
+pub fn node(st: &AppState, id: &str, r: NodeReq, who: &str) -> Result<(), String> {
+    let node = st.db.lock().unwrap().by_id(id).map_err(|e| e.to_string())?.ok_or("unknown computer")?;
     if node.host.is_some() || node.passport.os != "linux" {
-        return Err(err(StatusCode::BAD_REQUEST, "engines run on the farm's Linux computers (a Windows or Mac host runs a farm VM for that)"));
+        return Err("engines run on the farm's Linux computers (a Windows or Mac host runs a farm VM for that)".into());
     }
     let mut s = st.settings.read().unwrap().clone();
     if let Some(m) = &r.model {
         if !m.is_empty() && !s.engines.models.iter().any(|x| &x.name == m) {
-            return Err(err(StatusCode::BAD_REQUEST, "no such model in the farm's store"));
+            return Err("no such model in the farm's store".into());
         }
     }
-    let c = s.engines.nodes.entry(id.clone()).or_default();
+    let first_model = s.engines.models.first().map(|m| m.name.clone()).unwrap_or_default();
+    let c = s.engines.nodes.entry(id.to_string()).or_default();
     if let Some(v) = r.on {
         c.on = v;
     }
     if let Some(m) = r.model {
         c.model = m;
+    }
+    if c.on && c.model.is_empty() {
+        c.model = first_model;
     }
     if let Some(p) = r.paused {
         c.paused = p;
@@ -639,9 +755,12 @@ pub async fn set_node(State(st): State<Shared>, Path(id): Path<String>, headers:
     if let Some(x) = r.parallel {
         c.parallel = x.min(64);
     }
+    if let Some(x) = r.threads {
+        c.threads = x.min(512);
+    }
     if let Some(x) = r.port {
         if x != 0 && x < 1024 {
-            return Err(err(StatusCode::BAD_REQUEST, "the engine's port: 1024 or higher"));
+            return Err("the engine's port: 1024 or higher".into());
         }
         c.port = x;
     }
@@ -649,10 +768,10 @@ pub async fn set_node(State(st): State<Shared>, Path(id): Path<String>, headers:
         c.key = format!("pfe_{}", random_hex(24));
     }
     let what = format!("{}: on={} model={} paused={}", node.name, c.on, c.model, c.paused);
-    st.save_settings(s)?;
+    st.save_settings(s).map_err(|e| e.to_string())?;
     tracing::warn!("engine: {what}");
-    crate::forensic::write(&st, "", "admin", "engine of a computer", &what, None);
-    Ok(StatusCode::NO_CONTENT)
+    crate::forensic::write(st, "", who, "engine of a computer", &what, None);
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -983,7 +1102,7 @@ mod tests {
     use super::*;
 
     fn c(id: &str, tps: f64, busy: u32) -> Candidate {
-        Candidate { node_id: id.into(), url: String::new(), key: String::new(), model: "m".into(), tokens_per_sec: tps, busy }
+        Candidate { node_id: id.into(), url: String::new(), key: String::new(), model: "m".into(), tokens_per_sec: tps, busy, slots: 1 }
     }
 
     #[test]

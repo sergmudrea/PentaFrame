@@ -491,6 +491,19 @@ pub struct HeartbeatReply {
     /// registry, leave the engine alone.
     #[serde(default)]
     pub engine: Option<EngineWant>,
+    /// The owner's switches that act on each computer (None: an old registry, leave all as is).
+    #[serde(default)]
+    pub options: Option<NodeOptions>,
+}
+
+/// Options of the farm that each computer carries out itself.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct NodeOptions {
+    /// Install the small programs the farm needs (python3, pdftotext) in the background.
+    pub auto_packages: bool,
+    /// Laptops: no sleep with the lid closed, the charge limit; off gives the laptop its own
+    /// sleep settings back.
+    pub laptop_power: bool,
 }
 
 /// A file the computer fetches from its farm (never from the internet), checked by SHA-256.

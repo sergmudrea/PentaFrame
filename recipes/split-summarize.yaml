@@ -1,0 +1,50 @@
+# A long document cut into pieces: each piece summarized on a free computer of the farm, then
+# one summary of the summaries. The check: every piece is in, nothing that was not in them.
+name: split-summarize
+about: "Длинный документ: выжимка каждого куска на свободном компьютере, потом общая выжимка"
+about_en: "A long document: each piece summarized on a free computer, then one summary of them"
+input: text
+chunk_tokens: 700
+overlap: 0.10
+map:
+  template: summarize_chunk_v1
+  system: |
+    ### PentaFrame map step: summarize
+    You summarize one piece of a longer document. Keep every fact, number, name and date that
+    matters; leave out nothing important and add nothing that is not in the piece. Write in the
+    document's language. No introduction, only the summary as short sentences.
+  user: |
+    Piece {part} of {parts}:
+
+    {input}
+  max_tokens: 300
+reduce:
+  kind: llm
+  system: |
+    ### PentaFrame reduce step: summarize
+    You join the summaries of the pieces of one document into one summary, in the document's
+    order. Keep every important fact from every piece, merge repeats, add nothing new. Write in
+    the document's language. Plain short paragraphs.
+  user: |
+    Summaries of {parts} pieces:
+
+    {outputs}
+  max_tokens: 600
+verify:
+  checklist:
+    - every piece's main facts are in the result
+    - nothing in the result is missing from the pieces' summaries
+    - numbers, names and dates are copied exactly
+  system: |
+    ### PentaFrame verify step
+    You check another model's summary against the summaries it was made from. Answer only JSON:
+    {"ok": true or false, "problems": ["..."]}. ok is false when a fact is missing, changed or
+    invented. Checklist:
+    {checklist}
+  user: |
+    SOURCE SUMMARIES:
+    {outputs}
+
+    RESULT:
+    {result}
+  max_tokens: 300

@@ -462,6 +462,12 @@ Everything the panel does: `Authorization: Bearer <admin_token>` (or a session t
 | Apps move off a failed computer (`auto_move`) | on | Off: the farm picks a computer once (the most free memory) and pins the app to it; it waits for that computer instead of moving. |
 | New computers install the system by themselves (`auto_install`) | on | A computer that boots from the network installs the farm system on its disk. Off: it boots from its own disk until Reinstall is pressed for it. |
 | Add -y to package installs (`auto_yes`) | on | `apt install x` from the console runs as `apt install -y x`. Off: the command goes as written. |
+| Fast network between farm computers (`net_tune`) | on | TCP on the farm's computers: BBR, bigger buffers. Off: the system's defaults. |
+| The farm writes about trouble (`alerts`) | on | A computer gone, an app crashing, a certificate ending, no room, an update's result: to Telegram and e-mail. Off: only in the logs. |
+| The farm installs what it needs (`auto_packages`) | on | python3 for the pool, pdftotext for jobs over PDF, in the background. Off: nothing is installed unless asked. |
+| Laptops do not sleep (`laptop_power`) | on | Lid closed, the laptop works; the charge held at its limit. Off: the laptop's own sleep settings come back. |
+| Automatic takeover (`auto_failover`) | on | When the main computer is gone, another control computer takes over. Off: the farm waits for it or for you. |
+| The owner's hidden log | always | Every action of people, the AI and the automation, chained so nothing changes unnoticed. It has no switch on purpose: it is how everything else is checked. |
 | The AI tops up its translations after updates (`lang_topup`) | on | Off: only with `/translate`. |
 | Look up a device's maker by its MAC (`mac_lookup`) | off | For found devices the farm asks api.maclookup.app who made them (Hikvision, Synology, HP…); only the maker part of the MAC (first 3 bytes) leaves the farm. Off: only with the "Look up the maker" button next to a device. Random (private) MACs of phones and laptops are recognised without asking. |
 | Find new devices on the network | **off** | Turned on only with "this is my network, or I have its owner's permission" (a checkbox in Options, `/discover on mine`, or `{"discover_devices": true, "my_network": true}`); when and how it was turned on is kept. Section 19. |

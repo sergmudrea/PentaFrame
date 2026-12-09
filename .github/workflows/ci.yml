@@ -268,6 +268,8 @@ jobs:
           chmod +x dist/pf-agent dist/pf-registry
           [ -f dist/llama.cpp-linux-x86_64.tar.gz ] || { echo "no llama.cpp build in this release"; exit 1; }
           B=dist LLAMA_TGZ=dist/llama.cpp-linux-x86_64.tar.gz MODEL=/tmp/m/qwen3-0.6b.gguf bash lab/e2e/engines-e2e.sh
+      - name: Map-reduce on one computer and on three (engines of one thread each)
+        run: B=dist LLAMA_TGZ=dist/llama.cpp-linux-x86_64.tar.gz MODEL=/tmp/m/qwen3-0.6b.gguf bash lab/bench/mapreduce-bench.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
   node-image:
     # Builds the Debian 13 node image and boots it in QEMU over PXE -> iPXE -> HTTP.

@@ -66,6 +66,22 @@ pub struct FarmOptions {
     /// TCP/IP tuned for the farm's own network on every Linux computer (BBR, fq, bigger buffers).
     #[serde(default = "yes")]
     pub net_tune: bool,
+    /// The farm writes by itself about trouble (a computer gone, an app crashing, a certificate
+    /// ending, no room, an update's result) to Telegram and e-mail; off: only the logs keep it.
+    #[serde(default = "yes")]
+    pub alerts: bool,
+    /// The farm brings the small programs it needs (python3 for the pool, pdftotext for jobs)
+    /// in the background; off: nothing is installed unless asked.
+    #[serde(default = "yes")]
+    pub auto_packages: bool,
+    /// Laptops of the farm do not sleep with the lid closed and keep the charge limit; off:
+    /// their own sleep settings come back.
+    #[serde(default = "yes")]
+    pub laptop_power: bool,
+    /// Another control computer takes over by itself when the main one is gone; off: it waits
+    /// for the main one (or for the owner).
+    #[serde(default = "yes")]
+    pub auto_failover: bool,
 }
 
 /// Every automatic action with its switch: (key, Russian, English).
@@ -82,6 +98,10 @@ pub const AUTOMATIONS: &[(&str, &str, &str)] = &[
     ("mac_lookup", "Узнавать производителя устройства по MAC (maclookup.app)", "Look up a device's maker by its MAC (maclookup.app)"),
     ("vms", "Виртуальные машины на компьютерах фермы (/vm)", "Virtual machines on farm computers (/vm)"),
     ("net_tune", "Быстрая сеть между компьютерами фермы (TCP: BBR, большие буферы)", "Fast network between farm computers (TCP: BBR, bigger buffers)"),
+    ("alerts", "Ферма сама пишет о проблемах (Telegram, почта)", "The farm writes about trouble by itself (Telegram, e-mail)"),
+    ("auto_packages", "Ферма сама ставит нужные ей программы (python3, pdftotext)", "The farm installs the small programs it needs (python3, pdftotext)"),
+    ("laptop_power", "Ноутбуки фермы не засыпают с закрытой крышкой", "The farm's laptops do not sleep with the lid closed"),
+    ("auto_failover", "Другой главный компьютер сам берёт управление при отказе", "Another control computer takes over by itself on failure"),
 ];
 
 impl FarmOptions {
@@ -99,6 +119,10 @@ impl FarmOptions {
             "mac_lookup" => self.mac_lookup,
             "vms" => self.vms,
             "net_tune" => self.net_tune,
+            "alerts" => self.alerts,
+            "auto_packages" => self.auto_packages,
+            "laptop_power" => self.laptop_power,
+            "auto_failover" => self.auto_failover,
             _ => return None,
         })
     }
@@ -117,6 +141,10 @@ impl FarmOptions {
             "mac_lookup" => &mut self.mac_lookup,
             "vms" => &mut self.vms,
             "net_tune" => &mut self.net_tune,
+            "alerts" => &mut self.alerts,
+            "auto_packages" => &mut self.auto_packages,
+            "laptop_power" => &mut self.laptop_power,
+            "auto_failover" => &mut self.auto_failover,
             _ => return false,
         };
         *f = v;
@@ -153,6 +181,10 @@ impl Default for FarmOptions {
             mac_lookup: false,
             vms: true,
             net_tune: true,
+            alerts: true,
+            auto_packages: true,
+            laptop_power: true,
+            auto_failover: true,
         }
     }
 }

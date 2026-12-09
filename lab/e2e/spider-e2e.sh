@@ -336,6 +336,19 @@ pass "the \"farm is online\" email: a switch in Options and /option notify on|of
 [ "$(code -X POST -d '{"text":"/module all on"}' $R/api/v1/console)" = 200 ] && [ "$(code $R/api/v1/vault)" = 200 ] || fail "/module all on brings everything back: $(cat $W/out)"
 [ "$(code -X PUT -d '{"module":"nope","on":true}' $R/api/v1/modules)" = 400 ] || fail "an unknown module"
 pass "modules: one switched off leaves its API and commands, the core stays, /module all on brings them back"
+# Telegram and the console carry every switch of the panel, with buttons.
+[ "$(code -X POST -d '{"text":"/modules"}' $R/api/v1/console)" = 200 ] && grep -q 'm:module engines off' "$W/out" && grep -q 'm:module team off' "$W/out" || fail "/modules has a button per module: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/engines"}' $R/api/v1/console)" = 200 ] && grep -q 'm:engine switch gateway on' "$W/out" || fail "/engines has the switches: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/engine switch gateway on"}' $R/api/v1/console)" = 200 ] && [ "$(code $R/api/v1/engines)" = 200 ] && grep -q '"gateway":true' "$W/out" || fail "/engine switch gateway on: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/engine switch shard_mode on"}' $R/api/v1/console)" = 200 ] && [ "$(code $R/api/v1/engines)" = 200 ] && grep -q '"shard_mode":false' "$W/out" || fail "a later stage stays off from Telegram too"
+code -X POST -d '{"text":"/engine switch gateway off"}' $R/api/v1/console >/dev/null
+[ "$(code -X POST -d '{"text":"/options"}' $R/api/v1/console)" = 200 ] && grep -q 'm:option alerts off' "$W/out" && grep -q 'm:option auto_failover off' "$W/out" && grep -q 'm:option laptop_power off' "$W/out" && grep -q 'm:option auto_packages off' "$W/out" || fail "/options has every automatic action: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/option alerts off"}' $R/api/v1/console)" = 200 ] && [ "$(code $R/api/v1/options)" = 200 ] && grep -q '"alerts":false' "$W/out" || fail "/option alerts off: $(cat $W/out)"
+code -X POST -d '{"text":"/option alerts on"}' $R/api/v1/console >/dev/null
+[ "$(code -X POST -d '{"text":"/invites"}' $R/api/v1/console)" = 200 ] && grep -q 'm:invite new viewer 24' "$W/out" || fail "/invites: $(cat $W/out)"
+[ "$(code -X PUT -d '{"module":"team","on":false}' $R/api/v1/modules)" = 204 ] && [ "$(code $R/api/v1/invites)" = 404 ] && [ "$(code -X POST -d '{"text":"/invites"}' $R/api/v1/console)" = 200 ] && grep -q "выключен\|is off" "$W/out" || fail "invitations belong to the Team module: $(cat $W/out)"
+code -X PUT -d '{"module":"team","on":true}' $R/api/v1/modules >/dev/null
+pass "Telegram and the console: /modules, /engines, /options, /invites with a button for every switch; a module off takes its commands away"
 # The common pool: a small Linux device computes its share of a job.
 [ "$(code -X POST $R/api/v1/micro/code)" = 200 ] || fail "a code for the pool device"
 MC=$(python3 -c "import json; print(json.load(open('$W/out'))['code'])")

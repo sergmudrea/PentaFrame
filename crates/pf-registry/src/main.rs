@@ -43,6 +43,7 @@ mod persist;
 mod pool;
 mod presets;
 mod pxe;
+mod reduce;
 mod remote;
 mod remote_api;
 mod rules;
@@ -54,6 +55,7 @@ mod shares;
 mod sso;
 mod telegram;
 mod tgcmd;
+mod tgmirror;
 mod tls;
 mod tunnel;
 mod usbdisk;
@@ -203,6 +205,15 @@ impl AppState {
 
     fn save_settings(&self, s: settings::Settings) -> anyhow::Result<()> {
         self.db.lock().unwrap().put_setting("settings", &serde_json::to_string(&s)?)?;
+        // pf-update on this computer reads it (Options → the farm installs what it needs).
+        let flag = std::path::Path::new("/var/lib/pf-registry/no-auto-packages");
+        if flag.parent().is_some_and(|d| d.is_dir()) {
+            if s.options.auto_packages {
+                let _ = std::fs::remove_file(flag);
+            } else if !flag.exists() {
+                let _ = std::fs::write(flag, "off in Options\n");
+            }
+        }
         *self.settings.write().unwrap() = s;
         Ok(())
     }
@@ -1766,6 +1777,8 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/engines/models/{name}", axum::routing::delete(engines::delete_model))
         .route("/api/v1/engines/build", post(engines::get_build))
         .route("/api/v1/engines/local", post(engines::add_local))
+        .route("/pf/v1/jobs", get(reduce::list).post(reduce::create))
+        .route("/pf/v1/jobs/{id}", get(reduce::get).delete(reduce::stop))
         .route("/api/v1/engines/files/{file}", get(engines::file))
         .route("/api/v1/micro/history", get(watch_micro::api_history))
         .route("/api/v1/micro/alarms", get(watch_micro::api_alarms).put(watch_micro::api_set_alarms))
@@ -2020,6 +2033,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(watch::watch_loop(state.clone()));
     tokio::spawn(shares::sweeper(state.clone()));
     tokio::spawn(pool::sweeper(state.clone()));
+    tokio::spawn(reduce::worker(state.clone()));
     tokio::spawn(update_reporter(state.clone()));
     tokio::spawn(persist::keeper(state.clone()));
     forensic::write(&state, "system", "system", "start", &format!("pf-registry {} on {}", env!("CARGO_PKG_VERSION"), state.election.id), None);
@@ -2131,6 +2145,10 @@ async fn ha_loop(st: Shared) {
     let mut lang_saved = u64::MAX;
     loop {
         tick.tick().await;
+        // Options → auto_failover off: a standby control computer does not take over by itself.
+        if !st.election.is_leader() && !st.settings.read().unwrap().options.auto_failover {
+            continue;
+        }
         let ls = leader::round(&st.kube, &st.election, now()).await;
         let gained = st.election.set(ls);
         if gained {

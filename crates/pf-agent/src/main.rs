@@ -422,6 +422,37 @@ impl Agent {
         Ok((status, reply))
     }
 
+    /// The owner's options that this computer carries out: packages pf-update may install, and
+    /// the laptop's lid and sleep settings. Only a change does anything.
+    async fn apply_options(&self, o: pf_proto::NodeOptions) {
+        let flag = |name: &str, on: bool| -> bool {
+            let p = self.state_dir.join(name);
+            let was = p.exists();
+            if on && !was {
+                let _ = std::fs::write(&p, "off in the farm's Options\n");
+            } else if !on && was {
+                let _ = std::fs::remove_file(&p);
+            }
+            was != on
+        };
+        if self.cli.dry_run {
+            return;
+        }
+        flag("no-auto-packages", !o.auto_packages);
+        if !flag("laptop-power-off", !o.laptop_power) {
+            return;
+        }
+        let p = passport::collect();
+        if p.form == "laptop" || p.battery {
+            let bat = passport::battery_dir();
+            if o.laptop_power {
+                power::prepare_laptop(&self.sys, bat.as_deref(), power::limit_from_env()).await;
+            } else {
+                power::release_laptop(&self.sys, bat.as_deref()).await;
+            }
+        }
+    }
+
     async fn obey(&self, d: Directive) -> Result<()> {
         match d {
             Directive::PromoteToControl { server_url, token, node_name, labels, advertise_url } => {
@@ -561,7 +592,7 @@ async fn main() -> Result<()> {
     // Laptops: lid closed, no sleep, battery charge limit.
     if platform::os() == "linux" && host.is_none() && !cli.passport {
         let p = passport::collect();
-        if p.form == "laptop" || p.battery {
+        if (p.form == "laptop" || p.battery) && !state_dir.join("laptop-power-off").exists() {
             power::prepare_laptop(&sys, passport::battery_dir().as_deref(), power::limit_from_env()).await;
         }
     }
@@ -639,6 +670,9 @@ async fn main() -> Result<()> {
                             if let Err(e) = usb::attach_from(&agent.sys, &a.host, &a.busids).await {
                                 tracing::warn!("USB from the host: {e:#}");
                             }
+                        }
+                        if let (Some(o), true, true) = (reply.options, agent.host.is_none(), cfg!(target_os = "linux")) {
+                            agent.apply_options(o).await;
                         }
                         if let (Some(want), Some(e)) = (reply.engine.clone(), agent.engine.clone()) {
                             let (base, key) = (agent.base(), st.node_key.clone());

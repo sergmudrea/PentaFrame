@@ -378,12 +378,14 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
     <div class="brand">PENTA<b>FRAME</b></div>
     <div class="farmstate"><span class="lamp"></span><span id="mode"></span><br><span id="leader"></span><br><span id="whoBadge" class="sub" hidden></span></div>
     <nav class="menu" id="menu" aria-label="Разделы">
+      <a href="#farm" data-go="farm" data-farm><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg><span class="lbl">Ферма</span><span class="count" id="cntFarm" hidden></span></a>
       <a href="#assistant" data-go="assistant"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg><span class="lbl" id="navAssistant">Консоль</span><span class="count" id="cntAssistant" hidden></span></a>
       <a href="#farms" data-go="farms"><svg viewBox="0 0 24 24"><ellipse cx="7" cy="16" rx="4.5" ry="2.5"/><ellipse cx="17" cy="9" rx="4.5" ry="2.5"/><path d="M7 13.5V9M17 6.5V4M11 15l2-4"/></svg><span class="lbl">Фермы</span></a>
       <a href="#vault" data-go="vault"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.5"/></svg><span class="lbl">Пароли</span></a>
       <a href="#chats" data-go="chats"><svg viewBox="0 0 24 24"><path d="M4 5h11v8H8l-4 3z"/><path d="M15 9h5v8l-3-2h-6v-2"/></svg><span class="lbl">Чаты</span></a>
       <a href="#apps" data-go="apps" data-farm><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span class="lbl">Приложения</span></a>
       <a href="#jobs" data-go="jobs" data-farm><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/><path d="M17 15l3 3-3 3"/></svg><span class="lbl">Вычисления</span></a>
+      <a href="#engines" data-go="engines" data-farm><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/><circle cx="12" cy="12" r="2"/></svg><span class="lbl">Движки ИИ</span></a>
       <a href="#devices" data-go="devices" data-farm><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="10" rx="1"/><path d="M9 20h6M12 14v6"/></svg><span class="lbl">Устройства</span></a>
       <a href="#log" data-go="log"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 10h7M9 14h7M9 18h4"/></svg><span class="lbl">Журнал</span></a>
       <a href="#invites" data-go="invites"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/></svg><span class="lbl">Приглашения</span></a>
@@ -391,7 +393,6 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
       <a href="#access" data-go="access"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span class="lbl">Доступ</span></a>
       <a href="#settings" data-go="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span class="lbl">Настройки</span></a>
       <a href="#options" data-go="options"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span class="lbl">Опции</span></a>
-      <a href="#farm" data-go="farm" data-farm><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg><span class="lbl">Ферма</span><span class="count" id="cntFarm" hidden></span></a>
     </nav>
     <div class="foot">
       <span class="sub" id="updated"></span>
@@ -475,7 +476,7 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
           </form>
         </details>
         <div id="keyNew" hidden class="card" style="margin-top:12px"></div>
-        <details class="add"><summary>Подключить бота Telegram</summary>
+        <details class="add" data-mod="telegram"><summary>Подключить бота Telegram</summary>
           <form class="job" id="tgForm">
             <label class="full">Токен бота Telegram (от @BotFather)<input name="token" type="password" placeholder="123456:ABC…"></label>
             <div class="actions"><button class="primary" type="submit">Подключить бота</button></div>
@@ -497,7 +498,7 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
       </div>
       <div class="tiles" id="tiles"></div>
       <div class="hint" id="quorum" hidden></div>
-      <div class="block" id="vmBlock">
+      <div class="block" id="vmBlock" data-mod="pentest">
         <div class="block-head"><h2>Виртуальные машины</h2><p>Kali, Debian, Ubuntu или свой ISO (Windows, Parrot…) внутри компьютера фермы: QEMU/KVM, экран в браузере, SSH через порт компьютера, снимки для лабораторных стендов. То же командой: <span class="mono">@pc1 /vm kali mem=4G</span>.</p></div>
         <div id="vmList"></div>
         <form class="job" id="vmForm">
@@ -628,8 +629,13 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
         </form>
         <div id="poolJobs"></div>
       </div>
+
+    </section>
+
+    <section class="view" data-view="engines" data-farm hidden>
+      <div class="view-head"><div><h1>Движки ИИ</h1><p>Языковые модели на компьютерах фермы за одним адресом /v1 и задания, разрезанные по ферме.</p></div></div>
       <div class="block" id="enginesBlock">
-        <div class="block-head"><h2>Движки ИИ</h2>
+        <div class="block-head"><h2>Как это работает</h2>
           <p>Языковые модели на компьютерах фермы (llama.cpp) за одним адресом <span class="mono">/v1</span> в формате OpenAI: Open WebUI, скрипты и агенты работают с фермой как с одним сервером. Ничего не запускается само: движок включается на каждом компьютере отдельно, все переключатели по умолчанию выключены.</p></div>
         <div id="enginesBox"><p class="sub">…</p></div>
       </div>
@@ -867,7 +873,7 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
         <div class="block-head"><h2>Кто управляет фермой</h2>
           <p>Учётные записи для коллег и команды: у каждого свой пароль и свой 2FA. Администратор — всё, кроме вашего 2FA; оператор — приложения, компьютеры, консоль и ИИ, но не доступ и настройки (VPN, туннель, вход, Telegram, ключи ИИ), можно только на свои компьютеры; просмотр — видит всё, ничего не меняет и не видит паролей. Всё, что они делают, — в журнале под их именем.</p></div>
         <div id="accountsList"></div>
-        <details class="add" id="ssoBox"><summary>Вход через аккаунты компании (SSO: Google Workspace, Microsoft, Keycloak, Authentik, Okta)</summary>
+        <details class="add" id="ssoBox" data-mod="team"><summary>Вход через аккаунты компании (SSO: Google Workspace, Microsoft, Keycloak, Authentik, Okta)</summary>
           <form class="job" id="ssoForm">
             <p class="sub full">У провайдера создайте приложение (OAuth / OpenID Connect, «веб-приложение»), адрес возврата: <span class="mono" id="ssoRedirect"></span>. Войти может только тот, у кого есть учётная запись: в первый раз — с токеном приглашения (Приглашения), его роль и компьютеры берутся из токена. Пароль и 2FA проверяет провайдер компании.</p>
             <p class="sub full"><b>OpenID Connect</b> — <a href="#" data-iss="https://accounts.google.com" data-lbl="Google">Google</a> · <a href="#" data-iss="https://login.microsoftonline.com/common/v2.0" data-lbl="Microsoft">Microsoft</a> · Keycloak, Authentik, Okta — свой адрес</p>
@@ -925,7 +931,7 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
           <p class="sub">Папка — это общий ресурс NAS или USB-диск, подключённый на компьютерах фермы, а не их собственный диск: копия на том же диске не спасёт. SFTP — любой сервер с SSH: другой компьютер, NAS, VPS-остров; ферма покажет свой ключ для его authorized_keys.</p>
         </details>
       </div>
-      <div class="block" id="shareBlock">
+      <div class="block" id="shareBlock" data-mod="apps">
         <div class="block-head"><h2>Передать файл по ссылке</h2>
           <p>Одноразовая ссылка на файл или папку с фермы для кого-то снаружи: работает несколько минут и заданное число раз (папка придёт архивом). Ссылка открывает только этот файл, не панель: временный туннель Cloudflare без аккаунта, который сам закрывается, когда последняя ссылка кончилась. Каждое скачивание — в скрытом журнале с адресом и сообщением вам.</p></div>
         <form class="job" id="shareForm">
@@ -955,7 +961,7 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
         <details><summary>iPhone / iPad</summary><p class="sub">Откройте ссылку на .cer в Safari → Разрешить → Настройки → Профиль загружен → Установить. Затем Основные → Об этом устройстве → Доверие сертификатам → включить «PENTAFRAME farm CA».</p></details>
         <details><summary>Firefox</summary><p class="sub">Firefox хранит свои сертификаты: Настройки → Приватность и защита → Сертификаты → Просмотр сертификатов → Центры сертификации → Импортировать → отметить «доверять при идентификации веб-сайтов».</p></details>
       </div>
-      <div class="block" id="tunnelBlock">
+      <div class="block" id="tunnelBlock" data-mod="remote">
         <div class="block-head"><h2>Туннель наружу</h2>
           <p>Ферма сама выходит к сервису туннеля и получает там имя: панель, SSH (с кодом 2FA фермы), RustDesk и приложения открываются из любой сети — без белого IP и проброса портов. На телефоне и ноутбуке нужно приложение Tailscale с тем же аккаунтом.</p></div>
         <div id="tunState"></div>
@@ -968,7 +974,7 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
           <div class="actions"><button class="primary" type="submit">Включить туннель</button></div>
         </form>
       </div>
-      <div class="block" id="entryBlock">
+      <div class="block" id="entryBlock" data-mod="remote">
         <div class="block-head"><h2>Вход в ферму через VLESS</h2>
           <p>Для сетей, где обычный VPN и Tailscale режут: ваш VPS становится входом, ферма сама держит к нему соединение (белый IP дома не нужен). Телефон с v2rayNG, Hiddify, Streisand или v2RayTun подключается по ссылке и видит ферму по адресу 10.77.77.77 — панель, SSH (с кодом 2FA фермы), приложения. Остальной трафик идёт в интернет через VPS, как обычный VLESS.</p></div>
         <div id="entryState"></div>
@@ -996,7 +1002,7 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
           </form>
         </details>
       </div>
-      <div class="block" id="extVpn">
+      <div class="block" id="extVpn" data-mod="remote">
         <div class="block-head"><h2>Внешний VPN</h2>
           <p>Чтобы ферма выходила в интернет через ваш VPN (NordVPN, Proton, Mullvad, Surfshark, свой сервер). Две точки: вся ферма — или только Kali и Parrot, которые без VPN тогда вообще не выходят в сеть. Для сетей с DPI (где WireGuard и OpenVPN режут) — файл AmneziaWG или ссылка VLESS (Xray, Reality).</p></div>
         <div id="vpnState"></div>
@@ -1026,7 +1032,7 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
           </form>
         </details>
       </div>
-      <div class="block">
+      <div class="block" data-mod="remote">
         <div class="block-head"><h2>Устройства в VPN</h2><p>Телефон или ноутбук получит свой ключ и QR-код для приложения WireGuard.</p></div>
         <form class="job" id="peerForm">
           <label class="wide">Устройство<input name="name" placeholder="my-phone" pattern="[a-z0-9\-]{1,32}" required></label>
@@ -1035,7 +1041,7 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
         </form>
         <div id="peerNew" hidden class="card" style="margin-top:12px"></div>
       </div>
-      <div class="block">
+      <div class="block" data-mod="remote">
         <div class="block-head"><h2>Почта</h2><p>Куда писать, что ферма включилась, и как в неё войти.</p></div>
         <form class="job" id="notifyForm">
           <label class="wide">Почтовый сервис отправителя<select id="mailPreset"></select></label>
@@ -2501,7 +2507,9 @@ function renderJobs(jobs) {
 async function refresh() {
   try {
     const adm = me.role === "admin", own = me.name === "owner";
-    const [br, rm, ck, tg, tf, up] = await Promise.all([api("/brain"), adm ? api("/remote") : {}, adm ? api("/chat/keys") : { keys: [], models: ["pentaframe"] }, adm ? api("/telegram") : { configured: false, chats: [] }, own ? api("/auth/2fa") : { enabled: true }, api("/update")]);
+    // A switched-off module answers "module is off": that is no error for the periodic refresh.
+    const soft = (p, f) => api(p).catch(e => /module|Модуль/i.test(e.message) ? f : Promise.reject(e));
+    const [br, rm, ck, tg, tf, up] = await Promise.all([soft("/brain", {}), adm ? soft("/remote", {}) : {}, adm ? soft("/chat/keys", { keys: [], models: ["pentaframe"] }) : { keys: [], models: ["pentaframe"] }, adm ? soft("/telegram", { configured: false, chats: [] }) : { configured: false, chats: [] }, own ? api("/auth/2fa") : { enabled: true }, api("/update")]);
     if (own) renderTwofa(tf); renderUpdate(up); renderBrain(br);
     if (!document.querySelector('.view[data-view="assistant"]').hidden) renderPrograms(); if (openTask) showTask(openTask, true); if (adm) renderRemote(rm); renderChat(ck, tg);
     if (standalone) {
@@ -2509,7 +2517,7 @@ async function refresh() {
       $("updated").textContent = t("обновлено {t}", { t: new Date().toLocaleTimeString(LOC()) });
       translateStatic($("app")); return;
     }
-    const [c, n, a, j, l, st] = await Promise.all([api("/cluster"), api("/nodes"), api("/apps"), api("/jobs"), api("/leader"), api("/settings")]);
+    const [c, n, a, j, l, st] = await Promise.all([api("/cluster"), api("/nodes"), soft("/apps", []), api("/jobs"), api("/leader"), api("/settings")]);
     try { ownerDevices = await api("/owner-devices"); } catch (e) { ownerDevices = []; }
     renderTiles(c); renderNodes(n); renderUsb(n); renderApps(a); renderJobs(j); renderSettings(st);
     if (!document.querySelector('.view[data-view="devices"]').hidden) renderFound();
@@ -3806,13 +3814,14 @@ const ENG_SW = {
   cloud_fallback: ["Внешний ИИ, когда ферма занята", "Появится на следующих этапах; пока выключено."],
   shard_mode: ["Одна модель на несколько компьютеров", "Этап 3 (шардинг); пока выключено."],
   public_swarm: ["Интернет-рои (Petals, Parallax)", "Поздние этапы и только по желанию; пока выключено."],
+  external_brain: ["Подключённый ИИ собирает и проверяет задания", "Сборку и проверку частей map-reduce делает подключённый ИИ фермы (внешний сервис, данные уходят наружу). Выключено — всё делают модели самой фермы."],
 };
 const ENG_STATE = { ready: ["s-active", "работает"], starting: ["s-pending", "запускается"], preparing: ["s-pending", "получает файлы"], paused: ["s-off", "на паузе"], off: ["s-off", "выключен"], error: ["s-retired", "ошибка"] };
 async function renderEngines() {
   clearInterval(engTimer);
   let e; try { e = await api("/engines"); } catch (er) { $("enginesBox").innerHTML = `<p class="sub">⚠️ ${esc(er.message)}</p>`; return; }
   const box = $("enginesBox");
-  if (box.contains(document.activeElement) && document.activeElement.matches("input[type=text],input:not([type]),select")) { engTimer = setInterval(renderEngines, 4000); return; }
+  if (box.contains(document.activeElement) && document.activeElement.matches("input,textarea,select")) { engTimer = setInterval(renderEngines, 4000); return; }
   if (!e.module_on) { box.innerHTML = `<p class="sub">${esc(t("Модуль «Движки ИИ» выключен: Опции → Модули."))}</p>`; return; }
   const sw = Object.entries(ENG_SW).map(([k, [title, text]]) => {
     const live = e.live_switches.includes(k);
@@ -3848,9 +3857,59 @@ async function renderEngines() {
     <form class="job" id="engFileForm"><label>${esc(t("Что"))}<select name="kind"><option value="model">${esc(t("модель (.gguf)"))}</option><option value="build">${esc(t("сборка движка (.tar.gz)"))}</option></select></label><label>${esc(t("Имя модели"))}<input name="name" placeholder="qwen3-0.6b" pattern="[a-z0-9._\-]{1,48}"></label><label class="wide">${esc(t("Файл с этого компьютера"))}<input name="file" type="file" required></label><div class="actions"><button type="submit" class="ghost">${esc(t("Принести файлом"))}</button></div></form>
     <h3>${esc(t("Компьютеры"))}</h3>
     <div class="scroll"><table><thead><tr><th>${esc(t("Компьютер"))}</th><th>${esc(t("Модель"))}</th><th>${esc(t("Движок"))}</th><th>${esc(t("Состояние"))}</th><th></th></tr></thead><tbody>${nodes}</tbody></table></div>
+    <h3>${esc(t("Задания: разрезать, раздать, собрать, проверить"))}</h3>
+    <p class="sub">${esc(t("Большой документ режется на куски, куски идут на свободные компьютеры, ответы собираются в один и проверяются на другом компьютере. Очередь хранится на диске и переживает перезапуск."))}</p>
+    <form class="job" id="engJobForm"><label>${esc(t("Рецепт"))}<select name="recipe"><option value="split-summarize">split-summarize — ${esc(t("выжимка длинного документа"))}</option><option value="extract-merge">extract-merge — ${esc(t("файлы в JSON и слияние"))}</option></select></label>
+      <label>${esc(t("Модель"))}<select name="model">${e.models.map(m => `<option>${esc(m.name)}</option>`).join("")}</select></label>
+      <label class="full">${esc(t("Текст"))}<textarea name="text" rows="3" placeholder="${esc(t("Вставьте текст или выберите файлы ниже"))}"></textarea></label>
+      <label class="wide">${esc(t("Файлы (.txt, .md, .csv, .json, .log, .pdf)"))}<input name="files" type="file" multiple></label>
+      <div class="actions"><button type="submit" class="primary">${esc(t("Запустить"))}</button></div></form>
+    <div id="engJobs"></div>
     <p class="sub">${esc(t("Адрес для программ:"))} <span class="mono">${esc(location.origin)}/v1</span> · ${esc(t("модель — по имени из склада; ключ — Консоль → «Создать ключ для программы». Пауза на самом компьютере: pf-agent pause (память свободна за 10 секунд)."))}</p>`;
+  renderEngJobs();
   engTimer = setInterval(renderEngines, 4000);
 }
+async function pfApi(path, opts = {}) {
+  const r = await fetch("/pf/v1" + path, { ...opts, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j.error && (j.error.message || j.error)) || r.statusText);
+  return j;
+}
+const JOB_STATE = { map: "раздаю куски", reduce: "собираю", verify: "проверяю", done: "готово", failed: "ошибка", stopped: "остановлено" };
+let engJobOpen = "";
+async function renderEngJobs() {
+  const box = $("engJobs"); if (!box) return;
+  let r; try { r = await pfApi("/jobs"); } catch (er) { box.innerHTML = `<p class="sub">${esc(er.message)}</p>`; return; }
+  if (!r.jobs.length) { box.innerHTML = `<p class="sub">${esc(t("Заданий нет"))}</p>`; return; }
+  box.innerHTML = `<div class="scroll"><table><thead><tr><th>${esc(t("Задание"))}</th><th>${esc(t("Ход"))}</th><th>${esc(t("Компьютеры"))}</th><th>${esc(t("Проверка"))}</th><th></th></tr></thead><tbody>${r.jobs.map(j => `<tr>
+    <td><b class="mono">${esc(j.job_id)}</b><div class="sub">${esc(j.recipe)} · ${esc(j.model)}</div></td>
+    <td>${esc(t(JOB_STATE[j.state] || j.state))} · ${j.done}/${j.pieces}${j.total_secs ? " · " + j.total_secs.toFixed(1) + " s" : ""}${j.error ? `<div class="sub">⚠️ ${esc(j.error)}</div>` : ""}</td>
+    <td class="sub">${Object.entries(j.nodes).map(([k, v]) => esc(k.slice(0, 6)) + "×" + v).join(", ")}</td>
+    <td>${j.verified === true ? "✅" : j.verified === false ? "⚠️ " + esc(t("не прошло")) : "—"}</td>
+    <td>${j.result ? `<button type="button" class="ghost" data-eng-job="${esc(j.job_id)}">${esc(t("Итог"))}</button>` : ""}${["map", "reduce", "verify"].includes(j.state) ? `<button type="button" class="ghost" data-eng-stop="${esc(j.job_id)}">${esc(t("Стоп"))}</button>` : ""}</td></tr>
+    ${engJobOpen === j.job_id ? `<tr><td colspan="5"><pre class="term">${esc(typeof j.result === "string" ? j.result : JSON.stringify(j.result, null, 2))}</pre>${(j.notes || []).length ? `<p class="sub">⚠️ ${esc(j.notes.join("; "))}</p>` : ""}</td></tr>` : ""}`).join("")}</tbody></table></div>`;
+}
+document.addEventListener("click", async (ev) => {
+  const o = ev.target.closest("[data-eng-job]"); if (o) { engJobOpen = engJobOpen === o.dataset.engJob ? "" : o.dataset.engJob; return renderEngJobs(); }
+  const s = ev.target.closest("[data-eng-stop]"); if (s) { try { await pfApi("/jobs/" + s.dataset.engStop, { method: "DELETE" }); } catch (er) { toast(er.message, true); } return renderEngJobs(); }
+});
+document.addEventListener("submit", async (ev) => {
+  if (ev.target.id !== "engJobForm") return;
+  ev.preventDefault(); const f = new FormData(ev.target);
+  const paths = [];
+  try {
+    for (const file of f.getAll("files")) {
+      if (!file || !file.size) continue;
+      const r = await fetch(apiBase + "/brain/files/engines/jobs-in/" + Date.now() + "-" + encodeURIComponent(file.name.replace(/[^A-Za-z0-9._-]/g, "_")), { method: "PUT", headers: { Authorization: "Bearer " + token }, body: file });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+      paths.push((await r.json()).path);
+    }
+    const j = await pfApi("/jobs", { method: "POST", body: JSON.stringify({ recipe: f.get("recipe"), model: f.get("model"), text: f.get("text") || "", paths }) });
+    toast(t("Задание запущено:") + " " + j.pieces + " " + t("кусков"));
+    ev.target.reset();
+  } catch (er) { toast(er.message, true); }
+  renderEngJobs();
+});
 async function engPut(path, body) {
   try { await api(path, { method: "PUT", body: JSON.stringify(body) }); toast(t("Сохранено")); } catch (er) { toast(er.message, true); }
   renderEngines();
@@ -3891,7 +3950,7 @@ document.addEventListener("submit", async (ev) => {
 });
 // ---------- Options: what the farm does by itself ----------
 // ---------- Modules: the core is always on, the rest the owner switches ----------
-const MODULE_MENU = { apps: ["apps"], ai: ["chats"], farms: ["farms"], vault: ["vault"], devices: ["devices"], family: ["family"] };
+const MODULE_MENU = { apps: ["apps"], ai: ["chats"], farms: ["farms"], vault: ["vault"], devices: ["devices"], family: ["family"], team: ["invites"], engines: ["engines"] };
 let modulesOn = {};
 async function loadModules() {
   try { const r = await api("/modules"); modulesOn = Object.fromEntries(r.modules.map(m => [m.key, m.on])); return r; } catch (e) { return null; }
@@ -3899,6 +3958,11 @@ async function loadModules() {
 function applyModules() {
   for (const [m, views] of Object.entries(MODULE_MENU)) for (const v of views)
     document.querySelectorAll(`nav [data-go="${v}"]`).forEach(a => a.hidden = modulesOn[m] === false);
+  // Parts of a page that belong to a module (Access: the remote ways in, SSO; file links).
+  document.querySelectorAll("[data-mod]").forEach(b => {
+    if (modulesOn[b.dataset.mod] === false) { if (!b.hidden) { b.hidden = true; b.dataset.modHid = "1"; } }
+    else if (b.dataset.modHid) { b.hidden = false; delete b.dataset.modHid; }
+  });
 }
 async function renderModules() {
   const r = await loadModules(); if (!r) { $("modulesBlock").hidden = true; return; }
@@ -3936,6 +4000,12 @@ async function renderOptions() {
       ${sw("vms", op.vms, "Виртуальные машины на компьютерах фермы", "Команда /vm и блок в «Ферме»: Kali, Debian, Ubuntu, свой ISO на QEMU/KVM. Выключено — новые машины не создаются и не запускаются.")}
       ${sw("mac_lookup", op.mac_lookup, "Узнавать производителя устройства по MAC", "Для найденных устройств ферма спрашивает api.maclookup.app, кто их сделал (Hikvision, Synology, HP…) — так точнее понятно, что это. В интернет уходит только часть MAC, означающая производителя. Выключено — только кнопкой у устройства.")}
       ${sw("lang_topup", op.lang_topup, "ИИ доводит свои переводы после обновлений", "Языки, переведённые ИИ, после обновления ИИ дополняет сам. Выключено — только командой /translate.")}
+      ${sw("net_tune", op.net_tune, "Быстрая сеть между компьютерами фермы", "TCP на компьютерах фермы: BBR, большие буферы. Выключено — сетевые настройки системы по умолчанию.")}
+      ${sw("alerts", op.alerts, "Ферма сама пишет о проблемах", "Компьютер пропал, приложение падает, сертификат кончается, не хватает места, итог обновления — в Telegram и на почту. Выключено — только в журналах.")}
+      ${sw("auto_packages", op.auto_packages, "Ферма сама ставит нужные ей программы", "python3 для общего пула, pdftotext для заданий с PDF — в фоне при обновлении. Выключено — ничего не ставится без вашей команды.")}
+      ${sw("laptop_power", op.laptop_power, "Ноутбуки фермы не засыпают с закрытой крышкой", "Крышка закрыта — ноутбук работает, заряд держится на пределе (батарея как ИБП). Выключено — возвращаются его собственные настройки сна.")}
+      ${sw("auto_failover", op.auto_failover, "Другой главный компьютер сам берёт управление", "Если главный пропал, второй управляющий компьютер становится главным. Выключено — ферма ждёт главный или вас.")}
+      <div class="opt"><span class="badge s-active">${esc(t("всегда"))}</span><div><b>${esc(t("Скрытый журнал владельца"))}</b><p class="sub">${esc(t("Каждое действие людей, ИИ и автоматики пишется в цепочку, которую нельзя тихо изменить. Он не выключается — так задумано: он нужен, чтобы проверить всё остальное."))}</p></div><span></span></div>
       ${sw("autosleep", op.autosleep, "Автосон рабочих компьютеров", "Рабочий компьютер, которому нечего делать, выключается и будится по Wake-on-LAN, когда приходит работа. Только компьютеры по кабелю, не ВМ и не ноутбуки; управляющие не спят никогда. Wake-on-LAN должен быть включён в BIOS.")}
       <div class="opt" ${op.autosleep ? "" : "hidden"}><span></span><div><b>${esc(t("Засыпать после"))}</b> <input type="number" min="1" max="1440" value="${op.sleep_after_min}" data-opt-num="sleep_after_min" style="width:90px"> ${esc(t("минут без работы"))}</div></div>
       ${sw("split_by_default", op.split_by_default, "Делить вычисления по всем компьютерам", "Разделяй и властвуй: большая задача (Вычисления, /split, ассистент) режется на части — по 2 на каждый компьютер, — если число частей не задано.")}
@@ -4540,7 +4610,7 @@ $("notifyForm").elements.smtp_user.addEventListener("change", (e) => {
 });
 
 // ---------- sections: one view at a time, remembered, linkable (#farm, #settings…) ----------
-const FARM_VIEWS = ["farm", "apps", "jobs", "devices"];
+const FARM_VIEWS = ["farm", "apps", "jobs", "engines", "devices"];
 function go(v) {
   if (v === "programs" || v === "console") v = "assistant";
   if (!document.querySelector(`.view[data-view="${v}"]`) || (standalone && FARM_VIEWS.includes(v))) v = "assistant";
@@ -4560,7 +4630,8 @@ function go(v) {
   if (v === "family" && token) renderFamily();
   if (v === "access" && token) { renderAccounts(); renderSso(); renderAcme(); renderBackup(); renderShares(); }
   if (v === "devices" && token) { renderFound(); renderLinks(); renderMicro(); renderWeak(); renderSerial(); renderIpmi(); }
-  if (v === "jobs" && token) { renderPool(); renderEngines(); } else clearInterval(engTimer);
+  if (v === "jobs" && token) renderPool();
+  if (v === "engines" && token) renderEngines(); else clearInterval(engTimer);
   if (v === "farm" && token && lastNodes) api("/sessions").then(r => { lastSess = (r && r.sessions) || []; renderUnits(lastNodes, lastApps, lastSess); }).catch(() => renderUnits(lastNodes, lastApps, []));
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
   window.scrollTo(0, 0);

@@ -20,6 +20,12 @@ pub const MENU: &[(&str, &str, &str)] = &[
     ("tunnel", "Доступ из любой сети: Tailscale", "Reach the farm from anywhere: Tailscale"),
     ("entry", "Вход в ферму через свой VPS (VLESS): ссылки устройств", "The way in through your VPS (VLESS): device links"),
     ("options", "Вся автоматика фермы: что включено, что выключено", "All the farm's automation: what is on and off"),
+    ("modules", "Модули: включить и выключить части фермы", "Modules: switch parts of the farm on and off"),
+    ("engines", "Движки ИИ: модели на компьютерах, адрес /v1, задания", "AI engines: models on the computers, the /v1 address, jobs"),
+    ("farms", "Подключённые фермы", "Connected farms"),
+    ("invites", "Приглашения: список и новое", "Invitations: the list and a new one"),
+    ("chats", "Чаты с ИИ: список и возврат к любому", "AI chats: the list, back to any"),
+    ("pool", "Общий пул: мощность и задачи", "The common pool: power and jobs"),
     ("vpn", "Внешний VPN: вся ферма или только Kali/Parrot", "Outside VPN: the whole farm or only Kali/Parrot"),
     ("ssh2fa", "SSH с кодом 2FA на компьютерах фермы", "SSH with a 2FA code on farm computers"),
     ("name", "Короткое имя компьютеру: /name длинное короткое", "A short name for a computer: /name long short"),
@@ -55,7 +61,13 @@ pub const MENU: &[(&str, &str, &str)] = &[
 
 /// The button menu: (command, Russian, English), two per row.
 const BUTTONS: &[(&str, &str, &str)] = &[
-    ("status", "📊 Состояние", "📊 Status"),
+    ("status", "📊 Ферма", "📊 Farm"),
+    ("modules", "🧩 Модули", "🧩 Modules"),
+    ("engines", "🧠 Движки ИИ", "🧠 AI engines"),
+    ("jobs", "🧮 Вычисления", "🧮 Computations"),
+    ("chats", "💬 Чаты", "💬 Chats"),
+    ("farms", "🏝 Фермы", "🏝 Farms"),
+    ("invites", "🎟 Приглашения", "🎟 Invitations"),
     ("nodes", "🖥 Узлы", "🖥 Nodes"),
     ("tasks", "📝 Задачи", "📝 Tasks"),
     ("apps", "📦 Приложения", "📦 Apps"),
@@ -74,8 +86,16 @@ const BUTTONS: &[(&str, &str, &str)] = &[
 ];
 
 pub fn menu_keyboard(ru: bool) -> serde_json::Value {
-    let row: Vec<serde_json::Value> =
-        BUTTONS.iter().map(|(c, r, e)| serde_json::json!({"text": if ru { r } else { e }, "callback_data": format!("m:{c}")})).collect();
+    menu_keyboard_for(ru, &|_| true)
+}
+
+/// The button menu without the modules that are switched off.
+pub fn menu_keyboard_for(ru: bool, on: &dyn Fn(&str) -> bool) -> serde_json::Value {
+    let row: Vec<serde_json::Value> = BUTTONS
+        .iter()
+        .filter(|(c, ..)| crate::modules::of_command(c).is_none_or(on))
+        .map(|(c, r, e)| serde_json::json!({"text": if ru { r } else { e }, "callback_data": format!("m:{c}")}))
+        .collect();
     serde_json::json!({ "inline_keyboard": row.chunks(2).map(|c| c.to_vec()).collect::<Vec<_>>() })
 }
 
@@ -168,7 +188,12 @@ pub fn help(ru: bool) -> String {
 /// Shows the command menu in Telegram (Russian and default English).
 pub async fn set_menu(st: &AppState, t: &settings::Telegram) {
     for (lang, ru) in [(None, false), (Some("ru"), true)] {
-        let cmds: Vec<_> = MENU.iter().map(|(c, r, e)| serde_json::json!({"command": c, "description": if ru { r } else { e }})).collect();
+        // The "/" menu shows only what is switched on (a module off takes its commands away).
+        let cmds: Vec<_> = MENU
+            .iter()
+            .filter(|(c, ..)| crate::modules::of_command(c).is_none_or(|m| crate::modules::on(st, m)))
+            .map(|(c, r, e)| serde_json::json!({"command": c, "description": if ru { r } else { e }}))
+            .collect();
         let mut body = serde_json::json!({ "commands": cmds });
         if let Some(l) = lang {
             body["language_code"] = serde_json::json!(l);
@@ -306,11 +331,13 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
         return plain(crate::modules::off_text(m, ru));
     }
     match cmd.as_str() {
-        "modules" | "module" => plain(crate::modules::command(st, &cmd, &args, ru)),
-        "engines" | "engine" => plain(crate::engines::summary(st, ru)),
+        "modules" | "module" => Some(crate::tgmirror::modules(st, &cmd, &args, ru)),
+        "engines" | "engine" => Some(crate::tgmirror::engines(st, &args, text, ru, &format!("telegram:{chat}"))),
+        "farms" => Some(crate::tgmirror::farms(st, ru)),
+        "invites" | "invite" => Some(crate::tgmirror::invites(st, &args, ru, &format!("telegram:{chat}"))),
         "help" | "commands" => plain(help(ru)),
         "menu" | "start" => {
-            Some(Reply { text: say("Что показать?", "What to show?"), secret: false, keyboard: Some(menu_keyboard(ru)), danger: None, open: None })
+            Some(Reply { text: say("Что показать?", "What to show?"), secret: false, keyboard: Some(menu_keyboard_for(ru, &|m| crate::modules::on(st, m))), danger: None, open: None })
         }
         "nodes" => plain(nodes(st, ru)),
         "devices" => plain(devices(st, ru)),
@@ -368,7 +395,7 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
                     format!("✅ Language: {}. The assistant answers in it too.", lang::ai_name(&code))
                 },
                 secret: false,
-                keyboard: Some(menu_keyboard(ru)),
+                keyboard: Some(menu_keyboard_for(ru, &|m| crate::modules::on(st, m))),
                 danger: None,
                 open: None,
             })

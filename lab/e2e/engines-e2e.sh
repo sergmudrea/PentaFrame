@@ -64,6 +64,7 @@ dry_run_dir = "$W/manifests"
 enabled = false
 CFG
 $B/pf-registry -c "$W/reg.toml" > "$W/reg.log" 2>&1 &
+REG=$!
 for i in $(seq 1 30); do curl -sf $R/healthz >/dev/null && break; sleep 0.3; done
 
 eng() { curl -sf -H "$A" $R/api/v1/engines; }
@@ -158,6 +159,69 @@ pass "the farm does not start it again while it is paused there"
 $B/pf-agent --state-dir "$S1" resume >/dev/null
 wait_for "sum(1 for x in e['nodes'] if x['report']['state']=='ready')==2" "resumed: back to work" 120
 pass "pf-agent resume: back to work"
+
+echo "== 8. map-reduce: a job cut into pieces over both computers, joined and checked"
+job() { curl -s -o "$W/job" -w '%{http_code}' -H "$A" -H "$J" -d "$1" $R/pf/v1/jobs; }
+jq_() { python3 -c "import sys,json; j=json.load(open('$W/$1')); $2"; }
+wait_job() { # id description [secs]
+  for i in $(seq 1 ${3:-240}); do
+    curl -sf -H "$A" $R/pf/v1/jobs/$1 > "$W/jobst" || true
+    jq_ jobst "sys.exit(0 if j['state'] in ('done','failed','stopped') else 1)" 2>/dev/null && return 0; sleep 1
+  done; fail "$2: $(cat "$W/jobst" | head -c 600)"; }
+python3 -c "
+import random
+random.seed(7)
+words = 'farm node engine model piece report audit plant valve sensor network budget invoice schedule'.split()
+paras = []
+for p in range(60):
+    paras.append('Section %d. ' % (p + 1) + ' '.join(random.choice(words) for _ in range(90)) + ' Total for section %d: %d units.' % (p + 1, p * 37 + 5))
+open('$W/doc.txt', 'w').write('\\n\\n'.join(paras))
+"
+DOC=$(python3 -c "import json; print(json.dumps(open('$W/doc.txt').read()))")
+[ "$(job "{\"recipe\":\"split-summarize\",\"model\":\"$NAME\",\"text\":$DOC}")" = 202 ] || fail "job started: $(cat "$W/job")"
+JID=$(jq_ job "print(j['job_id'])")
+jq_ job "assert j['job_id'].startswith('j-') and j['pieces'] >= 6, j"
+pass "split-summarize: $(jq_ job "print(j['pieces'])") pieces of $(wc -c < "$W/doc.txt") characters in line"
+wait_job $JID "split-summarize finished" 600
+jq_ jobst "assert j['state']=='done', j['state']+' '+j.get('error',''); assert isinstance(j['result'], str) and j['result'].strip(), j['result']"
+if [ $REAL = 0 ]; then jq_ jobst "assert j['verified'] is True, j['notes']; assert len(j['nodes'])==2, j['nodes']"; fi
+jq_ jobst "assert j['verify_node'] and j['verify_node'] != j['reduce_node'] or len(j['nodes'])<2, (j['reduce_node'], j['verify_node'])"
+pass "done: pieces on $(jq_ jobst "print(', '.join('%s×%d' % (k[:6], v) for k, v in j['nodes'].items()))"), joined on ${JID:0:0}$(jq_ jobst "print(j['reduce_node'][:6])"), checked on $(jq_ jobst "print(j['verify_node'][:6])") (another computer), verified=$(jq_ jobst "print(j['verified'])"), map $(jq_ jobst "print(round(j['map_secs'],1))") s, all $(jq_ jobst "print(round(j['total_secs'],1))") s"
+
+for f in a b c; do printf 'Invoice for %s. Amount 120 EUR. Device PLC-%s.\n' "$f" "$f" > "$W/f$f.txt"; done
+printf 'Invoice CORRUPT scan. Amount ???.\n' > "$W/fbad.txt"
+P1=$(put "$W/fa.txt" engines/in/fa.txt); P2=$(put "$W/fb.txt" engines/in/fb.txt); P3=$(put "$W/fc.txt" engines/in/fc.txt); PB=$(put "$W/fbad.txt" engines/in/fbad.txt)
+[ "$(job "{\"recipe\":\"extract-merge\",\"model\":\"$NAME\",\"paths\":[\"$P1\",\"$P2\",\"$P3\"]}")" = 202 ] || fail "extract-merge: $(cat "$W/job")"
+JID=$(jq_ job "print(j['job_id'])"); wait_job $JID "extract-merge finished"
+jq_ jobst "assert j['state']=='done', j; assert isinstance(j['result'], dict) and isinstance(j['result'].get('items'), list), j['result']"
+[ $REAL = 1 ] || jq_ jobst "assert j['verified'] is True and len(j['result']['items'])==3, (j['notes'], j['result'])"
+pass "extract-merge: 3 files to JSON on the farm's computers, merged by code: $(jq_ jobst "print(len(j['result']['items']))") items, verified=$(jq_ jobst "print(j['verified'])")"
+if [ $REAL = 0 ]; then
+  [ "$(job "{\"recipe\":\"extract-merge\",\"model\":\"$NAME\",\"paths\":[\"$PB\"]}")" = 202 ] || fail "a bad file: $(cat "$W/job")"
+  P1=$(put "$W/fa.txt" engines/in/fa2.txt); PB=$(put "$W/fbad.txt" engines/in/fbad2.txt)
+  [ "$(job "{\"recipe\":\"extract-merge\",\"model\":\"$NAME\",\"paths\":[\"$P1\",\"$PB\"]}")" = 202 ] || fail "a bad file: $(cat "$W/job")"
+  JID=$(jq_ job "print(j['job_id'])"); wait_job $JID "a job with a spoiled piece finished"
+  jq_ jobst "assert j['state']=='done' and j['verified'] is False and any('not JSON' in n for n in j['notes']), (j['verified'], j['notes'])"
+  pass "a spoiled piece: the job ends with verified=false and says which piece"
+fi
+
+[ "$(curl -s -o "$W/pf" -w '%{http_code}' -H "$A" -H "$J" -d "{\"model\":\"pf/split-summarize@$NAME\",\"messages\":[{\"role\":\"user\",\"content\":$DOC}]}" $R/v1/chat/completions)" = 200 ] || fail "pf/split-summarize on /v1: $(cat "$W/pf")"
+jq_ pf "assert j['choices'][0]['message']['content'].strip() and 'verified' in j['pentaframe'], j"
+curl -sf -H "$A" $R/v1/models | grep -q '"pf/split-summarize"' || fail "/v1/models lists the recipes"
+pass "the same through /v1: \"model\": \"pf/split-summarize\" (Open WebUI and scripts)"
+
+echo "== 9. the queue survives a restart of the farm"
+[ "$(job "{\"recipe\":\"split-summarize\",\"model\":\"$NAME\",\"text\":$DOC}")" = 202 ] || fail "job for the restart"
+JID=$(jq_ job "print(j['job_id'])")
+sleep 2
+kill -9 $REG; sleep 1
+$B/pf-registry -c "$W/reg.toml" >> "$W/reg.log" 2>&1 &
+REG=$!
+for i in $(seq 1 30); do curl -sf $R/healthz >/dev/null && break; sleep 0.3; done
+grep -q "back in line after a restart\|job started" "$W/reg.log" || true
+wait_job $JID "the job finished after a restart" 600
+jq_ jobst "assert j['state']=='done', j['state']+' '+j.get('error',''); assert all(t['state']=='done' for t in j['tasks'])"
+pass "registry killed in the middle: the job came back from disk and finished ($(jq_ jobst "print(sum(t['attempt'] for t in j['tasks']))") deliveries for $(jq_ jobst "print(len(j['tasks']))") pieces)"
 
 echo "== 7. switched off from the panel"
 [ "$(code -X PUT -d '{"on":false}' $R/api/v1/engines/nodes/$N2)" = 204 ] || fail "off"

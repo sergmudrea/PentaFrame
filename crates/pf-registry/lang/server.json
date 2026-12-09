@@ -595,12 +595,7 @@
   "where": "engines.rs"
  },
  {
-  "en": "no such switch",
-  "ru": "",
-  "where": "engines.rs"
- },
- {
-  "en": "unknown computer",
+  "en": "no such switch: gateway, allow_downloads, external_brain, cloud_fallback, shard_mode, public_swarm",
   "ru": "",
   "where": "engines.rs"
  },
@@ -1775,8 +1770,8 @@
   "where": "modules.rs"
  },
  {
-  "en": "Team",
-  "ru": "Команда",
+  "en": "Team and invitations",
+  "ru": "Команда и приглашения",
   "where": "modules.rs"
  },
  {
@@ -2160,6 +2155,36 @@
   "where": "pool.rs"
  },
  {
+  "en": "no model {1} in the farm's store",
+  "ru": "",
+  "where": "reduce.rs"
+ },
+ {
+  "en": "nothing to work on: the input is empty",
+  "ru": "",
+  "where": "reduce.rs"
+ },
+ {
+  "en": "too many pieces ({1}): at most 2000",
+  "ru": "",
+  "where": "reduce.rs"
+ },
+ {
+  "en": "only the farm's own files (Files, /api/v1/brain/files)",
+  "ru": "",
+  "where": "reduce.rs"
+ },
+ {
+  "en": "pdftotext: {1}",
+  "ru": "",
+  "where": "reduce.rs"
+ },
+ {
+  "en": "a file over 64 MB",
+  "ru": "",
+  "where": "reduce.rs"
+ },
+ {
   "en": "address like home.example.org:51830 or 203.0.113.7:51830",
   "ru": "",
   "where": "remote_api.rs"
@@ -2407,6 +2432,11 @@
  {
   "en": "Virtual machines on farm computers (/vm)",
   "ru": "Виртуальные машины на компьютерах фермы (/vm)",
+  "where": "settings.rs"
+ },
+ {
+  "en": "The farm writes about trouble by itself (Telegram, e-mail)",
+  "ru": "Ферма сама пишет о проблемах (Telegram, почта)",
   "where": "settings.rs"
  },
  {
@@ -4590,6 +4620,36 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "Modules: switch parts of the farm on and off",
+  "ru": "Модули: включить и выключить части фермы",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "AI engines: models on the computers, the /v1 address, jobs",
+  "ru": "Движки ИИ: модели на компьютерах, адрес /v1, задания",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Connected farms",
+  "ru": "Подключённые фермы",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "Invitations: the list and a new one",
+  "ru": "Приглашения: список и новое",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "AI chats: the list, back to any",
+  "ru": "Чаты с ИИ: список и возврат к любому",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "The common pool: power and jobs",
+  "ru": "Общий пул: мощность и задачи",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "Outside VPN: the whole farm or only Kali/Parrot",
   "ru": "Внешний VPN: вся ферма или только Kali/Parrot",
   "where": "tgcmd.rs"
@@ -4720,8 +4780,38 @@
   "where": "tgcmd.rs"
  },
  {
-  "en": "📊 Status",
-  "ru": "📊 Состояние",
+  "en": "📊 Farm",
+  "ru": "📊 Ферма",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🧩 Modules",
+  "ru": "🧩 Модули",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🧠 AI engines",
+  "ru": "🧠 Движки ИИ",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🧮 Computations",
+  "ru": "🧮 Вычисления",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "💬 Chats",
+  "ru": "💬 Чаты",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🏝 Farms",
+  "ru": "🏝 Фермы",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "🎟 Invitations",
+  "ru": "🎟 Приглашения",
   "where": "tgcmd.rs"
  },
  {
@@ -4923,6 +5013,146 @@
   "en": "give the command each part runs",
   "ru": "",
   "where": "tgcmd.rs"
+ },
+ {
+  "en": "A button switches a module on or off.",
+  "ru": "Кнопка — включить или выключить модуль.",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "📦 Models in the store",
+  "ru": "📦 Модели на складе",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "🧮 Jobs",
+  "ru": "🧮 Задания",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "Commands: /engine switch name on|off · /engine node @computer on [model] | off | pause | resume | model name · /engine models · /engine jobs · /engine job ID · /engine run split-summarize text",
+  "ru": "Команды: /engine switch имя on|off · /engine node @компьютер on [модель] | off | pause | resume | model имя · /engine models · /engine jobs · /engine job ID · /engine run split-summarize текст",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "pieces",
+  "ru": "кусков",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "🏝 This farm: {1}",
+  "ru": "🏝 Эта ферма: {1}",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "· as a computer",
+  "ru": "· как компьютер",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "No other farms. Connect one: panel → Farms.",
+  "ru": "Других ферм нет. Подключить — панель → Фермы.",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "A command to another farm: @name /status or @name a question",
+  "ru": "Команда другой ферме: @имя /status или @имя вопрос",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "🎟 An invitation ({1}, {2} h, one use), shown once:",
+  "ru": "🎟 Приглашение ({1}, {2} ч, один раз) — показывается один раз:",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "Panel: \"Register with an invitation\". Telegram: send it to the farm's bot.",
+  "ru": "Панель: «Регистрация по приглашению». Telegram: отправить боту фермы.",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "🎟 Invitations:",
+  "ru": "🎟 Приглашения:",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "uses",
+  "ru": "раз",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "none yet",
+  "ru": "пока нет",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "A new one: /invite new viewer 24 (role, hours)",
+  "ru": "Новое: /invite new viewer 24 (роль, часы)",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "➕ New (viewer, 24 h)",
+  "ru": "➕ Новое (просмотр, 24 ч)",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "Example: /engine switch gateway on",
+  "ru": "Пример: /engine switch gateway on",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "No such computer. Example: /engine node @pc1 on",
+  "ru": "Нет такого компьютера. Пример: /engine node @pc1 on",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "What to do: on [model], off, pause, resume, model name",
+  "ru": "Что сделать: on [модель], off, pause, resume, model имя",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "📦 The farm's store:",
+  "ru": "📦 Склад фермы:",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "no engine build (panel → AI engines)",
+  "ru": "движка нет (панель → Движки ИИ)",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "no models",
+  "ru": "моделей нет",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "🧮 Jobs (the last 10):",
+  "ru": "🧮 Задания (последние 10):",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "none yet: /engine run split-summarize text",
+  "ru": "пока нет: /engine run split-summarize текст",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "No such job: /engine jobs",
+  "ru": "Нет такого задания: /engine jobs",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "Example: /engine run split-summarize a long text…",
+  "ru": "Пример: /engine run split-summarize длинный текст…",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "pieces in line. The result: /engine job",
+  "ru": "кусков в очереди. Итог: /engine job",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "The /v1 address for programs",
+  "ru": "Адрес /v1 для программ",
+  "where": "tgmirror.rs"
  },
  {
   "en": "💾 No USB disks{1}. Plug a flash drive in (in a virtual machine: Devices → USB → pick it).",

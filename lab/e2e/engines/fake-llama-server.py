@@ -51,7 +51,21 @@ class H(BaseHTTPRequestHandler):
         with lock:
             busy += 1
         time.sleep(0.4)
+        msgs = req.get("messages", [])
+        system = next((m.get("content", "") for m in msgs if m.get("role") == "system"), "")
+        user = next((m.get("content", "") for m in reversed(msgs) if m.get("role") == "user"), "")
         text = "4"
+        # Stage 2 (map-reduce): answers shaped like a model's, from the request itself.
+        if "map step: summarize" in system:
+            piece = user.split("\n", 2)[-1].strip()
+            text = "Summary: " + piece[:60]
+        elif "map step: extract JSON" in system:
+            name = user.split('"')[1] if '"' in user else "doc"
+            text = "{broken json" if "CORRUPT" in user else json.dumps({"items": [{"name": name, "value": user.split()[-1], "source": name}]})
+        elif "reduce step" in system:
+            text = "Joined %d parts. " % user.count("[part ") + " ".join(l for l in user.splitlines() if l.startswith("Summary:"))[:400]
+        elif "verify step" in system:
+            text = json.dumps({"ok": "INVENTED" not in user, "problems": [] if "INVENTED" not in user else ["a fact that is not in the pieces"]})
         try:
             if req.get("stream"):
                 self.send_response(200)
