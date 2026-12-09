@@ -1691,6 +1691,7 @@ function riSync() {
 document.addEventListener("change", e => { if (e.target && e.target.id === "riSystem") riSync(); });
 
 function renderNodes(list) {
+  if (typing($("nodes"))) return;
   const act = list.filter(n => n.status === "active" && !n.host);
   maxNodeRam = Math.max(0, ...act.map(n => Math.round((n.passport.ram_mb || 0) / 1024)));
   activeNodes = act.map(n => n.name); nodeLabel = Object.fromEntries(list.map(n => [n.name, n.label || ""]));
@@ -1765,6 +1766,7 @@ async function loadTunHost() {
   } catch (e) {}
 }
 function renderApps(apps) {
+  if (typing($("apps"))) return;
   loadTunHost();
   for (const a of apps) if (a.no_web && a.installed && a.ready) loadAppKey(a);
   $("apps").innerHTML = apps.map(a => {
@@ -2353,6 +2355,7 @@ $("brainForm").addEventListener("submit", async (ev) => {
 
 let notifyFilled = false;
 function renderRemote(r) {
+  if (typing($("remote"))) return;
   const peers = r.peers.length ? r.peers.map(p => `<div class="row"><span class="mono">${esc(p.name)} · ${esc(p.ip)}</span><button class="danger" data-act="delpeer" data-peer="${esc(p.name)}">Отключить</button></div>`).join("") : `<p class="sub">Устройств пока нет.</p>`;
   $("remote").innerHTML = `
     <div class="card"><h3>VPN (WireGuard)</h3>
@@ -2508,7 +2511,7 @@ document.addEventListener("click", async (ev) => {
       await api(`/nodes/${b.dataset.id}/usb`, { method: "POST", body: JSON.stringify({ busid: b.dataset.busid, share: b.dataset.share === "1" }) });
       toast(b.dataset.share === "1" ? "Устройство раздаётся — подключите его командой из таблицы" : "Устройство больше не раздаётся");
     }
-    if (act === "endpoint") { await api("/remote/endpoint", { method: "PUT", body: JSON.stringify({ endpoint: $("endpoint").value.trim() }) }); toast("Адрес фермы сохранён"); }
+    if (act === "endpoint") { await api("/remote/endpoint", { method: "PUT", body: JSON.stringify({ endpoint: $("endpoint").value.trim() }) }); $("endpoint").defaultValue = $("endpoint").value; toast("Адрес фермы сохранён"); }
     if (act === "delpeer") { await api(`/remote/peers/${b.dataset.peer}`, { method: "DELETE" }); toast("Устройство отключено от VPN"); }
     if (act === "testmail") { await api("/remote/notify/test", { method: "POST" }); toast("Письмо отправлено — проверьте почту"); }
     if (act === "deldev") { await api(`/devices/${b.dataset.dev}`, { method: "DELETE" }); toast("Устройство отключено"); }
@@ -4037,8 +4040,17 @@ document.addEventListener("click", async (ev) => {
 
 // ---------- two-factor login ----------
 let twofaSetup = null;
+// The periodic refresh must not wipe what someone is typing: a block with a focused field, or a
+// field already typed into, is left as it is until the next refresh.
+function typing(el) {
+  if (!el) return false;
+  const a = document.activeElement;
+  if (a && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+  return [...el.querySelectorAll("input:not([type=checkbox]):not([type=radio]), textarea")].some(i => i.value !== i.defaultValue);
+}
 function renderTwofa(v) {
   if (twofaSetup) return; // a QR code is on screen: leave it
+  if (typing($("twofa"))) return;
   $("twofa").innerHTML = v.enabled
     ? `<p><span class="badge s-active">Включён</span></p>
        ${v.in_file ? `<p class="sub">Задан в registry.toml (admin.totp_secret); выключается там же.</p>`
@@ -4072,11 +4084,11 @@ document.addEventListener("submit", async (ev) => {
     try {
       const r = await api("/auth/2fa/enable", { method: "POST", body: JSON.stringify({ code: ev.target.elements.code.value.trim() }) });
       token = r.session; try { sessionStorage.setItem("pf_token", token); } catch (e) {}
-      twofaSetup = null; $("otp").hidden = false; toast("Двухфакторный вход включён"); refresh();
+      twofaSetup = null; ev.target.reset(); $("otp").hidden = false; toast("Двухфакторный вход включён"); refresh();
     } catch (e) { toast(e.message, true); }
   } else if (ev.target.id === "tfOff") {
     ev.preventDefault();
-    try { await api("/auth/2fa/disable", { method: "POST", body: JSON.stringify({ code: ev.target.elements.code.value.trim() }) }); $("otp").hidden = true; toast("Двухфакторный вход выключен"); refresh(); }
+    try { await api("/auth/2fa/disable", { method: "POST", body: JSON.stringify({ code: ev.target.elements.code.value.trim() }) }); ev.target.reset(); $("otp").hidden = true; toast("Двухфакторный вход выключен"); refresh(); }
     catch (e) { toast(e.message, true); }
   }
 });
