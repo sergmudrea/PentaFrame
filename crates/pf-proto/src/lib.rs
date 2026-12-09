@@ -563,6 +563,13 @@ pub struct EngineWant {
     /// A worker without the farm's encrypted network: the address to listen on.
     #[serde(default)]
     pub bind: String,
+    /// pf-pipe: this computer's layers, `part:I:W0,W1,…` (part I of the layers split by the
+    /// group's weights) or `A..B`.
+    #[serde(default)]
+    pub layers: String,
+    /// pf-pipe: the group's key, which the head proves to its workers.
+    #[serde(default)]
+    pub group_key: String,
 }
 
 /// What a computer's engine is doing now.

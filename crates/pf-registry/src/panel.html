@@ -3853,11 +3853,12 @@ async function renderEngines() {
     <h3>${esc(t("Склад фермы"))}</h3>
     <p class="sub">${esc(t("Компьютеры получают сборку движка и модели только от фермы, по локальной сети, с проверкой SHA-256."))}</p>
     <p>${esc(t("Движок:"))} ${build} <button type="button" class="ghost" id="engBuild" ${e.switches.allow_downloads ? "" : "disabled"}>${esc(t("Скачать из релиза фермы"))}</button></p>
+    <p>${esc(t("Наш движок для групп (pf-pipe):"))} ${e.pipe ? `✅ ${esc(e.pipe.name)} · ${mb(e.pipe.size)}` : esc(t("нет — скачайте из релиза фермы или принесите файлом pf-pipe-linux-x86_64.tar.gz"))} <button type="button" class="ghost" id="engPipe" ${e.switches.allow_downloads ? "" : "disabled"}>${esc(t("Скачать из релиза фермы"))}</button></p>
     <div class="scroll"><table><thead><tr><th>${esc(t("Модель"))}</th><th>${esc(t("Размер"))}</th><th>SHA-256</th><th>${esc(t("Откуда"))}</th><th></th></tr></thead><tbody>${models}</tbody></table></div>
     ${dl}
     <p>${cat}</p>
     <form class="job" id="engUrlForm"><label>${esc(t("Имя"))}<input name="name" placeholder="my-model-8b" pattern="[a-z0-9._\-]{1,48}" required></label><label class="wide">${esc(t("Ссылка на .gguf (https)"))}<input name="url" placeholder="https://huggingface.co/…/model-Q4_K_M.gguf" required></label><div class="actions"><button type="submit" class="ghost" ${e.switches.allow_downloads ? "" : "disabled"}>${esc(t("Скачать"))}</button></div></form>
-    <form class="job" id="engFileForm"><label>${esc(t("Что"))}<select name="kind"><option value="model">${esc(t("модель (.gguf)"))}</option><option value="build">${esc(t("сборка движка (.tar.gz)"))}</option></select></label><label>${esc(t("Имя модели"))}<input name="name" placeholder="qwen3-0.6b" pattern="[a-z0-9._\-]{1,48}"></label><label class="wide">${esc(t("Файл с этого компьютера"))}<input name="file" type="file" required></label><div class="actions"><button type="submit" class="ghost">${esc(t("Принести файлом"))}</button></div></form>
+    <form class="job" id="engFileForm"><label>${esc(t("Что"))}<select name="kind"><option value="model">${esc(t("модель (.gguf)"))}</option><option value="build">${esc(t("сборка движка (.tar.gz)"))}</option><option value="pipe">${esc(t("сборка pf-pipe (.tar.gz)"))}</option></select></label><label>${esc(t("Имя модели"))}<input name="name" placeholder="qwen3-0.6b" pattern="[a-z0-9._\-]{1,48}"></label><label class="wide">${esc(t("Файл с этого компьютера"))}<input name="file" type="file" required></label><div class="actions"><button type="submit" class="ghost">${esc(t("Принести файлом"))}</button></div></form>
     <h3>${esc(t("Компьютеры"))}</h3>
     <div class="scroll"><table><thead><tr><th>${esc(t("Компьютер"))}</th><th>${esc(t("Модель"))}</th><th>${esc(t("Движок"))}</th><th>${esc(t("Состояние"))}</th><th></th></tr></thead><tbody>${nodes}</tbody></table></div>
     <h3>${esc(t("Одна модель на несколько компьютеров"))}</h3>
@@ -3920,7 +3921,7 @@ let engPlan = null, engLast = null;
 function engGroups(e) {
   const nm = (id) => (e.nodes.find(n => n.id === id) || { name: id }).name;
   const st = (id) => { const n = e.nodes.find(x => x.id === id); const r = n && n.report; const [cls, word] = ENG_STATE[(r && r.state) || "off"] || ["s-off", "—"]; return `<span class="badge ${cls}">${esc(nm(id))}: ${esc(t(word))}</span>`; };
-  const rows = (e.groups || []).map(g => `<tr><td><b>${esc(g.name)}</b><div class="sub mono">${esc(g.served)}</div></td><td>${st(g.head)} ${esc(t("главный"))}</td><td>${g.workers.map(st).join(" ")}<div class="sub">${esc(t("порт рабочих"))} ${g.rpc_port}</div></td>
+  const rows = (e.groups || []).map(g => `<tr><td><b>${esc(g.name)}</b><div class="sub mono">${esc(g.served)}</div><div class="sub">${esc(g.engine === "pf-pipe" ? "pf-pipe" : "llama.cpp RPC")}</div></td><td>${st(g.head)} ${esc(t("главный"))}</td><td>${g.workers.map(st).join(" ")}<div class="sub">${esc(t("порт рабочих"))} ${g.rpc_port}</div></td>
     <td><label class="switch"><input type="checkbox" data-eng-grp="${esc(g.name)}" ${g.on ? "checked" : ""}><span></span></label></td><td><button type="button" class="ghost" data-eng-grpdel="${esc(g.name)}">${esc(t("Удалить"))}</button></td></tr>`).join("");
   const p = engPlan || {};
   const opt = (sel) => e.nodes.map(n => `<option value="${esc(n.id)}" ${n.id === sel ? "selected" : ""}>${esc(n.name)}</option>`).join("");
@@ -3930,6 +3931,7 @@ function engGroups(e) {
       <label>${esc(t("Модель"))}<select name="model">${e.models.map(m => `<option ${m.name === p.model ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>
       <label>${esc(t("Главный"))}<select name="head">${opt(p.head)}</select></label>
       <label class="wide">${esc(t("Рабочие"))}<span>${e.nodes.map(n => `<label class="chk"><input type="checkbox" name="workers" value="${esc(n.id)}" ${(p.workers || []).includes(n.id) ? "checked" : ""}> ${esc(n.name)}</label>`).join(" ")}</span></label>
+      <label>${esc(t("Движок группы"))}<select name="engine"><option value="llama.cpp">${esc(t("llama.cpp RPC: рабочие отдают память, считает главный"))}</option><option value="pf-pipe" ${e.pipe ? "" : "disabled"}>${esc(t("pf-pipe (наш): каждый считает свои слои по очереди"))}</option></select></label>
       <label>${esc(t("Порт рабочих"))}<input name="rpc_port" type="number" min="1024" max="65535" placeholder="50052"></label>
       <div class="actions"><button type="button" class="ghost" id="engGrpPlan">${esc(t("Подобрать компьютеры"))}</button><button type="submit" class="ghost">${esc(t("Сохранить группу"))}</button></div></form>${plan}`;
 }
@@ -3946,7 +3948,7 @@ document.addEventListener("change", (ev) => {
   if (g) { const e = engLast && (engLast.groups || []).find(x => x.name === g.dataset.engGrp); if (!e) return; return engGroupSave({ ...e, on: g.checked }); }
 });
 async function engGroupSave(g) {
-  try { await api("/engines/groups", { method: "POST", body: JSON.stringify({ name: g.name, model: g.model, head: g.head, workers: g.workers, on: !!g.on, rpc_port: +g.rpc_port || 0 }) }); toast(t("Сохранено")); engPlan = null; } catch (er) { toast(er.message, true); }
+  try { await api("/engines/groups", { method: "POST", body: JSON.stringify({ name: g.name, model: g.model, head: g.head, workers: g.workers, on: !!g.on, rpc_port: +g.rpc_port || 0, engine: g.engine || "llama.cpp" }) }); toast(t("Сохранено")); engPlan = null; } catch (er) { toast(er.message, true); }
   renderEngines();
 }
 document.addEventListener("click", async (ev) => {
@@ -3962,6 +3964,7 @@ document.addEventListener("click", async (ev) => {
     try { engPlan = { ...(await api("/engines/groups/plan", { method: "POST", body: JSON.stringify({ model: f.get("model") }) })), name: f.get("name") }; } catch (er) { toast(er.message, true); }
     return renderEngines();
   }
+  if (ev.target.closest("#engPipe")) { try { await api("/engines/pipe", { method: "POST" }); toast(t("Скачивание началось")); } catch (er) { toast(er.message, true); } return renderEngines(); }
   if (ev.target.closest("#engBuild")) { try { await api("/engines/build", { method: "POST" }); toast(t("Скачивание началось")); } catch (er) { toast(er.message, true); } return renderEngines(); }
 });
 document.addEventListener("submit", async (ev) => {
@@ -3972,7 +3975,7 @@ document.addEventListener("submit", async (ev) => {
   }
   if (ev.target.id === "engGrpForm") {
     ev.preventDefault(); const f = new FormData(ev.target);
-    return engGroupSave({ name: f.get("name"), model: f.get("model"), head: f.get("head"), workers: f.getAll("workers").filter(w => w !== f.get("head")), on: false, rpc_port: f.get("rpc_port") });
+    return engGroupSave({ name: f.get("name"), model: f.get("model"), head: f.get("head"), workers: f.getAll("workers").filter(w => w !== f.get("head")), on: false, rpc_port: f.get("rpc_port"), engine: f.get("engine") });
   }
   if (ev.target.id === "engFileForm") {
     ev.preventDefault(); const f = new FormData(ev.target); const file = f.get("file"); if (!file || !file.size) return;

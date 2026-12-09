@@ -1,0 +1,24 @@
+[package]
+name = "pf-pipe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "PentaFrame's own pipeline engine: one GGUF model's layers over several computers"
+
+[dependencies]
+candle-core = { version = "0.11", default-features = false }
+candle-nn = { version = "0.11", default-features = false }
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
+minijinja = { version = "2", features = ["loader", "json"] }
+minijinja-contrib = { version = "2", features = ["pycompat"] }
+rayon = "1"
+hmac = "0.12"
+sha2 = "0.10"
+getrandom = "0.3"
+axum = "0.8"
+tokio = { workspace = true }
+tokio-stream = "0.1"
+clap.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true

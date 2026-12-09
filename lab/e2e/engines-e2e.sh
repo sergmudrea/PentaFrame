@@ -50,6 +50,16 @@ else
   printf 'GGUF\003\000\000\000pretend model' > "$W/model.gguf"; REAL=0
   echo "stand-in engine (fake-llama-server.py)"
 fi
+# pf-pipe, the farm's own engine for groups: the real build or a stand-in.
+if [ -n "${PIPE_TGZ:-}" ] && [ "$REAL" = 1 ]; then
+  cp "$PIPE_TGZ" "$W/pipe.tgz"
+else
+  mkdir -p "$W/p"
+  cp "$HERE/engines/fake-pf-pipe.py" "$HERE/engines/fake-llama-server.py" "$HERE/engines/fake-rpc-server.py" "$W/p/"
+  printf '#!/bin/sh\nexec python3 -I "$(dirname "$0")/fake-pf-pipe.py" "$@"\n' > "$W/p/pf-pipe"
+  chmod +x "$W/p/pf-pipe"; echo "fake-pipe" > "$W/p/VERSION"
+  tar -czf "$W/pipe.tgz" -C "$W/p" .
+fi
 NAME=qwen3-0.6b
 
 echo "k3s-token" > "$W/node-token"
@@ -269,4 +279,33 @@ pass "shard_mode off: the worker stops, the head goes back to its own engine"
 [ "$(code -X DELETE $R/api/v1/engines/groups/g1)" = 204 ] || fail "group removed"
 q "assert not e['groups'], e['groups']"
 pass "the group removed"
+
+echo "== 11. one model over two computers with pf-pipe, the farm's own engine"
+PP=$(put "$W/pipe.tgz" engines/pipe.tgz)
+[ "$(code -X POST -d "{\"kind\":\"pipe\",\"path\":\"$PP\"}" $R/api/v1/engines/local)" = 200 ] || fail "pf-pipe to the store: $(cat "$W/out")"
+q "assert e['pipe'] and len(e['pipe']['sha256'])==64, e.get('pipe')"
+pass "the pf-pipe build in the store, with its SHA-256"
+[ "$(code -X POST -d "{\"name\":\"g2\",\"model\":\"$NAME\",\"head\":\"$N1\",\"workers\":[\"$N2\"],\"on\":true,\"rpc_port\":7821,\"engine\":\"pf-pipe\"}" $R/api/v1/engines/groups)" = 204 ] || fail "pipe group: $(cat "$W/out")"
+q "assert e['groups'][0]['engine']=='pf-pipe', e['groups']"
+[ "$(code -X PUT -d '{"name":"shard_mode","on":true}' $R/api/v1/engines/switches)" = 204 ] || fail "shard_mode on"
+[ "$(code -X PUT -d '{"name":"gateway","on":true}' $R/api/v1/engines/switches)" = 204 ] || fail "gateway on"
+wait_for "[x for x in e['nodes'] if x['id']=='$N2'][0]['report'].get('listen','').endswith(':7821') and [x for x in e['nodes'] if x['id']=='$N2'][0]['report']['state']=='ready'" "the pf-pipe worker listens" 240
+pass "the pf-pipe worker holds its layers, listening on $(q "print([x for x in e['nodes'] if x['id']=='$N2'][0]['report']['listen'])")"
+wait_for "[x for x in e['nodes'] if x['id']=='$N1'][0]['report']['state']=='ready' and [x for x in e['nodes'] if x['id']=='$N1'][0]['report']['model_name']=='$NAME@shard'" "the pf-pipe head runs" 240
+if [ "$REAL" = 0 ]; then
+  AL=$(find "$W/files1" "$W/files2" -name args.log | head -2 | xargs cat)
+  echo "$AL" | grep -q "^worker .*--layers part:1:" || fail "the worker's layers: $AL"
+  echo "$AL" | grep -q "^head .*--layers part:0:.*--workers " || fail "the head's layers and workers: $AL"
+  GK=$(cat "$W/s1/engine/group.key"); AK=$(cat "$W/s1/engine/engine.key")
+  [ ${#GK} -ge 16 ] && [ -n "$AK" ] || fail "the keys' files"
+  echo "$AL" | grep -qF -e "$GK" -e "$AK" && fail "a key on the command line: $AL"
+  pass "head part:0, worker part:1 of the layers by memory; keys only in files"
+fi
+ASK2='{"model":"'$NAME'@shard","messages":[{"role":"user","content":"2+2? Answer with one number."}],"max_tokens":24,"temperature":0,"chat_template_kwargs":{"enable_thinking":false}}'
+[ "$(curl -s -o "$W/rp" -w '%{http_code}' -H "$A" -H "$J" -d "$ASK2" $R/v1/chat/completions)" = 200 ] || fail "pf-pipe answer: $(cat "$W/rp")"
+grep -q "4" "$W/rp" || fail "the answer has no 4: $(cat "$W/rp")"
+pass "/v1 answers through pf-pipe as $NAME@shard: $(python3 -c "import json; print(json.load(open('$W/rp'))['choices'][0]['message']['content'].strip().replace(chr(10),' ')[:60])")"
+[ "$(code -X PUT -d '{"name":"shard_mode","on":false}' $R/api/v1/engines/switches)" = 204 ] || fail "shard_mode off"
+[ "$(code -X DELETE $R/api/v1/engines/groups/g2)" = 204 ] || fail "pipe group removed"
+pass "the pf-pipe group stopped and removed"
 echo "ALL ENGINE CHECKS PASSED"
