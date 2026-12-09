@@ -27,6 +27,23 @@ pub struct Vault {
     pub totp: String,
     #[serde(default)]
     pub items: Vec<Item>,
+    /// For the team vault: this person's public key (P-256, base64) and their private key,
+    /// sealed with their master password like an entry.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub pubkey: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub privkey: String,
+}
+
+/// The team's shared vault: entries sealed with one team key; each member has that key sealed
+/// for their public key. The farm sees neither the key nor the entries.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct TeamVault {
+    pub keys: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub items: Vec<Item>,
+    #[serde(default)]
+    pub by: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
@@ -124,7 +141,7 @@ pub async fn get(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serd
         Some(v) => {
             let items: Vec<_> =
                 v.items.iter().map(|i| serde_json::json!({ "id": i.id, "meta": i.meta, "updated": i.updated, "has_secret": !i.secret.is_empty() })).collect();
-            serde_json::json!({ "exists": true, "salt": v.salt, "iter": v.iter, "check": v.check, "items": items })
+            serde_json::json!({ "exists": true, "salt": v.salt, "iter": v.iter, "check": v.check, "items": items, "pubkey": v.pubkey, "privkey": v.privkey })
         }
     }))
 }
@@ -267,6 +284,178 @@ pub async fn reveal(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<
     check_code(&st, &owner, bearer(&headers).unwrap_or(""), &v, &r.code)?;
     let i = v.items.iter().find(|i| i.id == r.id).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such entry"))?;
     audit::log(&st, &format!("vault:{owner}"), "in", "vault", "a password was shown (2FA)", Some(true), None);
+    Ok(Json(serde_json::json!({ "secret": i.secret, "unlocked_for": UNLOCK_SECS })))
+}
+
+// ---------- the team's shared vault ----------
+
+#[derive(Deserialize)]
+pub struct KeysReq {
+    pubkey: String,
+    privkey: String,
+}
+
+/// POST /api/v1/vault/keys: this person's key pair for the team vault (made in the browser).
+pub async fn set_keys(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<KeysReq>) -> Result<StatusCode, AppError> {
+    let owner = owner_of(&st, &headers)?;
+    if !blob_ok(&r.pubkey) || !blob_ok(&r.privkey) || r.pubkey.len() < 80 || r.privkey.is_empty() {
+        return Err(err(StatusCode::BAD_REQUEST, "a strange key"));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    let v = s.vaults.get_mut(&owner).ok_or_else(|| err(StatusCode::CONFLICT, "create the vault first"))?;
+    if !v.pubkey.is_empty() && v.pubkey != r.pubkey && s.team_vault.as_ref().is_some_and(|t| t.keys.contains_key(&owner)) {
+        return Err(err(StatusCode::CONFLICT, "you are in the team vault with your key: it stays"));
+    }
+    v.pubkey = r.pubkey;
+    v.privkey = r.privkey;
+    st.save_settings(s)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn team_items(t: &TeamVault) -> Vec<serde_json::Value> {
+    t.items.iter().map(|i| serde_json::json!({ "id": i.id, "meta": i.meta, "updated": i.updated, "has_secret": !i.secret.is_empty() })).collect()
+}
+
+/// GET /api/v1/vault/team: the team key sealed for me, the entries, who is in, who can be added.
+pub async fn team_get(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    let me = owner_of(&st, &headers)?;
+    let s = st.settings.read().unwrap();
+    let people: Vec<_> = s.vaults.iter().filter(|(_, v)| !v.pubkey.is_empty()).map(|(n, v)| serde_json::json!({ "name": n, "pubkey": v.pubkey })).collect();
+    Ok(Json(match &s.team_vault {
+        None => serde_json::json!({ "exists": false, "people": people }),
+        Some(t) => match t.keys.get(&me) {
+            Some(k) => {
+                serde_json::json!({ "exists": true, "member": true, "key": k, "members": t.keys.keys().collect::<Vec<_>>(), "items": team_items(t), "people": people, "by": t.by })
+            }
+            None => serde_json::json!({ "exists": true, "member": false, "members": t.keys.keys().collect::<Vec<_>>() }),
+        },
+    }))
+}
+
+#[derive(Deserialize)]
+pub struct TeamKeyReq {
+    #[serde(default)]
+    name: String,
+    key: String,
+}
+
+/// POST /api/v1/vault/team: a new team vault, the team key sealed for its creator.
+pub async fn team_create(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<TeamKeyReq>) -> Result<StatusCode, AppError> {
+    let me = owner_of(&st, &headers)?;
+    if !blob_ok(&r.key) || r.key.len() < 100 {
+        return Err(err(StatusCode::BAD_REQUEST, "a strange key"));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    if s.team_vault.is_some() {
+        return Err(err(StatusCode::CONFLICT, "the team vault exists: ask a member to add you"));
+    }
+    if s.vaults.get(&me).is_none_or(|v| v.pubkey.is_empty()) {
+        return Err(err(StatusCode::CONFLICT, "open your own vault first"));
+    }
+    let mut keys = std::collections::BTreeMap::new();
+    keys.insert(me.clone(), r.key);
+    s.team_vault = Some(TeamVault { keys, items: vec![], by: me.clone() });
+    st.save_settings(s)?;
+    tracing::warn!(by = %me, "team vault created");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn team_member(st: &AppState, me: &str) -> Result<TeamVault, AppError> {
+    let t = st.settings.read().unwrap().team_vault.clone().ok_or_else(|| err(StatusCode::NOT_FOUND, "no team vault"))?;
+    if !t.keys.contains_key(me) {
+        return Err(err(StatusCode::FORBIDDEN, "you are not in the team vault: ask a member to add you"));
+    }
+    Ok(t)
+}
+
+/// PUT /api/v1/vault/team/members: a member adds someone, the team key sealed for them.
+pub async fn team_add(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<TeamKeyReq>) -> Result<StatusCode, AppError> {
+    let me = owner_of(&st, &headers)?;
+    team_member(&st, &me)?;
+    if !blob_ok(&r.key) || r.key.len() < 100 {
+        return Err(err(StatusCode::BAD_REQUEST, "a strange key"));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    if s.vaults.get(&r.name).is_none_or(|v| v.pubkey.is_empty()) {
+        return Err(err(StatusCode::CONFLICT, "that person has not opened their own vault yet"));
+    }
+    s.team_vault.as_mut().unwrap().keys.insert(r.name.clone(), r.key);
+    st.save_settings(s)?;
+    tracing::warn!(by = %me, added = %r.name, "a member added to the team vault");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// DELETE /api/v1/vault/team/members/{name}: out of the team vault (change the passwords they
+/// saw: they knew them).
+pub async fn team_remove(State(st): State<Shared>, Path(name): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    let me = owner_of(&st, &headers)?;
+    let t = team_member(&st, &me)?;
+    if !t.keys.contains_key(&name) {
+        return Err(err(StatusCode::NOT_FOUND, "not a member"));
+    }
+    if t.keys.len() == 1 {
+        return Err(err(StatusCode::CONFLICT, "the last member: nobody could open it any more"));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    s.team_vault.as_mut().unwrap().keys.remove(&name);
+    st.save_settings(s)?;
+    tracing::warn!(by = %me, removed = %name, "a member taken out of the team vault");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn team_put(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<ItemReq>) -> ApiResult<serde_json::Value> {
+    let me = owner_of(&st, &headers)?;
+    team_member(&st, &me)?;
+    if !blob_ok(&r.meta) || r.meta.is_empty() || !blob_ok(&r.secret) {
+        return Err(err(StatusCode::BAD_REQUEST, "a strange entry (sealed in the browser?)"));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    let t = s.team_vault.as_mut().unwrap();
+    let id = if r.id.is_empty() {
+        if t.items.len() >= MAX_ITEMS {
+            return Err(err(StatusCode::BAD_REQUEST, "1000 entries at most"));
+        }
+        let mut b = [0u8; 9];
+        rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut b);
+        let id = hex::encode(b);
+        t.items.push(Item { id: id.clone(), meta: r.meta, secret: r.secret, updated: now() });
+        id
+    } else {
+        let i = t.items.iter_mut().find(|i| i.id == r.id).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such entry"))?;
+        i.meta = r.meta;
+        if !r.secret.is_empty() {
+            i.secret = r.secret;
+        }
+        i.updated = now();
+        r.id
+    };
+    st.save_settings(s)?;
+    audit::log(&st, &format!("vault:{me}"), "in", "vault", "a team vault entry saved", Some(true), None);
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+pub async fn team_delete(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    let me = owner_of(&st, &headers)?;
+    team_member(&st, &me)?;
+    let mut s = st.settings.read().unwrap().clone();
+    let t = s.team_vault.as_mut().unwrap();
+    let before = t.items.len();
+    t.items.retain(|i| i.id != id);
+    if t.items.len() == before {
+        return Err(err(StatusCode::NOT_FOUND, "no such entry"));
+    }
+    st.save_settings(s)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A team entry's password: with the person's own 2FA code, like their own entries.
+pub async fn team_reveal(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<RevealReq>) -> ApiResult<serde_json::Value> {
+    let me = owner_of(&st, &headers)?;
+    let t = team_member(&st, &me)?;
+    let v = st.settings.read().unwrap().vaults.get(&me).cloned().ok_or_else(|| err(StatusCode::NOT_FOUND, "no vault"))?;
+    check_code(&st, &me, bearer(&headers).unwrap_or(""), &v, &r.code)?;
+    let i = t.items.iter().find(|i| i.id == r.id).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such entry"))?;
+    audit::log(&st, &format!("vault:{me}"), "in", "vault", "a team password was shown (2FA)", Some(true), None);
     Ok(Json(serde_json::json!({ "secret": i.secret, "unlocked_for": UNLOCK_SECS })))
 }
 

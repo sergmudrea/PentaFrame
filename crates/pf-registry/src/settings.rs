@@ -201,6 +201,9 @@ pub struct Settings {
     /// Password vaults (ciphertext only; sealed in the browser), per person.
     #[serde(default)]
     pub vaults: std::collections::BTreeMap<String, crate::vault::Vault>,
+    /// The team's shared vault (sealed in the browsers; the farm cannot read it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team_vault: Option<crate::vault::TeamVault>,
     /// SSH on farm computers asks for the 2FA code; which computers have it and for which secret.
     #[serde(default)]
     pub ssh_2fa: bool,

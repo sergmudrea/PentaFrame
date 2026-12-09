@@ -16466,6 +16466,69 @@
       "where": "vault.rs"
     },
     {
+      "en": "a strange key",
+      "key": "a strange key",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "you are in the team vault with your key: it stays",
+      "key": "you are in the team vault with your key: it stays",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "the team vault exists: ask a member to add you",
+      "key": "the team vault exists: ask a member to add you",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "open your own vault first",
+      "key": "open your own vault first",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "no team vault",
+      "key": "no team vault",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "you are not in the team vault: ask a member to add you",
+      "key": "you are not in the team vault: ask a member to add you",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "that person has not opened their own vault yet",
+      "key": "that person has not opened their own vault yet",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "not a member",
+      "key": "not a member",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
+      "en": "the last member: nobody could open it any more",
+      "key": "the last member: nobody could open it any more",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
       "en": "Kali Linux (the official QEMU image, ~3 GB)",
       "key": "Kali Linux (the official QEMU image, ~3 GB)",
       "ru": "Kali Linux (официальный образ для QEMU, ~3 ГБ)",

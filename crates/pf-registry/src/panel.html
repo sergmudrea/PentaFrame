@@ -3202,6 +3202,39 @@ function vGenerate(n = 20) {
   const r = crypto.getRandomValues(new Uint32Array(n)); return Array.from(r, x => A[x % A.length]).join("");
 }
 let vaultKey = null, vaultItems = [], vaultIdle = null, vaultEdit = null;
+// The team vault: entries sealed with a team key; each member has it sealed for their key pair
+// (ECDH P-256), whose private half is sealed with their own master password.
+let vaultScope = "me", teamKey = null, myPriv = null, teamInfo = null;
+const vKey = () => vaultScope === "team" ? teamKey : vaultKey;
+const vBase = () => vaultScope === "team" ? "/vault/team" : "/vault";
+async function vEnsureKeys(r) {
+  if (r.pubkey && r.privkey) { try { myPriv = await crypto.subtle.importKey("jwk", await vOpen(vaultKey, r.privkey), { name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]); return; } catch (e) {} }
+  const kp = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"]);
+  const pub = vb64(new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey)));
+  const priv = await vSeal(vaultKey, await crypto.subtle.exportKey("jwk", kp.privateKey));
+  await api("/vault/keys", { method: "POST", body: JSON.stringify({ pubkey: pub, privkey: priv }) });
+  myPriv = await crypto.subtle.importKey("jwk", await vOpen(vaultKey, priv), { name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]);
+}
+async function vWrapFor(pubB64, raw) {
+  const eph = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"]);
+  const pub = await crypto.subtle.importKey("raw", vunb64(pubB64), { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const k = await crypto.subtle.deriveKey({ name: "ECDH", public: pub }, eph.privateKey, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, raw));
+  const ep = new Uint8Array(await crypto.subtle.exportKey("raw", eph.publicKey));
+  const out = new Uint8Array(ep.length + 12 + ct.length); out.set(ep); out.set(iv, ep.length); out.set(ct, ep.length + 12); return vb64(out);
+}
+async function vUnwrap(blob) {
+  const u = vunb64(blob);
+  const ep = await crypto.subtle.importKey("raw", u.slice(0, 65), { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const k = await crypto.subtle.deriveKey({ name: "ECDH", public: ep }, myPriv, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: u.slice(65, 77) }, k, u.slice(77)));
+}
+async function vTeamLoad() {
+  teamInfo = await api("/vault/team");
+  teamKey = null;
+  if (teamInfo.exists && teamInfo.member) teamKey = await crypto.subtle.importKey("raw", await vUnwrap(teamInfo.key), "AES-GCM", true, ["encrypt", "decrypt"]);
+}
 function vaultTouch() { clearTimeout(vaultIdle); vaultIdle = setTimeout(() => { vaultKey = null; vaultItems = []; if (!document.querySelector('.view[data-view="vault"]').hidden) renderVault(); }, 10 * 60 * 1000); }
 async function renderVault() {
   const box = $("vaultBox");
@@ -3221,12 +3254,27 @@ async function renderVault() {
     setTimeout(() => box.querySelector("input")?.focus(), 50);
     return;
   }
+  try { await vEnsureKeys(r); } catch (e) { toast(e.message, true); }
+  let items = r.items, teamHead = "";
+  if (vaultScope === "team") {
+    try { await vTeamLoad(); } catch (e) { toast(e.message, true); vaultScope = "me"; return renderVault(); }
+    if (!teamInfo.exists) { box.innerHTML = vScopeBar() + `<p class="sub">${esc(t("Общего сейфа ещё нет. Он для паролей, которые нужны всей команде: каждый участник открывает его своим мастер-паролем, ферма ничего прочитать не может."))}</p><button type="button" class="primary" id="teamCreate">${esc(t("Создать общий сейф"))}</button>`; return; }
+    if (!teamInfo.member) { box.innerHTML = vScopeBar() + `<p class="sub">${esc(t("Вас ещё нет в общем сейфе. Попросите участника добавить вас: {m}.", { m: teamInfo.members.join(", ") }))}</p>`; return; }
+    items = teamInfo.items;
+    const can = teamInfo.people.filter(p => !teamInfo.members.includes(p.name));
+    teamHead = `<div class="sub" style="margin:6px 0">${esc(t("Участники:"))} ${teamInfo.members.map(m => `<span class="mono">${esc(m)}</span>${teamInfo.members.length > 1 ? ` <button type="button" class="ghost" data-team-out="${esc(m)}" title="${esc(t("Убрать из общего сейфа. Пароли, которые он видел, лучше сменить"))}">✕</button>` : ""}`).join(" · ")}
+      ${can.length ? ` · <select id="teamWho">${can.map(p => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join("")}</select> <button type="button" class="ghost" id="teamAdd">${esc(t("Добавить"))}</button>` : ` · <span>${esc(t("добавить можно тех, кто уже открыл свой сейф"))}</span>`}</div>`;
+  }
   vaultItems = [];
-  for (const i of r.items) { try { vaultItems.push({ ...i, m: await vOpen(vaultKey, i.meta) }); } catch (e) { vaultItems.push({ ...i, m: { title: "⚠️ " + t("не расшифровалось") } }); } }
+  for (const i of items) { try { vaultItems.push({ ...i, m: await vOpen(vKey(), i.meta) }); } catch (e) { vaultItems.push({ ...i, m: { title: "⚠️ " + t("не расшифровалось") } }); } }
   vaultItems.sort((a, b) => (a.m.title || "").localeCompare(b.m.title || ""));
-  box.innerHTML = `<div class="row" style="gap:8px;flex-wrap:nowrap"><input id="vaultSearch" placeholder="${esc(t("поиск"))}" style="flex:1;width:auto;min-width:0"><button type="button" class="primary" id="vaultAdd">${esc(t("Добавить"))}</button><button type="button" class="ghost" id="vaultImport" title="${esc(t("Bitwarden (JSON, CSV), KeePass (XML, CSV)"))}">${esc(t("Импорт"))}</button><input type="file" id="vaultImportFile" accept=".json,.csv,.xml" hidden><button type="button" class="ghost" id="vaultLock">🔒 ${esc(t("Закрыть"))}</button></div>
+  box.innerHTML = vScopeBar() + teamHead + `<div class="row" style="gap:8px;flex-wrap:nowrap"><input id="vaultSearch" placeholder="${esc(t("поиск"))}" style="flex:1;width:auto;min-width:0"><button type="button" class="primary" id="vaultAdd">${esc(t("Добавить"))}</button><button type="button" class="ghost" id="vaultImport" title="${esc(t("Bitwarden (JSON, CSV), KeePass (XML, CSV)"))}">${esc(t("Импорт"))}</button><input type="file" id="vaultImportFile" accept=".json,.csv,.xml" hidden><button type="button" class="ghost" id="vaultLock">🔒 ${esc(t("Закрыть"))}</button></div>
     <div id="vaultForm"></div><div id="vaultList"></div>`;
+  if (vaultScope === "team") $("vaultImport").hidden = true;
   vaultList();
+}
+function vScopeBar() {
+  return `<div class="row" style="gap:6px;justify-content:flex-start;margin-bottom:8px"><button type="button" class="${vaultScope === "me" ? "primary" : "ghost"}" data-v-scope="me">${esc(t("Мой сейф"))}</button><button type="button" class="${vaultScope === "team" ? "primary" : "ghost"}" data-v-scope="team">${esc(t("Общий сейф команды"))}</button></div>`;
 }
 function vaultList() {
   const q = ($("vaultSearch")?.value || "").toLowerCase();
@@ -3250,14 +3298,14 @@ function vaultFormShow(item) {
   $("vaultForm").querySelector("input").focus();
 }
 async function vaultSecret(id) {
-  const ask = async (code) => api("/vault/reveal", { method: "POST", body: JSON.stringify({ id, code }) });
+  const ask = async (code) => api(vBase() + "/reveal", { method: "POST", body: JSON.stringify({ id, code }) });
   let r;
   try { r = await ask(""); } catch (e) {
     const code = prompt(t("Код 2FA из приложения-аутентификатора:")); if (!code) return null;
     r = await ask(code.trim());
   }
   vaultTouch();
-  return await vOpen(vaultKey, r.secret);
+  return await vOpen(vKey(), r.secret);
 }
 document.addEventListener("change", async (ev) => {
   if (ev.target.id !== "vaultImportFile" || !ev.target.files[0]) return;
@@ -3306,9 +3354,9 @@ document.addEventListener("submit", async (ev) => {
       // Changing only one of the two keeps the other (it is read with the 2FA code).
       if (vaultEdit && vaultEdit.has_secret && (!sec.p || !sec.totp)) { const old = await vaultSecret(vaultEdit.id); if (old == null) return; sec.p = sec.p || old.p || ""; sec.totp = sec.totp || old.totp || ""; }
     }
-    const meta = await vSeal(vaultKey, { title: f.elements.title.value.trim(), user: f.elements.user.value.trim(), url: f.elements.url.value.trim(), notes: f.elements.notes.value, otp: sec ? !!sec.totp : !!(vaultEdit && vaultEdit.m.otp) });
-    const secret = sec ? await vSeal(vaultKey, sec) : "";
-    try { await api("/vault/items", { method: "POST", body: JSON.stringify({ id: vaultEdit ? vaultEdit.id : "", meta, secret }) }); toast(t("Сохранено")); vaultTouch(); renderVault(); } catch (e) { toast(e.message, true); }
+    const meta = await vSeal(vKey(), { title: f.elements.title.value.trim(), user: f.elements.user.value.trim(), url: f.elements.url.value.trim(), notes: f.elements.notes.value, otp: sec ? !!sec.totp : !!(vaultEdit && vaultEdit.m.otp) });
+    const secret = sec ? await vSeal(vKey(), sec) : "";
+    try { await api(vBase() + "/items", { method: "POST", body: JSON.stringify({ id: vaultEdit ? vaultEdit.id : "", meta, secret }) }); toast(t("Сохранено")); vaultTouch(); renderVault(); } catch (e) { toast(e.message, true); }
   }
 });
 document.addEventListener("click", async (ev) => {
@@ -3316,11 +3364,27 @@ document.addEventListener("click", async (ev) => {
   if (ev.target.id === "vaultQrDone") { renderVault(); return; }
   if (ev.target.id === "vaultAdd") { vaultFormShow(null); return; }
   if (ev.target.id === "vaultCancel") { $("vaultForm").innerHTML = ""; return; }
-  if (ev.target.id === "vaultLock") { vaultKey = null; vaultItems = []; renderVault(); return; }
+  if (ev.target.id === "vaultLock") { vaultKey = null; teamKey = null; myPriv = null; vaultItems = []; renderVault(); return; }
+  if (d.vScope) { vaultScope = d.vScope; vaultTouch(); renderVault(); return; }
+  if (ev.target.id === "teamCreate") {
+    try {
+      const k = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
+      const me = await api("/vault");
+      await api("/vault/team", { method: "POST", body: JSON.stringify({ key: await vWrapFor(me.pubkey, new Uint8Array(await crypto.subtle.exportKey("raw", k))) }) });
+      toast(t("Общий сейф создан")); renderVault();
+    } catch (e) { toast(e.message, true); }
+    return;
+  }
+  if (ev.target.id === "teamAdd") {
+    const who = $("teamWho").value, p = teamInfo.people.find(x => x.name === who); if (!p || !teamKey) return;
+    try { await api("/vault/team/members", { method: "PUT", body: JSON.stringify({ name: who, key: await vWrapFor(p.pubkey, new Uint8Array(await crypto.subtle.exportKey("raw", teamKey))) }) }); toast(t("Добавлен: {n}", { n: who })); renderVault(); } catch (e) { toast(e.message, true); }
+    return;
+  }
+  if (d.teamOut) { if (!confirm(t("Убрать {n} из общего сейфа? Пароли, которые он видел, лучше сменить.", { n: d.teamOut }))) return; try { await api("/vault/team/members/" + encodeURIComponent(d.teamOut), { method: "DELETE" }); } catch (e) { toast(e.message, true); } renderVault(); return; }
   if (ev.target.id === "vaultGen") { const i = ev.target.form.elements.pass; i.value = vGenerate(); i.type = "text"; return; }
   if (ev.target.id === "vaultPeek") { const i = ev.target.form.elements.pass; i.type = i.type === "password" ? "text" : "password"; return; }
   if (d.vEdit) { vaultFormShow(vaultItems.find(i => i.id === d.vEdit)); return; }
-  if (d.vDel) { if (!d.sure) { ev.target.dataset.sure = 1; ev.target.textContent = t("Удалить?"); return; } try { await api("/vault/items/" + d.vDel, { method: "DELETE" }); } catch (e) { toast(e.message, true); } renderVault(); return; }
+  if (d.vDel) { if (!d.sure) { ev.target.dataset.sure = 1; ev.target.textContent = t("Удалить?"); return; } try { await api(vBase() + "/items/" + d.vDel, { method: "DELETE" }); } catch (e) { toast(e.message, true); } renderVault(); return; }
   if (d.vOtp) {
     try {
       const s = await vaultSecret(d.vOtp); if (s == null) return;

@@ -4850,6 +4850,51 @@
   "where": "vault.rs"
  },
  {
+  "en": "a strange key",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "you are in the team vault with your key: it stays",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "the team vault exists: ask a member to add you",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "open your own vault first",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "no team vault",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "you are not in the team vault: ask a member to add you",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "that person has not opened their own vault yet",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "not a member",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
+  "en": "the last member: nobody could open it any more",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
   "en": "Kali Linux (the official QEMU image, ~3 GB)",
   "ru": "Kali Linux (официальный образ для QEMU, ~3 ГБ)",
   "where": "vm.rs"
