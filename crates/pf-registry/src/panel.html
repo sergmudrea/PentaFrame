@@ -717,6 +717,10 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
     <!-- ================= Access ================= -->
     <section class="view" data-view="options" hidden>
       <div class="view-head"><div><h1>Опции фермы</h1><p>Что ферма делает сама и что включено. Все переключатели действуют сразу; то, что требует настройки (файл VPN, почта, код 2FA), откроет нужную страницу.</p></div></div>
+      <div class="block" id="modulesBlock">
+        <div class="block-head"><h2>Модули</h2><p id="modulesCore">Ядро всегда включено: компьютеры фермы, общая мощность, консоль, настройки, журнал. Остальное — модули: выключенный уходит из меню, данные и настройки сохраняются.</p></div>
+        <div id="modulesList"></div>
+      </div>
       <div id="optionsBox"></div>
     </section>
 
@@ -3564,7 +3568,29 @@ $("xrayForm").addEventListener("submit", async (ev) => {
 });
 
 // ---------- Options: what the farm does by itself ----------
+// ---------- Modules: the core is always on, the rest the owner switches ----------
+const MODULE_MENU = { apps: ["apps"], ai: ["chats"], farms: ["farms"], vault: ["vault"], devices: ["devices"], family: ["family"] };
+let modulesOn = {};
+async function loadModules() {
+  try { const r = await api("/modules"); modulesOn = Object.fromEntries(r.modules.map(m => [m.key, m.on])); return r; } catch (e) { return null; }
+}
+function applyModules() {
+  for (const [m, views] of Object.entries(MODULE_MENU)) for (const v of views)
+    document.querySelectorAll(`nav [data-go="${v}"]`).forEach(a => a.hidden = modulesOn[m] === false);
+}
+async function renderModules() {
+  const r = await loadModules(); if (!r) { $("modulesBlock").hidden = true; return; }
+  $("modulesBlock").hidden = false; applyModules();
+  $("modulesList").innerHTML = r.modules.map(m => `<div class="opt"><label class="switch"><input type="checkbox" data-module="${esc(m.key)}" ${m.on ? "checked" : ""}><span></span></label>
+    <div><b>${esc(lang === "ru" ? m.ru : m.en)}</b><p class="sub">${esc(lang === "ru" ? m.about_ru : m.about_en)}</p></div></div>`).join("");
+}
+document.addEventListener("change", async (ev) => {
+  const c = ev.target.closest("[data-module]"); if (!c) return;
+  try { await api("/modules", { method: "PUT", body: JSON.stringify({ module: c.dataset.module, on: c.checked }) }); toast(t("Сохранено")); } catch (e) { toast(e.message, true); }
+  renderModules();
+});
 async function renderOptions() {
+  renderModules();
   let o; try { o = await api("/options"); } catch (e) {
     $("optionsBox").innerHTML = `<p class="sub">⚠️ ${esc(t("Опции не загрузились:"))} ${esc(e.message)}</p><button type="button" class="ghost" onclick="renderOptions()">${esc(t("Повторить"))}</button>`;
     return;
@@ -3738,7 +3764,7 @@ async function whoAmI() {
   $("forBox").hidden = me.name !== "owner" || !!peer;
   $("whoBadge").textContent = me.name === "owner" ? "" : `${me.name} · ${t({ admin: "администратор", operator: "оператор", viewer: "только просмотр" }[me.role] || me.role)}${me.nodes && me.nodes.length ? " · " + me.nodes.join(", ") : ""}`;
 }
-function showApp() { $("login").hidden = true; $("app").hidden = false; whoAmI().then(() => { go(firstView()); refresh(); }); }
+function showApp() { $("login").hidden = true; $("app").hidden = false; whoAmI().then(async () => { await loadModules(); applyModules(); go(firstView()); refresh(); }); }
 function logout() {
   if (token) fetch("/api/v1/logout", { method: "POST", headers: { "Authorization": "Bearer " + token } }).catch(() => {});
   token = null; try { sessionStorage.removeItem("pf_token"); } catch (e) {}

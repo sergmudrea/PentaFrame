@@ -683,7 +683,7 @@ pub async fn bot_loop(st: Shared) {
     let mut menu_for = String::new();
     loop {
         let t = st.settings.read().unwrap().telegram.clone();
-        let Some(t) = t.filter(|t| !t.token.is_empty() && !t.off && st.election.is_leader()) else {
+        let Some(t) = t.filter(|t| !t.token.is_empty() && !t.off && st.election.is_leader() && crate::modules::on(&st, "telegram")) else {
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             continue;
         };

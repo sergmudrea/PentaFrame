@@ -67,6 +67,8 @@ db_path = "/var/lib/pf-registry/registry.db"
 # Keep the farm on its own switch/VLAN. strict: approve each node with its code.
 approval = "trusted"
 admin_token = "$TOKEN"
+# A fresh farm starts with the core and the apps; Options → Modules switches the rest on.
+first_modules = "simple"
 heartbeat_secs = 30
 hostname_prefix = "pf"
 

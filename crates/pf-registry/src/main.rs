@@ -32,6 +32,7 @@ mod live;
 mod mailoauth;
 mod mcp;
 mod micro;
+mod modules;
 mod nodes;
 mod options;
 mod orchestrator;
@@ -1712,6 +1713,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/farms", get(farms::list).post(farms::add))
         .route("/api/v1/farms/{name}", axum::routing::delete(farms::remove))
         .route("/api/v1/farms/{name}/computer", axum::routing::put(farms::set_computer))
+        .route("/api/v1/modules", get(modules::api_get).put(modules::api_set))
         .route("/api/v1/farms/{name}/relation", axum::routing::put(farms::set_relation))
         .route("/api/v1/farm-relation", post(farms::accept_relation))
         .route("/api/v1/farms-name", axum::routing::put(farms::rename_self))
@@ -1789,6 +1791,7 @@ fn app(state: Shared) -> Router {
         .layer(axum::middleware::from_fn_with_state(state.clone(), forensic::layer))
         .layer(axum::middleware::map_response(version_header))
         .layer(axum::middleware::from_fn_with_state(state.clone(), weak::guard))
+        .layer(axum::middleware::from_fn_with_state(state.clone(), modules::guard))
         .with_state(state)
 }
 
@@ -1911,7 +1914,14 @@ async fn main() -> anyhow::Result<()> {
     if totp.is_none() {
         tracing::warn!("two-factor admin login is off: set admin.totp_secret (pf-registry --init-totp)");
     }
-    let initial_settings: settings::Settings = db.get_setting("settings")?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
+    let saved = db.get_setting("settings")?;
+    let fresh = saved.is_none();
+    let mut initial_settings: settings::Settings = saved.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
+    if fresh && cfg.first_modules == "simple" {
+        modules::simple_start(&mut initial_settings);
+        db.put_setting("settings", &serde_json::to_string(&initial_settings)?)?;
+        tracing::info!("a fresh farm: the core and the apps; other modules in Options → Modules");
+    }
     let state = Arc::new(AppState {
         settings: std::sync::RwLock::new(initial_settings),
         cfg,

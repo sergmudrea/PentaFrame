@@ -263,6 +263,9 @@ pub struct Settings {
     /// The farm's own identifier for messages (random, made once): emails name the farm by it, not by an address.
     #[serde(default)]
     pub farm_id: String,
+    /// Modules switched on or off (a missing one is on: farms from before keep everything).
+    #[serde(default)]
+    pub modules: std::collections::BTreeMap<String, bool>,
     /// When Telegram asks for the 2FA code: "all" (every action on computers), "risky"
     /// (only what changes disks, packages, the system, access or the farm), "off" (never).
     #[serde(default = "risky")]

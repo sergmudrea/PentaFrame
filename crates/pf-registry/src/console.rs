@@ -285,6 +285,9 @@ async fn run_inner(st: Shared, r: Req) -> ApiResult<Out> {
             ..Default::default()
         }));
     }
+    if !crate::modules::on(&st, "ai") {
+        return Ok(Json(Out { text: crate::modules::off_text("ai", ru), ..Default::default() }));
+    }
     // Anything else: the AI, in the chat this person is in (/chats to switch, /new for a fresh one).
     let cur = chats::console_active(&r.origin).and_then(|id| chats::pick(&st, &r.origin, &id));
     let res = match cur {

@@ -309,6 +309,15 @@ pass "micro-agent: joins once with a code, passport and readings shown, the farm
 [ "$(code -X POST -d '{"text":"/option notify on"}' $R/api/v1/console)" = 200 ] && [ "$(code $R/api/v1/options)" = 200 ] && grep -q '"notify":true' "$W/out" || fail "and back on: $(cat $W/out)"
 code -X PUT -d '{"email":"","smtp_host":"","smtp_user":""}' $R/api/v1/remote/notify >/dev/null
 pass "the \"farm is online\" email: a switch in Options and /option notify on|off"
+# Modules: the core always on, the rest switched in Options → Modules.
+[ "$(code $R/api/v1/modules)" = 200 ] && grep -q '"key":"vault"' "$W/out" && grep -q '"on":true' "$W/out" || fail "modules listed, all on for this farm: $(cat $W/out)"
+[ "$(code -X PUT -d '{"module":"vault","on":false}' $R/api/v1/modules)" = 204 ] || fail "vault module off: $(cat $W/out)"
+[ "$(code $R/api/v1/vault)" = 404 ] && grep -q "module is off" "$W/out" || fail "a module that is off answers 404: $(cat $W/out)"
+[ "$(code $R/api/v1/nodes)" = 200 ] || fail "the core stays"
+[ "$(code -X PUT -d '{"module":"devices","on":false}' $R/api/v1/modules)" = 204 ] && [ "$(code -X POST -d '{"text":"/micro"}' $R/api/v1/console)" = 200 ] && grep -q "выключен\|is off" "$W/out" || fail "its commands say so: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/module all on"}' $R/api/v1/console)" = 200 ] && [ "$(code $R/api/v1/vault)" = 200 ] || fail "/module all on brings everything back: $(cat $W/out)"
+[ "$(code -X PUT -d '{"module":"nope","on":true}' $R/api/v1/modules)" = 400 ] || fail "an unknown module"
+pass "modules: one switched off leaves its API and commands, the core stays, /module all on brings them back"
 # The common pool: a small Linux device computes its share of a job.
 [ "$(code -X POST $R/api/v1/micro/code)" = 200 ] || fail "a code for the pool device"
 MC=$(python3 -c "import json; print(json.load(open('$W/out'))['code'])")
@@ -580,7 +589,7 @@ m -H "Authorization: Bearer $FK" -X POST -d '{"text":"@Ноут echo x"}' $R/api
 [ "$(code -X PUT -d '{"onward":"none"}' $R/api/v1/farm-guests/$G/onward)" = 204 ] && [ "$(m -H "Authorization: Bearer $FK" $R/api/v1/farms)" = 403 ] || fail "back to none"
 # The farm as one computer of the laptop: only with the admin level there.
 [ "$(code -X PUT -d '{"on":true}' $P/api/v1/farms/$D/computer)" = 409 ] || fail "an operator link cannot make the farm its computer: $(cat $W/out)"
-[ "$(code $P/api/v1/farms)" = 200 ] && grep -q '"role":"admin"' "$W/out" && grep -q '"relation":"junior"' "$W/out" || fail "the raised level is seen, the farm is junior: $(cat $W/out)"
+[ "$(code $P/api/v1/farms)" = 200 ] && grep -q '"role":"admin"' "$W/out" && grep -q '"access":"junior"' "$W/out" || fail "the raised level is seen, the farm is junior: $(cat $W/out)"
 [ "$(code -X PUT -d '{"on":true}' $P/api/v1/farms/$D/computer)" = 204 ] || fail "the farm as a computer: $(cat $W/out)"
 [ "$(code -X POST $R/api/v1/micro/code)" = 200 ] || fail "a code for the farm's device"
 MC=$(python3 -c "import json; print(json.load(open('$W/out'))['code'])")

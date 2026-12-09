@@ -31,6 +31,10 @@ pub struct Config {
     /// One computer, no farm: only the brain, chat and remote access (a personal agent).
     #[serde(default)]
     pub standalone: bool,
+    /// "simple": a fresh farm starts with the core and the apps; other modules are switched on
+    /// in Options → Modules. Empty: everything on.
+    #[serde(default)]
+    pub first_modules: String,
     #[serde(default)]
     pub k3s: K3sConfig,
     /// Optional static address pool. Without it nodes keep their DHCP lease.

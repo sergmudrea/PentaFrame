@@ -11909,6 +11909,111 @@
       "where": "micro.rs"
     },
     {
+      "en": "⛔ The \"{1}\" module is off. Switch it on: Options → Modules or /module {2} on",
+      "key": "⛔ The \"{1}\" module is off. Switch it on: Options → Modules or /module {2} on",
+      "ru": "⛔ Модуль «{1}» выключен. Включить: Опции → Модули или /module {2} on",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "Example: /module pentest on (the list: /modules)",
+      "key": "Example: /module pentest on (the list: /modules)",
+      "ru": "Пример: /module pentest on (список — /modules)",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "every module",
+      "key": "every module",
+      "ru": "все модули",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "🧩 The core (always): computers, shared compute, console, settings, log.",
+      "key": "🧩 The core (always): computers, shared compute, console, settings, log.",
+      "ru": "🧩 Ядро (всегда): компьютеры, общая мощность, консоль, настройки, журнал.",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "Modules (/module name on|off):",
+      "key": "Modules (/module name on|off):",
+      "ru": "Модули (/module имя on|off):",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "Apps",
+      "key": "Apps",
+      "ru": "Приложения",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "AI admin",
+      "key": "AI admin",
+      "ru": "ИИ-админ",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "Pentest",
+      "key": "Pentest",
+      "ru": "Пентест",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "Remote access",
+      "key": "Remote access",
+      "ru": "Доступ снаружи",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "Team",
+      "key": "Team",
+      "ru": "Команда",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "Family",
+      "key": "Family",
+      "ru": "Семья",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "Passwords",
+      "key": "Passwords",
+      "ru": "Пароли",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "Several farms",
+      "key": "Several farms",
+      "ru": "Несколько ферм",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "Devices",
+      "key": "Devices",
+      "ru": "Устройства",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "no module {1}: {2}",
+      "key": "no module {1}: {2}",
+      "ru": "",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
       "en": "node has no identity key: update pf-agent",
       "key": "node has no identity key: update pf-agent",
       "ru": "",
@@ -15013,13 +15118,6 @@
       "en": "Give a model so it starts working: /ai name key model.",
       "key": "Give a model so it starts working: /ai name key model.",
       "ru": "Укажи модель, чтобы он начал работать: /ai имя ключ модель.",
-      "text": "",
-      "where": "tgcmd.rs"
-    },
-    {
-      "en": "Apps",
-      "key": "Apps",
-      "ru": "Приложения",
       "text": "",
       "where": "tgcmd.rs"
     },

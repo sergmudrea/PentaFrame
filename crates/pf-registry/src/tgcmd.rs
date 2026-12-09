@@ -297,7 +297,11 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
     let args: Vec<&str> = words.collect();
     let say = |r: &str, e: &str| if ru { r.to_string() } else { e.to_string() };
     let plain = |text: String| Some(Reply { text, secret: false, keyboard: None, danger: None, open: None });
+    if let Some(m) = crate::modules::of_command(&cmd).filter(|m| !crate::modules::on(st, m)) {
+        return plain(crate::modules::off_text(m, ru));
+    }
     match cmd.as_str() {
+        "modules" | "module" => plain(crate::modules::command(st, &cmd, &args, ru)),
         "help" | "commands" => plain(help(ru)),
         "menu" | "start" => {
             Some(Reply { text: say("Что показать?", "What to show?"), secret: false, keyboard: Some(menu_keyboard(ru)), danger: None, open: None })
