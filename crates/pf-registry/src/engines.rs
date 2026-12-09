@@ -24,8 +24,11 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 pub const DEFAULT_PORT: u16 = 7710;
-/// A computer not heard from for longer is left out.
-const FRESH_SECS: u64 = 15;
+/// A computer not heard from for longer is left out: 15 s, or three heartbeats when the farm's
+/// heartbeats are slower.
+fn fresh_secs(st: &AppState) -> u64 {
+    (st.cfg.heartbeat_secs * 3).max(15)
+}
 /// How long a request waits in line for a free computer.
 const QUEUE_SECS: u64 = 60;
 const RETRIES: usize = 2;
@@ -251,6 +254,7 @@ pub struct Candidate {
 fn candidates(st: &AppState, model: &str) -> Vec<Candidate> {
     let s = st.settings.read().unwrap();
     let now = now();
+    let fresh = fresh_secs(st);
     let any = model.is_empty() || model == "pentaframe" || model == "default";
     let l = live().lock().unwrap();
     s.engines
@@ -260,7 +264,7 @@ fn candidates(st: &AppState, model: &str) -> Vec<Candidate> {
         .filter_map(|(id, c)| {
             let seen = l.get(id)?;
             let r = &seen.report;
-            let ok = r.state == "ready" && !r.paused_here && now.saturating_sub(seen.at) <= FRESH_SECS && (any || r.model_name == model);
+            let ok = r.state == "ready" && !r.paused_here && now.saturating_sub(seen.at) <= fresh && (any || r.model_name == model);
             ok.then(|| Candidate {
                 node_id: id.clone(),
                 url: format!("http://{}:{}", seen.ip, r.port),
@@ -675,7 +679,7 @@ pub async fn fetch_model(State(st): State<Shared>, headers: HeaderMap, Json(r): 
     if !url.starts_with("https://") || url.len() > 600 {
         return Err(err(StatusCode::BAD_REQUEST, "a model comes by an https:// link to a .gguf file"));
     }
-    if downloads().lock().unwrap().contains_key(&name) {
+    if downloads().lock().unwrap().get(&name).is_some_and(|v| !v.starts_with("failed")) {
         return Err(err(StatusCode::CONFLICT, "already downloading"));
     }
     downloads().lock().unwrap().insert(name.clone(), "starting".into());
@@ -901,7 +905,7 @@ pub async fn get_build(State(st): State<Shared>, headers: HeaderMap) -> Result<S
     if !st.settings.read().unwrap().engines.switches.allow_downloads {
         return Err(err(StatusCode::FORBIDDEN, "downloads from the internet are off: Engines → switches → allow_downloads"));
     }
-    if downloads().lock().unwrap().contains_key("llama.cpp") {
+    if downloads().lock().unwrap().get("llama.cpp").is_some_and(|v| !v.starts_with("failed")) {
         return Err(err(StatusCode::CONFLICT, "already downloading"));
     }
     downloads().lock().unwrap().insert("llama.cpp".into(), "starting".into());

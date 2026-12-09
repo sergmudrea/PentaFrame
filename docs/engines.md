@@ -75,4 +75,11 @@ Console and Telegram: `/engines`.
 
 ## Measurements
 
-Only numbers measured on the test bench go here (none yet beyond the CI checks).
+Only numbers measured on real computers go here.
+
+| Date | Computer | Engine | Model | Generation | Prompt | Engine memory |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-09 | the ready farm VM (VirtualBox, 1 thread, 2.4 GB, AVX2) | llama.cpp b13119, cpu-avx2 | Qwen3 0.6B Q4_K_M | 4.5–6.3 tok/s | 15.7 tok/s | 680–770 MB |
+
+CI (GitHub runner, two engines on one machine, Qwen3 0.6B): 20 requests at once answered by
+both; one engine paused in the middle of 20 requests stopped in 0.5 s with none lost.

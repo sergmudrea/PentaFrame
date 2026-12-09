@@ -106,7 +106,11 @@ impl EngineCtl {
                 self.set(|r| match health {
                     Ok(x) => {
                         r.state = if x.loaded { "ready" } else { "starting" }.into();
-                        r.tokens_per_sec = x.tokens_per_sec;
+                        // The engine's figure is an average over the last moments (0 when idle):
+                        // the last real one is kept for the farm's scheduler.
+                        if x.tokens_per_sec > 0.0 {
+                            r.tokens_per_sec = x.tokens_per_sec;
+                        }
                         r.busy = x.busy;
                         r.rss_mb = x.rss_mb;
                         r.detail.clear();
