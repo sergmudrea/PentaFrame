@@ -1073,7 +1073,7 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
     <!-- ================= Settings ================= -->
     <section class="view" data-view="settings" hidden>
       <div class="view-head"><div><h1>Настройки</h1><p>Ассистент, модели ИИ и правила фермы.</p></div></div>
-      <div class="block">
+      <div class="block" data-mod="ai">
         <div class="block-head"><h2>Ассистент</h2></div>
         <form class="job" id="brainForm">
           <fieldset>
@@ -1332,7 +1332,7 @@ const EN = {
   "Добавлено в каталог — установите его в «Сервисах»": "Added to the catalog — install it under Services",
   // layout (sections, navigation, attachments)
   "Разделы": "Sections", "Ассистент": "Assistant", "Ассистент фермы": "Farm assistant", "Ферма": "Farm", "Приложения": "Apps", "Вычисления": "Compute",
-  "Устройства": "Devices", "Доступ": "Access", "Настройки": "Settings", "Язык": "Language", "Светлая или тёмная тема": "Light or dark theme", "English": "Русский",
+  "Устройства": "Devices", "Доступ": "Access", "ядро: не выключается": "core: cannot be switched off", "Ядро": "Core", "Ферма, Консоль, Задания, Журнал, Опции, Настройки и «Доступ»: учётные записи, свой домен, резервные копии, сертификат фермы. Без них фермой не управлять, поэтому они не выключаются. Части «Доступа», которые выключаются: вход снаружи (модуль «Доступ снаружи»), SSO (модуль «Команда и приглашения»), ссылки на файлы (модуль «Приложения»).": "Farm, Console, Jobs, Log, Options, Settings and Access: accounts, your own domain, backups, the farm's certificate. The farm cannot be run without them, so they cannot be switched off. The parts of Access that do switch off: the ways in from outside (Remote access module), SSO (Team and invitations module), file links (Apps module).", "Настройки": "Settings", "Язык": "Language", "Светлая или тёмная тема": "Light or dark theme", "English": "Русский",
   "Напишите, что нужно сделать: ассистент выполнит это на ферме, а второй ИИ проверит результат. Опасные шаги он сначала спросит у вас.": "Write what needs doing: the assistant does it on the farm and a second AI checks the result. It asks you before risky steps.",
   "📎 Приложить файлы": "📎 Attach files", "Приложить файлы": "Attach files", "или перетащите их сюда": "or drop them here", "Задачи ассистента": "Assistant tasks",
   "Где ещё говорить с ассистентом": "Other places to talk to the assistant",
@@ -3969,7 +3969,9 @@ function applyModules() {
 async function renderModules() {
   const r = await loadModules(); if (!r) { $("modulesBlock").hidden = true; return; }
   $("modulesBlock").hidden = false; applyModules();
-  $("modulesList").innerHTML = r.modules.map(m => `<div class="opt"><label class="switch"><input type="checkbox" data-module="${esc(m.key)}" ${m.on ? "checked" : ""}><span></span></label>
+  const core = `<div class="opt"><label class="switch" title="${esc(t("ядро: не выключается"))}"><input type="checkbox" checked disabled><span></span></label>
+    <div><b>🔒 ${esc(t("Ядро"))}</b><p class="sub">${esc(t("Ферма, Консоль, Задания, Журнал, Опции, Настройки и «Доступ»: учётные записи, свой домен, резервные копии, сертификат фермы. Без них фермой не управлять, поэтому они не выключаются. Части «Доступа», которые выключаются: вход снаружи (модуль «Доступ снаружи»), SSO (модуль «Команда и приглашения»), ссылки на файлы (модуль «Приложения»)."))}</p></div></div>`;
+  $("modulesList").innerHTML = core + r.modules.map(m => `<div class="opt"><label class="switch"><input type="checkbox" data-module="${esc(m.key)}" ${m.on ? "checked" : ""}><span></span></label>
     <div><b>${esc(lang === "ru" ? m.ru : m.en)}</b><p class="sub">${esc(lang === "ru" ? m.about_ru : m.about_en)}</p></div></div>`).join("");
 }
 document.addEventListener("change", async (ev) => {
