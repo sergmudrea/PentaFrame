@@ -3814,6 +3814,25 @@ fn vm_access_text(st: &AppState, v: &crate::vm::Vm, ru: bool) -> String {
         }),
         u => t.push_str(&format!("\nSSH: ssh -p {} {u}@{host} ({u}/{u}{})", v.ssh_port(), if ru { " — смените пароль" } else { ": change the password" })),
     }
+    if v.net == "lan" {
+        t.push_str(&if ru {
+            format!(
+                "\n🌐 Своя карта в сети (MAC {}): адрес выдаст роутер; SSH — по этому адресу, порт 22.{}",
+                crate::vm::mac(v),
+                if v.join {
+                    " Подключится к ферме отдельным компьютером после первой загрузки."
+                } else {
+                    ""
+                }
+            )
+        } else {
+            format!(
+                "\n🌐 Its own card in the network (MAC {}): the router gives the address; SSH to it, port 22.{}",
+                crate::vm::mac(v),
+                if v.join { " It joins the farm as a computer of its own after the first boot." } else { "" }
+            )
+        });
+    }
     t
 }
 

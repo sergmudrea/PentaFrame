@@ -631,6 +631,17 @@ struct SettingsView {
     host_join_unix: Option<String>,
 }
 
+/// The join command for a computer in the farm's network (no browser around: a VM that joins
+/// as a computer of its own).
+pub(crate) fn join_command_lan(st: &AppState) -> Option<String> {
+    let base = match &st.cfg.pxe {
+        Some(p) => p.image_url.trim_end_matches('/').to_string(),
+        None if std::path::Path::new("/srv/pf-pxe/http/install-node.sh").exists() => format!("http://{}:8080", nodes::lan_ip()?),
+        None => return None,
+    };
+    Some(format!("curl -sfL {base}/install-node.sh | sh"))
+}
+
 /// Where other computers fetch install-node.sh: [pxe] in registry.toml, or the file server
 /// setup-pxe.sh started on this machine (the ready VM), at the address the panel was opened on.
 fn files_url(st: &AppState, headers: &HeaderMap) -> Option<String> {

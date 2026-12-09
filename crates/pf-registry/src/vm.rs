@@ -25,6 +25,13 @@ pub struct Vm {
     pub vnc_password: String,
     pub password: String,
     pub since: u64,
+    /// "" — behind the computer (NAT, SSH through a port); "lan" — its own address in the
+    /// computer's network, like one more computer (it can join the farm as one).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub net: String,
+    /// lan with a cloud image: the farm's join command runs in it at first boot.
+    #[serde(default)]
+    pub join: bool,
 }
 
 impl Vm {
@@ -60,6 +67,8 @@ pub struct Want {
     pub mem_mb: u32,
     pub cpus: u32,
     pub disk_gb: u32,
+    pub net: String,
+    pub join: bool,
 }
 
 fn size_mb(v: &str) -> Option<u32> {
@@ -92,6 +101,13 @@ pub fn parse(args: &str) -> Result<Want, String> {
             "mem" | "ram" => w.mem_mb = size_mb(v).ok_or("mem: 2G, 4096…")?,
             "cpus" | "cpu" | "cores" => w.cpus = v.parse().map_err(|_| "cpus: a number")?,
             "disk" => w.disk_gb = v.trim_end_matches(['g', 'G']).parse().map_err(|_| "disk: gigabytes, 40")?,
+            "net" if v == "lan" || v == "nat" => w.net = if v == "lan" { "lan".into() } else { String::new() },
+            "" if v == "lan" => w.net = "lan".into(),
+            // A separate computer of the farm: in the network, joined at first boot.
+            "" if v == "join" || v == "node" => {
+                w.net = "lan".into();
+                w.join = true;
+            }
             _ => return Err(format!("not understood: {a}")),
         }
     }
@@ -125,10 +141,33 @@ fn password(n: usize) -> String {
     (0..n).map(|_| A[rand::Rng::gen_range(&mut r, 0..A.len())] as char).collect()
 }
 
+#[cfg(test)]
 pub fn env(v: &Vm) -> String {
+    env_join(v, "")
+}
+
+/// The machine's own MAC in the network (lan): the same every start, so it keeps its address.
+pub fn mac(v: &Vm) -> String {
+    let h = crate::sha256_hex(&format!("pf-vm {} {}", v.node, v.name));
+    format!("52:54:00:{}:{}:{}", &h[0..2], &h[2..4], &h[4..6])
+}
+
+/// With the farm's join command for a machine that joins as a computer of its own.
+pub fn env_join(v: &Vm, join: &str) -> String {
     format!(
-        "NAME='{}' IMAGE='{}' ISO='{}' MEM='{}' CPUS='{}' DISK='{}' DISP='{}' VNCPASS='{}' PASS='{}'",
-        v.name, v.image, v.iso, v.mem_mb, v.cpus, v.disk_gb, v.display, v.vnc_password, v.password
+        "NAME='{}' IMAGE='{}' ISO='{}' MEM='{}' CPUS='{}' DISK='{}' DISP='{}' VNCPASS='{}' PASS='{}' NET='{}' MAC='{}' JOIN='{}'",
+        v.name,
+        v.image,
+        v.iso,
+        v.mem_mb,
+        v.cpus,
+        v.disk_gb,
+        v.display,
+        v.vnc_password,
+        v.password,
+        v.net,
+        mac(v),
+        if v.join { join.replace('\'', "") } else { String::new() }
     )
 }
 
@@ -190,6 +229,8 @@ SEED=""
 if [ "$CI" = 1 ]; then
   if [ ! -f $D/seed.img ]; then
     printf '#cloud-config\nhostname: %s\nusers:\n  - name: pf\n    groups: sudo\n    shell: /bin/bash\n    sudo: "ALL=(ALL) NOPASSWD:ALL"\n    lock_passwd: false\n    plain_text_passwd: "%s"\nssh_pwauth: true\n' "$NAME" "$PASS" > $D/user-data
+    # A machine that joins the farm as a computer of its own: the farm's join command once.
+    [ -n "$JOIN" ] && printf 'runcmd:\n  - [sh, -c, "%s"]\n' "$JOIN" >> $D/user-data
     printf 'instance-id: %s\nlocal-hostname: %s\n' "$NAME" "$NAME" > $D/meta-data
     cloud-localds $D/seed.img $D/user-data $D/meta-data
   fi
@@ -212,10 +253,25 @@ if [ -n "$BASE" ] && qemu-img info -U $D/disk.qcow2 2>/dev/null | grep -q '^back
     echo "NOTE the machine's disk was repaired (image format)"
   fi
 fi
+if [ "$NET" = lan ]; then
+  # Its own address in the computer's network: a macvtap on the main network card. (The
+  # computer itself does not reach the machine this way; everything else in the network does.)
+  DEV=$(ip -4 route show default | awk '{print $5; exit}')
+  [ -n "$DEV" ] || { echo "no network card with a default route for net=lan"; exit 5; }
+  TAP=pfv$DISP
+  ip link show $TAP >/dev/null 2>&1 || ip link add link $DEV name $TAP type macvtap mode bridge
+  ip link set $TAP address $MAC up
+  IDX=$(cat /sys/class/net/$TAP/ifindex)
+  systemd-run --quiet --unit pf-vm-$NAME --collect sh -c "exec qemu-system-x86_64 $ACC -name $NAME -machine q35 -m $MEM -smp $CPUS \
+    -drive file=$D/disk.qcow2,if=virtio $SEED $CD \
+    -netdev tap,id=n0,fd=3 -device virtio-net-pci,netdev=n0,mac=$MAC \
+    -vnc 127.0.0.1:$DISP,password=on -monitor unix:$D/mon,server,nowait -usb -device usb-tablet -vga std 3<>/dev/tap$IDX"
+else
 systemd-run --quiet --unit pf-vm-$NAME --collect qemu-system-x86_64 $ACC -name $NAME -machine q35 -m $MEM -smp $CPUS \
   -drive file=$D/disk.qcow2,if=virtio $SEED $CD \
   -nic user,model=virtio-net-pci,hostfwd=tcp:0.0.0.0:$((2200 + DISP))-:22 \
   -vnc 127.0.0.1:$DISP,password=on -monitor unix:$D/mon,server,nowait -usb -device usb-tablet -vga std
+fi
 for i in $(seq 1 20); do [ -S $D/mon ] && break; sleep 0.5; done
 systemctl is-active --quiet pf-vm-$NAME || { journalctl -u pf-vm-$NAME -n 20 --no-pager; exit 4; }
 printf 'change vnc password %s\n' "$VNCPASS" | socat - UNIX-CONNECT:$D/mon >/dev/null
@@ -237,6 +293,7 @@ echo "VM STOPPED"
 
 pub const VM_DELETE: &str = r#"
 systemctl stop pf-vnc-$NAME pf-vm-$NAME >/dev/null 2>&1 || true
+ip link del pfv$DISP 2>/dev/null || true
 rm -rf /var/lib/pf-vm/$NAME
 echo "VM DELETED"
 "#;
@@ -284,6 +341,8 @@ pub async fn create(st: &AppState, node: &str, w: Want) -> Result<(Vm, String), 
         mem_mb: w.mem_mb,
         cpus: w.cpus,
         disk_gb: w.disk_gb,
+        net: w.net,
+        join: w.join,
         display,
         vnc_password: password(8),
         password: password(14),
@@ -322,7 +381,8 @@ pub async fn create(st: &AppState, node: &str, w: Want) -> Result<(Vm, String), 
 
 async fn run(st: &AppState, vm: &Vm, script: &str, extra: &str) -> Result<String, AppError> {
     let node = (!vm.node.is_empty()).then_some(vm.node.as_str());
-    let (code, out) = brain_exec(st, node, &format!("export {} {extra}\n{script}", env(vm)), None).await;
+    let join = if vm.join { crate::join_command_lan(st).unwrap_or_default() } else { String::new() };
+    let (code, out) = brain_exec(st, node, &format!("export {} {extra}\n{script}", env_join(vm, &join)), None).await;
     if code != 0 {
         let why = out
             .lines()
@@ -430,7 +490,7 @@ pub async fn list(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<ser
             let (on, snaps) = states.get(&vm.name).cloned().unwrap_or_default();
             serde_json::json!({
                 "name": vm.name, "node": vm.node, "image": vm.image, "iso": vm.iso, "mem_mb": vm.mem_mb, "cpus": vm.cpus, "disk_gb": vm.disk_gb,
-                "running": on, "snapshots": snaps, "screen": screen_url(&st, vm), "ssh": format!("ssh -p {} {}@{}", vm.ssh_port(), vm.user(), host_of(&st, vm)),
+                "running": on, "snapshots": snaps, "screen": screen_url(&st, vm), "ssh": if vm.net == "lan" { format!("ssh {}@<address> (MAC {})", vm.user(), mac(vm)) } else { format!("ssh -p {} {}@{}", vm.ssh_port(), vm.user(), host_of(&st, vm)) }, "net": vm.net, "join": vm.join,
                 "user": vm.user(),
                 // Passwords: for those who may use the machine.
                 "vnc_password": if admin { vm.vnc_password.clone() } else { String::new() },
@@ -486,5 +546,17 @@ mod tests {
         let v = Vm { name: "k1".into(), image: "kali".into(), display: 3, ..Default::default() };
         assert_eq!((v.screen_port(), v.ssh_port(), v.user()), (6083, 2203, "kali"));
         assert!(env(&v).contains("DISP='3'"));
+    }
+
+    #[test]
+    fn lan_and_join() {
+        let w = parse("debian join mem=2G").unwrap();
+        assert_eq!((w.net.as_str(), w.join), ("lan", true));
+        let w = parse("kali net=lan").unwrap();
+        assert_eq!((w.net.as_str(), w.join), ("lan", false));
+        let v = Vm { name: "k1".into(), net: "lan".into(), display: 2, ..Default::default() };
+        let m = mac(&v);
+        assert!(m.starts_with("52:54:00:") && m.len() == 17 && m == mac(&v));
+        assert!(env_join(&Vm { join: true, ..v.clone() }, "curl -sfL http://x:8080/install-node.sh | sh").contains("NET='lan'"));
     }
 }

@@ -392,7 +392,7 @@ pub(crate) async fn heartbeat(
 
 /// This computer's address in its network: a private IPv4 that is not the cluster's own
 /// (10.42/10.43), not a VPN or tunnel (10.77, 10.78, 100.64/10) and not loopback.
-fn lan_ip() -> Option<String> {
+pub(crate) fn lan_ip() -> Option<String> {
     let ips = crate::tls::local_ipv4s();
     let usable = |ip: &&String| {
         let Ok(a) = ip.parse::<std::net::Ipv4Addr>() else { return false };
