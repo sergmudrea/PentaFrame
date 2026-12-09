@@ -550,6 +550,19 @@ pub struct EngineWant {
     /// dropped by the firewall.
     #[serde(default)]
     pub allow: Vec<String>,
+    /// Shard mode (one model over several computers): "" alone, "head" (serves the model with
+    /// the workers' memory), "worker" (holds a part, driven by the head only).
+    #[serde(default)]
+    pub role: String,
+    /// The head: its workers' addresses (host:port), in the group's order.
+    #[serde(default)]
+    pub rpc_workers: Vec<String>,
+    /// A worker: its port; the head alone may reach it (`allow`).
+    #[serde(default)]
+    pub rpc_port: u16,
+    /// A worker without the farm's encrypted network: the address to listen on.
+    #[serde(default)]
+    pub bind: String,
 }
 
 /// What a computer's engine is doing now.
@@ -586,6 +599,15 @@ pub struct EngineReport {
     /// Paused on this computer by its owner (pf-agent pause).
     #[serde(default)]
     pub paused_here: bool,
+    /// "", "head", "worker" (shard mode).
+    #[serde(default)]
+    pub role: String,
+    /// This computer's address on the farm's encrypted network (WireGuard, flannel-wg), if any.
+    #[serde(default)]
+    pub overlay_ip: String,
+    /// A worker: the address and port it listens on.
+    #[serde(default)]
+    pub listen: String,
     #[serde(default)]
     pub detail: String,
 }

@@ -73,7 +73,7 @@ impl From<&pf_proto::Passport> for HardwareProfile {
 pub enum Mode {
     /// A whole model on one computer.
     Federated,
-    /// One part of a model spread over computers (stage 3).
+    /// One part of a model spread over computers.
     ShardWorker,
     ShardHead,
 }
@@ -111,6 +111,9 @@ pub struct ModelSpec {
     pub parallel: u32,
     pub threads: u32,
     pub memory_max_mb: u64,
+    /// Shard workers: the address to listen on (the farm's encrypted network when there is one).
+    #[serde(default)]
+    pub bind: String,
 }
 
 /// A model checked and ready to start.

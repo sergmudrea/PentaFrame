@@ -2,6 +2,7 @@
 # The llama.cpp build the farms hand to their computers (PentaFrame Engines):
 #   llama-server-avx2  processors with AVX2/FMA/F16C (most since 2013-2015)
 #   llama-server       any x86-64
+#   rpc-server(-avx2)  shard mode: a part of a model on a computer, driven by the head
 # both static (any Linux, old Debian included), plus VERSION and llama.cpp's LICENSE (MIT).
 # Usage: build-llama.sh OUT_DIR [REF]   (REF: a llama.cpp tag like b8064; default: the newest)
 set -euo pipefail
@@ -16,16 +17,19 @@ S=$(mktemp -d)
 git clone -q --depth 1 --branch "$REF" "$URL" "$S/src"
 COMMIT=$(git -C "$S/src" rev-parse --short HEAD)
 common=(-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF
-  -DGGML_BACKEND_DL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON
+  -DGGML_BACKEND_DL=OFF -DGGML_RPC=ON -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON
   -DCMAKE_EXE_LINKER_FLAGS=-static)
 cmake -S "$S/src" -B "$S/any" "${common[@]}" -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF >/dev/null
-cmake --build "$S/any" --target llama-server -j "$(nproc)" >/dev/null
+cmake --build "$S/any" --target llama-server rpc-server -j "$(nproc)" >/dev/null
 cmake -S "$S/src" -B "$S/avx2" "${common[@]}" -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON >/dev/null
-cmake --build "$S/avx2" --target llama-server -j "$(nproc)" >/dev/null
+cmake --build "$S/avx2" --target llama-server rpc-server -j "$(nproc)" >/dev/null
 P=$S/pkg; mkdir -p "$P"
 install -m 755 "$S/any/bin/llama-server" "$P/llama-server"
 install -m 755 "$S/avx2/bin/llama-server" "$P/llama-server-avx2"
-strip "$P"/llama-server* || true
+# Shard mode (stage 3): a part of a model on this computer, driven by the group's head.
+install -m 755 "$S/any/bin/rpc-server" "$P/rpc-server"
+install -m 755 "$S/avx2/bin/rpc-server" "$P/rpc-server-avx2"
+strip "$P"/llama-server* "$P"/rpc-server* || true
 cp "$S/src/LICENSE" "$P/LICENSE"
 echo "$REF ($COMMIT)" > "$P/VERSION"
 file "$P/llama-server" | grep -q 'statically linked' || { echo "llama-server is not static"; file "$P/llama-server"; exit 1; }

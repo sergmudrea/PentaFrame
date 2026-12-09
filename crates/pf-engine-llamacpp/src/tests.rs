@@ -14,6 +14,7 @@ fn prepared(dir: &Path) -> PreparedModel {
             parallel: 1,
             threads: 2,
             memory_max_mb: 1500,
+            bind: String::new(),
         },
         program: dir.join("llama-server"),
         backend: "cpu".into(),
@@ -149,4 +150,28 @@ async fn infer_and_health_over_http() {
         Err(x) => assert!(x.to_string().contains("401"), "{x}"),
         Ok(_) => panic!("a wrong key gets in"),
     }
+}
+
+#[test]
+fn shard_flags_and_worker_unit() {
+    let mut m = prepared(Path::new("/var/lib/pf-engine/llama.cpp/abc"));
+    assert_eq!(head_args(&["10.42.1.0:50052".into(), "10.42.2.0:50052".into()]), ["--rpc", "10.42.1.0:50052,10.42.2.0:50052", "-ngl", "999"]);
+    assert!(head_args(&[]).is_empty());
+    m.spec.bind = "10.42.1.0".into();
+    m.spec.port = 50052;
+    m.program = "/x/rpc-server".into();
+    let u = rpc_unit_text(&m);
+    assert!(u.contains("ExecStart=/x/rpc-server -H 10.42.1.0 -p 50052") && u.contains("DynamicUser=yes") && u.contains("MemoryMax=1500M"), "{u}");
+    assert!(!u.contains("0.0.0.0"), "a worker never listens on every address");
+    let k = unit_text_with(&prepared(Path::new("/d")), Path::new("/k"), &["10.42.1.0:50052".into()]);
+    assert!(k.contains("--rpc 10.42.1.0:50052 -ngl 999"), "{k}");
+}
+
+#[tokio::test]
+async fn listening_ports_from_the_kernel() {
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    assert!(listening(port));
+    drop(l);
+    assert!(!listening(port));
 }
