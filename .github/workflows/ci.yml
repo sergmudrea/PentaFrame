@@ -165,7 +165,9 @@ jobs:
           git clone --depth 1 https://github.com/amnezia-vpn/amneziawg-go /tmp/awg-go
           (cd /tmp/awg-go && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /tmp/awg/amneziawg-go .)
           git clone --depth 1 https://github.com/amnezia-vpn/amneziawg-tools /tmp/awg-tools
-          make -C /tmp/awg-tools/src CC=musl-gcc LDFLAGS=-static
+          # musl for a static awg; the kernel's headers (linux/, asm/) after musl's own.
+          sudo apt-get install -y -qq linux-libc-dev >/dev/null
+          make -C /tmp/awg-tools/src CC="musl-gcc -idirafter /usr/include -idirafter /usr/include/x86_64-linux-gnu" LDFLAGS=-static
           for b in awg wg; do [ -x /tmp/awg-tools/src/$b ] && cp /tmp/awg-tools/src/$b /tmp/awg/awg && break; done
           cp /tmp/awg-tools/src/wg-quick/linux.bash /tmp/awg/awg-quick
           chmod +x /tmp/awg/*
