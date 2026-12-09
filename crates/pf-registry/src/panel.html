@@ -3864,6 +3864,9 @@ async function renderEngines() {
     <h3>${esc(t("Одна модель на несколько компьютеров"))}</h3>
     <p class="sub">${esc(t("Главный компьютер держит модель и считает, рабочие отдают ему свою память. Рабочие слушают только главного, по шифрованной сети фермы, если она есть. Скорость упирается в сеть между ними: лучше один свитч и провод. Модель видна в /v1 как «имя@shard»."))}</p>
     ${engGroups(e)}
+    <h3>${esc(t("Внешние серверы ИИ"))}</h3>
+    <p class="sub">${esc(t("LocalAI, vLLM, GPUStack, exo, distributed-llama или любой сервер с API как у OpenAI: их ставит и запускает владелец (часто на компьютере с видеокартой), ферма проверяет их каждые 20 секунд и отправляет им запросы через тот же адрес /v1. Их код ферма не ставит и не поставляет."))}</p>
+    ${engServers(e)}
     <h3>${esc(t("Задания: разрезать, раздать, собрать, проверить"))}</h3>
     <p class="sub">${esc(t("Большой документ режется на куски, куски идут на свободные компьютеры, ответы собираются в один и проверяются на другом компьютере. Очередь хранится на диске и переживает перезапуск."))}</p>
     <form class="job" id="engJobForm"><label>${esc(t("Рецепт"))}<select name="recipe"><option value="split-summarize">split-summarize — ${esc(t("выжимка длинного документа"))}</option><option value="extract-merge">extract-merge — ${esc(t("файлы в JSON и слияние"))}</option></select></label>
@@ -3918,6 +3921,21 @@ document.addEventListener("submit", async (ev) => {
   renderEngJobs();
 });
 let engPlan = null, engLast = null;
+function engServers(e) {
+  const rows = (e.servers || []).map(x => {
+    const seen = x.seen;
+    const st = !x.on ? `<span class="badge s-off">${esc(t("выключен"))}</span>` : !seen ? `<span class="badge s-pending">${esc(t("проверяю"))}</span>` : seen.ok ? `<span class="badge s-active">${esc(t("отвечает"))}</span>` : `<span class="badge s-retired">${esc(t("не отвечает"))}</span>`;
+    return `<tr><td><b>${esc(x.name)}</b><div class="sub">${esc(x.flavor)}${x.has_key ? " · 🔑" : ""}</div></td><td class="mono sub">${esc(x.base)}</td><td>${st}<div class="sub">${esc(seen ? (seen.ok ? seen.models.join(", ") : seen.detail) : "")}</div></td>
+      <td><label class="switch"><input type="checkbox" data-eng-srv="${esc(x.name)}" ${x.on ? "checked" : ""}><span></span></label></td><td><button type="button" class="ghost" data-eng-srvdel="${esc(x.name)}">${esc(t("Удалить"))}</button></td></tr>`;
+  }).join("");
+  const fl = (e.flavors || []).map(f => `<option value="${esc(f.id)}" data-example="${esc(f.example)}">${esc(f.title)} (${esc(f.license)})</option>`).join("");
+  return `${rows ? `<div class="scroll"><table><thead><tr><th>${esc(t("Сервер"))}</th><th>${esc(t("Адрес"))}</th><th>${esc(t("Состояние и модели"))}</th><th>${esc(t("Вкл."))}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}
+    <form class="job" id="engSrvForm"><label>${esc(t("Имя"))}<input name="name" placeholder="gpu-box" pattern="[a-z0-9._\-]{1,48}" required></label>
+      <label>${esc(t("Что это"))}<select name="flavor">${fl}</select></label>
+      <label class="wide">${esc(t("Адрес API (…/v1)"))}<input name="base" placeholder="http://192.168.1.50:8000/v1" required></label>
+      <label>${esc(t("Ключ, если нужен"))}<input name="key" type="password" autocomplete="off" placeholder="${esc(t("пусто — без ключа или прежний"))}"></label>
+      <div class="actions"><button type="submit" class="ghost">${esc(t("Сохранить и включить"))}</button></div></form>`;
+}
 function engGroups(e) {
   const nm = (id) => (e.nodes.find(n => n.id === id) || { name: id }).name;
   const st = (id) => { const n = e.nodes.find(x => x.id === id); const r = n && n.report; const [cls, word] = ENG_STATE[(r && r.state) || "off"] || ["s-off", "—"]; return `<span class="badge ${cls}">${esc(nm(id))}: ${esc(t(word))}</span>`; };
@@ -3944,9 +3962,15 @@ document.addEventListener("change", (ev) => {
   const on = ev.target.closest("[data-eng-on]");
   if (on) { const m = document.querySelector(`[data-eng-model="${on.dataset.engOn}"]`); return engPut("/engines/nodes/" + on.dataset.engOn, { on: on.checked, model: m ? m.value : undefined }); }
   const m = ev.target.closest("[data-eng-model]"); if (m) return engPut("/engines/nodes/" + m.dataset.engModel, { model: m.value });
+  const sv = ev.target.closest("[data-eng-srv]");
+  if (sv) { const x = engLast && (engLast.servers || []).find(y => y.name === sv.dataset.engSrv); if (!x) return; return engServerSave({ name: x.name, flavor: x.flavor, base: x.base, on: sv.checked }); }
   const g = ev.target.closest("[data-eng-grp]");
   if (g) { const e = engLast && (engLast.groups || []).find(x => x.name === g.dataset.engGrp); if (!e) return; return engGroupSave({ ...e, on: g.checked }); }
 });
+async function engServerSave(x) {
+  try { await api("/engines/servers", { method: "POST", body: JSON.stringify(x) }); toast(t("Сохранено")); } catch (er) { toast(er.message, true); }
+  renderEngines();
+}
 async function engGroupSave(g) {
   try { await api("/engines/groups", { method: "POST", body: JSON.stringify({ name: g.name, model: g.model, head: g.head, workers: g.workers, on: !!g.on, rpc_port: +g.rpc_port || 0, engine: g.engine || "llama.cpp" }) }); toast(t("Сохранено")); engPlan = null; } catch (er) { toast(er.message, true); }
   renderEngines();
@@ -3957,6 +3981,8 @@ document.addEventListener("click", async (ev) => {
   if (d) { if (!confirm(t("Удалить модель со склада фермы?"))) return; try { await api("/engines/models/" + encodeURIComponent(d.dataset.engDel), { method: "DELETE" }); } catch (er) { toast(er.message, true); } return renderEngines(); }
   const c = ev.target.closest("[data-eng-cat]");
   if (c) { try { await api("/engines/models", { method: "POST", body: JSON.stringify({ name: c.dataset.engCat, url: c.dataset.url }) }); toast(t("Скачивание началось")); } catch (er) { toast(er.message, true); } return renderEngines(); }
+  const sd = ev.target.closest("[data-eng-srvdel]");
+  if (sd) { try { await api("/engines/servers/" + encodeURIComponent(sd.dataset.engSrvdel), { method: "DELETE" }); } catch (er) { toast(er.message, true); } return renderEngines(); }
   const gd = ev.target.closest("[data-eng-grpdel]");
   if (gd) { try { await api("/engines/groups/" + encodeURIComponent(gd.dataset.engGrpdel), { method: "DELETE" }); } catch (er) { toast(er.message, true); } return renderEngines(); }
   if (ev.target.closest("#engGrpPlan")) {
@@ -3972,6 +3998,10 @@ document.addEventListener("submit", async (ev) => {
     ev.preventDefault(); const f = new FormData(ev.target);
     try { await api("/engines/models", { method: "POST", body: JSON.stringify({ name: f.get("name"), url: f.get("url") }) }); toast(t("Скачивание началось")); } catch (er) { toast(er.message, true); }
     return renderEngines();
+  }
+  if (ev.target.id === "engSrvForm") {
+    ev.preventDefault(); const f = new FormData(ev.target);
+    return engServerSave({ name: f.get("name"), flavor: f.get("flavor"), base: f.get("base"), key: f.get("key") || null, on: true });
   }
   if (ev.target.id === "engGrpForm") {
     ev.preventDefault(); const f = new FormData(ev.target);

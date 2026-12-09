@@ -1,0 +1,17 @@
+[package]
+name = "pf-engine-openai"
+description = "PENTAFRAME Engines: servers that speak OpenAI's API (LocalAI, vLLM, GPUStack, exo, distributed-llama)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+pf-engine = { path = "../pf-engine" }
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+async-trait = "0.1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }

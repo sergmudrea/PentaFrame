@@ -10607,6 +10607,27 @@
       "where": "engines.rs"
     },
     {
+      "en": "name: lowercase letters, digits, '.', '-', '_'",
+      "key": "name: lowercase letters, digits, '.', '-', '_'",
+      "ru": "",
+      "text": "",
+      "where": "engines.rs"
+    },
+    {
+      "en": "engine: {1}",
+      "key": "engine: {1}",
+      "ru": "",
+      "text": "",
+      "where": "engines.rs"
+    },
+    {
+      "en": "the key: one line without spaces",
+      "key": "the key: one line without spaces",
+      "ru": "",
+      "text": "",
+      "where": "engines.rs"
+    },
+    {
       "en": "downloads from the internet are off: Engines → switches → allow_downloads",
       "key": "downloads from the internet are off: Engines → switches → allow_downloads",
       "ru": "",
@@ -16788,6 +16809,13 @@
       "where": "tgmirror.rs"
     },
     {
+      "en": "🌐 Outside AI servers",
+      "key": "🌐 Outside AI servers",
+      "ru": "🌐 Внешние серверы ИИ",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
       "en": "📦 Models in the store",
       "key": "📦 Models in the store",
       "ru": "📦 Модели на складе",
@@ -16802,9 +16830,9 @@
       "where": "tgmirror.rs"
     },
     {
-      "en": "Commands: /engine switch name on|off · /engine node @computer on [model] | off | pause | resume | model name · /engine group … · /engine get llama.cpp|pf-pipe · /engine models · /engine jobs · /engine job ID · /engine run split-summarize text",
-      "key": "Commands: /engine switch name on|off · /engine node @computer on [model] | off | pause | resume | model name · /engine group … · /engine get llama.cpp|pf-pipe · /engine models · /engine jobs · /engine job ID · /engine run split-summarize text",
-      "ru": "Команды: /engine switch имя on|off · /engine node @компьютер on [модель] | off | pause | resume | model имя · /engine group … · /engine get llama.cpp|pf-pipe · /engine models · /engine jobs · /engine job ID · /engine run split-summarize текст",
+      "en": "Commands: /engine switch name on|off · /engine node @computer on [model] | off | pause | resume | model name · /engine group … · /engine server … · /engine get llama.cpp|pf-pipe · /engine models · /engine jobs · /engine job ID · /engine run split-summarize text",
+      "key": "Commands: /engine switch name on|off · /engine node @computer on [model] | off | pause | resume | model name · /engine group … · /engine server … · /engine get llama.cpp|pf-pipe · /engine models · /engine jobs · /engine job ID · /engine run split-summarize text",
+      "ru": "Команды: /engine switch имя on|off · /engine node @компьютер on [модель] | off | pause | resume | model имя · /engine group … · /engine server … · /engine get llama.cpp|pf-pipe · /engine models · /engine jobs · /engine job ID · /engine run split-summarize текст",
       "text": "",
       "where": "tgmirror.rs"
     },
@@ -17064,6 +17092,55 @@
       "en": "Commands: /engine group plan MODEL · /engine group new NAME MODEL @head @worker… · /engine group NAME on|off|delete",
       "key": "Commands: /engine group plan MODEL · /engine group new NAME MODEL @head @worker… · /engine group NAME on|off|delete",
       "ru": "Команды: /engine group plan МОДЕЛЬ · /engine group new ИМЯ МОДЕЛЬ @главный @рабочий… · /engine group ИМЯ on|off|delete",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "Example: /engine server add gpu-box vllm http://192.168.1.50:8000/v1 (engines: localai, vllm, gpustack, exo, distributed-llama, openai; a key: in the panel only)",
+      "key": "Example: /engine server add gpu-box vllm http://192.168.1.50:8000/v1 (engines: localai, vllm, gpustack, exo, distributed-llama, openai; a key: in the panel only)",
+      "ru": "Пример: /engine server add gpu-box vllm http://192.168.1.50:8000/v1 (движки: localai, vllm, gpustack, exo, distributed-llama, openai; ключ — только в панели)",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "✅ Server saved and on: the farm checks it within 20 seconds.",
+      "key": "✅ Server saved and on: the farm checks it within 20 seconds.",
+      "ru": "✅ Сервер сохранён и включён: ферма проверит его за 20 секунд.",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "⚠️ no such server",
+      "key": "⚠️ no such server",
+      "ru": "⚠️ нет такого сервера",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "🌐 Outside AI servers (LocalAI, vLLM, GPUStack, exo, distributed-llama):",
+      "key": "🌐 Outside AI servers (LocalAI, vLLM, GPUStack, exo, distributed-llama):",
+      "ru": "🌐 Внешние серверы ИИ (LocalAI, vLLM, GPUStack, exo, distributed-llama):",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "checking",
+      "key": "checking",
+      "ru": "проверяю",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "No servers.",
+      "key": "No servers.",
+      "ru": "Серверов нет.",
+      "text": "",
+      "where": "tgmirror.rs"
+    },
+    {
+      "en": "Commands: /engine server add NAME ENGINE ADDRESS · /engine server NAME on|off|delete. A server's key: in the panel (not in the chat's history).",
+      "key": "Commands: /engine server add NAME ENGINE ADDRESS · /engine server NAME on|off|delete. A server's key: in the panel (not in the chat's history).",
+      "ru": "Команды: /engine server add ИМЯ ДВИЖОК АДРЕС · /engine server ИМЯ on|off|delete. Ключ сервера — в панели (не в истории чата).",
       "text": "",
       "where": "tgmirror.rs"
     },

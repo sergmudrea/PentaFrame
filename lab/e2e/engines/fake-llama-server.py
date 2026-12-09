@@ -48,6 +48,10 @@ class H(BaseHTTPRequestHandler):
             self.send_response(200)
             self.end_headers()
             self.wfile.write(b'{"status":"ok"}')
+        elif self.path == "/v1/models" and self.ok():
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps({"object": "list", "data": [{"id": ALIAS, "object": "model"}]}).encode())
         elif self.path == "/metrics" and self.ok():
             self.send_response(200)
             self.end_headers()

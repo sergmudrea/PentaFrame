@@ -174,6 +174,34 @@ Checked in CI on Qwen3 0.6B (2026-12-09, GitHub runner):
 These show the cost of the parts and the links, not the speed of a group of real computers,
 which depends on their network.
 
+## Stage 4: outside servers and the same checks for every engine
+
+**Outside servers.** LocalAI, vLLM, GPUStack, exo, distributed-llama or any server with
+OpenAI's API join the farm's `/v1` (panel: AI engines → Outside AI servers; Telegram:
+`/engine server add NAME ENGINE ADDRESS`, `/engine server NAME on|off|delete`; API:
+`POST /api/v1/engines/servers`, `DELETE /api/v1/engines/servers/{name}`).
+
+- Their owner installs and runs them (often a computer with a graphics card, or a cluster of
+  its own); the farm neither installs nor ships their code, so their licences stay theirs
+  (LocalAI MIT, vLLM Apache-2.0, GPUStack Apache-2.0, exo Apache-2.0, distributed-llama MIT).
+- Every 20 seconds the farm asks each server that is on for its models (`…/v1/models`, with the
+  server's key if it has one). The models it offers appear on `/v1/models`, and a request for
+  one goes to that server (header `x-pentaframe-node: ext:<name>`).
+- A server's key is set in the panel only (not in a chat's history) and never shown back.
+- The farm has not measured their speed: the scheduler counts each as a middling computer.
+
+**The same checks for every engine** (`crates/pf-engine-conformance`, on every PR): it names
+itself and says what it can do here; it refuses a model whose SHA-256 differs (engines that hold
+files); started, it answers health as loaded; a whole answer in OpenAI's shape; a streamed answer
+ending with `[DONE]`; stopped within 10 seconds (engines the farm runs) or let go (servers it
+attaches to). They run on llama.cpp's adapter with its own process, on every outside-server kind
+against a server speaking the API, and on a broken one, which must fail. pf-pipe is checked on a
+real model by `lab/e2e/pipe-real.sh` and the engines' end-to-end run.
+
+What is not checked here: LocalAI, vLLM, GPUStack, exo and distributed-llama themselves (they
+need their own installs, and vLLM a graphics card). The checks cover the farm's side: the API
+every one of them speaks.
+
 ## Engines
 
 - [llama.cpp](engines/llama.cpp.md) — stage 1.

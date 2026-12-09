@@ -1955,6 +1955,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "pf-engine-conformance"
+version = "1.0.0-rc"
+dependencies = [
+ "anyhow",
+ "futures-util",
+ "pf-engine",
+ "pf-engine-llamacpp",
+ "pf-engine-openai",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "pf-engine-llamacpp"
 version = "1.0.0-rc"
 dependencies = [
@@ -1971,6 +1984,20 @@ dependencies = [
  "sha2",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "pf-engine-openai"
+version = "1.0.0-rc"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures-util",
+ "pf-engine",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -2022,6 +2049,7 @@ dependencies = [
  "lettre",
  "pf-engine",
  "pf-engine-llamacpp",
+ "pf-engine-openai",
  "pf-proto",
  "qrcode",
  "rand 0.8.8",

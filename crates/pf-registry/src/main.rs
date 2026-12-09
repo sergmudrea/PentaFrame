@@ -1778,6 +1778,8 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/engines/build", post(engines::get_build))
         .route("/api/v1/engines/local", post(engines::add_local))
         .route("/api/v1/engines/pipe", post(engines::get_pipe))
+        .route("/api/v1/engines/servers", post(engines::set_server))
+        .route("/api/v1/engines/servers/{name}", axum::routing::delete(engines::delete_server))
         .route("/api/v1/engines/groups", post(engines::set_group))
         .route("/api/v1/engines/groups/plan", post(engines::plan_group))
         .route("/api/v1/engines/groups/{name}", axum::routing::delete(engines::delete_group))
@@ -2038,6 +2040,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(shares::sweeper(state.clone()));
     tokio::spawn(pool::sweeper(state.clone()));
     tokio::spawn(reduce::worker(state.clone()));
+    tokio::spawn(engines::ext_watch(state.clone()));
     tokio::spawn(update_reporter(state.clone()));
     tokio::spawn(persist::keeper(state.clone()));
     forensic::write(&state, "system", "system", "start", &format!("pf-registry {} on {}", env!("CARGO_PKG_VERSION"), state.election.id), None);
