@@ -82,6 +82,8 @@ jobs:
         run: |
           sudo apt-get install -y -qq restic mosquitto mosquitto-clients >/dev/null && python3 -m pip install --quiet --break-system-packages paho-mqtt
           B=target/debug bash lab/e2e/spider-e2e.sh
+      - name: Password vault in a browser (import from Bitwarden and KeePass, sites' 2FA codes)
+        run: B=target/debug bash lab/e2e/vault-e2e.sh
       - name: Farms senior, junior, equals (the other side's 2FA code passed on)
         run: B=target/debug bash lab/e2e/farm-rank-e2e.sh
       - name: Devices found on the farm network (cameras, printers, NAS)

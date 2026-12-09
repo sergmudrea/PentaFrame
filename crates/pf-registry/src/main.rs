@@ -1709,6 +1709,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/whoami", get(accounts::whoami))
         .route("/api/v1/vault", get(vault::get).post(vault::init))
         .route("/api/v1/vault/items", post(vault::put))
+        .route("/api/v1/vault/import", post(vault::import))
         .route("/api/v1/vault/items/{id}", axum::routing::delete(vault::delete))
         .route("/api/v1/vault/reveal", post(vault::reveal))
         .route("/api/v1/farms", get(farms::list).post(farms::add))

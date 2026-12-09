@@ -4795,6 +4795,11 @@
   "where": "vault.rs"
  },
  {
+  "en": "1000 entries at most: {1} are here, {2} more do not fit",
+  "ru": "",
+  "where": "vault.rs"
+ },
+ {
   "en": "no vault",
   "ru": "",
   "where": "vault.rs"

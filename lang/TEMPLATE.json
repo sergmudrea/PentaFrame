@@ -16389,6 +16389,13 @@
       "where": "vault.rs"
     },
     {
+      "en": "1000 entries at most: {1} are here, {2} more do not fit",
+      "key": "1000 entries at most: {1} are here, {2} more do not fit",
+      "ru": "",
+      "text": "",
+      "where": "vault.rs"
+    },
+    {
       "en": "no vault",
       "key": "no vault",
       "ru": "",

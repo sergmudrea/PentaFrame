@@ -205,6 +205,41 @@ pub async fn put(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<Ite
     Ok(Json(serde_json::json!({ "id": id })))
 }
 
+#[derive(Deserialize)]
+pub struct ImportReq {
+    items: Vec<ImportItem>,
+}
+
+#[derive(Deserialize)]
+pub struct ImportItem {
+    meta: String,
+    #[serde(default)]
+    secret: String,
+}
+
+/// POST /api/v1/vault/import: many entries at once (from Bitwarden or KeePass), sealed in the
+/// browser like any other; one save.
+pub async fn import(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<ImportReq>) -> ApiResult<serde_json::Value> {
+    let owner = owner_of(&st, &headers)?;
+    if r.items.iter().any(|i| !blob_ok(&i.meta) || i.meta.is_empty() || !blob_ok(&i.secret)) {
+        return Err(err(StatusCode::BAD_REQUEST, "a strange entry (sealed in the browser?)"));
+    }
+    let mut s = st.settings.read().unwrap().clone();
+    let v = s.vaults.get_mut(&owner).ok_or_else(|| err(StatusCode::CONFLICT, "create the vault first"))?;
+    if v.items.len() + r.items.len() > MAX_ITEMS {
+        return Err(AppError(StatusCode::BAD_REQUEST, format!("1000 entries at most: {} are here, {} more do not fit", v.items.len(), r.items.len())));
+    }
+    let n = r.items.len();
+    for i in r.items {
+        let mut b = [0u8; 9];
+        rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut b);
+        v.items.push(Item { id: hex::encode(b), meta: i.meta, secret: i.secret, updated: now() });
+    }
+    st.save_settings(s)?;
+    tracing::info!(%owner, n, "vault entries imported");
+    Ok(Json(serde_json::json!({ "imported": n })))
+}
+
 pub async fn delete(State(st): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     let owner = owner_of(&st, &headers)?;
     let mut s = st.settings.read().unwrap().clone();
