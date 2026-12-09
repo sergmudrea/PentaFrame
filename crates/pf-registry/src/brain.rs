@@ -1097,7 +1097,7 @@ mod tests {
         assert!(risk_of_command("ss -tulpnH; ip -br addr; ip route show; nft list ruleset; iptables -L -n; wg show; ufw status").is_none());
         assert!(risk_of_command("sshd -T | grep -i permitrootlogin").is_none());
         assert!(risk_of_command("ip addr add 10.0.0.2/24 dev eth0").is_some());
-        assert!(risk_of_command("ip link set eth0 down").is_none() == false);
+        assert!(risk_of_command("ip link set eth0 down").is_some());
         assert!(risk_of_command("nft add rule inet f input drop").is_some());
         assert!(risk_of_command("iptables -A INPUT -j DROP").is_some());
         assert!(risk_of_command("ufw enable").is_some());
@@ -1135,8 +1135,7 @@ mod tests {
 
     #[test]
     fn providers_and_chains() {
-        let mut s = BrainSettings::default();
-        s.api_key = "k".into();
+        let mut s = BrainSettings { api_key: "k".into(), ..Default::default() };
         s.providers.push(Provider {
             name: "openrouter".into(),
             base_url: "https://openrouter.ai/api/v1".into(),
@@ -1213,7 +1212,7 @@ mod tests {
 
     #[test]
     fn verdicts() {
-        assert_eq!(parse_verdict("ok {\"pass\": true, \"reasons\": \"всё есть\"}").0, true);
+        assert!(parse_verdict("ok {\"pass\": true, \"reasons\": \"всё есть\"}").0);
         let (p, r, f) = parse_verdict("{\"pass\":false,\"reasons\":\"нет файла\",\"fix\":\"создай\"}");
         assert!(!p && r == "нет файла" && f == "создай");
         assert!(!parse_verdict("garbage").0);

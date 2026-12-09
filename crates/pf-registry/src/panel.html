@@ -2509,9 +2509,11 @@ async function refresh() {
     const adm = me.role === "admin", own = me.name === "owner";
     // A switched-off module answers "module is off": that is no error for the periodic refresh.
     const soft = (p, f) => api(p).catch(e => /module|Модуль/i.test(e.message) ? f : Promise.reject(e));
-    const [br, rm, ck, tg, tf, up] = await Promise.all([soft("/brain", {}), adm ? soft("/remote", {}) : {}, adm ? soft("/chat/keys", { keys: [], models: ["pentaframe"] }) : { keys: [], models: ["pentaframe"] }, adm ? soft("/telegram", { configured: false, chats: [] }) : { configured: false, chats: [] }, own ? api("/auth/2fa") : { enabled: true }, api("/update")]);
-    if (own) renderTwofa(tf); renderUpdate(up); renderBrain(br);
-    if (!document.querySelector('.view[data-view="assistant"]').hidden) renderPrograms(); if (openTask) showTask(openTask, true); if (adm) renderRemote(rm); renderChat(ck, tg);
+    const [br, rm, ck, tg, tf, up] = await Promise.all([soft("/brain", null), adm ? soft("/remote", null) : null, adm ? soft("/chat/keys", { keys: [], models: ["pentaframe"] }) : { keys: [], models: ["pentaframe"] }, adm ? soft("/telegram", { configured: false, chats: [] }) : { configured: false, chats: [] }, own ? api("/auth/2fa") : { enabled: true }, api("/update")]);
+    // A part whose module is off is not drawn (its renderer expects the full answer).
+    const quiet = (f) => { try { f(); } catch (e) { console.warn(e); } };
+    if (own) renderTwofa(tf); renderUpdate(up); if (br) quiet(() => renderBrain(br));
+    if (br && !document.querySelector('.view[data-view="assistant"]').hidden) renderPrograms(); if (br && openTask) showTask(openTask, true); if (adm && rm) quiet(() => renderRemote(rm)); quiet(() => renderChat(ck, tg));
     if (standalone) {
       $("mode").textContent = t("ИИ-агент"); $("leader").textContent = "";
       $("updated").textContent = t("обновлено {t}", { t: new Date().toLocaleTimeString(LOC()) });
