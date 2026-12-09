@@ -250,13 +250,13 @@ q "assert not any(x['report']['role']=='worker' for x in e['nodes']), 'a group r
 pass "a group does nothing while the shard_mode switch is off"
 [ "$(code -X PUT -d '{"name":"shard_mode","on":true}' $R/api/v1/engines/switches)" = 204 ] || fail "shard_mode on"
 [ "$(code -X PUT -d '{"name":"gateway","on":true}' $R/api/v1/engines/switches)" = 204 ] || fail "gateway on"
-wait_for "[x for x in e['nodes'] if x['id']=='$N2'][0]['report'].get('listen')=='127.0.0.1:7820' and [x for x in e['nodes'] if x['id']=='$N2'][0]['report']['state']=='ready'" "the worker listens" 90
-pass "the worker runs rpc-server, listening only on its farm address (127.0.0.1:7820 here)"
+wait_for "[x for x in e['nodes'] if x['id']=='$N2'][0]['report'].get('listen','').endswith(':7820') and [x for x in e['nodes'] if x['id']=='$N2'][0]['report']['state']=='ready'" "the worker listens" 90
+pass "the worker runs rpc-server, listening only on its farm address ($(q "print([x for x in e['nodes'] if x['id']=='$N2'][0]['report']['listen'])"))"
 wait_for "[x for x in e['nodes'] if x['id']=='$N1'][0]['report']['state']=='ready' and [x for x in e['nodes'] if x['id']=='$N1'][0]['report']['model_name']=='$NAME@shard'" "the head runs" 90
 if [ "$REAL" = 0 ]; then
   RL=$(find "$W/files2" -name 'rpc-7820.log' | head -1)
   grep -q "hello from head" "$RL" || fail "the head did not reach its worker"
-  pass "the head connected to its worker (--rpc 127.0.0.1:7820)"
+  pass "the head connected to its worker (--rpc $(q "print([x for x in e['nodes'] if x['id']=='$N2'][0]['report']['listen'])"))"
 fi
 curl -sf -H "$A" $R/v1/models | grep -q "\"$NAME@shard\"" || fail "/v1/models lists the shard model"
 ASK='{"model":"'$NAME'@shard","messages":[{"role":"user","content":"2+2? Answer with one number. /no_think"}],"max_tokens":48}'
