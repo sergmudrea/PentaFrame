@@ -986,11 +986,19 @@ pub fn group(st: &AppState, r: GroupReq, who: &str) -> Result<(), String> {
     if !s.engines.models.iter().any(|m| m.name == r.model) {
         return Err("no such model in the farm's store".into());
     }
-    let taken: Vec<String> = s.engines.groups.iter().filter(|g| g.name != r.name && g.on).flat_map(|g| std::iter::once(g.head.clone()).chain(g.workers.clone())).collect();
+    let taken: Vec<String> =
+        s.engines.groups.iter().filter(|g| g.name != r.name && g.on).flat_map(|g| std::iter::once(g.head.clone()).chain(g.workers.clone())).collect();
     if r.on && std::iter::once(&r.head).chain(r.workers.iter()).any(|id| taken.contains(id)) {
         return Err("a computer is already in another group that is on".into());
     }
-    let key = s.engines.groups.iter().find(|g| g.name == r.name).map(|g| g.key.clone()).filter(|k| !k.is_empty()).unwrap_or_else(|| format!("pfe_{}", random_hex(24)));
+    let key = s
+        .engines
+        .groups
+        .iter()
+        .find(|g| g.name == r.name)
+        .map(|g| g.key.clone())
+        .filter(|k| !k.is_empty())
+        .unwrap_or_else(|| format!("pfe_{}", random_hex(24)));
     s.engines.groups.retain(|g| g.name != r.name);
     let what = format!("{} {} head={} workers={} on={}", r.name, r.model, r.head, r.workers.join(","), r.on);
     s.engines.groups.push(ShardGroup { name: r.name, model: r.model, head: r.head, workers: r.workers, on: r.on, rpc_port: r.rpc_port, key });

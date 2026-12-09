@@ -339,7 +339,11 @@ fn groups(st: &AppState, args: &[&str], ru: bool, who: &str) -> Reply {
                     say("рабочие", "workers"),
                     p.workers.iter().map(|w| name_of(w)).collect::<Vec<_>>().join(", "),
                     if p.fits { "✅".to_string() } else { say("⚠️ не хватает памяти", "⚠️ not enough memory") },
-                    if p.alone.is_empty() { String::new() } else { format!(" · {} {}", say("влезает и в один:", "fits on one alone:"), p.alone.iter().map(|w| name_of(w)).collect::<Vec<_>>().join(", ")) }
+                    if p.alone.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · {} {}", say("влезает и в один:", "fits on one alone:"), p.alone.iter().map(|w| name_of(w)).collect::<Vec<_>>().join(", "))
+                    }
                 ),
                 Err(e) => format!("⚠️ {e}"),
             };
@@ -347,15 +351,31 @@ fn groups(st: &AppState, args: &[&str], ru: bool, who: &str) -> Reply {
         Some("new") => {
             // /engine group new NAME MODEL @head @worker...
             if args.len() < 5 {
-                return reply(say("Пример: /engine group new big-1 qwen3-32b @pc1 @pc2 @pc3 (первый — главный)", "Example: /engine group new big-1 qwen3-32b @pc1 @pc2 @pc3 (the first is the head)"), vec![]);
+                return reply(
+                    say(
+                        "Пример: /engine group new big-1 qwen3-32b @pc1 @pc2 @pc3 (первый — главный)",
+                        "Example: /engine group new big-1 qwen3-32b @pc1 @pc2 @pc3 (the first is the head)",
+                    ),
+                    vec![],
+                );
             }
             let ids: Option<Vec<String>> = args[3..].iter().map(|w| find_node(st, w).map(|n| n.node_id)).collect();
             head = match ids {
                 None => say("⚠️ нет такого компьютера", "⚠️ no such computer"),
                 Some(ids) => {
-                    let r = engines::GroupReq { name: args[1].to_string(), model: args[2].to_string(), head: ids[0].clone(), workers: ids[1..].to_vec(), on: false, rpc_port: 0 };
+                    let r = engines::GroupReq {
+                        name: args[1].to_string(),
+                        model: args[2].to_string(),
+                        head: ids[0].clone(),
+                        workers: ids[1..].to_vec(),
+                        on: false,
+                        rpc_port: 0,
+                    };
                     match engines::group(st, r, who) {
-                        Ok(()) => say("✅ Группа сохранена, выключена. Включите её и переключатель shard_mode.", "✅ Group saved, off. Turn it on and the shard_mode switch."),
+                        Ok(()) => say(
+                            "✅ Группа сохранена, выключена. Включите её и переключатель shard_mode.",
+                            "✅ Group saved, off. Turn it on and the shard_mode switch.",
+                        ),
                         Err(e) => format!("⚠️ {e}"),
                     }
                 }
@@ -391,7 +411,11 @@ fn groups(st: &AppState, args: &[&str], ru: bool, who: &str) -> Reply {
     }
     let e = st.settings.read().unwrap().engines.clone();
     let mut text = if head.is_empty() { String::new() } else { format!("{head}\n\n") };
-    text.push_str(&format!("🧩 {} · shard_mode {}\n", say("Группы: одна модель на несколько компьютеров", "Groups: one model over several computers"), onoff(e.switches.shard_mode)));
+    text.push_str(&format!(
+        "🧩 {} · shard_mode {}\n",
+        say("Группы: одна модель на несколько компьютеров", "Groups: one model over several computers"),
+        onoff(e.switches.shard_mode)
+    ));
     let mut rows: Vec<Value> = vec![];
     for g in &e.groups {
         text.push_str(&format!(
@@ -412,7 +436,10 @@ fn groups(st: &AppState, args: &[&str], ru: bool, who: &str) -> Reply {
     if e.groups.is_empty() {
         text.push_str(&say("\nГрупп нет.", "\nNo groups."));
     }
-    rows.push(json!([btn(&format!("{} shard_mode", onoff(e.switches.shard_mode)), &format!("engine switch shard_mode {}", if e.switches.shard_mode { "off" } else { "on" }))]));
+    rows.push(json!([btn(
+        &format!("{} shard_mode", onoff(e.switches.shard_mode)),
+        &format!("engine switch shard_mode {}", if e.switches.shard_mode { "off" } else { "on" })
+    )]));
     text.push_str(&say(
         "\n\nКоманды: /engine group plan МОДЕЛЬ · /engine group new ИМЯ МОДЕЛЬ @главный @рабочий… · /engine group ИМЯ on|off|delete",
         "\n\nCommands: /engine group plan MODEL · /engine group new NAME MODEL @head @worker… · /engine group NAME on|off|delete",

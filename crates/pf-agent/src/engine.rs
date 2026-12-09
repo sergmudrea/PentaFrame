@@ -71,7 +71,9 @@ pub fn overlay_ip() -> String {
     let o = std::process::Command::new("ip").args(["-4", "-o", "addr", "show", "dev", "flannel-wg"]).output();
     o.ok()
         .filter(|o| o.status.success())
-        .and_then(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().skip_while(|w| *w != "inet").nth(1).map(|a| a.split('/').next().unwrap_or("").to_string()))
+        .and_then(|o| {
+            String::from_utf8_lossy(&o.stdout).split_whitespace().skip_while(|w| *w != "inet").nth(1).map(|a| a.split('/').next().unwrap_or("").to_string())
+        })
         .unwrap_or_default()
 }
 
@@ -179,9 +181,19 @@ impl EngineCtl {
             // A part of a model for the group's head: only the build, no model file here.
             let bind = if overlay.is_empty() { want.bind.clone() } else { overlay.clone() };
             anyhow::ensure!(bind.parse::<std::net::IpAddr>().is_ok(), "no address to listen on for the shard group");
-            let avx2 = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default().lines().any(|l| l.starts_with("flags") && l.split_whitespace().any(|f| f == "avx2"));
+            let avx2 = std::fs::read_to_string("/proc/cpuinfo")
+                .unwrap_or_default()
+                .lines()
+                .any(|l| l.starts_with("flags") && l.split_whitespace().any(|f| f == "avx2"));
             let program = pf_engine_llamacpp::rpc_program(&engine_dir, avx2)?;
-            let spec = ModelSpec { engine_dir, port: want.rpc_port, threads: want.threads, memory_max_mb: want.memory_max_mb, bind: bind.clone(), ..Default::default() };
+            let spec = ModelSpec {
+                engine_dir,
+                port: want.rpc_port,
+                threads: want.threads,
+                memory_max_mb: want.memory_max_mb,
+                bind: bind.clone(),
+                ..Default::default()
+            };
             let prepared = pf_engine::PreparedModel { spec, program, backend: if avx2 { "cpu-avx2" } else { "cpu" }.into() };
             self.open_firewall(want.rpc_port, &want.allow).await;
             let h = adapter.start(&prepared, ShardRole::Worker).await?;
