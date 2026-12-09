@@ -34,6 +34,7 @@ const QUEUE_SECS: u64 = 60;
 const RETRIES: usize = 2;
 const RELEASE: &str = "https://github.com/sergmudrea/PentaFrame/releases/download/latest";
 pub const BUILD_FILE: &str = "llama.cpp-linux-x86_64.tar.gz";
+pub const PIPE_FILE: &str = "pf-pipe-linux-x86_64.tar.gz";
 const RELEASE_KEY: &str = include_str!("../../../deploy/release-key.pub");
 
 /// The owner's switches. Every one is off until the owner turns it on.
@@ -119,6 +120,9 @@ pub struct EngineSettings {
     /// Shard groups: one model over several computers (stage 3).
     #[serde(default)]
     pub groups: Vec<ShardGroup>,
+    /// pf-pipe, the farm's own engine for groups (from the farm's signed release).
+    #[serde(default)]
+    pub pipe: Option<StoredFile>,
 }
 
 /// One model over several computers: the head serves it with the workers' memory (llama.cpp
@@ -137,6 +141,13 @@ pub struct ShardGroup {
     /// The head's key (as an engine's own key).
     #[serde(default)]
     pub key: String,
+    /// "llama.cpp" (RPC: workers lend memory, the head computes; the default) or "pf-pipe"
+    /// (the farm's own engine: each computer computes its own layers in turn).
+    #[serde(default)]
+    pub engine: String,
+    /// pf-pipe: the key the head proves to its workers.
+    #[serde(default)]
+    pub group_key: String,
 }
 
 impl ShardGroup {
@@ -146,6 +157,9 @@ impl ShardGroup {
         } else {
             self.rpc_port
         }
+    }
+    pub fn is_pipe(&self) -> bool {
+        self.engine == "pf-pipe"
     }
     pub fn served_name(&self) -> String {
         format!("{}@shard", self.model)
@@ -295,7 +309,19 @@ pub fn want_for(st: &AppState, node: &NodeRow) -> EngineWant {
 /// What a computer of a shard group runs.
 fn shard_want(st: &AppState, e: &EngineSettings, g: &ShardGroup, node: &NodeRow) -> EngineWant {
     let off = EngineWant::default();
-    let (Some(build), Some(model)) = (&e.build, e.models.iter().find(|m| m.name == g.model)) else { return off };
+    let build = if g.is_pipe() { &e.pipe } else { &e.build };
+    let (Some(build), Some(model)) = (build, e.models.iter().find(|m| m.name == g.model)) else { return off };
+    let engine = if g.is_pipe() { "pf-pipe" } else { "llama.cpp" };
+    let rows_all = st.db.lock().unwrap().list().unwrap_or_default();
+    // pf-pipe: layers split by each computer's memory (stable figures, so no restarts).
+    let weights = std::iter::once(&g.head)
+        .chain(g.workers.iter())
+        .map(|id| rows_all.iter().find(|n| &n.node_id == id).map(|n| n.passport.ram_mb.max(256)).unwrap_or(1024).to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let part = |i: usize| if g.is_pipe() { format!("part:{i}:{weights}") } else { String::new() };
+    let pipe_model = if g.is_pipe() { Some(file_of(model)) } else { None };
+    let group_key = if g.is_pipe() { g.group_key.clone() } else { String::new() };
     if !e.switches.shard_mode || !modules::on(st, "engines") || node.status != NodeStatus::Active {
         return off;
     }
@@ -316,10 +342,12 @@ fn shard_want(st: &AppState, e: &EngineSettings, g: &ShardGroup, node: &NodeRow)
         let rec = pf_engine::recommend(&hardware(node));
         return EngineWant {
             run: true,
-            engine: "llama.cpp".into(),
+            engine: engine.into(),
             binary: Some(file_of(build)),
             model: Some(file_of(model)),
             model_name: g.served_name(),
+            layers: part(0),
+            group_key: group_key.clone(),
             port: e.nodes.get(&g.head).map(|c| c.port).filter(|p| *p > 0).unwrap_or(e.port()),
             key: g.key.clone(),
             ctx: rec.ctx,
@@ -339,10 +367,15 @@ fn shard_want(st: &AppState, e: &EngineSettings, g: &ShardGroup, node: &NodeRow)
             allow.push(x.report.overlay_ip.clone());
         }
     }
+    let k = g.workers.iter().position(|w| w == &node.node_id).unwrap_or(0) + 1;
     EngineWant {
         run: true,
-        engine: "llama.cpp".into(),
+        engine: engine.into(),
         binary: Some(file_of(build)),
+        model: pipe_model,
+        model_name: if g.is_pipe() { g.served_name() } else { String::new() },
+        layers: part(k),
+        group_key,
         port: e.port(),
         threads: node.passport.cpu_threads,
         memory_max_mb: ram.saturating_sub(256).max(512),
@@ -768,7 +801,7 @@ pub async fn file(State(st): State<Shared>, Path(name): Path<String>, headers: H
     let who = node_or_admin(&st, &headers)?;
     let known = {
         let s = st.settings.read().unwrap();
-        s.engines.models.iter().chain(s.engines.build.iter()).any(|f| f.file == name)
+        s.engines.models.iter().chain(s.engines.build.iter()).chain(s.engines.pipe.iter()).any(|f| f.file == name)
     };
     if !known || files::safe_rel(&name).is_none_or(|p| p.components().count() != 1) {
         return Err(err(StatusCode::NOT_FOUND, "no such file in the farm's store"));
@@ -832,7 +865,8 @@ pub async fn get(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serd
         "port": s.port(),
         "build": s.build,
         "models": s.models,
-        "groups": s.groups.iter().map(|g| serde_json::json!({"name": g.name, "model": g.model, "served": g.served_name(), "head": g.head, "workers": g.workers, "on": g.on, "rpc_port": g.rpc_port()})).collect::<Vec<_>>(),
+        "groups": s.groups.iter().map(|g| serde_json::json!({"name": g.name, "model": g.model, "served": g.served_name(), "head": g.head, "workers": g.workers, "on": g.on, "rpc_port": g.rpc_port(), "engine": if g.is_pipe() { "pf-pipe" } else { "llama.cpp" }})).collect::<Vec<_>>(),
+        "pipe": s.pipe,
         "downloads": downloads().lock().unwrap().clone(),
         "catalog": catalog,
         "nodes": nodes,
@@ -954,6 +988,9 @@ pub struct GroupReq {
     pub on: bool,
     #[serde(default)]
     pub rpc_port: u16,
+    /// "llama.cpp" (default) or "pf-pipe".
+    #[serde(default)]
+    pub engine: String,
 }
 
 /// POST /api/v1/engines/groups: a shard group made or changed (by its name).
@@ -992,17 +1029,28 @@ pub fn group(st: &AppState, r: GroupReq, who: &str) -> Result<(), String> {
     if r.on && std::iter::once(&r.head).chain(r.workers.iter()).any(|id| taken.contains(id)) {
         return Err("a computer is already in another group that is on".into());
     }
-    let key = s
-        .engines
-        .groups
-        .iter()
-        .find(|g| g.name == r.name)
-        .map(|g| g.key.clone())
-        .filter(|k| !k.is_empty())
-        .unwrap_or_else(|| format!("pfe_{}", random_hex(24)));
+    let engine = match r.engine.as_str() {
+        "" | "llama.cpp" => String::new(),
+        "pf-pipe" => "pf-pipe".to_string(),
+        other => return Err(format!("engine {other}: llama.cpp or pf-pipe")),
+    };
+    let old = s.engines.groups.iter().find(|g| g.name == r.name).cloned();
+    let key = old.as_ref().map(|g| g.key.clone()).filter(|k| !k.is_empty()).unwrap_or_else(|| format!("pfe_{}", random_hex(24)));
+    let group_key = old.as_ref().map(|g| g.group_key.clone()).filter(|k| !k.is_empty()).unwrap_or_else(|| random_hex(32));
     s.engines.groups.retain(|g| g.name != r.name);
-    let what = format!("{} {} head={} workers={} on={}", r.name, r.model, r.head, r.workers.join(","), r.on);
-    s.engines.groups.push(ShardGroup { name: r.name, model: r.model, head: r.head, workers: r.workers, on: r.on, rpc_port: r.rpc_port, key });
+    let what =
+        format!("{} {} {} head={} workers={} on={}", r.name, r.model, if engine.is_empty() { "llama.cpp" } else { &engine }, r.head, r.workers.join(","), r.on);
+    s.engines.groups.push(ShardGroup {
+        name: r.name,
+        model: r.model,
+        head: r.head,
+        workers: r.workers,
+        on: r.on,
+        rpc_port: r.rpc_port,
+        key,
+        engine,
+        group_key,
+    });
     st.save_settings(s).map_err(|e| e.to_string())?;
     tracing::warn!("shard group: {what}");
     crate::forensic::write(st, "", who, "shard group", &what, None);
@@ -1177,18 +1225,31 @@ pub async fn add_local(State(st): State<Shared>, headers: HeaderMap, Json(r): Js
                 .unwrap_or_else(|| "llama.cpp".into());
             StoredFile { name: version, file: format!("llama.cpp-{}.tar.gz", &sha[..16]), sha256: sha, size, source: "brought by hand".into(), added: now() }
         }
-        _ => return Err(err(StatusCode::BAD_REQUEST, "kind: model or build")),
+        "pipe" => {
+            let list = tokio::process::Command::new("tar").arg("-tzf").arg(&src).output().await.map_err(anyhow::Error::from)?;
+            let names = String::from_utf8_lossy(&list.stdout).to_string();
+            if !list.status.success() || !names.lines().any(|l| l.trim_start_matches("./") == "pf-pipe") {
+                return Err(err(StatusCode::BAD_REQUEST, "a pf-pipe build is a .tar.gz with pf-pipe in it"));
+            }
+            let v = tokio::process::Command::new("tar").arg("-xzOf").arg(&src).arg("./VERSION").output().await.ok();
+            let version =
+                v.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|v| !v.is_empty() && v.len() < 40).unwrap_or_else(|| "pf-pipe".into());
+            StoredFile { name: version, file: format!("pf-pipe-{}.tar.gz", &sha[..16]), sha256: sha, size, source: "brought by hand".into(), added: now() }
+        }
+        _ => return Err(err(StatusCode::BAD_REQUEST, "kind: model, build or pipe")),
     };
     if tokio::fs::rename(&src, dir.join(&f.file)).await.is_err() {
         tokio::fs::copy(&src, dir.join(&f.file)).await.map_err(anyhow::Error::from)?;
         let _ = tokio::fs::remove_file(&src).await;
     }
     let mut s = st.settings.read().unwrap().clone();
-    if r.kind == "model" {
-        s.engines.models.retain(|m| m.name != f.name);
-        s.engines.models.push(f.clone());
-    } else {
-        s.engines.build = Some(f.clone());
+    match r.kind.as_str() {
+        "model" => {
+            s.engines.models.retain(|m| m.name != f.name);
+            s.engines.models.push(f.clone());
+        }
+        "pipe" => s.engines.pipe = Some(f.clone()),
+        _ => s.engines.build = Some(f.clone()),
     }
     st.save_settings(s)?;
     crate::forensic::write(&st, "", "admin", "engine store", &format!("{} {} {}", r.kind, f.name, f.sha256), None);
@@ -1214,7 +1275,9 @@ pub async fn delete_model(State(st): State<Shared>, Path(name): Path<String>, he
 
 /// The llama.cpp build from the farm's own release, checked against the release's signed
 /// SHA256SUMS (the same key as the farm's updates).
-async fn fetch_build(st: &AppState) -> anyhow::Result<StoredFile> {
+/// A file of the farm's signed release into the store: the release's checksums are checked
+/// against the farm's own key first, then the file against them.
+async fn fetch_build(st: &AppState, asset: &str, prefix: &str) -> anyhow::Result<StoredFile> {
     let dir = store(st);
     tokio::fs::create_dir_all(&dir).await?;
     let http = reqwest::Client::builder().connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(120)).build()?;
@@ -1240,19 +1303,20 @@ async fn fetch_build(st: &AppState) -> anyhow::Result<StoredFile> {
         .lines()
         .find_map(|l| {
             let (h, f) = l.split_once(char::is_whitespace)?;
-            (f.trim().trim_start_matches('*') == BUILD_FILE).then(|| h.to_string())
+            (f.trim().trim_start_matches('*') == asset).then(|| h.to_string())
         })
-        .ok_or_else(|| anyhow::anyhow!("the release has no {BUILD_FILE} yet"))?;
-    let mut f = download_raw(&http, &format!("{RELEASE}/{BUILD_FILE}"), &dir.join(".build.part"), 512 << 20).await?;
+        .ok_or_else(|| anyhow::anyhow!("the release has no {asset} yet"))?;
+    let part = dir.join(format!(".{prefix}.part"));
+    let mut f = download_raw(&http, &format!("{RELEASE}/{asset}"), &part, 512 << 20).await?;
     anyhow::ensure!(f.sha256 == want, "the engine build does not match the signed checksum");
-    let file = format!("llama.cpp-{}.tar.gz", &want[..16]);
-    tokio::fs::rename(dir.join(".build.part"), dir.join(&file)).await?;
+    let file = format!("{prefix}-{}.tar.gz", &want[..16]);
+    tokio::fs::rename(&part, dir.join(&file)).await?;
     let version = tokio::process::Command::new("tar").arg("-xzOf").arg(dir.join(&file)).arg("./VERSION").output().await.ok();
     let version =
-        version.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|v| !v.is_empty() && v.len() < 40).unwrap_or_else(|| "llama.cpp".into());
+        version.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|v| !v.is_empty() && v.len() < 40).unwrap_or_else(|| prefix.into());
     f.name = version;
     f.file = file;
-    f.source = format!("{RELEASE}/{BUILD_FILE}");
+    f.source = format!("{RELEASE}/{asset}");
     f.added = now();
     Ok(f)
 }
@@ -1277,29 +1341,42 @@ async fn download_raw(http: &reqwest::Client, url: &str, dest: &std::path::Path,
 /// POST /api/v1/engines/build: the owner's button "get the engine" (allow_downloads on).
 pub async fn get_build(State(st): State<Shared>, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&st, &headers)?;
+    get_release_file(st, false, "admin").map_err(|(c, m)| err(c, &m))
+}
+
+/// POST /api/v1/engines/pipe: the same for pf-pipe, the farm's own engine for groups.
+pub async fn get_pipe(State(st): State<Shared>, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&st, &headers)?;
+    get_release_file(st, true, "admin").map_err(|(c, m)| err(c, &m))
+}
+
+/// Download llama.cpp's build (`pipe` false) or pf-pipe's from the farm's signed release.
+pub fn get_release_file(st: Shared, pipe: bool, who: &str) -> Result<StatusCode, (StatusCode, String)> {
     if !st.settings.read().unwrap().engines.switches.allow_downloads {
-        return Err(err(StatusCode::FORBIDDEN, "downloads from the internet are off: Engines → switches → allow_downloads"));
+        return Err((StatusCode::FORBIDDEN, "downloads from the internet are off: Engines → switches → allow_downloads".into()));
     }
-    if downloads().lock().unwrap().get("llama.cpp").is_some_and(|v| !v.starts_with("failed")) {
-        return Err(err(StatusCode::CONFLICT, "already downloading"));
+    let (tag, asset, prefix) = if pipe { ("pf-pipe", PIPE_FILE, "pf-pipe") } else { ("llama.cpp", BUILD_FILE, "llama.cpp") };
+    if downloads().lock().unwrap().get(tag).is_some_and(|v| !v.starts_with("failed")) {
+        return Err((StatusCode::CONFLICT, "already downloading".into()));
     }
-    downloads().lock().unwrap().insert("llama.cpp".into(), "starting".into());
-    crate::forensic::write(&st, "", "admin", "engine build download", BUILD_FILE, None);
+    downloads().lock().unwrap().insert(tag.into(), "starting".into());
+    crate::forensic::write(&st, "", who, "engine build download", asset, None);
     tokio::spawn(async move {
-        match fetch_build(&st).await {
+        match fetch_build(&st, asset, prefix).await {
             Ok(f) => {
                 let mut s = st.settings.read().unwrap().clone();
-                let old = s.engines.build.replace(f.clone());
+                let slot = if pipe { &mut s.engines.pipe } else { &mut s.engines.build };
+                let old = slot.replace(f.clone());
                 let _ = st.save_settings(s);
                 if let Some(o) = old.filter(|o| o.file != f.file) {
                     let _ = tokio::fs::remove_file(store(&st).join(&o.file)).await;
                 }
-                downloads().lock().unwrap().remove("llama.cpp");
-                tracing::info!(version = %f.name, "engine build in the store");
+                downloads().lock().unwrap().remove(tag);
+                tracing::info!(version = %f.name, "{tag} build in the store");
             }
             Err(e) => {
-                tracing::warn!("engine build: {e:#}");
-                downloads().lock().unwrap().insert("llama.cpp".into(), format!("failed: {e:#}"));
+                tracing::warn!("{tag} build: {e:#}");
+                downloads().lock().unwrap().insert(tag.into(), format!("failed: {e:#}"));
             }
         }
     });

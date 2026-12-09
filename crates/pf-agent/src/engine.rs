@@ -34,7 +34,7 @@ pub struct EngineCtl {
 fn signature(w: &EngineWant) -> String {
     let f = |x: &Option<EngineFile>| x.as_ref().map(|f| f.sha256.clone()).unwrap_or_default();
     format!(
-        "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
         w.engine,
         f(&w.binary),
         f(&w.model),
@@ -48,7 +48,9 @@ fn signature(w: &EngineWant) -> String {
         w.role,
         w.rpc_workers.join(","),
         w.rpc_port,
-        w.bind
+        w.bind,
+        w.layers,
+        w.group_key
     )
 }
 
@@ -132,7 +134,7 @@ impl EngineCtl {
             });
             return Ok(());
         }
-        anyhow::ensure!(want.engine == "llama.cpp", "engine {} is not known to this agent (update it)", want.engine);
+        anyhow::ensure!(matches!(want.engine.as_str(), "llama.cpp" | "pf-pipe"), "engine {} is not known to this agent (update it)", want.engine);
         let sig = signature(want);
         let current = self.running.lock().unwrap().clone();
         if let Some((h, s)) = &current {
@@ -177,6 +179,9 @@ impl EngineCtl {
         let engine_dir = self.ensure_build(bin, base, node_key).await?;
         let version = std::fs::read_to_string(engine_dir.join("VERSION")).unwrap_or_default().trim().to_string();
         let adapter = self.adapter(&version);
+        if want.engine == "pf-pipe" {
+            return self.start_pipe(want, base, node_key, engine_dir, version, overlay, sig).await;
+        }
         if want.role == "worker" {
             // A part of a model for the group's head: only the build, no model file here.
             let bind = if overlay.is_empty() { want.bind.clone() } else { overlay.clone() };
@@ -220,7 +225,7 @@ impl EngineCtl {
             parallel: want.parallel,
             threads: want.threads,
             memory_max_mb: want.memory_max_mb,
-            bind: String::new(),
+            ..Default::default()
         };
         let prepared = adapter.prepare(&spec).await?;
         self.open_firewall(want.port, &want.allow).await;
@@ -233,6 +238,69 @@ impl EngineCtl {
             r.version = version.clone();
             r.backend = prepared.backend.clone();
             r.model_sha256 = model.sha256.clone();
+        });
+        Ok(())
+    }
+
+    /// pf-pipe (our own engine): every computer of the group holds the model file and loads
+    /// only its layers; workers listen for the head alone, the head serves /v1.
+    #[allow(clippy::too_many_arguments)]
+    async fn start_pipe(
+        &self,
+        want: &EngineWant,
+        base: &str,
+        node_key: &str,
+        engine_dir: std::path::PathBuf,
+        version: String,
+        overlay: String,
+        sig: String,
+    ) -> Result<()> {
+        anyhow::ensure!(want.group_key.len() >= 16, "the farm sent no group key");
+        let model = want.model.as_ref().context("no model chosen for this group")?;
+        let model_path = self.ensure_model(model, base, node_key).await?;
+        let avx2 =
+            std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default().lines().any(|l| l.starts_with("flags") && l.split_whitespace().any(|f| f == "avx2"));
+        let program = pf_engine_llamacpp::pipe_program(&engine_dir, avx2)?;
+        let worker = want.role == "worker";
+        let bind = if !worker {
+            String::new()
+        } else if overlay.is_empty() {
+            want.bind.clone()
+        } else {
+            overlay
+        };
+        if worker {
+            anyhow::ensure!(bind.parse::<std::net::IpAddr>().is_ok(), "no address to listen on for the group");
+        }
+        let port = if worker { want.rpc_port } else { want.port };
+        let spec = ModelSpec {
+            name: want.model_name.clone(),
+            path: model_path,
+            sha256: model.sha256.clone(),
+            engine_dir,
+            port,
+            key: want.key.clone(),
+            threads: want.threads,
+            memory_max_mb: want.memory_max_mb,
+            bind: bind.clone(),
+            layers: want.layers.clone(),
+            group_key: want.group_key.clone(),
+            ..Default::default()
+        };
+        let prepared = pf_engine::PreparedModel { spec, program, backend: if avx2 { "cpu-avx2" } else { "cpu" }.into() };
+        self.open_firewall(port, &want.allow).await;
+        let role = if worker { ShardRole::Worker } else { ShardRole::Head { workers: want.rpc_workers.clone() } };
+        let h = self.adapter(&version).start(&prepared, role).await?;
+        tracing::info!(role = %want.role, layers = %want.layers, "pf-pipe started: {version}");
+        *self.running.lock().unwrap() = Some((h, sig));
+        self.set(|r| {
+            r.state = "starting".into();
+            r.version = version.clone();
+            r.backend = prepared.backend.clone();
+            r.model_sha256 = model.sha256.clone();
+            if worker {
+                r.listen = format!("{bind}:{port}");
+            }
         });
         Ok(())
     }

@@ -129,6 +129,51 @@ A **group** has a head and workers. The head loads the model and computes; each 
 The engine build in the signed release carries `rpc-server` (llama.cpp built with
 `GGML_RPC=ON`). An older build answers "this engine build has no rpc-server".
 
+## pf-pipe: the farm's own engine for groups
+
+A group can run on one of two engines (panel: "Group engine"; Telegram: add `pipe` to
+`/engine group new …`):
+
+| | llama.cpp RPC | pf-pipe |
+| --- | --- | --- |
+| Who computes | the head; workers lend their memory | every computer its own layers, in turn |
+| Model file | on the head only | on every computer of the group |
+| Between computers | rpc-server, no key of its own: only the firewall | TCP with the group's key (HMAC-SHA256 challenge) |
+| Models | everything llama.cpp runs | Qwen3, Llama-style (Llama 2/3, Mistral) GGUF |
+
+pf-pipe is written for PentaFrame in Rust (on candle), from the idea of
+[cake](https://github.com/evilsocket/cake): a model's layers split in order over several
+computers. None of cake's code (GPL-3.0) is in it. prima.cpp was considered and left out: its
+author's repository is gone, it builds on an old llama.cpp (no Qwen3, no security fixes since
+July 2025) and its links between computers have no key.
+
+How it runs:
+
+- The farm splits the layers in proportion to each computer's memory (`--layers part:I:W0,W1,…`).
+- Workers listen only for the head (nftables, the farm's encrypted network when there is one)
+  and serve only a head that proves the group's key. The keys reach the engine as systemd
+  credentials, never on its command line.
+- The head serves `/v1` like llama-server (streaming, `/health`, `/metrics`), with its own key.
+- A new turn that starts like the last one reuses its keys and values (here and on every worker).
+
+Checked in CI on Qwen3 0.6B (2026-12-09, GitHub runner):
+
+- the same raw prompt, greedy: pf-pipe and llama.cpp give the same first 56 characters
+  ("Paris. The capital of France is also the capital of the…"), then part ways as small
+  differences in quantized arithmetic add up;
+- the layers in 3 parts give exactly the answer of 1 part; a head and two workers over TCP
+  answer "2 + 2 = 4."; a head with a wrong key is refused;
+- the farm runs a pf-pipe group from the panel's switches end to end (engines e2e, section 11).
+
+| Measured on one runner | Generation |
+| --- | --- |
+| pf-pipe, 1 part | 17.4 tok/s |
+| pf-pipe, 3 parts in one process | 17.2 tok/s |
+| pf-pipe, head + 2 workers over TCP on the same machine | 14.7 tok/s |
+
+These show the cost of the parts and the links, not the speed of a group of real computers,
+which depends on their network.
+
 ## Engines
 
 - [llama.cpp](engines/llama.cpp.md) — stage 1.

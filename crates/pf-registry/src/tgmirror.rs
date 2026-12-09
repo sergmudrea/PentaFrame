@@ -80,6 +80,12 @@ fn engines_view(st: &AppState, ru: bool, head: Option<String>) -> Reply {
             rows.push(json!([btn(&format!("{} {}", onoff(on), if ru { r } else { en }), &format!("engine switch {k} {}", if on { "off" } else { "on" }))]));
         }
     }
+    if e.switches.allow_downloads {
+        rows.push(json!([
+            btn(&format!("⬇️ llama.cpp{}", if e.build.is_some() { " ✅" } else { "" }), "engine get llama.cpp"),
+            btn(&format!("⬇️ pf-pipe{}", if e.pipe.is_some() { " ✅" } else { "" }), "engine get pf-pipe")
+        ]));
+    }
     let nodes = st.db.lock().unwrap().list().unwrap_or_default();
     for n in nodes.iter().filter(|n| n.host.is_none() && n.passport.os == "linux" && n.status == NodeStatus::Active) {
         let c = e.nodes.get(&n.node_id).cloned().unwrap_or_default();
@@ -97,9 +103,9 @@ fn engines_view(st: &AppState, ru: bool, head: Option<String>) -> Reply {
         ]));
     }
     let tail = if ru {
-        "\n\nКоманды: /engine switch имя on|off · /engine node @компьютер on [модель] | off | pause | resume | model имя · /engine group … · /engine models · /engine jobs · /engine job ID · /engine run split-summarize текст"
+        "\n\nКоманды: /engine switch имя on|off · /engine node @компьютер on [модель] | off | pause | resume | model имя · /engine group … · /engine get llama.cpp|pf-pipe · /engine models · /engine jobs · /engine job ID · /engine run split-summarize текст"
     } else {
-        "\n\nCommands: /engine switch name on|off · /engine node @computer on [model] | off | pause | resume | model name · /engine group … · /engine models · /engine jobs · /engine job ID · /engine run split-summarize text"
+        "\n\nCommands: /engine switch name on|off · /engine node @computer on [model] | off | pause | resume | model name · /engine group … · /engine get llama.cpp|pf-pipe · /engine models · /engine jobs · /engine job ID · /engine run split-summarize text"
     };
     text.push_str(tail);
     reply(text, rows)
@@ -124,7 +130,7 @@ fn job_line(j: &reduce::Job, ru: bool) -> String {
 }
 
 /// /engines and /engine ...
-pub fn engines(st: &AppState, args: &[&str], text: &str, ru: bool, who: &str) -> Reply {
+pub fn engines(st: &std::sync::Arc<AppState>, args: &[&str], text: &str, ru: bool, who: &str) -> Reply {
     let say = |r: &str, e: &str| if ru { r.to_string() } else { e.to_string() };
     match args.first().map(|a| a.to_lowercase()).as_deref() {
         None => engines_view(st, ru, None),
@@ -173,6 +179,28 @@ pub fn engines(st: &AppState, args: &[&str], text: &str, ru: bool, who: &str) ->
             engines_view(st, ru, Some(head))
         }
         Some("group") | Some("groups") => groups(st, &args[1..], ru, who),
+        // The engines' builds from the farm's signed release, as the panel's buttons.
+        Some("get") => {
+            let pipe = match args.get(1).map(|a| a.to_lowercase()).as_deref() {
+                Some("llama.cpp") | Some("llama") => false,
+                Some("pipe") | Some("pf-pipe") => true,
+                _ => {
+                    return engines_view(
+                        st,
+                        ru,
+                        Some(say("Пример: /engine get llama.cpp или /engine get pf-pipe", "Example: /engine get llama.cpp or /engine get pf-pipe")),
+                    )
+                }
+            };
+            let head = match engines::get_release_file(st.clone(), pipe, who) {
+                Ok(_) => say(
+                    "⬇️ Скачивание началось: подписанный релиз фермы, проверка SHA-256.",
+                    "⬇️ Download started: the farm's signed release, SHA-256 checked.",
+                ),
+                Err((_, e)) => format!("⚠️ {e}"),
+            };
+            engines_view(st, ru, Some(head))
+        }
         Some("models") => {
             let s = st.settings.read().unwrap().engines.clone();
             let mut out = vec![say("📦 Склад фермы:", "📦 The farm's store:")];
@@ -353,13 +381,15 @@ fn groups(st: &AppState, args: &[&str], ru: bool, who: &str) -> Reply {
             if args.len() < 5 {
                 return reply(
                     say(
-                        "Пример: /engine group new big-1 qwen3-32b @pc1 @pc2 @pc3 (первый — главный)",
-                        "Example: /engine group new big-1 qwen3-32b @pc1 @pc2 @pc3 (the first is the head)",
+                        "Пример: /engine group new big-1 qwen3-32b @pc1 @pc2 @pc3 [pipe] (первый — главный; pipe — наш движок pf-pipe вместо llama.cpp RPC)",
+                        "Example: /engine group new big-1 qwen3-32b @pc1 @pc2 @pc3 [pipe] (the first is the head; pipe: our own pf-pipe instead of llama.cpp RPC)",
                     ),
                     vec![],
                 );
             }
-            let ids: Option<Vec<String>> = args[3..].iter().map(|w| find_node(st, w).map(|n| n.node_id)).collect();
+            let pipe = args[3..].iter().any(|w| matches!(w.to_lowercase().as_str(), "pipe" | "pf-pipe"));
+            let ids: Option<Vec<String>> =
+                args[3..].iter().filter(|w| !matches!(w.to_lowercase().as_str(), "pipe" | "pf-pipe")).map(|w| find_node(st, w).map(|n| n.node_id)).collect();
             head = match ids {
                 None => say("⚠️ нет такого компьютера", "⚠️ no such computer"),
                 Some(ids) => {
@@ -370,6 +400,7 @@ fn groups(st: &AppState, args: &[&str], ru: bool, who: &str) -> Reply {
                         workers: ids[1..].to_vec(),
                         on: false,
                         rpc_port: 0,
+                        engine: if pipe { "pf-pipe".into() } else { String::new() },
                     };
                     match engines::group(st, r, who) {
                         Ok(()) => say(
@@ -398,7 +429,15 @@ fn groups(st: &AppState, args: &[&str], ru: bool, who: &str) -> Reply {
                 }
                 (Some(g), Some(v)) => {
                     let on = matches!(v, "on" | "вкл");
-                    let r = engines::GroupReq { name: g.name.clone(), model: g.model, head: g.head, workers: g.workers, on, rpc_port: g.rpc_port };
+                    let r = engines::GroupReq {
+                        name: g.name.clone(),
+                        model: g.model,
+                        head: g.head,
+                        workers: g.workers,
+                        on,
+                        rpc_port: g.rpc_port,
+                        engine: g.engine,
+                    };
                     match engines::group(st, r, who) {
                         Ok(()) => format!("{} {}", onoff(on), g.name),
                         Err(e) => format!("⚠️ {e}"),
@@ -419,10 +458,11 @@ fn groups(st: &AppState, args: &[&str], ru: bool, who: &str) -> Reply {
     let mut rows: Vec<Value> = vec![];
     for g in &e.groups {
         text.push_str(&format!(
-            "\n{} {} · {} · {} {} · {} {}",
+            "\n{} {} · {} · {} · {} {} · {} {}",
             onoff(g.on),
             g.name,
             g.served_name(),
+            if g.is_pipe() { "pf-pipe" } else { "llama.cpp RPC" },
             say("главный", "head"),
             name_of(&g.head),
             say("рабочие", "workers"),

@@ -645,6 +645,11 @@
   "where": "engines.rs"
  },
  {
+  "en": "engine {1}: llama.cpp or pf-pipe",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
   "en": "downloads from the internet are off: Engines → switches → allow_downloads",
   "ru": "",
   "where": "engines.rs"
@@ -690,7 +695,12 @@
   "where": "engines.rs"
  },
  {
-  "en": "kind: model or build",
+  "en": "a pf-pipe build is a .tar.gz with pf-pipe in it",
+  "ru": "",
+  "where": "engines.rs"
+ },
+ {
+  "en": "kind: model, build or pipe",
   "ru": "",
   "where": "engines.rs"
  },
@@ -5065,8 +5075,8 @@
   "where": "tgmirror.rs"
  },
  {
-  "en": "Commands: /engine switch name on|off · /engine node @computer on [model] | off | pause | resume | model name · /engine group … · /engine models · /engine jobs · /engine job ID · /engine run split-summarize text",
-  "ru": "Команды: /engine switch имя on|off · /engine node @компьютер on [модель] | off | pause | resume | model имя · /engine group … · /engine models · /engine jobs · /engine job ID · /engine run split-summarize текст",
+  "en": "Commands: /engine switch name on|off · /engine node @computer on [model] | off | pause | resume | model name · /engine group … · /engine get llama.cpp|pf-pipe · /engine models · /engine jobs · /engine job ID · /engine run split-summarize text",
+  "ru": "Команды: /engine switch имя on|off · /engine node @компьютер on [модель] | off | pause | resume | model имя · /engine group … · /engine get llama.cpp|pf-pipe · /engine models · /engine jobs · /engine job ID · /engine run split-summarize текст",
   "where": "tgmirror.rs"
  },
  {
@@ -5145,6 +5155,16 @@
   "where": "tgmirror.rs"
  },
  {
+  "en": "Example: /engine get llama.cpp or /engine get pf-pipe",
+  "ru": "Пример: /engine get llama.cpp или /engine get pf-pipe",
+  "where": "tgmirror.rs"
+ },
+ {
+  "en": "⬇️ Download started: the farm's signed release, SHA-256 checked.",
+  "ru": "⬇️ Скачивание началось: подписанный релиз фермы, проверка SHA-256.",
+  "where": "tgmirror.rs"
+ },
+ {
   "en": "📦 The farm's store:",
   "ru": "📦 Склад фермы:",
   "where": "tgmirror.rs"
@@ -5210,8 +5230,8 @@
   "where": "tgmirror.rs"
  },
  {
-  "en": "Example: /engine group new big-1 qwen3-32b @pc1 @pc2 @pc3 (the first is the head)",
-  "ru": "Пример: /engine group new big-1 qwen3-32b @pc1 @pc2 @pc3 (первый — главный)",
+  "en": "Example: /engine group new big-1 qwen3-32b @pc1 @pc2 @pc3 [pipe] (the first is the head; pipe: our own pf-pipe instead of llama.cpp RPC)",
+  "ru": "Пример: /engine group new big-1 qwen3-32b @pc1 @pc2 @pc3 [pipe] (первый — главный; pipe — наш движок pf-pipe вместо llama.cpp RPC)",
   "where": "tgmirror.rs"
  },
  {

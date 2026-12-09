@@ -114,6 +114,12 @@ pub struct ModelSpec {
     /// Shard workers: the address to listen on (the farm's encrypted network when there is one).
     #[serde(default)]
     pub bind: String,
+    /// pf-pipe: this computer's layers (`part:I:W0,W1,…` or `A..B`).
+    #[serde(default)]
+    pub layers: String,
+    /// pf-pipe: the group's key.
+    #[serde(default)]
+    pub group_key: String,
 }
 
 /// A model checked and ready to start.

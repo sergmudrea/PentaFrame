@@ -45,7 +45,7 @@ enum Cmd {
         #[arg(long)]
         model: PathBuf,
         #[arg(long, value_parser = range)]
-        layers: Range<usize>,
+        layers: Layers,
         #[arg(long)]
         host: String,
         #[arg(long)]
@@ -61,7 +61,7 @@ enum Cmd {
         #[arg(long)]
         model: PathBuf,
         #[arg(long, value_parser = range)]
-        layers: Range<usize>,
+        layers: Layers,
         /// Workers in layer order: host:port,host:port
         #[arg(long, value_delimiter = ',')]
         workers: Vec<String>,
@@ -105,9 +105,43 @@ enum Cmd {
     },
 }
 
-fn range(s: &str) -> Result<Range<usize>, String> {
-    let (a, b) = s.split_once("..").ok_or("layers as A..B")?;
-    Ok(a.parse::<usize>().map_err(|e| e.to_string())?..b.parse::<usize>().map_err(|e| e.to_string())?)
+/// Which layers: `A..B`, or `part:I:W0,W1,…` — part I of the model's layers split in
+/// proportion to the weights (the farm sends the computers' memory, not knowing the model's
+/// layer count).
+#[derive(Clone, Debug)]
+enum Layers {
+    Range(Range<usize>),
+    Part(usize, Vec<f64>),
+}
+
+impl Layers {
+    fn resolve(&self, total: usize) -> Result<Range<usize>> {
+        match self {
+            Layers::Range(r) => Ok(r.clone()),
+            Layers::Part(i, w) => {
+                let parts = model::split_layers(total, w);
+                parts.get(*i).cloned().with_context(|| format!("part {i} of {} parts", parts.len()))
+            }
+        }
+    }
+}
+
+fn range(s: &str) -> Result<Layers, String> {
+    if let Some(rest) = s.strip_prefix("part:") {
+        let (i, w) = rest.split_once(':').ok_or("part:I:W0,W1,…")?;
+        let w: Vec<f64> = w.split(',').map(|x| x.parse::<f64>().map_err(|e| e.to_string())).collect::<Result<_, _>>()?;
+        let i: usize = i.parse().map_err(|e: std::num::ParseIntError| e.to_string())?;
+        if i >= w.len() || w.iter().any(|x| !x.is_finite() || *x <= 0.0) {
+            return Err("part:I:W0,W1,… with I below the number of positive weights".into());
+        }
+        return Ok(Layers::Part(i, w));
+    }
+    let (a, b) = s.split_once("..").ok_or("layers as A..B or part:I:W0,W1,…")?;
+    Ok(Layers::Range(a.parse::<usize>().map_err(|e| e.to_string())?..b.parse::<usize>().map_err(|e| e.to_string())?))
+}
+
+fn layer_count(model: &std::path::Path) -> Result<usize> {
+    Ok(model::Config::from_gguf(&model::Gguf::open(model)?.ct)?.layers)
 }
 
 fn threads(n: usize) {
@@ -197,10 +231,13 @@ impl Pipe {
 
 fn main() -> Result<()> {
     match Cli::parse().cmd {
-        Cmd::Worker { model, layers, host, port, key_file, threads: n } => worker(model, layers, &host, port, &read_key(&key_file)?, n),
+        Cmd::Worker { model, layers, host, port, key_file, threads: n } => {
+            let layers = layers.resolve(layer_count(&model)?)?;
+            worker(model, layers, &host, port, &read_key(&key_file)?, n)
+        }
         Cmd::Run { model, prompt, split, max_tokens, temp, raw, think, ids, threads: n } => {
             threads(n);
-            let layers = model::Config::from_gguf(&model::Gguf::open(&model)?.ct)?.layers;
+            let layers = layer_count(&model)?;
             let parts = model::split_layers(layers, &vec![1.0; split.max(1)]);
             let t0 = Instant::now();
             let head = Part::load(&model, parts[0].clone(), true)?;
@@ -227,6 +264,7 @@ fn main() -> Result<()> {
         Cmd::Head { model, layers, workers, key_file, host, port, api_key_file, alias, threads: n } => {
             threads(n);
             let key = read_key(&key_file)?;
+            let layers = layers.resolve(layer_count(&model)?)?;
             let head = Part::load(&model, layers.clone(), true)?;
             let total = head.cfg.layers;
             let tok = Tok::from_gguf(head.metadata())?;
@@ -452,6 +490,14 @@ async fn chat(State(st): State<Arc<Srv>>, h: HeaderMap, Json(r): Json<ChatReq>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn layer_specs() {
+        assert_eq!(range("3..9").unwrap().resolve(28).unwrap(), 3..9);
+        assert_eq!(range("part:0:1,1").unwrap().resolve(28).unwrap(), 0..14);
+        assert_eq!(range("part:1:3,1").unwrap().resolve(28).unwrap(), 21..28);
+        assert!(range("part:2:1,1").is_err() && range("part:0:1,-1").is_err() && range("x").is_err());
+    }
 
     fn free_port() -> u16 {
         std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()

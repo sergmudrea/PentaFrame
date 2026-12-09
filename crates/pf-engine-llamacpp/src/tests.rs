@@ -14,7 +14,7 @@ fn prepared(dir: &Path) -> PreparedModel {
             parallel: 1,
             threads: 2,
             memory_max_mb: 1500,
-            bind: String::new(),
+            ..Default::default()
         },
         program: dir.join("llama-server"),
         backend: "cpu".into(),
@@ -174,4 +174,21 @@ async fn listening_ports_from_the_kernel() {
     assert!(listening(port));
     drop(l);
     assert!(!listening(port));
+}
+
+#[test]
+fn pipe_lines_and_unit() {
+    let mut m = prepared(Path::new("/var/lib/pf-engine/llama.cpp/abc"));
+    m.program = PathBuf::from("/var/lib/pf-engine/llama.cpp/abc/pf-pipe-avx2");
+    m.spec.layers = "part:1:4000,2000".into();
+    m.spec.bind = "10.42.1.0".into();
+    m.spec.group_key = "0123456789abcdef0123".into();
+    assert!(is_pipe(&m.program) && !is_pipe(Path::new("/x/llama-server")));
+    let w = pipe_worker_args(&m, "${CREDENTIALS_DIRECTORY}/group").join(" ");
+    assert_eq!(w, "worker --model /var/lib/pf-engine/llama.cpp/abc/m.gguf --layers part:1:4000,2000 --host 10.42.1.0 --port 7710 --key-file ${CREDENTIALS_DIRECTORY}/group --threads 2");
+    let h = pipe_head_args(&m, &["10.42.1.0:50052".into()], "G", "K").join(" ");
+    assert!(h.starts_with("head ") && h.contains("--workers 10.42.1.0:50052") && h.contains("--api-key-file K") && h.contains("--key-file G"), "{h}");
+    let u = pipe_unit_text(&m, &pipe_worker_args(&m, "${CREDENTIALS_DIRECTORY}/group"), &[("group", Path::new("/run/g.key"))]);
+    assert!(u.contains("LoadCredential=group:/run/g.key") && u.contains("DynamicUser=yes") && u.contains("MemoryMax=1500M"), "{u}");
+    assert!(!u.contains(&m.spec.group_key), "the key never in the unit");
 }

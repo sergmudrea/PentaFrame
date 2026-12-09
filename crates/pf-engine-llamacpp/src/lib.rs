@@ -124,6 +124,85 @@ pub fn head_args(workers: &[String]) -> Vec<String> {
     vec!["--rpc".into(), workers.join(","), "-ngl".into(), "999".into()]
 }
 
+/// pf-pipe (PentaFrame's own engine): the AVX2 build when the processor has it.
+pub fn pipe_program(dir: &Path, avx2: bool) -> anyhow::Result<PathBuf> {
+    let fast = dir.join("pf-pipe-avx2");
+    let any = dir.join("pf-pipe");
+    if avx2 && fast.is_file() {
+        return Ok(fast);
+    }
+    anyhow::ensure!(any.is_file(), "this build has no pf-pipe: get the pf-pipe build into the farm's store");
+    Ok(any)
+}
+
+pub fn is_pipe(program: &Path) -> bool {
+    program.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("pf-pipe"))
+}
+
+/// A pf-pipe worker: its layers of the model, listening only on `bind`, for a head with the key.
+pub fn pipe_worker_args(m: &PreparedModel, group_key_file: &str) -> Vec<String> {
+    let s = &m.spec;
+    let mut a = vec![
+        "worker".into(),
+        "--model".into(),
+        s.path.display().to_string(),
+        "--layers".into(),
+        s.layers.clone(),
+        "--host".into(),
+        s.bind.clone(),
+        "--port".into(),
+        s.port.to_string(),
+        "--key-file".into(),
+        group_key_file.into(),
+    ];
+    if s.threads > 0 {
+        a.extend(["--threads".into(), s.threads.to_string()]);
+    }
+    a
+}
+
+/// A pf-pipe head: its layers, the workers in layer order, /v1 with the engine's own key.
+pub fn pipe_head_args(m: &PreparedModel, workers: &[String], group_key_file: &str, api_key_file: &str) -> Vec<String> {
+    let s = &m.spec;
+    let mut a = vec![
+        "head".into(),
+        "--model".into(),
+        s.path.display().to_string(),
+        "--layers".into(),
+        s.layers.clone(),
+        "--key-file".into(),
+        group_key_file.into(),
+        "--host".into(),
+        "0.0.0.0".into(),
+        "--port".into(),
+        s.port.to_string(),
+        "--api-key-file".into(),
+        api_key_file.into(),
+        "--alias".into(),
+        s.name.clone(),
+    ];
+    if !workers.is_empty() {
+        a.extend(["--workers".into(), workers.join(",")]);
+    }
+    if s.threads > 0 {
+        a.extend(["--threads".into(), s.threads.to_string()]);
+    }
+    a
+}
+
+/// The hardened service for pf-pipe, with its keys as systemd credentials (never in `ps`).
+pub fn pipe_unit_text(m: &PreparedModel, args: &[String], creds: &[(&str, &Path)]) -> String {
+    let exec = std::iter::once(m.program.display().to_string()).chain(args.iter().cloned()).map(|a| quote(&a)).collect::<Vec<_>>().join(" ");
+    let mem = if m.spec.memory_max_mb > 0 { format!("MemoryMax={}M\nMemorySwapMax=0\n", m.spec.memory_max_mb) } else { String::new() };
+    let creds: String = creds.iter().map(|(n, p)| format!("LoadCredential={n}:{}\n", p.display())).collect();
+    format!(
+        "# Written by pf-agent: PentaFrame's pf-pipe for the farm's group. Stop it: pf-agent pause\n\
+[Unit]\nDescription=PENTAFRAME engine: pf-pipe ({name})\nAfter=network-online.target\n\n\
+[Service]\nExecStart={exec}\n{creds}DynamicUser=yes\nProtectSystem=strict\nProtectHome=yes\nPrivateTmp=yes\nPrivateDevices=yes\nNoNewPrivileges=yes\nProtectKernelTunables=yes\nProtectKernelModules=yes\nProtectControlGroups=yes\nRestrictSUIDSGID=yes\nLockPersonality=yes\nRestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX\nCapabilityBoundingSet=\n{mem}CPUWeight=50\nNice=10\nIOSchedulingClass=idle\nTimeoutStopSec=8\nKillMode=mixed\nRestart=on-failure\nRestartSec=5\n",
+        name = if m.spec.name.is_empty() { "worker" } else { &m.spec.name },
+    )
+}
+
 fn quote(a: &str) -> String {
     if a.contains(' ') {
         format!("\"{a}\"")
@@ -235,6 +314,50 @@ fn alive(pid: u32) -> bool {
         && !std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default().lines().any(|l| l.starts_with("State:") && l.contains('Z'))
 }
 
+impl LlamaCpp {
+    /// pf-pipe in the same hardened way: a worker (TCP, health = its port listening) or a head
+    /// (llama-server's /health and /metrics).
+    async fn start_pipe(&self, m: &PreparedModel, role: ShardRole) -> anyhow::Result<EngineHandle> {
+        let group = self.run_dir.join("group.key");
+        write_private(&group, &m.spec.group_key)?;
+        let (args_creds, args_plain, url, key) = match &role {
+            ShardRole::Worker => (
+                pipe_worker_args(m, "${CREDENTIALS_DIRECTORY}/group"),
+                pipe_worker_args(m, &group.display().to_string()),
+                format!("tcp://{}:{}", m.spec.bind, m.spec.port),
+                String::new(),
+            ),
+            r => {
+                let workers = match r {
+                    ShardRole::Head { workers } => workers.clone(),
+                    _ => vec![],
+                };
+                let api = self.run_dir.join("engine.key");
+                write_private(&api, &m.spec.key)?;
+                (
+                    pipe_head_args(m, &workers, "${CREDENTIALS_DIRECTORY}/group", "${CREDENTIALS_DIRECTORY}/key"),
+                    pipe_head_args(m, &workers, &group.display().to_string(), &api.display().to_string()),
+                    format!("http://127.0.0.1:{}", m.spec.port),
+                    m.spec.key.clone(),
+                )
+            }
+        };
+        if self.systemd {
+            let api = self.run_dir.join("engine.key");
+            let mut creds: Vec<(&str, &Path)> = vec![("group", group.as_path())];
+            if role != ShardRole::Worker {
+                creds.push(("key", api.as_path()));
+            }
+            std::fs::write(format!("/etc/systemd/system/{UNIT}.service"), pipe_unit_text(m, &args_creds, &creds))?;
+            run("systemctl", &["daemon-reload"]).await?;
+            run("systemctl", &["restart", UNIT]).await?;
+            return Ok(EngineHandle { url, key, pid: None, unit: Some(UNIT.into()) });
+        }
+        let pid = self.spawn(&m.program, args_plain)?;
+        Ok(EngineHandle { url, key, pid: Some(pid), unit: None })
+    }
+}
+
 #[async_trait]
 impl EngineAdapter for LlamaCpp {
     fn id(&self) -> EngineId {
@@ -277,6 +400,9 @@ impl EngineAdapter for LlamaCpp {
 
     async fn start(&self, m: &PreparedModel, role: ShardRole) -> anyhow::Result<EngineHandle> {
         std::fs::create_dir_all(&self.run_dir)?;
+        if is_pipe(&m.program) {
+            return self.start_pipe(m, role).await;
+        }
         if role == ShardRole::Worker {
             let url = format!("tcp://{}:{}", m.spec.bind, m.spec.port);
             if self.systemd {

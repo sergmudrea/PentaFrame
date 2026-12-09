@@ -360,7 +360,7 @@ pub fn to_bytes(x: &Tensor) -> Result<(usize, usize, Vec<u8>)> {
 
 pub fn from_bytes(t: usize, h: usize, b: &[u8]) -> Result<Tensor> {
     anyhow::ensure!(b.len() == t * h * 4, "hidden states of a wrong size");
-    let v: Vec<f32> = b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    let v: Vec<f32> = b.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect();
     Ok(Tensor::from_vec(v, (1, t, h), &Device::Cpu)?)
 }
 
