@@ -143,3 +143,16 @@ Only numbers measured on real computers go here.
 
 CI (GitHub runner, two engines on one machine, Qwen3 0.6B): 20 requests at once answered by
 both; one engine paused in the middle of 20 requests stopped in 0.5 s with none lost.
+
+Map-reduce, CI (GitHub runner, 2026-12-09, llama.cpp b13119, Qwen3 0.6B, `split-summarize`,
+a fresh document each run so no prompt cache helps; engines of one thread each, all on the
+same runner, so this shows the spreading of work, not a network of real computers):
+
+| Engines | Pieces | Per engine | Map | All (map + join + check) | Verified |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 22 | 22 | 113.8 s | 136.2 s | yes |
+| 3 | 22 | 7, 7, 8 | 58.9 s | 82.6 s | yes |
+
+Shard group (stage 3), CI: the real `rpc-server` and a head with `--rpc` on the same runner
+answered `qwen3-0.6b@shard` correctly. No speed is given: a model this small needs no group,
+and the speed of a real group depends on the network between its computers.
