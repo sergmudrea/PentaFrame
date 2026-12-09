@@ -2600,6 +2600,16 @@
   "where": "tgcmd.rs"
  },
  {
+  "en": "The app {1} is not installed: /install {2}",
+  "ru": "Приложение {1} не установлено: /install {2}",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "📦 Updating the app {1} to the farm catalog's version; its data stays. Check: /apps",
+  "ru": "📦 Обновляю приложение {1}: версия из каталога фермы, данные остаются. Проверить: /apps",
+  "where": "tgcmd.rs"
+ },
+ {
   "en": "✅ AI \"{1}\" connected.{2}",
   "ru": "✅ ИИ «{1}» подключён.{2}",
   "where": "tgcmd.rs"
@@ -3122,6 +3132,11 @@
  {
   "en": "⚙️ The farm's automation (/option key on|off):",
   "ru": "⚙️ Автоматика фермы (/option ключ on|off):",
+  "where": "tgcmd.rs"
+ },
+ {
+  "en": "The \"farm is online\" email (at start and once a day)",
+  "ru": "Письмо «ферма в сети» (при включении и раз в сутки)",
   "where": "tgcmd.rs"
  },
  {

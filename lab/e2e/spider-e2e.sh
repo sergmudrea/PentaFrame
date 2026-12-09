@@ -301,6 +301,14 @@ $MA --once --run relay='echo switched $PF_ON' --read temperature='echo 21.5' >> 
 $MA --once >> "$W/micro.log" 2>&1 && fail "a removed device's key must stop working"
 grep -q "401" "$W/micro.log" || fail "the removed device hears 401: $(tail -2 $W/micro.log)"
 pass "micro-agent: joins once with a code, passport and readings shown, the farm picks it by place and capability, its key ends on removal"
+# The "farm is online" email can be paused from the console too.
+[ "$(code -X PUT -d '{"email":"me@example.com","smtp_host":"127.0.0.1","smtp_port":1,"smtp_user":"me@example.com","smtp_password":"x"}' $R/api/v1/remote/notify)" = 204 ] || fail "set up the email: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/options"}' $R/api/v1/console)" = 200 ] && grep -q "notify" "$W/out" || fail "/options lists the email: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/option notify off"}' $R/api/v1/console)" = 200 ] && grep -q "notify" "$W/out" || fail "/option notify off: $(cat $W/out)"
+[ "$(code $R/api/v1/options)" = 200 ] && grep -q '"notify":false' "$W/out" || fail "the email is paused: $(cat $W/out)"
+[ "$(code -X POST -d '{"text":"/option notify on"}' $R/api/v1/console)" = 200 ] && [ "$(code $R/api/v1/options)" = 200 ] && grep -q '"notify":true' "$W/out" || fail "and back on: $(cat $W/out)"
+code -X PUT -d '{"email":"","smtp_host":"","smtp_user":""}' $R/api/v1/remote/notify >/dev/null
+pass "the \"farm is online\" email: a switch in Options and /option notify on|off"
 # The common pool: a small Linux device computes its share of a job.
 [ "$(code -X POST $R/api/v1/micro/code)" = 200 ] || fail "a code for the pool device"
 MC=$(python3 -c "import json; print(json.load(open('$W/out'))['code'])")

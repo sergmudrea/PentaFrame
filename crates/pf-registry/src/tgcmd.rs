@@ -993,8 +993,15 @@ Progress: /jobs · everything together: /result name",
                 _ => None,
             };
             let mut s = st.settings.read().unwrap().clone();
+            // The "farm is online" email: paused or back, its mail settings kept.
+            let email = key == "notify" && on.is_some() && s.notify.is_some();
+            if email {
+                if let (Some(n), Some(v)) = (s.notify.as_mut(), on) {
+                    n.off = !v;
+                }
+            }
             match on {
-                Some(v) if s.options.set(&key, v) => match st.save_settings(s) {
+                Some(v) if email || s.options.set(&key, v) => match st.save_settings(s) {
                     Ok(()) => {
                         tracing::info!(option = %key, on = v, "farm option changed from the chat");
                         // The list again, with its buttons: the next switch is one tap away.
@@ -1127,6 +1134,23 @@ Turn off: /discover off",
             if args.first() == Some(&"log") {
                 let u = update_state(st);
                 return plain(format!("{}\n{}", u["last"].as_str().unwrap_or("—"), u["log"].as_str().unwrap_or("")));
+            }
+            // "/update files": that app gets the catalog's current version again; its data stays.
+            if let Some(n) = args.first().filter(|n| st.find_app(n).is_some()) {
+                let installed = st.kube.app_statuses(st.kube.catalog()).await.map(|l| l.iter().any(|a| a.installed && a.app.name == **n)).unwrap_or(false);
+                if !installed {
+                    return plain(if ru { format!("Приложение {n} не установлено: /install {n}") } else { format!("The app {n} is not installed: /install {n}") });
+                }
+                return plain(match install_app_named(st, n, false, "").await {
+                    Ok(()) => {
+                        if ru {
+                            format!("📦 Обновляю приложение {n}: версия из каталога фермы, данные остаются. Проверить: /apps")
+                        } else {
+                            format!("📦 Updating the app {n} to the farm catalog's version; its data stays. Check: /apps")
+                        }
+                    }
+                    Err(AppError(_, e)) => format!("⚠️ {e}"),
+                });
             }
             plain(match request_update(st) {
                 Ok(()) => say(
@@ -3338,6 +3362,17 @@ fn options_text(st: &AppState, ru: bool) -> String {
     for (k, r, e) in settings::AUTOMATIONS {
         let on = s.options.get(k).unwrap_or(false);
         out.push(format!("{} {} — {}", if on { "✅" } else { "⛔" }, if ru { r } else { e }, k));
+    }
+    if let Some(n) = &s.notify {
+        out.push(format!(
+            "{} {} — notify",
+            if n.off { "⛔" } else { "✅" },
+            if ru {
+                "Письмо «ферма в сети» (при включении и раз в сутки)"
+            } else {
+                "The \"farm is online\" email (at start and once a day)"
+            }
+        ));
     }
     let auto_update = !std::path::Path::new(crate::NO_AUTO_UPDATE).exists() && !std::path::Path::new("/etc/pf/no-auto-update").exists();
     out.push(format!(
