@@ -1870,6 +1870,66 @@
   "where": "modules.rs"
  },
  {
+  "en": "One-click catalog (files, media, local AI, monitoring…) and file sharing by link",
+  "ru": "Каталог в один клик (файлы, медиа, локальный ИИ, мониторинг…) и передача файлов по ссылке",
+  "where": "modules.rs"
+ },
+ {
+  "en": "AI chats, the AI in the console (\"just say it\"), the API for chat apps",
+  "ru": "Чаты с ИИ, ИИ в консоли («просто скажи»), API для чат-приложений",
+  "where": "modules.rs"
+ },
+ {
+  "en": "Kali/Parrot consoles, virtual machines, USB over the network",
+  "ru": "Консоли Kali/Parrot, виртуальные машины, USB по сети",
+  "where": "modules.rs"
+ },
+ {
+  "en": "WireGuard, tunnel, VLESS, outside VPN, RustDesk, the \"farm is online\" email",
+  "ru": "WireGuard, туннель, VLESS, внешний VPN, RustDesk, письмо «ферма в сети»",
+  "where": "modules.rs"
+ },
+ {
+  "en": "Invitation tokens, sign-in with Google/Microsoft/Keycloak for a team",
+  "ru": "Приглашения по токену, вход через Google/Microsoft/Keycloak для команды",
+  "where": "modules.rs"
+ },
+ {
+  "en": "A /me page for everyone at home, with a PIN",
+  "ru": "Страница /me для каждого дома с PIN",
+  "where": "modules.rs"
+ },
+ {
+  "en": "A password manager encrypted in the browser",
+  "ru": "Менеджер паролей, шифрованный в браузере",
+  "where": "modules.rs"
+ },
+ {
+  "en": "Other farms in this panel, senior and junior",
+  "ru": "Другие фермы в этой панели, старшая и младшая",
+  "where": "modules.rs"
+ },
+ {
+  "en": "Micro-agents, links without a network card, IoT and OT, finding devices on the network",
+  "ru": "Микро-агенты, связи без сетевой карты, IoT и OT, поиск устройств в сети",
+  "where": "modules.rs"
+ },
+ {
+  "en": "The farm's Telegram bot",
+  "ru": "Бот фермы в Telegram",
+  "where": "modules.rs"
+ },
+ {
+  "en": "llama.cpp on the farm's computers, one OpenAI-style /v1 address",
+  "ru": "llama.cpp на компьютерах фермы, один адрес /v1 в формате OpenAI",
+  "where": "modules.rs"
+ },
+ {
+  "en": "The farm's computers, shared compute (pool and /split), console, settings, log",
+  "ru": "Компьютеры фермы, общая мощность (пул и /split), консоль, настройки, журнал",
+  "where": "modules.rs"
+ },
+ {
   "en": "no module {1}: {2}",
   "ru": "",
   "where": "modules.rs"

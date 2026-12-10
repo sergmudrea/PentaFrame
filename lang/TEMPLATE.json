@@ -23,6 +23,20 @@
   "name": "",
   "strings": [
     {
+      "en": "Modules",
+      "key": "Модули",
+      "ru": "Модули",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The core is always on: the farm's computers, shared compute, console, settings, log. The rest are modules: one switched off leaves the menu, its data and settings stay.",
+      "key": "Ядро всегда включено: компьютеры фермы, общая мощность, консоль, настройки, журнал. Остальное — модули: выключенный уходит из меню, данные и настройки сохраняются.",
+      "ru": "Ядро всегда включено: компьютеры фермы, общая мощность, консоль, настройки, журнал. Остальное — модули: выключенный уходит из меню, данные и настройки сохраняются.",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Switch Hysteria2 on",
       "key": "Включить Hysteria2",
       "ru": "Включить Hysteria2",
@@ -12353,6 +12367,90 @@
       "en": "AI engines",
       "key": "AI engines",
       "ru": "Движки ИИ",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "One-click catalog (files, media, local AI, monitoring…) and file sharing by link",
+      "key": "One-click catalog (files, media, local AI, monitoring…) and file sharing by link",
+      "ru": "Каталог в один клик (файлы, медиа, локальный ИИ, мониторинг…) и передача файлов по ссылке",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "AI chats, the AI in the console (\"just say it\"), the API for chat apps",
+      "key": "AI chats, the AI in the console (\"just say it\"), the API for chat apps",
+      "ru": "Чаты с ИИ, ИИ в консоли («просто скажи»), API для чат-приложений",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "Kali/Parrot consoles, virtual machines, USB over the network",
+      "key": "Kali/Parrot consoles, virtual machines, USB over the network",
+      "ru": "Консоли Kali/Parrot, виртуальные машины, USB по сети",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "WireGuard, tunnel, VLESS, outside VPN, RustDesk, the \"farm is online\" email",
+      "key": "WireGuard, tunnel, VLESS, outside VPN, RustDesk, the \"farm is online\" email",
+      "ru": "WireGuard, туннель, VLESS, внешний VPN, RustDesk, письмо «ферма в сети»",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "Invitation tokens, sign-in with Google/Microsoft/Keycloak for a team",
+      "key": "Invitation tokens, sign-in with Google/Microsoft/Keycloak for a team",
+      "ru": "Приглашения по токену, вход через Google/Microsoft/Keycloak для команды",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "A /me page for everyone at home, with a PIN",
+      "key": "A /me page for everyone at home, with a PIN",
+      "ru": "Страница /me для каждого дома с PIN",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "A password manager encrypted in the browser",
+      "key": "A password manager encrypted in the browser",
+      "ru": "Менеджер паролей, шифрованный в браузере",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "Other farms in this panel, senior and junior",
+      "key": "Other farms in this panel, senior and junior",
+      "ru": "Другие фермы в этой панели, старшая и младшая",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "Micro-agents, links without a network card, IoT and OT, finding devices on the network",
+      "key": "Micro-agents, links without a network card, IoT and OT, finding devices on the network",
+      "ru": "Микро-агенты, связи без сетевой карты, IoT и OT, поиск устройств в сети",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "The farm's Telegram bot",
+      "key": "The farm's Telegram bot",
+      "ru": "Бот фермы в Telegram",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "llama.cpp on the farm's computers, one OpenAI-style /v1 address",
+      "key": "llama.cpp on the farm's computers, one OpenAI-style /v1 address",
+      "ru": "llama.cpp на компьютерах фермы, один адрес /v1 в формате OpenAI",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "The farm's computers, shared compute (pool and /split), console, settings, log",
+      "key": "The farm's computers, shared compute (pool and /split), console, settings, log",
+      "ru": "Компьютеры фермы, общая мощность (пул и /split), консоль, настройки, журнал",
       "text": "",
       "where": "modules.rs"
     },

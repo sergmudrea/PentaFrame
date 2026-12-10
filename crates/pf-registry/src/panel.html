@@ -1200,6 +1200,8 @@ github https://api.githubcopilot.com/mcp/ bearer=ghp_…"></textarea></label>
 "use strict";
 // ---------- i18n: the panel's text is written in Russian; English comes from this table ----------
 const EN = {
+  "Модули": "Modules",
+  "Ядро всегда включено: компьютеры фермы, общая мощность, консоль, настройки, журнал. Остальное — модули: выключенный уходит из меню, данные и настройки сохраняются.": "The core is always on: the farm's computers, shared compute, console, settings, log. The rest are modules: one switched off leaves the menu, its data and settings stay.",
   // Hysteria2 entrance
   "Включить Hysteria2": "Switch Hysteria2 on", "Hysteria2 (если блокируют и AmneziaWG)": "Hysteria2 (if AmneziaWG is blocked too)",
   "Третий вход — для сетей, где блокируют и WireGuard, и AmneziaWG: QUIC на UDP {p} (выглядит как HTTP/3), пробросьте и его. Устройство добавляйте с протоколом Hysteria2, QR — в Hiddify, v2rayNG или Streisand.": "A third entrance, for networks that block both WireGuard and AmneziaWG: QUIC on UDP {p} (looks like HTTP/3); forward it too. Add a device with the Hysteria2 protocol and scan the QR in Hiddify, v2rayNG or Streisand.",
@@ -1556,6 +1558,8 @@ async function setLang(l) {
     catch (e) { PACK = null; l = "en"; }
   } else PACK = null;
   lang = l; try { localStorage.setItem("pf_lang", l); } catch (e) {}
+  // A language translated after the page loaded: the list gets it first, or the box stays empty.
+  if ([...document.querySelectorAll("[data-lang-select] option")].every(o => o.value !== l)) await loadLangs();
   document.querySelectorAll("[data-lang-select]").forEach(s => s.value = l);
   translateStatic(document.body);
   fillMailPresets(); mailHint();
@@ -4053,7 +4057,7 @@ async function renderModules() {
   const core = `<div class="opt"><label class="switch" title="${esc(t("ядро: не выключается"))}"><input type="checkbox" checked disabled><span></span></label>
     <div><b>🔒 ${esc(t("Ядро"))}</b><p class="sub">${esc(t("Ферма, Консоль, Задания, Журнал, Опции, Настройки и «Доступ»: учётные записи, свой домен, резервные копии, сертификат фермы. Без них фермой не управлять, поэтому они не выключаются. Части «Доступа», которые выключаются: вход снаружи (модуль «Доступ снаружи»), SSO (модуль «Команда и приглашения»), ссылки на файлы (модуль «Приложения»)."))}</p></div></div>`;
   $("modulesList").innerHTML = core + r.modules.map(m => `<div class="opt"><label class="switch"><input type="checkbox" data-module="${esc(m.key)}" ${m.on ? "checked" : ""}><span></span></label>
-    <div><b>${esc(lang === "ru" ? m.ru : m.en)}</b><p class="sub">${esc(lang === "ru" ? m.about_ru : m.about_en)}</p></div></div>`).join("");
+    <div><b>${esc(lang === "ru" ? m.ru : sv(m.en))}</b><p class="sub">${esc(lang === "ru" ? m.about_ru : sv(m.about_en))}</p></div></div>`).join("");
 }
 document.addEventListener("change", async (ev) => {
   const c = ev.target.closest("[data-module]"); if (!c) return;
