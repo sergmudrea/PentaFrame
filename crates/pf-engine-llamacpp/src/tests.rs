@@ -169,11 +169,15 @@ fn shard_flags_and_worker_unit() {
 
 #[tokio::test]
 async fn listening_ports_from_the_kernel() {
-    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = l.local_addr().unwrap().port();
+    // A socket bound but not listening holds its port: no other test running at the same
+    // time can take it between the two checks (dropping a listener freed it for them).
+    let sock = tokio::net::TcpSocket::new_v4().unwrap();
+    sock.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let port = sock.local_addr().unwrap().port();
+    assert!(!listening(port));
+    let l = sock.listen(8).unwrap();
     assert!(listening(port));
     drop(l);
-    assert!(!listening(port));
 }
 
 #[test]
