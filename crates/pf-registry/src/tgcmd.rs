@@ -1126,7 +1126,8 @@ Turn off: /discover off",
             Some((code, name)) => {
                 let code = code.to_lowercase();
                 let s = brain_settings(st);
-                if s.api_key.is_empty() && !s.local_only {
+                // The same test as everywhere else: a key of its own, a chain of providers, or local only.
+                if s.api_key.is_empty() && s.planner_chain.is_empty() && !s.local_only {
                     say("Сначала подключите ИИ (/key или /ai): он и переведёт.", "Connect an AI first (/key or /ai): it does the translating.")
                 } else {
                     match lang::start_ai(st.clone(), code.clone(), name.join(" ")) {
