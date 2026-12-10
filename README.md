@@ -67,6 +67,7 @@ A computer powers on, boots from the network, the farm decides "install" or "boo
 ## Getting started
 
 - **Fastest:** the ready farm VM above. → [vm.md](docs/vm.md)
+- **Three computers in an hour (beginners):** Debian on each, then `curl -sfL https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-home.sh | sudo sh` on the first and the command it prints on the others. → [three-pcs.md](docs/three-pcs.md)
 - **On real hardware:** the first computer becomes the control node (`deploy/bootstrap-control.sh`), then plug in the rest. → [quickstart.md](docs/quickstart.md) · [first-unit.md](docs/first-unit.md) · [any-hardware.md](docs/any-hardware.md)
 - **A Windows laptop:** `irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-windows.ps1 | iex` → [windows.md](docs/windows.md)
 - **A farm on a VPS:** `curl -sfL https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vps.sh | sudo sh` → [vps.md](docs/vps.md)

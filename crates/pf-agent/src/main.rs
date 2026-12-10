@@ -510,7 +510,8 @@ async fn main() -> Result<()> {
             Some(guard)
         }
         None => {
-            tracing_subscriber::fmt().with_env_filter(filter).init();
+            // The log goes to stderr: stdout is for answers (--pairing-code, --passport).
+            tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).init();
             None
         }
     };

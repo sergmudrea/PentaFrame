@@ -294,6 +294,29 @@ jobs:
       - name: Updates are signed, a broken version is rolled back
         run: bash lab/e2e/update-e2e.sh
 
+  # deploy/install-home.sh on a fresh machine, as a beginner's first computer: one command, then
+  # the next computers join with the command it prints and are approved with their codes.
+  home-install:
+    runs-on: ubuntu-24.04
+    needs: [changes, release-build]
+    if: needs.changes.outputs.image == 'true'
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: pentaframe-binaries
+          path: /tmp/bin
+      - name: One command on the first computer
+        run: |
+          mkdir -p /tmp/rel
+          cp /tmp/bin/pf-registry /tmp/rel/pf-registry-linux-x86_64
+          cp /tmp/bin/pf-agent /tmp/rel/pf-agent-linux-x86_64
+          time sudo RELEASE=file:///tmp/rel sh deploy/install-home.sh | tee /tmp/install.txt
+          grep -q "install-node.sh | sudo sh" /tmp/install.txt
+      - name: The next computers join and are approved with their codes
+        run: bash lab/e2e/home-install-check.sh
+
   # The real engine: the release's llama.cpp build and Qwen3 0.6B on two computers of a farm.
   engines-real:
     runs-on: ubuntu-latest
@@ -575,7 +598,7 @@ jobs:
       && needs.release-build.result == 'success'
       && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    needs: [changes, test, e2e, release-build, plugins, wsl-rootfs, e2e-k3s, node-image, vps-install]
+    needs: [changes, test, e2e, release-build, plugins, wsl-rootfs, e2e-k3s, node-image, vps-install, home-install]
     permissions:
       contents: write
     steps:
@@ -597,7 +620,7 @@ jobs:
           cp dl/pentaframe-binaries/llama.cpp-*.tar.gz out/ 2>/dev/null || true
           cp dl/pentaframe-plugins/pf-* out/ 2>/dev/null || true
           cp dl/wsl-rootfs/pentaframe-wsl-x86_64.tar.gz out/ 2>/dev/null || true
-          cp deploy/install-windows.ps1 deploy/install-vm.ps1 deploy/install-vm.sh deploy/install-vps.sh out/
+          cp deploy/install-windows.ps1 deploy/install-vm.ps1 deploy/install-vm.sh deploy/install-vps.sh deploy/install-home.sh out/
           cp dl/vm-appliance/pentaframe-vm.zip out/ 2>/dev/null || true
           # Not rebuilt this time (nothing changed there): the ones already in the release,
           # so the list of checksums still covers every file.
