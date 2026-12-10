@@ -6,7 +6,7 @@
 //! the registry only manages its peers: it writes `<dir>/<iface>.wg` and runs
 //! `wg syncconf`, so adding a device never drops connected ones.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 
@@ -262,7 +262,7 @@ pub fn qr_svg(text: &str) -> Result<String> {
         .build())
 }
 
-fn key_path(cfg: &RemoteConfig) -> String {
+pub fn key_path(cfg: &RemoteConfig) -> String {
     format!("{}/{}.key", cfg.dir, cfg.interface)
 }
 
@@ -270,31 +270,6 @@ fn key_path(cfg: &RemoteConfig) -> String {
 pub fn server_public(cfg: &RemoteConfig) -> Option<String> {
     let k = std::fs::read_to_string(key_path(cfg)).ok()?;
     public_of(&k).ok()
-}
-
-/// Writes the peer list and loads it into the running interface.
-pub async fn apply(cfg: &RemoteConfig, peers: &[VpnPeer]) -> Result<()> {
-    apply_with(cfg, peers, None).await
-}
-
-pub async fn apply_with(cfg: &RemoteConfig, peers: &[VpnPeer], awg: Option<&AwgParams>) -> Result<()> {
-    let private =
-        std::fs::read_to_string(key_path(cfg)).with_context(|| format!("{} missing: run deploy/setup-remote.sh on this control node", key_path(cfg)))?;
-    let file = format!("{}/{}.wg", cfg.dir, cfg.interface);
-    let tmp = format!("{file}.new");
-    std::fs::write(&tmp, server_conf_with(cfg, &private, peers, awg))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
-    }
-    std::fs::rename(&tmp, &file)?;
-    let (cmd, pre) = cfg.wg.split_first().context("remote.wg is empty")?;
-    let st = tokio::process::Command::new(cmd).args(pre).args(["syncconf", &cfg.interface, &file]).status().await.with_context(|| format!("running {cmd}"))?;
-    if !st.success() {
-        bail!("wg syncconf failed: {st}");
-    }
-    Ok(())
 }
 
 /// Sends one email. Port 465: TLS from the start; anything else: STARTTLS.

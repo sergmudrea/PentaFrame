@@ -122,7 +122,7 @@ pub(crate) async fn enable_awg(State(st): State<Shared>, headers: HeaderMap) -> 
         return Err(AppError(StatusCode::BAD_GATEWAY, format!("AmneziaWG setup failed (exit {code}): {}", brain::tail(&out, 1500))));
     }
     s.awg = Some(p.clone());
-    remote::apply_with(&cfg, &s.vpn_peers, Some(&p)).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    apply_peers(&st, &cfg, &s.vpn_peers, Some(&p)).await?;
     st.save_settings(s)?;
     tracing::warn!(port = cfg.listen_port, "AmneziaWG entrance switched on");
     Ok(Json(serde_json::json!({ "log": brain::tail(&out, 3000), "port": cfg.listen_port })))
@@ -160,20 +160,29 @@ pub(crate) async fn apply_hy2(st: &AppState, cfg: &remote::RemoteConfig, s: &set
     let dir = hy2::dir_for(&cfg.dir);
     let users: Vec<(String, String)> = s.vpn_peers.iter().filter(|p| p.proto == "hy2").map(|p| (p.name.clone(), p.secret.clone())).collect();
     let conf = serde_json::to_string_pretty(&hy2::server_config(h, &dir, &users, &cfg.routes)).unwrap_or_default();
-    let path = format!("{dir}/config.json");
-    let write = || -> std::io::Result<()> {
-        use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
-        std::fs::create_dir_all(&dir)?;
-        let tmp = format!("{path}.new");
-        std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?.write_all(conf.as_bytes())?;
-        std::fs::rename(&tmp, &path)
-    };
-    write().map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("could not write {path}: {e}")))?;
+    // Through the brain runner (root, outside the registry's read-only /etc): the config on stdin.
     let reload = std::env::var("PF_HY2_RELOAD").unwrap_or_else(|_| "systemctl enable pf-hy2 >/dev/null 2>&1; systemctl restart pf-hy2".into());
-    let (code, out) = brain::run(&st.cfg.brain, &format!("{reload} 2>&1"), None).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    let script = format!("set -e; umask 077; mkdir -p '{dir}'; cat > '{dir}/config.json.new'; mv '{dir}/config.json.new' '{dir}/config.json'; {reload}");
+    let (code, out) = brain::run(&st.cfg.brain, &script, Some(&conf)).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
     if code != 0 {
         return Err(AppError(StatusCode::BAD_GATEWAY, format!("the Hysteria2 entrance did not restart: {}", brain::tail(&out, 800))));
+    }
+    Ok(())
+}
+
+/// Writes an entrance's peer list and loads it into the running interface. Through the brain
+/// runner (root, outside the registry's sandbox, where /etc is read-only apart from
+/// /etc/wireguard): the AmneziaWG folder is not writable from the registry itself.
+pub(crate) async fn apply_peers(st: &AppState, cfg: &remote::RemoteConfig, peers: &[remote::VpnPeer], awg: Option<&remote::AwgParams>) -> Result<(), AppError> {
+    let private = std::fs::read_to_string(remote::key_path(cfg))
+        .map_err(|e| AppError(StatusCode::CONFLICT, format!("{}: {e} (run deploy/setup-remote.sh on this control node)", remote::key_path(cfg))))?;
+    let conf = remote::server_conf_with(cfg, &private, peers, awg);
+    let file = format!("{}/{}.wg", cfg.dir, cfg.interface);
+    let wg = cfg.wg.join(" ");
+    let script = format!("set -e; umask 077; cat > '{file}.new'; mv '{file}.new' '{file}'; {wg} syncconf {} '{file}'", cfg.interface);
+    let (code, out) = brain::run(&st.cfg.brain, &script, Some(&conf)).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    if code != 0 {
+        return Err(AppError(StatusCode::BAD_GATEWAY, format!("the VPN entrance did not take the devices: {}", brain::tail(&out, 600))));
     }
     Ok(())
 }
@@ -361,7 +370,7 @@ pub(crate) async fn add_vpn_peer(State(st): State<Shared>, headers: HeaderMap, J
         proto: proto.into(),
         secret: String::new(),
     });
-    remote::apply_with(cfg, &s.vpn_peers, params.as_ref()).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    apply_peers(&st, cfg, &s.vpn_peers, params.as_ref()).await?;
     st.save_settings(s)?;
     let config = remote::client_conf_with(cfg, &endpoint, &server_pub, &private, &ip, params.as_ref());
     let qr_svg = remote::qr_svg(&config).map_err(AppError::from)?;
@@ -381,9 +390,9 @@ pub(crate) async fn remove_vpn_peer(State(st): State<Shared>, Path(name): Path<S
     if gone.proto == "hy2" {
         apply_hy2(&st, cfg, &s).await?;
     } else if gone.proto == "awg" {
-        remote::apply_with(&remote::awg_cfg(cfg), &s.vpn_peers, s.awg.as_ref()).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+        apply_peers(&st, &remote::awg_cfg(cfg), &s.vpn_peers, s.awg.as_ref()).await?;
     } else {
-        remote::apply(cfg, &s.vpn_peers).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+        apply_peers(&st, cfg, &s.vpn_peers, None).await?;
     }
     st.save_settings(s)?;
     tracing::info!(device = %name, "VPN device removed: it can no longer connect");
