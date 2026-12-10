@@ -364,17 +364,7 @@ pub async fn create(st: &AppState, node: &str, w: Want) -> Result<(Vm, String), 
             return Err(AppError(c, format!("{e}\n(the machine {} is kept: /vm start {} tries again, /vm delete {} removes it)", vm.name, vm.name, vm.name)));
         }
     };
-    if let Some(l) = out.lines().find(|l| l.starts_with("MEM ")) {
-        let v: Vec<&str> = l.split_whitespace().collect();
-        vm.mem_mb = v.get(1).and_then(|x| x.parse().ok()).unwrap_or(vm.mem_mb);
-        vm.cpus = v.get(3).and_then(|x| x.parse().ok()).unwrap_or(vm.cpus);
-        let mut s = st.settings.read().unwrap().clone();
-        if let Some(x) = s.vms.iter_mut().find(|x| x.name == vm.name) {
-            x.mem_mb = vm.mem_mb;
-            x.cpus = vm.cpus;
-        }
-        st.save_settings(s)?;
-    }
+    remember_size(st, &mut vm, &out)?;
     tracing::warn!(vm = %vm.name, node = %vm.node, image = %vm.image, "virtual machine created");
     Ok((vm, out))
 }
@@ -413,6 +403,26 @@ async fn run(st: &AppState, vm: &Vm, script: &str, extra: &str) -> Result<String
     Ok(out)
 }
 
+/// The memory and cores the machine was started with ("MEM 512 CPUS 1"), kept for /vm list.
+fn remember_size(st: &AppState, vm: &mut Vm, out: &str) -> Result<(), AppError> {
+    let Some((mem, cpus)) = size_of(out) else { return Ok(()) };
+    vm.mem_mb = mem;
+    vm.cpus = cpus;
+    let mut s = st.settings.read().unwrap().clone();
+    if let Some(x) = s.vms.iter_mut().find(|x| x.name == vm.name) {
+        x.mem_mb = mem;
+        x.cpus = cpus;
+    }
+    st.save_settings(s)?;
+    Ok(())
+}
+
+pub fn size_of(out: &str) -> Option<(u32, u32)> {
+    let l = out.lines().find(|l| l.starts_with("MEM "))?;
+    let v: Vec<&str> = l.split_whitespace().collect();
+    Some((v.get(1)?.parse().ok()?, v.get(3)?.parse().ok()?))
+}
+
 pub fn find(st: &AppState, name: &str) -> Result<Vm, AppError> {
     st.settings.read().unwrap().vms.iter().find(|v| v.name == name).cloned().ok_or_else(|| err(StatusCode::NOT_FOUND, "no such machine: /vm list"))
 }
@@ -424,7 +434,10 @@ pub async fn act(st: &AppState, name: &str, what: &str, label: &str) -> Result<S
             if !st.settings.read().unwrap().options.vms {
                 return Err(err(StatusCode::LOCKED, "virtual machines are off (Options)"));
             }
-            run(st, &vm, VM_UP, "").await
+            let out = run(st, &vm, VM_UP, "").await?;
+            // Made with the sizes left to the computer and started later: what it really got.
+            remember_size(st, &mut vm.clone(), &out)?;
+            Ok(out)
         }
         "stop" => run(st, &vm, VM_STOP, "").await,
         "delete" => {
@@ -532,6 +545,13 @@ pub async fn action(State(st): State<Shared>, Path(name): Path<String>, headers:
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_size_it_started_with() {
+        assert_eq!(size_of("INSTALLING qemu\nMEM 512 CPUS 1\nVM UP"), Some((512, 1)));
+        assert_eq!(size_of("VM UP"), None);
+    }
+
     use super::*;
 
     #[test]
