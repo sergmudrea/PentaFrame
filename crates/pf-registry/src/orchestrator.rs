@@ -73,6 +73,23 @@ pub struct EveryNode {
     pub host_network: bool,
     #[serde(default)]
     pub mem_mb: u32,
+    /// A folder of the app (its data_path or one of extra_data, by its path in the app) the
+    /// workers see at the same path: a render farm's shared storage. Over NFS from the
+    /// computer that runs the app (or from the farm's NFS storage).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub shared: String,
+    /// A folder each worker keeps on its own computer (downloads it does once).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub cache: String,
+}
+
+/// The folder (under the data root, or the NFS export) behind an app path: data_path is the
+/// app's own name, extra_data are "<app>-2", "<app>-3"...
+pub fn data_dir_of(app: &App, path: &str) -> Option<String> {
+    if app.data_path.as_deref() == Some(path) {
+        return Some(app.name.clone());
+    }
+    app.extra_data.iter().position(|p| p == path).map(|i| format!("{}-{}", app.name, i + 2))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -169,6 +186,10 @@ pub struct App {
     /// Run it on this node (the owner's choice); empty: the farm picks.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub pin_node: String,
+    /// Set by the farm at install (local storage): the address of the computer that exports
+    /// the workers' shared folder over NFS.
+    #[serde(skip)]
+    pub share_from: Option<String>,
 }
 
 fn default_app_cpu() -> u32 {
@@ -558,13 +579,40 @@ pub fn app_manifests(app: &App, data_root: &str, storage: &Storage) -> Vec<Value
         if !w.command.is_empty() {
             c["command"] = json!(w.command);
         }
+        let mut wvol = vec![];
+        let mut wmount = vec![];
+        if let Some(dir) = (!w.shared.is_empty()).then(|| data_dir_of(app, &w.shared)).flatten() {
+            let vol = match (storage, &app.share_from) {
+                (Storage::Nfs { server, path }, _) => {
+                    wmount.push(json!({ "name": "shared", "mountPath": w.shared, "subPath": dir }));
+                    json!({ "name": "shared", "nfs": { "server": server, "path": path } })
+                }
+                (Storage::Local, Some(ip)) => {
+                    wmount.push(json!({ "name": "shared", "mountPath": w.shared }));
+                    json!({ "name": "shared", "nfs": { "server": ip, "path": format!("{data_root}/{dir}") } })
+                }
+                // Nobody exports it: only a worker next to the app sees the folder.
+                (Storage::Local, None) => {
+                    wmount.push(json!({ "name": "shared", "mountPath": w.shared }));
+                    json!({ "name": "shared", "hostPath": { "path": format!("{data_root}/{dir}"), "type": "DirectoryOrCreate" } })
+                }
+            };
+            wvol.push(vol);
+        }
+        if !w.cache.is_empty() {
+            wmount.push(json!({ "name": "cache", "mountPath": w.cache }));
+            wvol.push(json!({ "name": "cache", "hostPath": { "path": format!("{data_root}/{}-cache", app.name), "type": "DirectoryOrCreate" } }));
+        }
+        if !wmount.is_empty() {
+            c["volumeMounts"] = json!(wmount);
+        }
         let mut ds = json!({
             "apiVersion": "apps/v1",
             "kind": "DaemonSet",
             "metadata": { "name": name, "namespace": APPS_NS, "labels": wl },
             "spec": {
                 "selector": { "matchLabels": { "app.kubernetes.io/name": name } },
-                "template": { "metadata": { "labels": wl }, "spec": { "containers": [c], "priorityClassName": "" } }
+                "template": { "metadata": { "labels": wl }, "spec": { "containers": [c], "volumes": wvol, "priorityClassName": "" } }
             }
         });
         if let Some(spec) = ds["spec"]["template"]["spec"].as_object_mut() {
@@ -1559,5 +1607,37 @@ mod tests {
         let ds = m.iter().find(|x| x["kind"] == "DaemonSet").unwrap();
         assert_eq!(ds["spec"]["template"]["spec"]["hostNetwork"], true);
         assert!(m.iter().all(|x| x["kind"] != "DaemonSet" || x["metadata"]["namespace"] == APPS_NS));
+    }
+
+    #[test]
+    fn render_farm_workers_share_the_managers_folder() {
+        let cat = load_catalog(None).unwrap();
+        let mut fl = cat.iter().find(|a| a.name == "flamenco").unwrap().clone();
+        assert_eq!(data_dir_of(&fl, "/shared").as_deref(), Some("flamenco-2"));
+        assert_eq!(data_dir_of(&fl, "/data").as_deref(), Some("flamenco"));
+        assert!(fl.init_files["flamenco-manager.yaml"].contains("shared_storage_path: /shared"));
+        let ds_of = |m: &[Value]| m.iter().find(|x| x["kind"] == "DaemonSet").unwrap()["spec"]["template"]["spec"].clone();
+        // Local storage, exported by the manager's computer.
+        fl.share_from = Some("192.168.1.10".into());
+        let m = app_manifests(&fl, "/var/lib/pf-data", &Storage::Local);
+        let dep = &m.iter().find(|x| x["kind"] == "Deployment").unwrap()["spec"]["template"]["spec"];
+        assert!(dep["volumes"].to_string().contains("/var/lib/pf-data/flamenco-2"), "{}", dep["volumes"]);
+        let ds = ds_of(&m);
+        let vols = ds["volumes"].as_array().unwrap();
+        let shared = vols.iter().find(|v| v["name"] == "shared").unwrap();
+        assert_eq!((shared["nfs"]["server"].as_str(), shared["nfs"]["path"].as_str()), (Some("192.168.1.10"), Some("/var/lib/pf-data/flamenco-2")));
+        assert_eq!(vols.iter().find(|v| v["name"] == "cache").unwrap()["hostPath"]["path"], "/var/lib/pf-data/flamenco-cache");
+        let mounts = ds["containers"][0]["volumeMounts"].to_string();
+        assert!(mounts.contains(r#""mountPath":"/shared""#) && mounts.contains(r#""mountPath":"/cache""#), "{mounts}");
+        assert_eq!(ds["hostNetwork"], true);
+        // The farm's NFS storage: the same export, the app's folder.
+        fl.share_from = None;
+        let ds = ds_of(&app_manifests(&fl, "/x", &Storage::Nfs { server: "10.0.0.5".into(), path: "/srv/pf".into() }));
+        let shared = ds["volumes"].as_array().unwrap().iter().find(|v| v["name"] == "shared").unwrap().clone();
+        assert_eq!(shared["nfs"]["server"], "10.0.0.5");
+        assert!(ds["containers"][0]["volumeMounts"].to_string().contains(r#""subPath":"flamenco-2""#));
+        // Nobody exports it: only the worker next to the manager sees it.
+        let ds = ds_of(&app_manifests(&fl, "/x", &Storage::Local));
+        assert!(ds["volumes"].to_string().contains(r#""hostPath":{"path":"/x/flamenco-2""#), "{}", ds["volumes"]);
     }
 }
