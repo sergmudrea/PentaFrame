@@ -26,7 +26,7 @@ TOKEN=$(sudo sed -n 's/^admin_token = "\(.*\)"/\1/p' /etc/pf/registry.toml)
 SEC=$(sudo sed -n 's/^totp_secret = "\(.*\)"/\1/p' /etc/pf/registry.toml)
 S=$(curl -sfk -X POST -H "$J" -d "{\"token\":\"$TOKEN\",\"code\":\"$(python3 lab/e2e/totp.py "$SEC")\"}" $R/api/v1/login | python3 -c 'import sys,json;print(json.load(sys.stdin)["session"])') || fail "sign in"
 A="Authorization: Bearer $S"
-curl -sfk -H "$A" -H "Host: $IP:7700" $R/api/v1/settings > /tmp/ov.json || fail "settings"
+curl -sfk -H "$A" $R/api/v1/settings > /tmp/ov.json || fail "settings"  # as a browser asks (HTTP/2 when offered)
 grep -q "install-node.sh" /tmp/ov.json || fail "the panel shows no join command: $(head -c 300 /tmp/ov.json)"
 pass "the panel shows: $(python3 -c "import json;print(json.load(open('/tmp/ov.json')).get('join_command',''))")"
 

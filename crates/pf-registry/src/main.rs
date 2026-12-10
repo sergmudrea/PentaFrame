@@ -664,9 +664,17 @@ fn files_url(st: &AppState, headers: &HeaderMap) -> Option<String> {
     if !std::path::Path::new("/srv/pf-pxe/http/install-node.sh").exists() {
         return None;
     }
-    let host = headers.get(axum::http::header::HOST)?.to_str().ok()?;
-    let host = host.rsplit_once(':').map(|(h, _)| h).unwrap_or(host).trim_matches(['[', ']']);
-    let ok = !host.is_empty() && host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c));
+    // HTTP/1.1 sends Host; HTTP/2 (what browsers speak) carries it in the URI instead, which
+    // the handler does not see here: then this computer's own network address.
+    let from_header = headers
+        .get(axum::http::header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .map(|host| host.rsplit_once(':').map(|(h, _)| h).unwrap_or(host).trim_matches(['[', ']']).to_string());
+    let host = match from_header.filter(|h| !h.is_empty()) {
+        Some(h) => h,
+        None => nodes::lan_ip()?,
+    };
+    let ok = host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c));
     ok.then(|| format!("http://{host}:8080"))
 }
 
