@@ -86,7 +86,7 @@ PY
 ip -n pfpt link show pfptb >/dev/null || fail "the bridge lives in the pentest namespace"
 SPUB=$(ip netns exec pfpt wg show pfptb public-key)
 # Another computer (here a second namespace next to the main one): its only way out is the bridge.
-NS=pfptw ADDR=10.76.0.9 EP=127.0.0.1:51831 SPUB="$SPUB" DNS=10.99.0.1 sh deploy/pentest-bridge.sh client > "$W/cl" || fail "bridge client: $(cat $W/cl)"
+NS=pfptw ADDR=10.76.0.9 EP=127.0.0.1:51832 SPUB="$SPUB" DNS=10.99.0.1 sh deploy/pentest-bridge.sh client > "$W/cl" || fail "bridge client: $(cat $W/cl)"
 CPUBW=$(sed -n 's/^PUB //p' "$W/cl")
 echo "$CPUBW 10.76.0.9" | sh deploy/pentest-bridge.sh peer > /dev/null
 ip netns exec pfptw ping -c1 -W3 10.99.0.1 >/dev/null || fail "another computer reaches the VPN through the bridge and the pentest tunnel"

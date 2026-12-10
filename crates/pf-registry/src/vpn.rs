@@ -52,7 +52,7 @@ pub struct VpnSettings {
 
 /// The bridge from other computers to the pentest point (see deploy/pentest-bridge.sh).
 pub const BRIDGE: &str = include_str!("../../../deploy/pentest-bridge.sh");
-pub const BRIDGE_PORT: u16 = 51831;
+pub const BRIDGE_PORT: u16 = 51832;
 
 /// Where a pentest /split may run: the computers that reach the pentest point, and the
 /// VPN's DNS server.
@@ -722,8 +722,8 @@ pub(crate) mod tests {
         assert_eq!(bridge_addr(&mut m, "pc1"), Some(2));
         m.remove("pc1");
         assert_eq!(bridge_addr(&mut m, "pc3"), Some(2));
-        let s = bridge_script("client", &[("ADDR", "10.76.0.2"), ("EP", "192.168.1.5:51831")]);
-        assert!(s.starts_with("export ADDR='10.76.0.2'\nexport EP='192.168.1.5:51831'\nset -- client\n#!/bin/sh"), "{s}");
+        let s = bridge_script("client", &[("ADDR", "10.76.0.2"), ("EP", "192.168.1.5:51832")]);
+        assert!(s.starts_with("export ADDR='10.76.0.2'\nexport EP='192.168.1.5:51832'\nset -- client\n#!/bin/sh"), "{s}");
     }
 
     #[test]
