@@ -23,6 +23,118 @@
   "name": "",
   "strings": [
     {
+      "en": "Fast network between the farm's computers",
+      "key": "Быстрая сеть между компьютерами фермы",
+      "ru": "Быстрая сеть между компьютерами фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "TCP on the farm's computers: BBR, bigger buffers. Off: the system's default network settings.",
+      "key": "TCP на компьютерах фермы: BBR, большие буферы. Выключено — сетевые настройки системы по умолчанию.",
+      "ru": "TCP на компьютерах фермы: BBR, большие буферы. Выключено — сетевые настройки системы по умолчанию.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The farm reports problems by itself",
+      "key": "Ферма сама пишет о проблемах",
+      "ru": "Ферма сама пишет о проблемах",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A computer gone, an app crashing, a certificate expiring, disk running out, the result of an update: in Telegram and by email. Off: only in the logs.",
+      "key": "Компьютер пропал, приложение падает, сертификат кончается, не хватает места, итог обновления — в Telegram и на почту. Выключено — только в журналах.",
+      "ru": "Компьютер пропал, приложение падает, сертификат кончается, не хватает места, итог обновления — в Telegram и на почту. Выключено — только в журналах.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The farm installs the programs it needs by itself",
+      "key": "Ферма сама ставит нужные ей программы",
+      "ru": "Ферма сама ставит нужные ей программы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "python3 for the shared pool, pdftotext for jobs with PDFs: in the background on update. Off: nothing is installed without your command.",
+      "key": "python3 для общего пула, pdftotext для заданий с PDF — в фоне при обновлении. Выключено — ничего не ставится без вашей команды.",
+      "ru": "python3 для общего пула, pdftotext для заданий с PDF — в фоне при обновлении. Выключено — ничего не ставится без вашей команды.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The farm's laptops do not sleep with the lid closed",
+      "key": "Ноутбуки фермы не засыпают с закрытой крышкой",
+      "ru": "Ноутбуки фермы не засыпают с закрытой крышкой",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Lid closed: the laptop keeps working, the charge is held at its limit (the battery as a UPS). Off: its own sleep settings come back.",
+      "key": "Крышка закрыта — ноутбук работает, заряд держится на пределе (батарея как ИБП). Выключено — возвращаются его собственные настройки сна.",
+      "ru": "Крышка закрыта — ноутбук работает, заряд держится на пределе (батарея как ИБП). Выключено — возвращаются его собственные настройки сна.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Another control computer takes over by itself",
+      "key": "Другой главный компьютер сам берёт управление",
+      "ru": "Другой главный компьютер сам берёт управление",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "If the main one is gone, the second control computer becomes the main one. Off: the farm waits for the main one or for you.",
+      "key": "Если главный пропал, второй управляющий компьютер становится главным. Выключено — ферма ждёт главный или вас.",
+      "ru": "Если главный пропал, второй управляющий компьютер становится главным. Выключено — ферма ждёт главный или вас.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Files",
+      "key": "Файлы",
+      "ru": "Файлы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Web pages",
+      "key": "Веб-страницы",
+      "ru": "Веб-страницы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Time",
+      "key": "Время",
+      "ru": "Время",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Memory graph",
+      "key": "Граф памяти",
+      "ru": "Граф памяти",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Step-by-step thinking",
+      "key": "Пошаговое мышление",
+      "ru": "Пошаговое мышление",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The farm's Kubernetes",
+      "key": "Kubernetes фермы",
+      "ru": "Kubernetes фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "AI engines",
       "key": "Движки ИИ",
       "ru": "Движки ИИ",
