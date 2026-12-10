@@ -23,6 +23,48 @@
   "name": "",
   "strings": [
     {
+      "en": "Switch Hysteria2 on",
+      "key": "Включить Hysteria2",
+      "ru": "Включить Hysteria2",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Hysteria2 (if AmneziaWG is blocked too)",
+      "key": "Hysteria2 (если блокируют и AmneziaWG)",
+      "ru": "Hysteria2 (если блокируют и AmneziaWG)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A third entrance, for networks that block both WireGuard and AmneziaWG: QUIC on UDP {p} (looks like HTTP/3); forward it too. Add a device with the Hysteria2 protocol and scan the QR in Hiddify, v2rayNG or Streisand.",
+      "key": "Третий вход — для сетей, где блокируют и WireGuard, и AmneziaWG: QUIC на UDP {p} (выглядит как HTTP/3), пробросьте и его. Устройство добавляйте с протоколом Hysteria2, QR — в Hiddify, v2rayNG или Streisand.",
+      "ru": "Третий вход — для сетей, где блокируют и WireGuard, и AmneziaWG: QUIC на UDP {p} (выглядит как HTTP/3), пробросьте и его. Устройство добавляйте с протоколом Hysteria2, QR — в Hiddify, v2rayNG или Streisand.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "If AmneziaWG is blocked too: a third entrance over Hysteria2 (QUIC, looks like HTTP/3, keeps its speed on poor mobile links) on UDP {p}. The farm installs sing-box and sets it up itself.",
+      "key": "Если блокируют и AmneziaWG: третий вход по Hysteria2 (QUIC, выглядит как HTTP/3, держит скорость на плохой мобильной связи) на UDP {p}. Ферма поставит sing-box и настроит его сама.",
+      "ru": "Если блокируют и AmneziaWG: третий вход по Hysteria2 (QUIC, выглядит как HTTP/3, держит скорость на плохой мобильной связи) на UDP {p}. Ферма поставит sing-box и настроит его сама.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "{n}: scan it in Hiddify, v2rayNG or Streisand",
+      "key": "{n} — отсканируйте в Hiddify, v2rayNG или Streisand",
+      "ru": "{n} — отсканируйте в Hiddify, v2rayNG или Streisand",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Hysteria2 is on, UDP {p}: forward the port and add a device",
+      "key": "Hysteria2 включён на UDP {p}: пробросьте порт и добавьте устройство",
+      "ru": "Hysteria2 включён на UDP {p}: пробросьте порт и добавьте устройство",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Enter the admin token from",
       "key": "Введите токен администратора из",
       "ru": "Введите токен администратора из",
@@ -12896,6 +12938,34 @@
       "where": "remote_api.rs"
     },
     {
+      "en": "setup-hy2.sh is not on this computer: update the farm",
+      "key": "setup-hy2.sh is not on this computer: update the farm",
+      "ru": "",
+      "text": "",
+      "where": "remote_api.rs"
+    },
+    {
+      "en": "Hysteria2 setup failed (exit {1}): {2}",
+      "key": "Hysteria2 setup failed (exit {1}): {2}",
+      "ru": "",
+      "text": "",
+      "where": "remote_api.rs"
+    },
+    {
+      "en": "could not write {1}: {2}",
+      "key": "could not write {1}: {2}",
+      "ru": "",
+      "text": "",
+      "where": "remote_api.rs"
+    },
+    {
+      "en": "the Hysteria2 entrance did not restart: {1}",
+      "key": "the Hysteria2 entrance did not restart: {1}",
+      "ru": "",
+      "text": "",
+      "where": "remote_api.rs"
+    },
+    {
       "en": "level: off, risky, all, or empty for the farm's",
       "key": "level: off, risky, all, or empty for the farm's",
       "ru": "",
@@ -12989,6 +13059,13 @@
     {
       "en": "a device with this name exists",
       "key": "a device with this name exists",
+      "ru": "",
+      "text": "",
+      "where": "remote_api.rs"
+    },
+    {
+      "en": "switch Hysteria2 on first (Access → VPN)",
+      "key": "switch Hysteria2 on first (Access → VPN)",
       "ru": "",
       "text": "",
       "where": "remote_api.rs"

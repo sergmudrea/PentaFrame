@@ -1036,7 +1036,7 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
         <div class="block-head"><h2>Устройства в VPN</h2><p>Телефон или ноутбук получит свой ключ и QR-код для приложения WireGuard.</p></div>
         <form class="job" id="peerForm">
           <label class="wide">Устройство<input name="name" placeholder="my-phone" pattern="[a-z0-9\-]{1,32}" required></label>
-          <label id="peerProto" hidden>Протокол<select name="proto"><option value="">WireGuard</option><option value="awg">AmneziaWG (против блокировок)</option></select></label>
+          <label id="peerProto" hidden>Протокол<select name="proto"><option value="">WireGuard</option><option value="awg">AmneziaWG (против блокировок)</option><option value="hy2">Hysteria2 (если блокируют и AmneziaWG)</option></select></label>
           <div class="actions" style="grid-column:auto / span 4;align-items:flex-end"><button class="primary" type="submit">Добавить устройство в VPN</button></div>
         </form>
         <div id="peerNew" hidden class="card" style="margin-top:12px"></div>
@@ -1200,6 +1200,12 @@ github https://api.githubcopilot.com/mcp/ bearer=ghp_…"></textarea></label>
 "use strict";
 // ---------- i18n: the panel's text is written in Russian; English comes from this table ----------
 const EN = {
+  // Hysteria2 entrance
+  "Включить Hysteria2": "Switch Hysteria2 on", "Hysteria2 (если блокируют и AmneziaWG)": "Hysteria2 (if AmneziaWG is blocked too)",
+  "Третий вход — для сетей, где блокируют и WireGuard, и AmneziaWG: QUIC на UDP {p} (выглядит как HTTP/3), пробросьте и его. Устройство добавляйте с протоколом Hysteria2, QR — в Hiddify, v2rayNG или Streisand.": "A third entrance, for networks that block both WireGuard and AmneziaWG: QUIC on UDP {p} (looks like HTTP/3); forward it too. Add a device with the Hysteria2 protocol and scan the QR in Hiddify, v2rayNG or Streisand.",
+  "Если блокируют и AmneziaWG: третий вход по Hysteria2 (QUIC, выглядит как HTTP/3, держит скорость на плохой мобильной связи) на UDP {p}. Ферма поставит sing-box и настроит его сама.": "If AmneziaWG is blocked too: a third entrance over Hysteria2 (QUIC, looks like HTTP/3, keeps its speed on poor mobile links) on UDP {p}. The farm installs sing-box and sets it up itself.",
+  "{n} — отсканируйте в Hiddify, v2rayNG или Streisand": "{n}: scan it in Hiddify, v2rayNG or Streisand",
+  "Hysteria2 включён на UDP {p}: пробросьте порт и добавьте устройство": "Hysteria2 is on, UDP {p}: forward the port and add a device",
   // login and header
   "Введите токен администратора из": "Enter the admin token from", "код 2FA из приложения": "2FA code from your app", "Войти": "Sign in",
   "Выйти": "Sign out", "ферма": "farm", "ферма ·": "farm ·", "строгий режим": "strict mode", "доверенная сеть": "trusted network", "один управляющий узел": "one control node",
@@ -2398,7 +2404,7 @@ $("brainForm").addEventListener("submit", async (ev) => {
 let notifyFilled = false;
 function renderRemote(r) {
   if (typing($("remote"))) return;
-  const peers = r.peers.length ? r.peers.map(p => `<div class="row"><span class="mono">${esc(p.name)} · ${esc(p.ip)}${p.proto === "awg" ? " · AmneziaWG" : ""}</span><button class="danger" data-act="delpeer" data-peer="${esc(p.name)}">Отключить</button></div>`).join("") : `<p class="sub">Устройств пока нет.</p>`;
+  const peers = r.peers.length ? r.peers.map(p => `<div class="row"><span class="mono">${esc(p.name)} · ${esc(p.ip)}${p.proto === "awg" ? " · AmneziaWG" : p.proto === "hy2" ? " · Hysteria2" : ""}</span><button class="danger" data-act="delpeer" data-peer="${esc(p.name)}">Отключить</button></div>`).join("") : `<p class="sub">Устройств пока нет.</p>`;
   $("remote").innerHTML = `
     <div class="card"><h3>VPN (WireGuard)</h3>
       ${r.enabled ? `<p>Вход в ферму из интернета. Каждое устройство получает свой ключ (QR-код для приложения WireGuard); отключённое устройство больше не войдёт.</p>
@@ -2407,7 +2413,10 @@ function renderRemote(r) {
         ${peers}
         <h3 style="margin-top:14px">AmneziaWG</h3>
         ${r.awg ? `<p>${t("Второй вход — для сетей, где WireGuard блокируют: UDP {p}, пробросьте и его. Устройство добавляйте с протоколом AmneziaWG, QR — в приложение AmneziaVPN.", { p: r.awg_port })}</p>`
-          : `<p>${t("Для сетей, где WireGuard блокируют (DPI): второй вход с маскировкой трафика на UDP {p}. Ферма скачает AmneziaWG и настроит его сама.", { p: r.awg_port || 51831 })}</p><div class="row"><span></span><button data-act="awgon">${t("Включить AmneziaWG")}</button></div>`}`
+          : `<p>${t("Для сетей, где WireGuard блокируют (DPI): второй вход с маскировкой трафика на UDP {p}. Ферма скачает AmneziaWG и настроит его сама.", { p: r.awg_port || 51831 })}</p><div class="row"><span></span><button data-act="awgon">${t("Включить AmneziaWG")}</button></div>`}
+        <h3 style="margin-top:14px">Hysteria2</h3>
+        ${r.hy2 ? `<p>${t("Третий вход — для сетей, где блокируют и WireGuard, и AmneziaWG: QUIC на UDP {p} (выглядит как HTTP/3), пробросьте и его. Устройство добавляйте с протоколом Hysteria2, QR — в Hiddify, v2rayNG или Streisand.", { p: r.hy2_port })}</p>`
+          : `<p>${t("Если блокируют и AmneziaWG: третий вход по Hysteria2 (QUIC, выглядит как HTTP/3, держит скорость на плохой мобильной связи) на UDP {p}. Ферма поставит sing-box и настроит его сама.", { p: r.hy2_port || 51832 })}</p><div class="row"><span></span><button data-act="hy2on">${t("Включить Hysteria2")}</button></div>`}`
       : `<p>${t("Выключен. Включите — ферма сама настроит вход WireGuard; останется пробросить UDP-порт 51830 на роутере.")}</p>
         <div class="row"><span></span><button class="primary" data-act="vpnon">${t("Включить VPN")}</button></div>`}</div>
     <div class="card"><h3>Письмо «ферма в сети»</h3>
@@ -2425,7 +2434,8 @@ function renderRemote(r) {
     notifyFilled = true;
   }
   $("peerForm").hidden = !r.enabled;
-  $("peerProto").hidden = !r.awg;
+  $("peerProto").hidden = !r.awg && !r.hy2;
+  for (const o of $("peerProto").querySelectorAll("option")) o.hidden = (o.value === "awg" && !r.awg) || (o.value === "hy2" && !r.hy2);
 }
 
 function renderSettings(st) {
@@ -4177,7 +4187,7 @@ $("peerForm").addEventListener("submit", async (ev) => {
     const p = await api("/remote/peers", { method: "POST", body: JSON.stringify({ name, proto }) });
     const box = $("peerNew");
     // Shown once: the farm does not keep the device's key.
-    box.innerHTML = `<h3>${proto === "awg" ? t("{n} — отсканируйте в приложении AmneziaVPN или AmneziaWG", { n: esc(p.name) }) : t("{n} — отсканируйте в приложении WireGuard", { n: esc(p.name) })}</h3>
+    box.innerHTML = `<h3>${proto === "awg" ? t("{n} — отсканируйте в приложении AmneziaVPN или AmneziaWG", { n: esc(p.name) }) : proto === "hy2" ? t("{n} — отсканируйте в Hiddify, v2rayNG или Streisand", { n: esc(p.name) }) : t("{n} — отсканируйте в приложении WireGuard", { n: esc(p.name) })}</h3>
       <div style="background:#fff;display:inline-block;padding:8px;border-radius:8px">${p.qr_svg}</div>
       <p class="hint">${t("Показывается один раз: ферма не хранит ключ устройства.")}</p>
       <p><a download="pentaframe-${esc(p.name)}.conf" href="data:text/plain;charset=utf-8,${encodeURIComponent(p.config)}">${t("Скачать файл для ноутбука")}</a> ·
@@ -4566,6 +4576,13 @@ document.addEventListener("click", async (ev) => {
   if (aw) {
     aw.disabled = true; aw.textContent = t("Скачиваю и настраиваю…");
     try { const r = await api("/remote/awg", { method: "POST" }); toast(t("AmneziaWG включён на UDP {p}: пробросьте порт и добавьте устройство", { p: r.port })); }
+    catch (e) { toast(e.message, true); }
+    refresh(); return;
+  }
+  const hy = ev.target.closest('button[data-act="hy2on"]');
+  if (hy) {
+    hy.disabled = true; hy.textContent = t("Скачиваю и настраиваю…");
+    try { const r = await api("/remote/hy2", { method: "POST" }); toast(t("Hysteria2 включён на UDP {p}: пробросьте порт и добавьте устройство", { p: r.port })); }
     catch (e) { toast(e.message, true); }
     refresh(); return;
   }

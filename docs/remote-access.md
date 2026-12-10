@@ -32,6 +32,16 @@ Either way WireGuard (`pf-remote`) comes up and VPN devices reach only the home 
 
 With the VPN on, open the panel at its farm address (`https://10.77.0.1:7700`) and sign in with the token and your **2FA code**.
 
+**Where WireGuard is blocked**, two more entrances sit next to it, each switched on with one button in the same card; forward their UDP port too:
+
+| Entrance | Port | For | App |
+|---|---|---|---|
+| WireGuard | UDP 51830 | everywhere it works | WireGuard |
+| AmneziaWG | UDP 51831 | networks that recognise and cut WireGuard (DPI) | AmneziaVPN, AmneziaWG |
+| Hysteria2 | UDP 51832 | networks that cut AmneziaWG too, poor mobile links: QUIC that looks like HTTP/3, Salamander disguise | Hiddify, v2rayNG, Streisand, NekoBox |
+
+A Hysteria2 device gets a `hysteria2://` link and its QR (shown once). Each device has its own password; the server's certificate is self-signed and pinned in the link (`pinSHA256`). Through it a device reaches the farm's networks and nothing else, as through WireGuard. Removing the device closes it at once.
+
 ## 2. "The farm is online" email
 
 **Panel → Remote access → email.** Fill in:
