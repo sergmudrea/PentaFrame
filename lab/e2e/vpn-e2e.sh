@@ -14,7 +14,7 @@ pass() { echo "PASS  $*"; }
 fail() { echo "FAIL  $*"; tail -n 30 "$W/reg.log"; exit 1; }
 cleanup() {
   kill $(jobs -p) 2>/dev/null || true
-  ip netns del prov 2>/dev/null || true; ip netns del pfpt 2>/dev/null || true
+  ip netns del prov 2>/dev/null || true; ip netns del pfpt 2>/dev/null || true; ip netns del pfptw 2>/dev/null || true
   ip link del vprov 2>/dev/null || true
   ip link show pfvpn >/dev/null 2>&1 && wg-quick down pfvpn 2>/dev/null || true
 }
@@ -69,10 +69,38 @@ ip netns exec pfpt ping -c1 -W2 10.200.0.1 >/dev/null 2>&1 && fail "no direct wa
 grep -q 'nameserver 10.99.0.1' /etc/netns/pfpt/resolv.conf || fail "the VPN's DNS inside the namespace"
 pass "pentest point: tunnel in its own namespace, VPN DNS, no direct way out, PostUp ignored"
 
+echo "== /split with Kali on every computer: a bridge to the pentest point"
+curl -s -X POST -H "$A" -H "$J" -d '{"name":"pt-scan","image":"kali","shell":"nmap -sV $(cat $PF_ITEMS)","items":["10.99.0.1","10.99.0.5"]}' $R/api/v1/jobs > "$W/out"
+grep -q '"name":"pt-scan"' "$W/out" || fail "pentest split: $(cat $W/out)"
+M="$W/dry/job-pt-scan.json"
+python3 - "$M" <<'PY' || fail "the pentest split's manifest: $(cat $M)"
+import json, sys
+job = [i for i in json.load(open(sys.argv[1]))["items"] if i["kind"] == "Job"][0]
+spec = job["spec"]["template"]["spec"]; c = spec["containers"][0]
+assert c["image"] == "docker.io/kalilinux/kali-rolling:latest", c["image"]
+assert "nsenter --net=/run/netns/pfpt" in c["command"][2] and c["securityContext"]["privileged"], c
+assert spec["dnsConfig"]["nameservers"] == ["10.99.0.1"] and spec["dnsPolicy"] == "None", spec
+assert "kubernetes.io/hostname" in json.dumps(spec["affinity"]), spec["affinity"]
+assert job["metadata"]["labels"]["pf/vpn"] == "pentest"
+PY
+ip -n pfpt link show pfptb >/dev/null || fail "the bridge lives in the pentest namespace"
+SPUB=$(ip netns exec pfpt wg show pfptb public-key)
+# Another computer (here a second namespace next to the main one): its only way out is the bridge.
+NS=pfptw ADDR=10.76.0.9 EP=127.0.0.1:51831 SPUB="$SPUB" DNS=10.99.0.1 sh deploy/pentest-bridge.sh client > "$W/cl" || fail "bridge client: $(cat $W/cl)"
+CPUBW=$(sed -n 's/^PUB //p' "$W/cl")
+echo "$CPUBW 10.76.0.9" | sh deploy/pentest-bridge.sh peer > /dev/null
+ip netns exec pfptw ping -c1 -W3 10.99.0.1 >/dev/null || fail "another computer reaches the VPN through the bridge and the pentest tunnel"
+[ "$(ip -n pfptw -o link show | awk -F': ' '{print $2}' | cut -d@ -f1 | sort | tr '\n' ' ')" = "lo pfpt " ] || fail "the other computer's namespace has only the bridge"
+ip netns exec pfptw ping -c1 -W2 10.200.0.1 >/dev/null 2>&1 && fail "no direct way out for the other computer"
+grep -q 'nameserver 10.99.0.1' /etc/netns/pfptw/resolv.conf || fail "the VPN's DNS on the other computer"
+pass "pentest split: Kali parts on every computer, through the bridge, VPN DNS, no direct way out"
+
 ip -n prov link set wgp down
 ip netns exec pfpt ping -c1 -W2 10.99.0.1 >/dev/null 2>&1 && fail "provider down: nothing gets through"
+ip netns exec pfptw ping -c1 -W2 10.99.0.1 >/dev/null 2>&1 && fail "provider down: nothing gets through the bridge either"
 ip -n prov link set wgp up
 pass "provider down: the pentest systems are cut off, not leaking"
+NS=pfptw sh deploy/pentest-bridge.sh unclient >/dev/null
 
 curl -sf -X DELETE -H "$A" $R/api/v1/vpn/pentest >/dev/null
 [ -e /var/run/netns/pfpt ] && fail "pentest point off removes the namespace"

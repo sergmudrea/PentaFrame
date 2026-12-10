@@ -1366,13 +1366,42 @@ async fn start_split(st: &AppState, mut j: orchestrator::JobRequest) -> Result<o
     if j.image.trim().is_empty() {
         j.image = "docker.io/library/alpine:3.22".into();
     }
-    let workers = st.db.lock().unwrap().list()?.iter().filter(|n| n.status == NodeStatus::Active && n.host.is_none() && !n.asleep).count() as u32;
+    // "image=kali": the system's image, as in /shell kali.
+    if let Some((_, full)) = sessions::DISTROS.iter().find(|d| d.0 == j.image) {
+        j.image = full.to_string();
+    }
+    // Kali/Parrot with the pentest point on go through it, as their consoles do.
+    let pentest_point = st.settings.read().unwrap().vpn.pentest.clone();
+    let pentest_image = ["kalilinux/", "parrotsec/"].iter().any(|p| j.image.contains(p));
+    if j.vpn.is_empty() && pentest_image && pentest_point.is_some() {
+        j.vpn = "pentest".into();
+    }
+    match j.vpn.as_str() {
+        "" => {}
+        "pentest" => {
+            if pentest_point.is_none() {
+                return Err(err(StatusCode::CONFLICT, "the pentest VPN is off: turn it on (Options / Access → outside VPN) or drop vpn=pentest"));
+            }
+            if j.shell.is_empty() && j.command.is_empty() {
+                return Err(err(StatusCode::BAD_REQUEST, "vpn=pentest needs the command the parts run"));
+            }
+            j.pentest = Some(outside::pentest_bridge(st).await?);
+        }
+        _ => return Err(err(StatusCode::BAD_REQUEST, "vpn: only \"pentest\"")),
+    }
+    let workers = match &j.pentest {
+        Some(p) => p.nodes.len() as u32,
+        None => st.db.lock().unwrap().list()?.iter().filter(|n| n.status == NodeStatus::Active && n.host.is_none() && !n.asleep).count() as u32,
+    };
     if j.auto || (j.completions <= 1 && st.settings.read().unwrap().options.split_by_default && (!j.shell.is_empty())) {
         let (parts, par) = orchestrator::auto_parts(&j, workers);
         j.completions = parts;
         j.parallelism = par;
     }
-    farms::split_to_farms(st, &mut j, true).await;
+    // Other farms have no way to this pentest point: a pentest split stays here.
+    if j.pentest.is_none() {
+        farms::split_to_farms(st, &mut j, true).await;
+    }
     j.parallelism = j.parallelism.clamp(1, j.completions.max(1));
     orchestrator::validate_job(&j).map_err(bad_request)?;
     st.kube.run_job(&j).await.map_err(kube_error)?;

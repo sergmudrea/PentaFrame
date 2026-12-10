@@ -616,7 +616,19 @@ pub struct JobRequest {
     /// Split over the farm's computers: the farm picks the number of parts.
     #[serde(default)]
     pub auto: bool,
+    /// "pentest": every part goes out only through the pentest VPN point.
+    #[serde(default)]
+    pub vpn: String,
+    /// Set by the farm (never taken from a request): where the pentest parts may run.
+    #[serde(skip)]
+    pub pentest: Option<crate::vpn::PentestNet>,
 }
+
+/// A pentest part: inside the computer's namespace pfpt, whose only way out is the pentest
+/// tunnel. No namespace or no nsenter: the part stops instead of going out directly.
+const PENTEST_WRAP: &str = r#"[ -e /run/netns/pfpt ] || { echo "the pentest VPN is not on $(hostname): this part does not run without it"; exit 1; }
+command -v nsenter >/dev/null || { echo "this image has no nsenter (util-linux): it can not go through the pentest VPN"; exit 1; }
+exec nsenter --net=/run/netns/pfpt -- "$@""#;
 
 /// What every part runs first: works out its share, then the command.
 const SPLIT_PRELUDE: &str = r#"PF_PART=${JOB_COMPLETION_INDEX:-0}; export PF_PART
@@ -704,6 +716,13 @@ pub fn job_manifests(j: &JobRequest) -> Vec<Value> {
     } else if !j.command.is_empty() {
         container["command"] = json!(j.command);
     }
+    if j.pentest.is_some() {
+        let inner = container["command"].as_array().cloned().unwrap_or_default();
+        let mut cmd = vec![json!("sh"), json!("-c"), json!(PENTEST_WRAP), json!("pf-pentest")];
+        cmd.extend(inner);
+        container["command"] = json!(cmd);
+        container["securityContext"] = json!({ "privileged": true });
+    }
     let mut env = vec![json!({"name": "PF_PARTS", "value": j.completions.to_string()})];
     if j.range_to > j.range_from {
         env.push(json!({"name": "PF_RANGE_FROM", "value": j.range_from.to_string()}));
@@ -722,6 +741,14 @@ pub fn job_manifests(j: &JobRequest) -> Vec<Value> {
         }));
         volumes.push(json!({"name": "pf-items", "configMap": {"name": cm}}));
         container["volumeMounts"] = json!([{"name": "pf-items", "mountPath": "/pf", "readOnly": true}]);
+    }
+    if j.pentest.is_some() {
+        volumes.push(json!({"name": "pf-netns", "hostPath": {"path": "/run/netns", "type": "DirectoryOrCreate"}}));
+        let m = json!({"name": "pf-netns", "mountPath": "/run/netns", "mountPropagation": "HostToContainer"});
+        match container["volumeMounts"].as_array_mut() {
+            Some(list) => list.push(m),
+            None => container["volumeMounts"] = json!([m]),
+        }
     }
     let job = json!({
         "apiVersion": "batch/v1",
@@ -752,6 +779,21 @@ pub fn job_manifests(j: &JobRequest) -> Vec<Value> {
             }
         }
     });
+    let mut job = job;
+    if let Some(p) = &j.pentest {
+        let spec = &mut job["spec"]["template"]["spec"];
+        // Only on the computers that reach the pentest point; names from the VPN's DNS.
+        let rule = json!({ "key": "kubernetes.io/hostname", "operator": "In", "values": p.nodes });
+        let na = &mut spec["affinity"]["nodeAffinity"];
+        let terms = na.pointer_mut("/requiredDuringSchedulingIgnoredDuringExecution/nodeSelectorTerms/0/matchExpressions").and_then(|v| v.as_array_mut());
+        match terms {
+            Some(list) => list.push(rule),
+            None => na["requiredDuringSchedulingIgnoredDuringExecution"] = json!({ "nodeSelectorTerms": [{ "matchExpressions": [rule] }] }),
+        }
+        spec["dnsPolicy"] = json!("None");
+        spec["dnsConfig"] = json!({ "nameservers": [if p.dns.is_empty() { "1.1.1.1" } else { p.dns.as_str() }] });
+        job["metadata"]["labels"]["pf/vpn"] = json!("pentest");
+    }
     let mut out = vec![namespace(JOBS_NS)];
     out.extend(extra);
     out.push(job);
@@ -1471,6 +1513,29 @@ mod tests {
     }
 
     #[test]
+    fn pentest_parts_run_inside_the_vpn_namespace() {
+        let mut j: JobRequest = serde_json::from_value(serde_json::json!({
+            "name": "scan", "image": "kali:1", "shell": "nmap $X", "completions": 2, "vpn": "pentest",
+            "pentest": { "nodes": ["evil"], "dns": "6.6.6.6" }
+        }))
+        .unwrap();
+        // The request can ask for the VPN, never say where it is: that is the farm's.
+        assert_eq!((j.vpn.as_str(), j.pentest.is_none()), ("pentest", true));
+        assert!(!job_manifests(&j).iter().any(|m| m.to_string().contains("nsenter")));
+        j.pentest = Some(crate::vpn::PentestNet { nodes: vec!["main".into(), "pc2".into()], dns: "10.8.0.1".into() });
+        let m = job_manifests(&j);
+        let spec = &m.last().unwrap()["spec"]["template"]["spec"];
+        let c = &spec["containers"][0];
+        assert_eq!((c["command"][0].as_str(), c["command"][3].as_str(), c["command"][4].as_str()), (Some("sh"), Some("pf-pentest"), Some("sh")));
+        assert!(c["command"][2].as_str().unwrap().contains("exec nsenter --net=/run/netns/pfpt"));
+        assert!(c["command"][6].as_str().unwrap().ends_with("nmap $X"));
+        assert_eq!(c["securityContext"]["privileged"], true);
+        assert_eq!(spec["dnsConfig"]["nameservers"][0], "10.8.0.1");
+        assert!(spec["affinity"].to_string().contains(r#""values":["main","pc2"]"#), "{}", spec["affinity"]);
+        assert!(spec["volumes"].to_string().contains("/run/netns"));
+    }
+
+    #[test]
     fn job_validation() {
         let mut j = JobRequest {
             name: "render-1".into(),
@@ -1502,6 +1567,8 @@ mod tests {
             cpu_millis: 500,
             mem_mb: 256,
             auto: true,
+            vpn: String::new(),
+            pentest: None,
             ..Default::default()
         };
         let (p, q) = auto_parts(&j, 3);

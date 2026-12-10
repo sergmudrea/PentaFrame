@@ -746,6 +746,7 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
 /split range=1-1000000 команда — числа поровну: $PF_FROM…$PF_TO (оба включительно)\n\
 /split items=192.168.1.1,192.168.1.2,192.168.1.3 команда — список поровну: файл $PF_ITEMS со своими строками\n\
 /split image=instrumentisto/nmap items=… nmap -sV $(cat $PF_ITEMS) — своя программа (образ контейнера)\n\
+/split image=kali items=… nmap -sV $(cat $PF_ITEMS) — Kali на всех компьютерах, только через пентест-VPN (vpn=pentest)\n\
 Ход: /jobs · всё вместе: /result имя",
                     "Divide and rule: one big job in parts over every computer of the farm.\n\
 /split command — the farm splits it (2 parts per computer); the command has $PF_PART (0…) and $PF_PARTS\n\
@@ -753,6 +754,7 @@ pub async fn handle(st: &Shared, chat: i64, text: &str, ru: bool) -> Option<Repl
 /split range=1-1000000 command — numbers shared out: $PF_FROM…$PF_TO (both included)\n\
 /split items=192.168.1.1,192.168.1.2,192.168.1.3 command — a list shared out: the file $PF_ITEMS with this part's lines\n\
 /split image=instrumentisto/nmap items=… nmap -sV $(cat $PF_ITEMS) — your own program (a container image)\n\
+/split image=kali items=… nmap -sV $(cat $PF_ITEMS) — Kali on every computer, only through the pentest VPN (vpn=pentest)\n\
 Progress: /jobs · everything together: /result name",
                 )),
                 Err(e) => plain(format!("⚠️ {e}")),
@@ -3459,13 +3461,15 @@ pub fn parse_split(raw: &str) -> Result<orchestrator::JobRequest, String> {
         range_from: 0,
         range_to: 0,
         auto: true,
+        vpn: String::new(),
+        pentest: None,
     };
     let mut rest = raw.trim();
     let mut owned;
     loop {
         let (w, after) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
         // "range 1-1000", "items a,b": the same as "range=1-1000", "items=a,b".
-        let w = if matches!(w, "range" | "items" | "image" | "name") && !after.trim().is_empty() {
+        let w = if matches!(w, "range" | "items" | "image" | "name" | "vpn") && !after.trim().is_empty() {
             let (v, after2) = after.trim_start().split_once(char::is_whitespace).unwrap_or((after.trim_start(), ""));
             owned = format!("{w}={v} {after2}");
             rest = owned.as_str();
@@ -3487,6 +3491,11 @@ pub fn parse_split(raw: &str) -> Result<orchestrator::JobRequest, String> {
             j.range_to = b.parse().map_err(|_| "range: numbers, e.g. range=1-1000000")?;
         } else if let Some(v) = w.strip_prefix("name=") {
             j.name = v.to_string();
+        } else if let Some(v) = w.strip_prefix("vpn=") {
+            if v != "pentest" {
+                return Err("vpn=pentest: every part goes out through the pentest VPN point".into());
+            }
+            j.vpn = v.to_string();
         } else {
             break;
         }
@@ -3530,6 +3539,9 @@ async fn jobs_text(st: &AppState, ru: bool) -> String {
 mod split_tests {
     #[test]
     fn split_lines_parse() {
+        let j = super::parse_split("vpn=pentest image=kali items=10.0.0.1,10.0.0.2 nmap -sV $(cat $PF_ITEMS)").unwrap();
+        assert_eq!((j.vpn.as_str(), j.image.as_str(), j.items.len()), ("pentest", "kali", 2));
+        assert!(super::parse_split("vpn=farm nmap x").is_err());
         let j = super::parse_split("range=1-1000 image=python:3-alpine python3 -c 'print(1)'").unwrap();
         assert_eq!((j.range_from, j.range_to, j.image.as_str(), j.shell.as_str(), j.auto), (1, 1000, "python:3-alpine", "python3 -c 'print(1)'", true));
         let j = super::parse_split("range 1-1000 sh -c 'echo $PF_FROM'").unwrap();
