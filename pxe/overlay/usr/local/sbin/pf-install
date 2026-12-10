@@ -8,7 +8,7 @@
 # Safety: only a blank disk, a disk already laid out by PENTAFRAME, or any disk
 # with pf.disk=wipe on the kernel command line is written.
 set -eu
-log() { echo "pf-install: $*"; echo "pf-install: $*" > /dev/kmsg 2>/dev/null || true; }
+log() { echo "pf-install: $*"; echo "<2>pf-install: $*" > /dev/kmsg 2>/dev/null || true; }
 fail() { trap - EXIT; log "FAILED: $*"; log "staying in RAM mode"; exit 1; }
 # Any unexpected error (set -e) is reported too, with the line it happened on.
 trap 'rc=$?; [ $rc -eq 0 ] || log "FAILED (exit $rc) near line ${LINENO:-?}: staying in RAM mode"' EXIT
@@ -84,9 +84,9 @@ for m in dev proc sys run; do mount --bind "/$m" "$T/$m"; done
 log "installing the boot loader"
 # Messages from the chroot go to the kernel log so they show on the console.
 chroot "$T" sh -c "
-  grub-install --target=i386-pc '$DISK' > /tmp/grub-bios.log 2>&1 && echo 'pf-install: BIOS boot loader ok' > /dev/kmsg || { echo 'pf-install: BIOS boot loader failed:' > /dev/kmsg; tail -3 /tmp/grub-bios.log > /dev/kmsg; }
-  grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram > /tmp/grub-efi.log 2>&1 && echo 'pf-install: EFI boot loader ok' > /dev/kmsg || { echo 'pf-install: EFI boot loader failed:' > /dev/kmsg; tail -3 /tmp/grub-efi.log > /dev/kmsg; }
-  grub-mkconfig -o /boot/grub/grub.cfg > /tmp/grub-cfg.log 2>&1 || { tail -3 /tmp/grub-cfg.log > /dev/kmsg; exit 1; }
+  grub-install --target=i386-pc '$DISK' > /tmp/grub-bios.log 2>&1 && echo '<2>pf-install: BIOS boot loader ok' > /dev/kmsg || { echo '<2>pf-install: BIOS boot loader failed:' > /dev/kmsg; tail -3 /tmp/grub-bios.log | sed 's/^/<2>/' > /dev/kmsg; }
+  grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram > /tmp/grub-efi.log 2>&1 && echo '<2>pf-install: EFI boot loader ok' > /dev/kmsg || { echo '<2>pf-install: EFI boot loader failed:' > /dev/kmsg; tail -3 /tmp/grub-efi.log | sed 's/^/<2>/' > /dev/kmsg; }
+  grub-mkconfig -o /boot/grub/grub.cfg > /tmp/grub-cfg.log 2>&1 || { tail -3 /tmp/grub-cfg.log | sed 's/^/<2>/' > /dev/kmsg; exit 1; }
   rm -f /tmp/grub-*.log" || fail "grub-mkconfig"
 [ -f "$T/boot/grub/grub.cfg" ] || fail "no grub.cfg"
 for m in run sys proc dev; do umount -l "$T/$m" || true; done
