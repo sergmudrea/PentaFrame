@@ -30,7 +30,7 @@ The panel opens in the browser. Then plug in real computers: each one boots from
 - **All the power works together.** One job is split over every computer and comes back as one result (`/split`, the shared pool). Small devices with a processor (an old phone, a TV box, an ESP32, a browser tab) take their share too.
 - **Farms join farms.** Two farms start as equals; with the other owner's 2FA code one becomes senior, and the junior farm works as one computer of the senior one.
 - **Services find a place.** The farm puts each service on a fitting computer and moves it off a machine that died.
-- **More power for your own computer:** `pentaframe run` sends a heavy program to the farm's freest computer and brings its files back; `pentaframe.map` spreads your Python over every computer; icecream and Ray apps for builds and Python workers. → [docs/your-computer.md](docs/your-computer.md)
+- **More power for your own computer:** `pentaframe run` sends a heavy program to the farm's freest computer and brings its files back; `pentaframe.map` spreads your Python over every computer; icecream, Ray and Flamenco apps for builds, Python workers and Blender renders. → [docs/your-computer.md](docs/your-computer.md)
 - **AI engines (PentaFrame Engines):** llama.cpp on the farm's computers behind one OpenAI-compatible `/v1` address: models from the farm's own store checked by SHA-256, each request to the least busy computer, nothing on until the owner switches it on. → [docs/engines.md](docs/engines.md)
 - **One console** in the panel, Telegram or the terminal: `@pc2 df -h` for a computer, `/status` for the farm.
 - **Safe to leave running:** 2FA, signed updates that roll back, nightly encrypted backups, alerts, and a hash-chained log of who did what.

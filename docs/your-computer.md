@@ -13,6 +13,7 @@ of times slower than memory). What does work, from the simplest:
 | Your own Python over many items | `pentaframe.map` | every item goes through your function on all the farm's computers and small devices |
 | C/C++ builds | the **icecream** app | `make -j32` compiles on every farm computer |
 | Python with workers, actors, ML | the **Ray** app | `ray.init("ray://FARM:30101")`, `@ray.remote` runs on the whole farm |
+| Blender renders from inside Blender | the **Flamenco** app | "Render with Flamenco": frames are spread over every farm computer |
 | AI models | the farm's AI address | any program that speaks the OpenAI API uses the farm's models |
 
 ## 1. A key for your computer
@@ -78,7 +79,22 @@ itself; over the VPN set `ICECC_SCHEDULER_HOST` to a farm computer's address.
 **Ray** (Apps → Python on the whole farm): the head and a worker on every computer.
 `pip install "ray[client]==2.61.0"`, then `ray.init("ray://FARM:30101")`.
 
-**Blender and video** need no app: `/split` with a container image renders frames or encodes
+**Flamenco** (Apps → Blender render farm): Blender's own render farm. The farm runs Flamenco
+Manager on one computer and a Flamenco Worker with Blender on every x86_64 computer; each worker
+downloads Flamenco and Blender (the newest Blender 4.5 LTS) once and keeps them.
+1. Open `http://FARM:30808`, download the add-on there and install it in Blender (Edit →
+   Preferences → Add-ons → Install from Disk).
+2. In the add-on's settings: Manager URL `http://FARM:30808`, press the check button.
+3. Output Properties → Flamenco → **Submit to Flamenco**. The .blend and what it uses go to the
+   farm through Shaman (only files it does not have yet); frames are rendered by every worker.
+
+The jobs and the renders live in the manager's shared folder (the app's `flamenco-2` data folder on
+its computer). The workers see it over NFS: the computer that runs the manager exports it to the
+farm's computers only, by their addresses, and the list follows the farm as computers come and go
+(with the farm's NFS storage set in Options the workers use that). Removing the app stops the export;
+the files stay. Render with Blender 4.5 on your computer too, as the workers do.
+
+**Blender and video** without an app: `/split` with a container image renders frames or encodes
 pieces on all computers at once (`/split range=1-500 image=… blender -b scene.blend -s $PF_FROM -e $PF_TO -a`).
 
 ## 5. The farm's AI as your own

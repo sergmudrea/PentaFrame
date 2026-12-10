@@ -136,6 +136,25 @@ echo "$LS" | grep -q hello-from-farm.txt || fail "the farm's file is listed: $(e
 pass "Files: FileBrowser Quantum runs, admin logs in with the panel's password, the farm's files are there"
 curl -sf -X POST -H "$A" https://127.0.0.1:7701/api/v1/apps/files/remove >/dev/null
 
+echo "== 3a2. Flamenco: the manager here, a worker with Blender on every computer, the shared folder over NFS"
+curl -sf -X POST -H "$A" https://127.0.0.1:7701/api/v1/apps/flamenco/install >/dev/null || fail "install flamenco"
+kubectl -n pf-apps rollout status deploy/flamenco --timeout=300s || { kubectl -n pf-apps logs deploy/flamenco | tail -30; fail "the Flamenco manager did not start"; }
+kubectl -n pf-apps get ds flamenco-worker -o jsonpath='{.spec.template.spec.volumes[?(@.name=="shared")].nfs.server}' | grep -q . || fail "the workers get the shared folder over NFS"
+sudo grep -q "$W/data/flamenco-2 " /etc/exports.d/pentaframe-*.exports || fail "the computer exports the shared folder: $(sudo cat /etc/exports.d/* 2>&1)"
+for i in $(seq 1 100); do
+  WK=$(curl -s 127.0.0.1:30808/api/v3/worker-mgt/workers || true)
+  echo "$WK" | grep -q '"status":"awake"' && break; sleep 6
+done
+echo "$WK" | grep -q '"status":"awake"' || { kubectl -n pf-apps logs ds/flamenco-worker | tail -40; fail "a worker registers with the manager and waits for work: $WK"; }
+kubectl -n pf-apps exec deploy/flamenco -- sh -c 'echo from-manager > /shared/pf-test.txt'
+POD=$(kubectl -n pf-apps get pod -l app.kubernetes.io/name=flamenco-worker -o jsonpath='{.items[0].metadata.name}')
+kubectl -n pf-apps exec "$POD" -- cat /shared/pf-test.txt | grep -q from-manager || fail "the worker sees what the manager wrote"
+kubectl -n pf-apps exec "$POD" -- blender --version | head -1 | grep -q '^Blender' || fail "Blender runs on the worker"
+pass "Flamenco: manager, an awake worker with $(kubectl -n pf-apps exec "$POD" -- blender --version | head -1), the shared folder seen by both"
+curl -sf -X POST -H "$A" https://127.0.0.1:7701/api/v1/apps/flamenco/remove >/dev/null
+sleep 2; sudo sh -c "ls /etc/exports.d/pentaframe-* 2>/dev/null" && fail "removing the app stops sharing its folder"
+pass "Flamenco removed: its folder is no longer shared"
+
 echo "== 3b. a download link served from the computer that has the data (a share pod with its own tunnel)"
 sudo sh -c "echo 'from the node' > $W/data/monitor/share-test.txt"
 R=$(curl -s -X POST -H "$A" -H "$J" -d '{"path":"monitor/share-test.txt","minutes":5}' https://127.0.0.1:7701/api/v1/shares)

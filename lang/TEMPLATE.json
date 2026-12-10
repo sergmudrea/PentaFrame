@@ -13302,6 +13302,20 @@
       "where": "settings.rs"
     },
     {
+      "en": "the shared folder is not one of the app's folders",
+      "key": "the shared folder is not one of the app's folders",
+      "ru": "",
+      "text": "",
+      "where": "shared.rs"
+    },
+    {
+      "en": "could not share the folder from {1} over NFS: {2}",
+      "key": "could not share the folder from {1} over NFS: {2}",
+      "ru": "",
+      "text": "",
+      "where": "shared.rs"
+    },
+    {
       "en": "which file or folder",
       "key": "which file or folder",
       "ru": "",

@@ -458,3 +458,102 @@ command = ["sh", "-c", "exec ray start --head --port=6379 --ray-client-server-po
 image = "rayproject/ray:2.61.0-py311-cpu"
 mem_mb = 4096
 command = ["sh", "-c", "exec ray start --address=ray.pf-apps.svc.cluster.local:6379 --block"]
+
+[[app]]
+name = "flamenco"
+title = "Blender render farm (Flamenco)"
+title_ru = "Рендер-ферма Blender (Flamenco)"
+description = "Flamenco Manager here and a Flamenco Worker with Blender on every farm computer (x86_64). In Blender: install the add-on from this page, Manager URL http://FARM:30808, then Render with Flamenco; frames are spread over the farm. Files go through Shaman: nothing to copy by hand"
+description_ru = "Менеджер Flamenco здесь и рабочий Flamenco с Blender на каждом компьютере фермы (x86_64). В Blender: поставьте дополнение с этой страницы, адрес менеджера http://ФЕРМА:30808, затем «Render with Flamenco» — кадры раздаются по ферме. Файлы идут через Shaman: копировать вручную ничего не нужно"
+image = "debian:trixie-slim"
+container_port = 8080
+node_port = 30808
+data_path = "/data"
+# The shared storage: the manager writes jobs here, the workers render from it (NFS from this computer).
+extra_data = ["/shared"]
+init_dir = "/data"
+cpu_millis = 200
+mem_mb = 256
+min_node_ram_gb = 2
+command = ["sh", "-c", '''
+set -e
+V=$FLAMENCO_VERSION; D=/data/flamenco-$V
+command -v curl >/dev/null || { apt-get update -qq && apt-get install -y -qq curl ca-certificates >/dev/null; }
+if [ ! -x "$D/flamenco-manager" ]; then
+  echo "downloading Flamenco $V..."
+  T=$(mktemp -d); curl -fsSL --retry 3 "https://flamenco.blender.org/downloads/flamenco-$V-linux-amd64.tar.gz" | tar xz -C "$T"
+  M=$(find "$T" -name flamenco-manager -type f | head -1); [ -n "$M" ] || { echo "no flamenco-manager in the download"; exit 1; }
+  mkdir -p "$D"; cp -r "$(dirname "$M")"/. "$D"/; rm -rf "$T"
+fi
+cd /data && exec "$D/flamenco-manager"
+''']
+[app.env]
+FLAMENCO_VERSION = "3.9.2"
+[app.init_files]
+"flamenco-manager.yaml" = """
+# PENTAFRAME: Flamenco Manager. The workers on the farm's computers see /shared at the same path.
+_meta:
+  version: 3
+manager_name: PENTAFRAME
+database: flamenco-manager.sqlite
+listen: :8080
+autodiscoverable: false
+local_manager_storage_path: ./flamenco-manager-storage
+shared_storage_path: /shared
+shaman:
+  enabled: true
+  garbageCollect:
+    period: 24h0m0s
+    maxAge: 744h0m0s
+    extraCheckoutPaths: []
+task_timeout: 10m0s
+worker_timeout: 1m0s
+blocklist_threshold: 3
+task_fail_after_softfail_count: 3
+variables:
+  blender:
+    values:
+      - platform: all
+        value: blender
+  blenderArgs:
+    values:
+      - platform: all
+        value: -b -y
+"""
+
+[app.every_node]
+image = "debian:trixie-slim"
+host_network = true
+mem_mb = 4096
+shared = "/shared"
+cache = "/cache"
+command = ["sh", "-c", '''
+set -e
+case "$(uname -m)" in x86_64|amd64) ;; *) echo "Flamenco and Blender for Linux are x86_64 only: no worker on this $(uname -m) computer"; exec sleep infinity ;; esac
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq && apt-get install -y -qq curl ca-certificates xz-utils libx11-6 libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libxkbcommon0 libsm6 libice6 >/dev/null
+V=$FLAMENCO_VERSION; W=/cache/flamenco-$V
+if [ ! -x "$W/flamenco-worker" ]; then
+  echo "downloading Flamenco $V..."
+  T=$(mktemp -d); curl -fsSL --retry 3 "https://flamenco.blender.org/downloads/flamenco-$V-linux-amd64.tar.gz" | tar xz -C "$T"
+  M=$(find "$T" -name flamenco-worker -type f | head -1); [ -n "$M" ] || { echo "no flamenco-worker in the download"; exit 1; }
+  mkdir -p "$W"; cp -r "$(dirname "$M")"/. "$W"/; rm -rf "$T"
+fi
+S=$BLENDER_SERIES
+B=$(ls -d /cache/blender-$S.*-linux-x64 2>/dev/null | sort -V | tail -1)
+if [ -z "$B" ]; then
+  F=$(curl -fsSL "https://download.blender.org/release/Blender$S/" | grep -o "blender-$S\\.[0-9]*-linux-x64\\.tar\\.xz" | sort -uV | tail -1)
+  [ -n "$F" ] || { echo "no Blender $S for Linux at download.blender.org"; exit 1; }
+  echo "downloading $F (once per computer)..."
+  curl -fsSL --retry 3 "https://download.blender.org/release/Blender$S/$F" | tar xJ -C /cache
+  B=/cache/${F%.tar.xz}
+fi
+ln -sf "$B/blender" /usr/local/bin/blender
+mkdir -p /cache/home && cd /cache/home
+printf 'manager_url: http://flamenco.pf-apps.svc.cluster.local:8080/\ntask_types: [blender, ffmpeg, file-management, misc]\n' > flamenco-worker.yaml
+export FLAMENCO_HOME=/cache/home FLAMENCO_WORKER_NAME=$(hostname)
+exec "$W/flamenco-worker"
+''']
+[app.every_node.env]
+FLAMENCO_VERSION = "3.9.2"
+BLENDER_SERIES = "4.5"

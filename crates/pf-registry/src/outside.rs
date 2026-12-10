@@ -847,6 +847,9 @@ pub(crate) async fn vpn_loop(st: Shared) {
         if s.ssh_2fa && round % 10 == 1 {
             let _ = ssh_2fa_apply(&st, false).await;
         }
+        if round % 5 == 2 {
+            shared::refresh(&st).await;
+        }
     }
 }
 

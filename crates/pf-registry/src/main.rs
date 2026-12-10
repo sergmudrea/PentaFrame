@@ -52,6 +52,7 @@ mod run;
 mod serial;
 mod sessions;
 mod settings;
+mod shared;
 mod shares;
 mod sso;
 mod telegram;
@@ -1296,6 +1297,7 @@ async fn install_app_named(st: &Shared, name: &str, lite: bool, node: &str) -> R
         app.gpu = pick_gpu(&st.db.lock().unwrap().list().unwrap_or_default());
     }
     app.gpu_card = st.settings.read().unwrap().gpu_cards.get(&app.name).copied();
+    shared::prepare(st, &mut app).await?;
     st.kube.install_app(&app, &st.storage()).await.map_err(kube_error)?;
     tracing::info!(app = %app.name, gpu = %app.gpu, "app installed");
     Ok(())
@@ -1314,6 +1316,7 @@ async fn remove_app(State(st): State<Shared>, Path(name): Path<String>, headers:
     require_admin(&st, &headers)?;
     let app = st.find_app(&name).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such app"))?;
     st.kube.remove_app(&app).await.map_err(kube_error)?;
+    shared::forget(&st, &app.name).await;
     tracing::info!(app = %app.name, "app removed");
     Ok(StatusCode::NO_CONTENT)
 }
