@@ -11860,6 +11860,27 @@
       "where": "main.rs"
     },
     {
+      "en": "the pentest VPN is off: turn it on (Options / Access → outside VPN) or drop vpn=pentest",
+      "key": "the pentest VPN is off: turn it on (Options / Access → outside VPN) or drop vpn=pentest",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "vpn=pentest needs the command the parts run",
+      "key": "vpn=pentest needs the command the parts run",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
+      "en": "vpn: only \"pentest\"",
+      "key": "vpn: only \"pentest\"",
+      "ru": "",
+      "text": "",
+      "where": "main.rs"
+    },
+    {
       "en": "bad job name",
       "key": "bad job name",
       "ru": "",
@@ -12555,6 +12576,20 @@
     {
       "en": "name the device",
       "key": "name the device",
+      "ru": "",
+      "text": "",
+      "where": "outside.rs"
+    },
+    {
+      "en": "the pentest VPN is off",
+      "key": "the pentest VPN is off",
+      "ru": "",
+      "text": "",
+      "where": "outside.rs"
+    },
+    {
+      "en": "the bridge to the pentest VPN did not come up: {1}",
+      "key": "the bridge to the pentest VPN did not come up: {1}",
       "ru": "",
       "text": "",
       "where": "outside.rs"
@@ -15514,6 +15549,13 @@
       "where": "tgcmd.rs"
     },
     {
+      "en": "/split image=kali items=… nmap -sV $(cat $PF_ITEMS) — Kali on every computer, only through the pentest VPN (vpn=pentest)",
+      "key": "/split image=kali items=… nmap -sV $(cat $PF_ITEMS) — Kali on every computer, only through the pentest VPN (vpn=pentest)",
+      "ru": "/split image=kali items=… nmap -sV $(cat $PF_ITEMS) — Kali на всех компьютерах, только через пентест-VPN (vpn=pentest)",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
       "en": "Progress: /jobs · everything together: /result name",
       "key": "Progress: /jobs · everything together: /result name",
       "ru": "Ход: /jobs · всё вместе: /result имя",
@@ -16784,6 +16826,13 @@
       "en": "Send the key as one word, without spaces.",
       "key": "Send the key as one word, without spaces.",
       "ru": "Пришли ключ одним словом, без пробелов.",
+      "text": "",
+      "where": "tgcmd.rs"
+    },
+    {
+      "en": "vpn=pentest: every part goes out through the pentest VPN point",
+      "key": "vpn=pentest: every part goes out through the pentest VPN point",
+      "ru": "",
       "text": "",
       "where": "tgcmd.rs"
     },
