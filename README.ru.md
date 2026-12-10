@@ -67,6 +67,7 @@ irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vm
 ## С чего начать
 
 - **Быстрее всего:** готовая ВМ фермы выше. → [vm.md](docs/ru/vm.md)
+- **Три компьютера за час (для новичка):** Debian на каждый, затем `curl -sfL https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-home.sh | sudo sh` на первом и напечатанная им команда на остальных. → [three-pcs.md](docs/ru/three-pcs.md)
 - **На настоящем железе:** первый компьютер становится главным (`deploy/bootstrap-control.sh`), остальные просто подключаешь. → [quickstart.md](docs/ru/quickstart.md) · [first-unit.md](docs/ru/first-unit.md) · [any-hardware.md](docs/ru/any-hardware.md)
 - **Ноутбук с Windows:** `irm https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-windows.ps1 | iex` → [windows.md](docs/ru/windows.md)
 - **Ферма на VPS:** `curl -sfL https://github.com/sergmudrea/PentaFrame/releases/download/latest/install-vps.sh | sudo sh` → [vps.md](docs/ru/vps.md)

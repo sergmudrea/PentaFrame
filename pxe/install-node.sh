@@ -65,8 +65,12 @@ if command -v usbipd >/dev/null || [ -x /usr/sbin/usbipd ]; then
 fi
 systemctl daemon-reload
 [ -n "${USBIP:-}" ] && systemctl enable --now "$USBIP" || true
+# Its identity and pairing code before it first speaks to the farm (the panel asks for this code
+# when the farm lets new computers in only with approval).
+CODE=$(/usr/local/bin/pf-agent --pairing-code 2>/dev/null || true)
 systemctl enable --now pf-agent.service
 echo "done: the computer appears in the panel in a minute"
+[ -z "$CODE" ] || echo "its code: $(echo "$CODE" | cut -c1-3) $(echo "$CODE" | cut -c4-)  (Approve it in the panel with this code, when asked)"
 if [ -n "$REBOOT_NEEDED" ]; then
   if [ "${PF_REBOOT:-1}" = 1 ]; then echo "rebooting in 10 s to turn on the memory cgroup (PF_REBOOT=0 to skip)"; sleep 10; reboot
   else echo "reboot this board once so k3s can start"; fi
