@@ -292,6 +292,9 @@ pub struct Settings {
     /// Apps' folders shared over NFS with their workers (app -> where and to whom).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub shared_exports: std::collections::BTreeMap<String, crate::shared::SharedExport>,
+    /// The Hysteria2 entrance (port, disguise, certificate pin), once it is switched on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hy2: Option<crate::hy2::Hy2Settings>,
     #[serde(default)]
     pub notify: Option<crate::remote::Notify>,
     /// Generated passwords of installed apps (app -> env var -> value).

@@ -291,7 +291,7 @@ An app's address: `http(s)://<any farm computer>:<port>`. When no computer has e
 
 ## 10. Access from outside, email, security
 
-- **VPN:** Access → Switch VPN on (or `setup-remote.sh`), forward UDP 51830 on the router, add a device → QR code. VPN devices reach only the farm's home network.
+- **VPN:** Access → Switch VPN on (or `setup-remote.sh`), forward UDP 51830 on the router, add a device → QR code. VPN devices reach only the farm's home network. Where WireGuard is blocked: AmneziaWG (UDP 51831) and Hysteria2 (UDP 51832, `hysteria2://` link for Hiddify/v2rayNG/Streisand), each one button ([remote-access.md](remote-access.md)).
 - **"Farm is online" email:** at start and daily — the farm ID, RustDesk IDs, the computers, how to get in; the public IP only if turned on (off by default).
 - **Panel sign-in:** token + a TOTP code; a code cannot be reused; failures lock out for a while.
 - **Own CA:** everything over HTTPS; the fingerprint is in Settings → Farm.
