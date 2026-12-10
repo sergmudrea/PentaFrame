@@ -141,7 +141,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       # The runner ships its own kubectl; point it at k3s.
       KUBECONFIG: /etc/rancher/k3s/k3s.yaml
