@@ -84,6 +84,29 @@ def pairs(text):
         b = c and lit_at(text, c.end(), 2)
         if b and re.search(r"[А-Яа-яЁё]", a[0]) and not re.search(r"[А-Яа-яЁё]", b[0]):
             found.append((a[0], b[0]))
+    # ("key", "Имя", "Name", "Описание", "About") rows: the modules table, two pairs per row.
+    for m in re.finditer(r'\(\s*"[a-z]+",\s*', text):
+        lits, pos = [], m.end()
+        for _ in range(4):
+            a = lit_at(text, pos, 2)
+            if not a:
+                break
+            lits.append(a[0])
+            c = re.compile(r"\s*,?\s*").match(text, a[1])
+            pos = c.end() if c else a[1]
+        if len(lits) == 4 and re.match(r"\s*\)", text[pos:pos + 3]):
+            for ru, en in ((lits[0], lits[1]), (lits[2], lits[3])):
+                if re.search(r"[А-Яа-яЁё]", ru) and not re.search(r"[А-Яа-яЁё]", en):
+                    found.append((ru, en))
+    # "core_ru": "…", "core_en": "…" in JSON answers.
+    for m in re.finditer(r'"(\w+)_ru":\s*', text):
+        a = lit_at(text, m.end(), 1)
+        if not a:
+            continue
+        e = re.compile(r'\s*,\s*"' + m.group(1) + r'_en":\s*').match(text, a[1])
+        b = e and lit_at(text, e.end(), 1)
+        if b:
+            found.append((a[0], b[0]))
     # ("русский", "English") pairs: tables of words and reasons.
     for m in re.finditer(r'\(\s*(?=")', text):
         a = lit_at(text, m.end(), 1)
