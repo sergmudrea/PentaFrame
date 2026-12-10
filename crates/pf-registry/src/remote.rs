@@ -56,9 +56,13 @@ pub struct VpnPeer {
     pub public_key: String,
     pub ip: String,
     pub created_at: u64,
-    /// "" — WireGuard; "awg" — AmneziaWG (its own entrance, for networks that block WireGuard).
+    /// "" — WireGuard; "awg" — AmneziaWG (its own entrance, for networks that block WireGuard);
+    /// "hy2" — Hysteria2.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub proto: String,
+    /// Hysteria2: the device's password (the server needs it; never shown again).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub secret: String,
 }
 
 /// AmneziaWG's disguise: junk packets before the handshake (Jc, Jmin, Jmax), junk bytes in the
@@ -360,7 +364,14 @@ mod tests {
     #[test]
     fn configs() {
         let c = cfg();
-        let peers = vec![VpnPeer { name: "phone".into(), public_key: "PUB=".into(), ip: "10.78.0.2".into(), created_at: 0, proto: String::new() }];
+        let peers = vec![VpnPeer {
+            name: "phone".into(),
+            public_key: "PUB=".into(),
+            ip: "10.78.0.2".into(),
+            created_at: 0,
+            proto: String::new(),
+            secret: String::new(),
+        }];
         let s = server_conf(&c, "PRIV=\n", &peers);
         assert!(s.contains("PrivateKey = PRIV=\nListenPort = 51830"));
         assert!(s.contains("PublicKey = PUB=\nAllowedIPs = 10.78.0.2/32"));
@@ -396,8 +407,8 @@ mod tests {
         let a = awg_cfg(&c);
         assert_eq!((a.interface.as_str(), a.listen_port, a.address_prefix.as_str()), ("pf-awg", 51831, "10.78.1"));
         let peers = vec![
-            VpnPeer { name: "phone".into(), public_key: "P1=".into(), ip: "10.78.0.2".into(), created_at: 0, proto: String::new() },
-            VpnPeer { name: "laptop".into(), public_key: "P2=".into(), ip: "10.78.1.2".into(), created_at: 0, proto: "awg".into() },
+            VpnPeer { name: "phone".into(), public_key: "P1=".into(), ip: "10.78.0.2".into(), created_at: 0, proto: String::new(), secret: String::new() },
+            VpnPeer { name: "laptop".into(), public_key: "P2=".into(), ip: "10.78.1.2".into(), created_at: 0, proto: "awg".into(), secret: String::new() },
         ];
         let srv = server_conf_with(&a, "K=", &peers, Some(&p));
         assert!(srv.contains("Jc = 4\nJmin = 50") && srv.contains("H4 = 8") && srv.contains("P2=") && !srv.contains("P1="), "{srv}");

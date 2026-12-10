@@ -129,6 +129,9 @@ jobs:
       - name: VLESS configs pass sing-box check
         if: matrix.group == 'network'
         run: B=target/debug bash lab/e2e/vless-check.sh
+      - name: Hysteria2 entrance for real (sing-box server, a device's link, only the farm's network)
+        if: matrix.group == 'network'
+        run: B=target/debug bash lab/e2e/hy2-e2e.sh
       - name: VLESS entrance for real (phone → entry → farm bridge, latest Xray)
         if: matrix.group == 'network'
         run: B=target/debug bash lab/e2e/entry-e2e.sh

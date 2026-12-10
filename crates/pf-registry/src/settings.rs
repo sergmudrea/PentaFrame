@@ -289,6 +289,9 @@ pub struct Settings {
     /// The AmneziaWG entrance's disguise (made once when it is switched on).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub awg: Option<crate::remote::AwgParams>,
+    /// The Hysteria2 entrance (port, disguise, certificate pin), once it is switched on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hy2: Option<crate::hy2::Hy2Settings>,
     #[serde(default)]
     pub notify: Option<crate::remote::Notify>,
     /// Generated passwords of installed apps (app -> env var -> value).
