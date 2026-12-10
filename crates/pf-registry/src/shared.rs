@@ -61,17 +61,27 @@ pub async fn prepare(st: &AppState, app: &mut orchestrator::App) -> Result<(), A
     if app.pin_node.is_empty() {
         app.pin_node = sessions::default_node(st);
     }
-    if app.pin_node.is_empty() {
-        // No working computer known (a test farm): nothing to export from.
-        return Ok(());
-    }
     let rows = st.db.lock().unwrap().list()?;
-    let ip = rows.iter().find(|n| n.name == app.pin_node).and_then(|n| n.last_ip.clone().or_else(|| n.address.clone())).or_else(nodes::lan_ip);
+    let mut ip = rows.iter().find(|n| n.name == app.pin_node).and_then(|n| n.last_ip.clone().or_else(|| n.address.clone()));
+    if app.pin_node.is_empty() || ip.is_none() {
+        // No working computer known by name: the one this farm runs on (k3s names it by its hostname).
+        let host = std::fs::read_to_string("/etc/hostname").unwrap_or_default().trim().to_string();
+        if host.is_empty() {
+            return Ok(());
+        }
+        app.pin_node = host;
+        ip = nodes::lan_ip();
+    }
     let Some(ip) = ip else {
         tracing::warn!(app = %app.name, "no address for the computer that runs it: only its own worker sees the shared folder");
         return Ok(());
     };
-    let e = SharedExport { node: app.pin_node.clone(), dir: format!("{}/{dir}", st.kube.data_root()), clients: farm_addresses(&rows) };
+    let mut clients = farm_addresses(&rows);
+    if !clients.contains(&ip) {
+        clients.push(ip.clone());
+        clients.sort();
+    }
+    let e = SharedExport { node: app.pin_node.clone(), dir: format!("{}/{dir}", st.kube.data_root()), clients };
     export(st, &e).await?;
     let mut s = st.settings.read().unwrap().clone();
     s.shared_exports.insert(app.name.clone(), e);
@@ -82,7 +92,7 @@ pub async fn prepare(st: &AppState, app: &mut orchestrator::App) -> Result<(), A
 
 async fn export(st: &AppState, e: &SharedExport) -> Result<(), AppError> {
     let script = format!("export DIR='{}' CLIENTS='{}'\n{EXPORT}", e.dir, e.clients.join(" "));
-    let (code, out) = brainwork::brain_exec(st, Some(&e.node), &script, None).await;
+    let (code, out) = st.kube.exec_on_node(&e.node, &script, None, 300).await.unwrap_or_else(|x| (-1, format!("{x:#}")));
     if code != 0 {
         return Err(AppError(StatusCode::BAD_GATEWAY, format!("could not share the folder from {} over NFS: {}", e.node, brain::tail(&out, 600))));
     }
@@ -93,7 +103,7 @@ async fn export(st: &AppState, e: &SharedExport) -> Result<(), AppError> {
 pub async fn forget(st: &AppState, app: &str) {
     let mut s = st.settings.read().unwrap().clone();
     if let Some(e) = s.shared_exports.remove(app) {
-        let _ = brainwork::brain_exec(st, Some(&e.node), &format!("export DIR='{}'\n{UNEXPORT}", e.dir), None).await;
+        let _ = st.kube.exec_on_node(&e.node, &format!("export DIR='{}'\n{UNEXPORT}", e.dir), None, 120).await;
         let _ = st.save_settings(s);
     }
 }
@@ -104,12 +114,18 @@ pub async fn refresh(st: &AppState) {
     if exports.is_empty() {
         return;
     }
-    let now = farm_addresses(&st.db.lock().unwrap().list().unwrap_or_default());
+    let rows = st.db.lock().unwrap().list().unwrap_or_default();
     for (app, mut e) in exports {
+        let own = rows.iter().find(|n| n.name == e.node).and_then(|n| n.last_ip.clone().or_else(|| n.address.clone())).or_else(nodes::lan_ip);
+        let mut now = farm_addresses(&rows);
+        if let Some(ip) = own.filter(|ip| !now.contains(ip)) {
+            now.push(ip);
+            now.sort();
+        }
         if e.clients == now {
             continue;
         }
-        e.clients = now.clone();
+        e.clients = now;
         match export(st, &e).await {
             Ok(()) => {
                 let mut s = st.settings.read().unwrap().clone();
