@@ -1748,7 +1748,14 @@ async function setLang(l) {
   fillMailPresets(); mailHint();
   if (token) refresh();
 }
-document.addEventListener("change", (ev) => { const s = ev.target.closest("[data-lang-select]"); if (s) setLang(s.value); });
+// Another language: the page loads again in it. Swapping texts in place left parts drawn in
+// the old language (lists and cards drawn earlier, the modules); the sign-in stays (this tab).
+document.addEventListener("change", (ev) => {
+  const s = ev.target.closest("[data-lang-select]");
+  if (!s || s.value === lang) return;
+  try { localStorage.setItem("pf_lang", s.value); } catch (e) {}
+  location.reload();
+});
 /** The languages there are: the two built in and the farm's packs. */
 async function loadLangs() {
   let list = [{ code: "ru", name: "Русский", builtin: true, done: 100 }, { code: "en", name: "English", builtin: true, done: 100 }];
