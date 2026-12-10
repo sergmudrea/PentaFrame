@@ -31,8 +31,10 @@ grep -q "install-node.sh" /tmp/ov.json || fail "the panel shows no join command:
 pass "the panel shows: $(python3 -c "import json;print(json.load(open('/tmp/ov.json')).get('join_command',''))")"
 
 sudo mkdir -p /tmp/node2
+# As install-node.sh does: the code first (it creates the identity), then the agent.
+CODE=$(sudo /usr/local/bin/pf-agent --state-dir /tmp/node2 --dry-run --pairing-code 2>/dev/null)
+echo "$CODE" | grep -Eq '^[0-9]{6}$' || fail "the pairing code: $CODE"
 sudo /usr/local/bin/pf-agent --registry $R --machine-id second-computer --state-dir /tmp/node2 --dry-run --poll-secs 2 > /tmp/node2.log 2>&1 &
-CODE=$(sudo /usr/local/bin/pf-agent --state-dir /tmp/node2 --pairing-code)
 ID=""
 for i in $(seq 1 30); do
   ID=$(curl -sfk -H "$A" $R/api/v1/nodes | python3 -c 'import sys,json;n=[x for x in json.load(sys.stdin) if x["passport"]["machine_id"]=="second-computer"];print(n[0]["node_id"] if n else "")')
