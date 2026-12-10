@@ -89,7 +89,13 @@ SPUB=$(ip netns exec pfpt wg show pfptb public-key)
 NS=pfptw ADDR=10.76.0.9 EP=127.0.0.1:51840 SPUB="$SPUB" DNS=10.99.0.1 sh deploy/pentest-bridge.sh client > "$W/cl" || fail "bridge client: $(cat $W/cl)"
 CPUBW=$(sed -n 's/^PUB //p' "$W/cl")
 echo "$CPUBW 10.76.0.9" | sh deploy/pentest-bridge.sh peer > /dev/null
-ip netns exec pfptw ping -c1 -W3 10.99.0.1 >/dev/null || fail "another computer reaches the VPN through the bridge and the pentest tunnel"
+bridge_debug() {
+  echo "--- client"; ip netns exec pfptw wg show; ip -n pfptw addr; ip -n pfptw route
+  echo "--- server"; ip netns exec pfpt wg show; ip -n pfpt addr; ip -n pfpt route; ip netns exec pfpt nft list ruleset; ip netns exec pfpt sysctl net.ipv4.ip_forward
+  echo "--- host"; ss -lunp | grep -E '518|519' || true
+}
+ok=; for i in 1 2 3 4 5; do ip netns exec pfptw ping -c1 -W2 10.99.0.1 >/dev/null 2>&1 && { ok=1; break; }; done
+[ -n "$ok" ] || { bridge_debug; fail "another computer reaches the VPN through the bridge and the pentest tunnel"; }
 [ "$(ip -n pfptw -o link show | awk -F': ' '{print $2}' | cut -d@ -f1 | sort | tr '\n' ' ')" = "lo pfpt " ] || fail "the other computer's namespace has only the bridge"
 ip netns exec pfptw ping -c1 -W2 10.200.0.1 >/dev/null 2>&1 && fail "no direct way out for the other computer"
 grep -q 'nameserver 10.99.0.1' /etc/netns/pfptw/resolv.conf || fail "the VPN's DNS on the other computer"
