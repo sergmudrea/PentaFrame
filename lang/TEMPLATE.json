@@ -12952,15 +12952,22 @@
       "where": "remote_api.rs"
     },
     {
-      "en": "could not write {1}: {2}",
-      "key": "could not write {1}: {2}",
+      "en": "the Hysteria2 entrance did not restart: {1}",
+      "key": "the Hysteria2 entrance did not restart: {1}",
       "ru": "",
       "text": "",
       "where": "remote_api.rs"
     },
     {
-      "en": "the Hysteria2 entrance did not restart: {1}",
-      "key": "the Hysteria2 entrance did not restart: {1}",
+      "en": "{1}: {2} (run deploy/setup-remote.sh on this control node)",
+      "key": "{1}: {2} (run deploy/setup-remote.sh on this control node)",
+      "ru": "",
+      "text": "",
+      "where": "remote_api.rs"
+    },
+    {
+      "en": "the VPN entrance did not take the devices: {1}",
+      "key": "the VPN entrance did not take the devices: {1}",
       "ru": "",
       "text": "",
       "where": "remote_api.rs"
