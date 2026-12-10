@@ -77,10 +77,21 @@ if [ "$NOPKG" = no ] && ! command -v pdftotext >/dev/null && command -v apt-get 
   systemd-run --unit pf-poppler-dl --quiet sh -c 'apt-get install -y -qq poppler-utils >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq poppler-utils; }' 2>/dev/null || true
   echo "[$(date -u +%FT%TZ)] installing poppler-utils (pdftotext) for jobs over PDF"
 fi
-# Quiet screen: kernel notices of container network ports flooded the VM's console.
-if [ ! -f /etc/sysctl.d/90-pf-quiet-console.conf ]; then
-  printf '# Warnings and errors on the screen, not every container port; all in journalctl -k.\nkernel.printk = 5 4 1 7\n' > /etc/sysctl.d/90-pf-quiet-console.conf
-  sysctl -q -w kernel.printk="5 4 1 7" 2>/dev/null || true
+# Quiet screen: kernel notices of container network ports, a USB stick's read errors
+# ("FAT-fs … bread failed") and systemd's messages flooded the VM's console. Only critical
+# ones are shown; all of it stays in journalctl -k.
+if ! grep -q '^kernel.printk = 3 ' /etc/sysctl.d/90-pf-quiet-console.conf 2>/dev/null; then
+  printf '# Only critical messages on the screen; all of it in journalctl -k.\nkernel.printk = 3 4 1 7\n' > /etc/sysctl.d/90-pf-quiet-console.conf
+  sysctl -q -w kernel.printk="3 4 1 7" 2>/dev/null || true
+  echo "[$(date -u +%FT%TZ)] console: only critical kernel messages on the screen"
+fi
+# systemd 257 looks for an AF_VSOCK address at every reload ("systemd-ssh-generator: Failed to
+# query local AF_VSOCK CID") and prints it on a VM without one. The farm does not use SSH over
+# VSOCK; sshd itself is not touched.
+if [ -x /usr/lib/systemd/system-generators/systemd-ssh-generator ] && [ ! -e /etc/systemd/system-generators/systemd-ssh-generator ]; then
+  mkdir -p /etc/systemd/system-generators
+  ln -s /dev/null /etc/systemd/system-generators/systemd-ssh-generator
+  echo "[$(date -u +%FT%TZ)] console: systemd-ssh-generator off (no SSH over VSOCK)"
 fi
 # Quiet screen, part two: systemd printed "Starting/Started run-…service" on the console for every
 # command the farm runs. Only failures are shown now (the journal keeps everything).

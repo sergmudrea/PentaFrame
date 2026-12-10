@@ -198,7 +198,7 @@ pub fn command(st: &AppState, cmd: &str, args: &[&str], ru: bool) -> String {
         return match set(st, &m, v) {
             Ok(()) => format!(
                 "{} {}",
-                if v { "✅" } else { "⛔" },
+                if v { "✅" } else { "⚪" },
                 if m == "all" {
                     if ru {
                         "все модули".to_string()
@@ -218,7 +218,7 @@ pub fn command(st: &AppState, cmd: &str, args: &[&str], ru: bool) -> String {
         "🧩 The core (always): computers, shared compute, console, settings, log.\nModules (/module name on|off):".to_string()
     }];
     for (k, r, e, dr, de) in MODULES {
-        out.push(format!("{} {} — {k}: {}", if on(st, k) { "✅" } else { "⛔" }, if ru { r } else { e }, if ru { dr } else { de }));
+        out.push(format!("{} {} — {k}: {}", if on(st, k) { "✅" } else { "⚪" }, if ru { r } else { e }, if ru { dr } else { de }));
     }
     out.join("\n")
 }
