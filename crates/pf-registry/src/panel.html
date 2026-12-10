@@ -1200,6 +1200,22 @@ github https://api.githubcopilot.com/mcp/ bearer=ghp_…"></textarea></label>
 "use strict";
 // ---------- i18n: the panel's text is written in Russian; English comes from this table ----------
 const EN = {
+  "Быстрая сеть между компьютерами фермы": "Fast network between the farm's computers",
+  "TCP на компьютерах фермы: BBR, большие буферы. Выключено — сетевые настройки системы по умолчанию.": "TCP on the farm's computers: BBR, bigger buffers. Off: the system's default network settings.",
+  "Ферма сама пишет о проблемах": "The farm reports problems by itself",
+  "Компьютер пропал, приложение падает, сертификат кончается, не хватает места, итог обновления — в Telegram и на почту. Выключено — только в журналах.": "A computer gone, an app crashing, a certificate expiring, disk running out, the result of an update: in Telegram and by email. Off: only in the logs.",
+  "Ферма сама ставит нужные ей программы": "The farm installs the programs it needs by itself",
+  "python3 для общего пула, pdftotext для заданий с PDF — в фоне при обновлении. Выключено — ничего не ставится без вашей команды.": "python3 for the shared pool, pdftotext for jobs with PDFs: in the background on update. Off: nothing is installed without your command.",
+  "Ноутбуки фермы не засыпают с закрытой крышкой": "The farm's laptops do not sleep with the lid closed",
+  "Крышка закрыта — ноутбук работает, заряд держится на пределе (батарея как ИБП). Выключено — возвращаются его собственные настройки сна.": "Lid closed: the laptop keeps working, the charge is held at its limit (the battery as a UPS). Off: its own sleep settings come back.",
+  "Другой главный компьютер сам берёт управление": "Another control computer takes over by itself",
+  "Если главный пропал, второй управляющий компьютер становится главным. Выключено — ферма ждёт главный или вас.": "If the main one is gone, the second control computer becomes the main one. Off: the farm waits for the main one or for you.",
+  "Файлы": "Files",
+  "Веб-страницы": "Web pages",
+  "Время": "Time",
+  "Граф памяти": "Memory graph",
+  "Пошаговое мышление": "Step-by-step thinking",
+  "Kubernetes фермы": "The farm's Kubernetes",
   // texts that had no English (found with the panel in Spanish, 10 December)
   "Движки ИИ": "AI engines",
   "Создать ключ для программы или чат-приложения": "Create a key for a program or a chat app",
@@ -1702,6 +1718,8 @@ function sv(en) {
 function translateStatic(root) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    // A language's own name (English, Español…) is never UI text to translate.
+    if (n.parentElement && n.parentElement.closest("[data-raw]")) continue;
     if (n.__ru === undefined) n.__ru = n.nodeValue;
     const key = n.__ru.trim();
     if (!key || !(key in EN || (PACK && key in PACK.panel))) continue;
@@ -1736,12 +1754,12 @@ async function loadLangs() {
   let list = [{ code: "ru", name: "Русский", builtin: true, done: 100 }, { code: "en", name: "English", builtin: true, done: 100 }];
   try { const r = await fetch("/api/v1/lang"); if (r.ok) list = await r.json(); } catch (e) {}
   document.querySelectorAll("[data-lang-select]").forEach(s => {
-    s.innerHTML = list.map(l => `<option value="${esc(l.code)}">${esc(l.name)}${l.builtin ? "" : " (" + l.done + "%)"}</option>`).join("");
+    s.innerHTML = list.map(l => `<option value="${esc(l.code)}" data-raw>${esc(l.name)}${l.builtin ? "" : " (" + l.done + "%)"}</option>`).join("");
     s.value = list.some(l => l.code === lang) ? lang : "ru";
   });
   const box = document.getElementById("langList");
   if (box) box.innerHTML = `<table><thead><tr><th>${esc(t("Язык"))}</th><th>${esc(t("Код"))}</th><th>${esc(t("Переведено"))}</th><th>${esc(t("Автор"))}</th><th></th></tr></thead><tbody>${list.map(l => `<tr>
-      <td>${esc(l.name)}</td><td class="mono">${esc(l.code)}</td><td>${l.builtin ? esc(t("встроен")) : l.done + "%" + (l.translating ? " · " + esc(t("ИИ переводит…")) : "")}</td><td>${esc(l.author || "")}</td>
+      <td data-raw>${esc(l.name)}</td><td class="mono">${esc(l.code)}</td><td>${l.builtin ? esc(t("встроен")) : l.done + "%" + (l.translating ? " · " + esc(t("ИИ переводит…")) : "")}</td><td>${esc(l.author || "")}</td>
       <td>${l.builtin ? "" : `${l.done < 100 && !l.translating ? `<button type="button" class="ghost" data-lang-ai="${esc(l.code)}" title="${esc(t("ИИ допереведёт пустые тексты"))}">🌐 ${esc(t("доперевести ИИ"))}</button> ` : ""}<a class="btn" href="/api/v1/lang/template?from=${encodeURIComponent(l.code)}" download title="${esc(t("Шаблон с уже сделанным переводом — дописать недостающее"))}">⬇ ${esc(t("доперевести"))}</a> <button type="button" class="ghost" data-lang-del="${esc(l.code)}">${esc(t("Удалить"))}</button>`}</td></tr>`).join("")}</tbody></table>`;
   if (!list.some(l => l.code === lang) && lang !== "ru") setLang("ru");
   // While the AI translates: watch the share grow, and show the new texts if that language is on.
@@ -4687,7 +4705,7 @@ document.addEventListener("click", (ev) => { const d = ev.target.closest("[data-
 
 function fillMcpPick() {
   const sel = $("mcpPick"); if (sel.options.length > 1 || !PRESETS.mcp.length) return;
-  sel.innerHTML = `<option value="">${esc(t("— выберите —"))}</option>` + PRESETS.mcp.map(p => `<option value="${p.id}">${esc(p.title)} — ${esc(lang === "ru" ? p.ru : p.en)}</option>`).join("");
+  sel.innerHTML = `<option value="">${esc(t("— выберите —"))}</option>` + PRESETS.mcp.map(p => `<option value="${p.id}">${esc(t(p.title))} — ${esc(lang === "ru" ? p.ru : p.en)}</option>`).join("");
 }
 function mcpPicked() {
   const p = PRESETS.mcp.find(x => x.id === $("mcpPick").value);

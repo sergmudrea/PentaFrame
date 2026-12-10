@@ -27,6 +27,13 @@ for m in re.finditer(r'\bt\(\s*"((?:[^"\\]|\\.)*)"', src):
     except Exception: continue
     if cyr.search(t) and t not in keys:
         missing[t] = 't()'
+# Texts handed to helpers that pass them through t(): sw(…), osw(…), st(…) rows of Options.
+for m in re.finditer(r'\$\{\s*(?:sw|osw|st)\(([^\n]*)', src):
+    for lit in re.finditer(r'"((?:[^"\\]|\\.)*)"', m.group(1)):
+        try: t = json.loads('"' + lit.group(1) + '"')
+        except Exception: continue
+        if cyr.search(t) and t not in keys:
+            missing[t] = 'option'
 ALLOW = {"Русский", "РАЗРЕШАЮ OT"}
 for k in ALLOW: missing.pop(k, None)
 if missing:
