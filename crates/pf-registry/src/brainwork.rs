@@ -862,6 +862,8 @@ pub(crate) async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
                         range_from: args["range_from"].as_i64().unwrap_or(0),
                         range_to: args["range_to"].as_i64().unwrap_or(0),
                         auto: parts == 0,
+                        vpn: String::new(),
+                        pentest: None,
                     };
                     let r = start_split(st, j).await;
                     let out = match &r {

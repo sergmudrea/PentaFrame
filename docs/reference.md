@@ -214,7 +214,7 @@ Connect: Console → Where else to talk → Connect a bot (token from @BotFather
 | `/key key` | The DeepSeek key (main AI); the bot deletes the message. |
 | `/mcp`, `/mcps`, `/delmcp name` | MCP tools: connect step by step / list / remove. |
 | `/devices`, `/access`, `/settings` | Devices, access (VPN, email), settings. |
-| `/split [N] [items=a,b] [range=1-1000] [image=…] command` | One big job in parts over every computer 🔐 (section 18). `/split` alone explains. |
+| `/split [N] [items=a,b] [range=1-1000] [image=…] [vpn=pentest] command` | One big job in parts over every computer 🔐 (section 18). `/split` alone explains. |
 | `/jobs`, `/result name` | Computations: parts done / running / failed; every part's output together. |
 | `/found`, `/adopt address [name] [kind]`, `/hide address` | Devices found on the farm network (section 19): list, connect, hide. |
 | `/discover on mine`, `/discover off` | Finding devices: on only for your own network (off by default). |
@@ -483,12 +483,14 @@ Everything the panel does: `Authorization: Bearer <admin_token>` (or a session t
   - a **range** of numbers: `$PF_FROM` … `$PF_TO`, both included (`seq $PF_FROM $PF_TO`).
 - What a part prints goes into the joint result: Compute → **Result**, `/result name`, `GET /api/v1/jobs/{name}/result` — the parts in order, each under `===== part N · computer · state =====`.
 - Ways in: the Compute form; `/split` in the console, Telegram (🔐 2FA code) and `pf`; the assistant splits big work itself (`split_job`, then `job_result`).
+- **Through the pentest VPN** (`vpn=pentest`, and by itself for `image=kali` / `image=parrot` while the pentest point is on): every computer that takes a part gets a namespace `pfpt` whose only way out is a WireGuard bridge (UDP 51840) to the main computer's pentest point, and the part runs inside it with the VPN's DNS. If the bridge or the tunnel falls, the parts are cut off instead of going out with the farm's address; an image without `nsenter` refuses to run. A computer whose bridge does not come up is left out. Such a split is never shared with other farms. With the pentest point off, `vpn=pentest` is refused.
 
 Examples:
 ```
 /split items=192.168.1.1,192.168.1.2,192.168.1.3,192.168.1.4 image=instrumentisto/nmap nmap -sV -T4 $(cat $PF_ITEMS)
 /split range=1-1000000 image=python:3-alpine python3 -c "import os; print(sum(range(int(os.environ['PF_FROM']), int(os.environ['PF_TO']) + 1)))"
 /split 8 echo "part $PF_PART of $PF_PARTS on $(hostname)"
+/split image=kali items=10.10.0.1,10.10.0.2,10.10.0.3 nmap -sV $(cat $PF_ITEMS)   # through the pentest VPN
 /jobs
 /result split-ab12cd
 ```

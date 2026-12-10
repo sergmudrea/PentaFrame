@@ -604,6 +604,10 @@ pub(crate) async fn vpn_down(st: &AppState, scope: &str) -> Result<String, AppEr
         "pentest" => {
             s.vpn.pentest = None;
             s.vpn.secrets.remove("pentest");
+            // The other computers' bridges lead nowhere now: their namespaces go too.
+            for node in std::mem::take(&mut s.vpn.bridge).into_keys() {
+                let _ = brain_exec(st, Some(&node), &vpn::bridge_script("unclient", &[]), None).await;
+            }
             (vpn::PENTEST_DOWN, "")
         }
         _ => return Err(err(StatusCode::NOT_FOUND, "the VPN points are farm and pentest")),
@@ -612,6 +616,68 @@ pub(crate) async fn vpn_down(st: &AppState, scope: &str) -> Result<String, AppEr
     st.save_settings(s)?;
     tracing::warn!(scope, "outside VPN off");
     Ok(out)
+}
+
+/// Bridges the farm's working Linux computers to the pentest point, so a /split with
+/// Kali/Parrot can run on all of them and still go out only through it. A computer whose
+/// bridge does not come up is left out (its parts run elsewhere).
+pub(crate) async fn pentest_bridge(st: &AppState) -> Result<vpn::PentestNet, AppError> {
+    let Some(point) = st.settings.read().unwrap().vpn.pentest.clone() else {
+        return Err(err(StatusCode::CONFLICT, "the pentest VPN is off"));
+    };
+    let port = vpn::BRIDGE_PORT.to_string();
+    let (code, out) = brain_exec(st, None, &vpn::bridge_script("server", &[("PORT", &port)]), None).await;
+    let field = |k: &str| out.lines().find_map(|l| l.strip_prefix(k)).map(|v| v.trim().to_string()).unwrap_or_default();
+    let (spub, dns) = (field("PUB "), field("DNS "));
+    if code != 0 || spub.is_empty() {
+        return Err(AppError(StatusCode::BAD_GATEWAY, format!("the bridge to the pentest VPN did not come up: {}", brain::tail(&out, 600))));
+    }
+    let main = point.node.clone();
+    let mut nodes = vec![main.clone()];
+    let Some(ip) = nodes::lan_ip() else {
+        return Ok(vpn::PentestNet { nodes, dns });
+    };
+    let ep = format!("{ip}:{port}");
+    let workers: Vec<String> = st
+        .db
+        .lock()
+        .unwrap()
+        .list()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|n| n.status == NodeStatus::Active && n.host.is_none() && !n.asleep && n.name != main && n.name != resolve_node(st, &main))
+        .map(|n| n.name)
+        .collect();
+    let mut s = st.settings.read().unwrap().clone();
+    let mut todo = vec![];
+    for w in &workers {
+        if let Some(n) = vpn::bridge_addr(&mut s.vpn.bridge, w) {
+            todo.push((w.clone(), format!("10.76.0.{n}")));
+        }
+    }
+    st.save_settings(s)?;
+    let runs = todo.iter().map(|(w, addr)| {
+        let script = vpn::bridge_script("client", &[("ADDR", addr), ("EP", &ep), ("SPUB", &spub), ("DNS", &dns)]);
+        async move { (w.clone(), addr.clone(), brain_exec(st, Some(w), &script, None).await) }
+    });
+    let mut peers = String::new();
+    for (w, addr, (code, out)) in futures_util::future::join_all(runs).await {
+        match out.lines().find_map(|l| l.strip_prefix("PUB ")).map(str::trim) {
+            Some(pubkey) if code == 0 && !pubkey.is_empty() && !pubkey.contains('\'') => {
+                peers.push_str(&format!("{pubkey} {addr}\n"));
+                nodes.push(w);
+            }
+            _ => tracing::warn!(node = %w, out = %brain::tail(&out, 300), "pentest bridge: this computer is left out"),
+        }
+    }
+    if !peers.is_empty() {
+        let (code, out) = brain_exec(st, None, &vpn::bridge_script("peer", &[]), Some(&peers)).await;
+        if code != 0 {
+            tracing::warn!(out = %brain::tail(&out, 300), "pentest bridge: peers not added; only the main computer runs the parts");
+            nodes.truncate(1);
+        }
+    }
+    Ok(vpn::PentestNet { nodes, dns })
 }
 
 pub(crate) async fn set_vpn(State(st): State<Shared>, Path(scope): Path<String>, headers: HeaderMap, Json(r): Json<VpnReq>) -> ApiResult<serde_json::Value> {
