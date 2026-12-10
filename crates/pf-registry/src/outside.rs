@@ -858,7 +858,10 @@ pub(crate) async fn vpn_loop(st: Shared) {
 pub(crate) async fn lang_topup_loop(st: Shared) {
     tokio::time::sleep(std::time::Duration::from_secs(120)).await;
     loop {
-        let ai = { brain_settings(&st).api_key.len() > 3 || brain_settings(&st).local_only };
+        let ai = {
+            let b = brain_settings(&st);
+            b.api_key.len() > 3 || !b.planner_chain.is_empty() || b.local_only
+        };
         if ai && st.election.is_leader() && st.settings.read().unwrap().options.lang_topup {
             for l in lang::list() {
                 if !l.builtin && !l.translating && l.done < 100 && l.author.contains("AI") {
