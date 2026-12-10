@@ -23,6 +23,1154 @@
   "name": "",
   "strings": [
     {
+      "en": "AI engines",
+      "key": "Движки ИИ",
+      "ru": "Движки ИИ",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Create a key for a program or a chat app",
+      "key": "Создать ключ для программы или чат-приложения",
+      "ru": "Создать ключ для программы или чат-приложения",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Compute too: programs from your computer on the farm (",
+      "key": "Ещё и вычисления: программы с компьютера на ферме (",
+      "ru": "Ещё и вычисления: программы с компьютера на ферме (",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": ") and the shared pool (",
+      "key": ") и общий пул (",
+      "ru": ") и общий пул (",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Create a key",
+      "key": "Создать ключ",
+      "ru": "Создать ключ",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Kali, Debian, Ubuntu or your own ISO (Windows, Parrot…) inside a farm computer: QEMU/KVM, the screen in the browser, SSH through the computer's port, snapshots for lab setups. The same by command:",
+      "key": "Kali, Debian, Ubuntu или свой ISO (Windows, Parrot…) внутри компьютера фермы: QEMU/KVM, экран в браузере, SSH через порт компьютера, снимки для лабораторных стендов. То же командой:",
+      "ru": "Kali, Debian, Ubuntu или свой ISO (Windows, Parrot…) внутри компьютера фермы: QEMU/KVM, экран в браузере, SSH через порт компьютера, снимки для лабораторных стендов. То же командой:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Network",
+      "key": "Сеть",
+      "ru": "Сеть",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "behind the computer (NAT)",
+      "key": "за компьютером (NAT)",
+      "ru": "за компьютером (NAT)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "on the network, its own address",
+      "key": "в сети, свой адрес",
+      "ru": "в сети, свой адрес",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "a separate farm computer",
+      "key": "отдельный компьютер фермы",
+      "ru": "отдельный компьютер фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Language models on the farm's computers behind one /v1 address, and jobs cut up over the farm.",
+      "key": "Языковые модели на компьютерах фермы за одним адресом /v1 и задания, разрезанные по ферме.",
+      "ru": "Языковые модели на компьютерах фермы за одним адресом /v1 и задания, разрезанные по ферме.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "How it works",
+      "key": "Как это работает",
+      "ru": "Как это работает",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Language models on the farm's computers (llama.cpp) behind one address",
+      "key": "Языковые модели на компьютерах фермы (llama.cpp) за одним адресом",
+      "ru": "Языковые модели на компьютерах фермы (llama.cpp) за одним адресом",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "in the OpenAI format: Open WebUI, scripts and agents work with the farm as with one server. Nothing starts by itself: the engine is switched on for each computer, every switch is off by default.",
+      "key": "в формате OpenAI: Open WebUI, скрипты и агенты работают с фермой как с одним сервером. Ничего не запускается само: движок включается на каждом компьютере отдельно, все переключатели по умолчанию выключены.",
+      "ru": "в формате OpenAI: Open WebUI, скрипты и агенты работают с фермой как с одним сервером. Ничего не запускается само: движок включается на каждом компьютере отдельно, все переключатели по умолчанию выключены.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Alarms on readings",
+      "key": "Тревоги по показаниям",
+      "ru": "Тревоги по показаниям",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "When a reading crosses its threshold: a message in Telegram and by email; with 🔊 the devices that can say it say it too.",
+      "key": "Когда показание выходит за порог — сообщение в Telegram и на почту; с 🔊 его ещё и скажут устройства, которые умеют say.",
+      "ru": "Когда показание выходит за порог — сообщение в Telegram и на почту; с 🔊 его ещё и скажут устройства, которые умеют say.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "above",
+      "key": "выше",
+      "ru": "выше",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "below",
+      "key": "ниже",
+      "ru": "ниже",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Add an alarm",
+      "key": "Добавить тревогу",
+      "ru": "Добавить тревогу",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The farm's voice and display: every alert of the farm is spoken by devices with say and shown by devices with display",
+      "key": "Голос и табло фермы: все оповещения фермы говорят устройства с say и показывают устройства с display",
+      "ru": "Голос и табло фермы: все оповещения фермы говорят устройства с say и показывают устройства с display",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Who gives whom work",
+      "key": "Кто кому даёт задачи",
+      "ru": "Кто кому даёт задачи",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Farms start as equals. A senior farm gives work to a junior one as to one computer of its own, by its power, and the junior spreads it over its computers. A change needs that farm's consent: enter its owner's 2FA code here, it goes there by itself. A junior farm goes back to equals with its own code.",
+      "key": "Сначала фермы равные. Старшая отдаёт задачи младшей как одному своему компьютеру — с учётом её мощности, а младшая раскидывает их по своим. Перемена — только с согласия той фермы: введите здесь код 2FA её владельца, он уйдёт туда сам. Младшая возвращается к равным своим кодом.",
+      "ru": "Сначала фермы равные. Старшая отдаёт задачи младшей как одному своему компьютеру — с учётом её мощности, а младшая раскидывает их по своим. Перемена — только с согласия той фермы: введите здесь код 2FA её владельца, он уйдёт туда сам. Младшая возвращается к равным своим кодом.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "At the provider, create an app (OAuth / OpenID Connect, \"web app\"), redirect address:",
+      "key": "У провайдера создайте приложение (OAuth / OpenID Connect, «веб-приложение»), адрес возврата:",
+      "ru": "У провайдера создайте приложение (OAuth / OpenID Connect, «веб-приложение»), адрес возврата:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": ". Only someone with an account can sign in: the first time with an invitation token (Invitations), their role and computers come from the token. The company's provider checks the password and 2FA.",
+      "key": ". Войти может только тот, у кого есть учётная запись: в первый раз — с токеном приглашения (Приглашения), его роль и компьютеры берутся из токена. Пароль и 2FA проверяет провайдер компании.",
+      "ru": ". Войти может только тот, у кого есть учётная запись: в первый раз — с токеном приглашения (Приглашения), его роль и компьютеры берутся из токена. Пароль и 2FA проверяет провайдер компании.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "· Keycloak, Authentik, Okta: your own address",
+      "key": "· Keycloak, Authentik, Okta — свой адрес",
+      "ru": "· Keycloak, Authentik, Okta — свой адрес",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "— client ID and secret from their apps' settings (VK ID: client ID only). Empty: off.",
+      "key": "— client ID и secret из настроек их приложений (VK ID — только client ID). Пусто — выключено.",
+      "ru": "— client ID и secret из настроек их приложений (VK ID — только client ID). Пусто — выключено.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Protocol",
+      "key": "Протокол",
+      "ru": "Протокол",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "AmneziaWG (against blocking)",
+      "key": "AmneziaWG (против блокировок)",
+      "ru": "AmneziaWG (против блокировок)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Yandex",
+      "key": "Яндекс",
+      "ru": "Яндекс",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "\"On the network\": the machine gets its own address from the router, like one more computer; \"a separate farm computer\": it also joins the farm by itself (cloud images)",
+      "key": "«В сети» — у машины свой адрес от роутера, как у ещё одного компьютера; «отдельный компьютер фермы» — она ещё и вступает в ферму сама (облачные образы)",
+      "ru": "«В сети» — у машины свой адрес от роутера, как у ещё одного компьютера; «отдельный компьютер фермы» — она ещё и вступает в ферму сама (облачные образы)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "device (any)",
+      "key": "устройство (любое)",
+      "ru": "устройство (любое)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Ivan, R&D",
+      "key": "Иван, отдел R&D",
+      "ru": "Иван, отдел R&D",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Anna",
+      "key": "Аня",
+      "ru": "Аня",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "[Interface] PrivateKey = … Address = 10.5.0.2/32 [Peer] Endpoint = …  or vless://uuid@server:443?security=reality&pbk=…&sid=…&sni=…",
+      "key": "[Interface]\nPrivateKey = …\nAddress = 10.5.0.2/32\n[Peer]\nEndpoint = …\n\nили vless://uuid@server:443?security=reality&pbk=…&sid=…&sni=…",
+      "ru": "[Interface]\nPrivateKey = …\nAddress = 10.5.0.2/32\n[Peer]\nEndpoint = …\n\nили vless://uuid@server:443?security=reality&pbk=…&sid=…&sni=…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "My computer: signing in to Windows opens the panel as the owner straight away, without a password. Only for your own personal laptop",
+      "key": "Мой компьютер: при входе в Windows панель открывается сразу как владелец, без пароля. Только для своего личного ноутбука",
+      "ru": "Мой компьютер: при входе в Windows панель открывается сразу как владелец, без пароля. Только для своего личного ноутбука",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "mine",
+      "key": "мой",
+      "ru": "мой",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "My computer",
+      "key": "Мой компьютер",
+      "ru": "Мой компьютер",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "compute",
+      "key": "вычисления",
+      "ru": "вычисления",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "On your computer (Python 3 needed):",
+      "key": "На своём компьютере (нужен Python 3):",
+      "ru": "На своём компьютере (нужен Python 3):",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Then: python3 pentaframe.py run -- command · in your Python: import pentaframe; pentaframe.map(f, data)",
+      "key": "Дальше: python3 pentaframe.py run -- команда · в своём Python: import pentaframe; pentaframe.map(f, данные)",
+      "ru": "Дальше: python3 pentaframe.py run -- команда · в своём Python: import pentaframe; pentaframe.map(f, данные)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A second entrance, for networks that block WireGuard: UDP {p}; forward it too. Add a device with the AmneziaWG protocol and scan the QR in the AmneziaVPN app.",
+      "key": "Второй вход — для сетей, где WireGuard блокируют: UDP {p}, пробросьте и его. Устройство добавляйте с протоколом AmneziaWG, QR — в приложение AmneziaVPN.",
+      "ru": "Второй вход — для сетей, где WireGuard блокируют: UDP {p}, пробросьте и его. Устройство добавляйте с протоколом AmneziaWG, QR — в приложение AmneziaVPN.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "For networks that block WireGuard (DPI): a second entrance with disguised traffic on UDP {p}. The farm downloads AmneziaWG and sets it up itself.",
+      "key": "Для сетей, где WireGuard блокируют (DPI): второй вход с маскировкой трафика на UDP {p}. Ферма скачает AmneziaWG и настроит его сама.",
+      "ru": "Для сетей, где WireGuard блокируют (DPI): второй вход с маскировкой трафика на UDP {p}. Ферма скачает AmneziaWG и настроит его сама.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Switch AmneziaWG on",
+      "key": "Включить AmneziaWG",
+      "ru": "Включить AmneziaWG",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "in a day",
+      "key": "за сутки",
+      "ru": "за сутки",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "This computer will open the panel as the owner without a password. 2FA code:",
+      "key": "Этот компьютер будет открывать панель как владелец без пароля. Код 2FA:",
+      "ru": "Этот компьютер будет открывать панель как владелец без пароля. Код 2FA:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Done: signing in on it opens the panel by itself",
+      "key": "Готово: при входе в систему на нём панель откроется сама",
+      "ru": "Готово: при входе в систему на нём панель откроется сама",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Removed",
+      "key": "Снято",
+      "ru": "Снято",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "any device",
+      "key": "любое устройство",
+      "ru": "любое устройство",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "No alarms.",
+      "key": "Тревог нет.",
+      "ru": "Тревог нет.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "This is an encrypted Bitwarden export: export \"JSON\" without a password",
+      "key": "Это зашифрованный экспорт Bitwarden: выгрузите «JSON» без пароля",
+      "ru": "Это зашифрованный экспорт Bitwarden: выгрузите «JSON» без пароля",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "File not understood: a Bitwarden (JSON or CSV) or KeePass (XML or CSV) export is needed",
+      "key": "Не понял файл: нужен экспорт Bitwarden (JSON или CSV) или KeePass (XML или CSV)",
+      "ru": "Не понял файл: нужен экспорт Bitwarden (JSON или CSV) или KeePass (XML или CSV)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "There is no shared vault yet. It is for passwords the whole team needs: each member opens it with their own master password, the farm cannot read anything.",
+      "key": "Общего сейфа ещё нет. Он для паролей, которые нужны всей команде: каждый участник открывает его своим мастер-паролем, ферма ничего прочитать не может.",
+      "ru": "Общего сейфа ещё нет. Он для паролей, которые нужны всей команде: каждый участник открывает его своим мастер-паролем, ферма ничего прочитать не может.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Create a shared vault",
+      "key": "Создать общий сейф",
+      "ru": "Создать общий сейф",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "You are not in the shared vault yet. Ask a member to add you: {m}.",
+      "key": "Вас ещё нет в общем сейфе. Попросите участника добавить вас: {m}.",
+      "ru": "Вас ещё нет в общем сейфе. Попросите участника добавить вас: {m}.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Members:",
+      "key": "Участники:",
+      "ru": "Участники:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Remove from the shared vault. Better change the passwords they have seen",
+      "key": "Убрать из общего сейфа. Пароли, которые он видел, лучше сменить",
+      "ru": "Убрать из общего сейфа. Пароли, которые он видел, лучше сменить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "only those who have opened their own vault can be added",
+      "key": "добавить можно тех, кто уже открыл свой сейф",
+      "ru": "добавить можно тех, кто уже открыл свой сейф",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Import",
+      "key": "Импорт",
+      "ru": "Импорт",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "My vault",
+      "key": "Мой сейф",
+      "ru": "Мой сейф",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The team's shared vault",
+      "key": "Общий сейф команды",
+      "ru": "Общий сейф команды",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "this site's 2FA code",
+      "key": "код 2FA этого сайта",
+      "ru": "код 2FA этого сайта",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "This site's 2FA code",
+      "key": "Код 2FA этого сайта",
+      "ru": "Код 2FA этого сайта",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "empty = keep; otpauth://… or the secret",
+      "key": "пусто = не менять; otpauth://… или секрет",
+      "ru": "пусто = не менять; otpauth://… или секрет",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "otpauth://… or the secret from the QR (optional)",
+      "key": "otpauth://… или секрет из QR (необязательно)",
+      "ru": "otpauth://… или секрет из QR (необязательно)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "No entries in the file",
+      "key": "В файле нет записей",
+      "ru": "В файле нет записей",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Add {n} entries from {f} to the vault? Everything is encrypted here, in the browser. Better delete the file with the passwords afterwards.",
+      "key": "Добавить в сейф {n} записей из {f}? Всё шифруется здесь, в браузере. Сам файл с паролями потом лучше удалить.",
+      "ru": "Добавить в сейф {n} записей из {f}? Всё шифруется здесь, в браузере. Сам файл с паролями потом лучше удалить.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Added: {n}",
+      "key": "Добавлено: {n}",
+      "ru": "Добавлено: {n}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The 2FA secret does not look like base32 or otpauth://",
+      "key": "Секрет 2FA не похож на base32 или otpauth://",
+      "ru": "Секрет 2FA не похож на base32 или otpauth://",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Shared vault created",
+      "key": "Общий сейф создан",
+      "ru": "Общий сейф создан",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Added: {n}",
+      "key": "Добавлен: {n}",
+      "ru": "Добавлен: {n}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Remove {n} from the shared vault? Better change the passwords they have seen.",
+      "key": "Убрать {n} из общего сейфа? Пароли, которые он видел, лучше сменить.",
+      "ru": "Убрать {n} из общего сейфа? Пароли, которые он видел, лучше сменить.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "This entry has no 2FA code",
+      "key": "У этой записи нет кода 2FA",
+      "ru": "У этой записи нет кода 2FA",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "click to copy",
+      "key": "нажмите, чтобы скопировать",
+      "ru": "нажмите, чтобы скопировать",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "s",
+      "key": "с",
+      "ru": "с",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Copied",
+      "key": "Скопировано",
+      "ru": "Скопировано",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "its power in the pool",
+      "key": "её мощность в пуле",
+      "ru": "её мощность в пуле",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "the 2FA code of the farm \"{n}\"",
+      "key": "код 2FA фермы «{n}»",
+      "ru": "код 2FA фермы «{n}»",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "this farm's 2FA code",
+      "key": "код 2FA этой фермы",
+      "ru": "код 2FA этой фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Apply",
+      "key": "Применить",
+      "ru": "Применить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "use its power too (equals help each other)",
+      "key": "брать и её мощность (равные помогают друг другу)",
+      "ru": "брать и её мощность (равные помогают друг другу)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Done: {n} agrees",
+      "key": "Готово: {n} согласна",
+      "ru": "Готово: {n} согласна",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The \"AI engines\" module is off: Options → Modules.",
+      "key": "Модуль «Движки ИИ» выключен: Опции → Модули.",
+      "ru": "Модуль «Движки ИИ» выключен: Опции → Модули.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "none: download it from the farm's release or bring the file llama.cpp-linux-x86_64.tar.gz",
+      "key": "нет — скачайте из релиза фермы или принесите файлом llama.cpp-linux-x86_64.tar.gz",
+      "ru": "нет — скачайте из релиза фермы или принесите файлом llama.cpp-linux-x86_64.tar.gz",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "No models",
+      "key": "Моделей нет",
+      "ru": "Моделей нет",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "an agent without engines: update the farm",
+      "key": "агент без движков: обновите ферму",
+      "ru": "агент без движков: обновите ферму",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "an old agent",
+      "key": "старый агент",
+      "ru": "старый агент",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "port closed to others",
+      "key": "порт закрыт для чужих",
+      "ru": "порт закрыт для чужих",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "no firewall (key only)",
+      "key": "без файрвола (только ключ)",
+      "ru": "без файрвола (только ключ)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "paused on the computer itself: pf-agent resume",
+      "key": "пауза на самом компьютере: pf-agent resume",
+      "ru": "пауза на самом компьютере: pf-agent resume",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "No Linux computers",
+      "key": "Нет компьютеров с Linux",
+      "ru": "Нет компьютеров с Linux",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Switches",
+      "key": "Переключатели",
+      "ru": "Переключатели",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The farm's store",
+      "key": "Склад фермы",
+      "ru": "Склад фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Computers get the engine build and the models only from the farm, over the local network, checked by SHA-256.",
+      "key": "Компьютеры получают сборку движка и модели только от фермы, по локальной сети, с проверкой SHA-256.",
+      "ru": "Компьютеры получают сборку движка и модели только от фермы, по локальной сети, с проверкой SHA-256.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Engine:",
+      "key": "Движок:",
+      "ru": "Движок:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Download from the farm's release",
+      "key": "Скачать из релиза фермы",
+      "ru": "Скачать из релиза фермы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Our engine for groups (pf-pipe):",
+      "key": "Наш движок для групп (pf-pipe):",
+      "ru": "Наш движок для групп (pf-pipe):",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "none: download it from the farm's release or bring the file pf-pipe-linux-x86_64.tar.gz",
+      "key": "нет — скачайте из релиза фермы или принесите файлом pf-pipe-linux-x86_64.tar.gz",
+      "ru": "нет — скачайте из релиза фермы или принесите файлом pf-pipe-linux-x86_64.tar.gz",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Size",
+      "key": "Размер",
+      "ru": "Размер",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "From",
+      "key": "Откуда",
+      "ru": "Откуда",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Link to a .gguf (https)",
+      "key": "Ссылка на .gguf (https)",
+      "ru": "Ссылка на .gguf (https)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "What",
+      "key": "Что",
+      "ru": "Что",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "a model (.gguf)",
+      "key": "модель (.gguf)",
+      "ru": "модель (.gguf)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "an engine build (.tar.gz)",
+      "key": "сборка движка (.tar.gz)",
+      "ru": "сборка движка (.tar.gz)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "a pf-pipe build (.tar.gz)",
+      "key": "сборка pf-pipe (.tar.gz)",
+      "ru": "сборка pf-pipe (.tar.gz)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Model name",
+      "key": "Имя модели",
+      "ru": "Имя модели",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A file from this computer",
+      "key": "Файл с этого компьютера",
+      "ru": "Файл с этого компьютера",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Bring a file",
+      "key": "Принести файлом",
+      "ru": "Принести файлом",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Computers",
+      "key": "Компьютеры",
+      "ru": "Компьютеры",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Engine",
+      "key": "Движок",
+      "ru": "Движок",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "One model over several computers",
+      "key": "Одна модель на несколько компьютеров",
+      "ru": "Одна модель на несколько компьютеров",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The main computer holds the model and computes, the workers lend it their memory. Workers listen only to the main one, over the farm's encrypted network if there is one. The speed depends on the network between them: one switch and cables are best. The model shows in /v1 as \"name@shard\".",
+      "key": "Главный компьютер держит модель и считает, рабочие отдают ему свою память. Рабочие слушают только главного, по шифрованной сети фермы, если она есть. Скорость упирается в сеть между ними: лучше один свитч и провод. Модель видна в /v1 как «имя@shard».",
+      "ru": "Главный компьютер держит модель и считает, рабочие отдают ему свою память. Рабочие слушают только главного, по шифрованной сети фермы, если она есть. Скорость упирается в сеть между ними: лучше один свитч и провод. Модель видна в /v1 как «имя@shard».",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Outside AI servers",
+      "key": "Внешние серверы ИИ",
+      "ru": "Внешние серверы ИИ",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "LocalAI, vLLM, GPUStack, exo, distributed-llama or any server with an OpenAI-style API: the owner installs and runs them (often on a computer with a graphics card), the farm checks them every 20 seconds and sends them requests through the same /v1 address. The farm neither installs nor ships their code.",
+      "key": "LocalAI, vLLM, GPUStack, exo, distributed-llama или любой сервер с API как у OpenAI: их ставит и запускает владелец (часто на компьютере с видеокартой), ферма проверяет их каждые 20 секунд и отправляет им запросы через тот же адрес /v1. Их код ферма не ставит и не поставляет.",
+      "ru": "LocalAI, vLLM, GPUStack, exo, distributed-llama или любой сервер с API как у OpenAI: их ставит и запускает владелец (часто на компьютере с видеокартой), ферма проверяет их каждые 20 секунд и отправляет им запросы через тот же адрес /v1. Их код ферма не ставит и не поставляет.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Jobs: cut, hand out, gather, check",
+      "key": "Задания: разрезать, раздать, собрать, проверить",
+      "ru": "Задания: разрезать, раздать, собрать, проверить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A big document is cut into pieces, the pieces go to free computers, the answers are put together and checked on another computer. The queue is kept on disk and survives a restart.",
+      "key": "Большой документ режется на куски, куски идут на свободные компьютеры, ответы собираются в один и проверяются на другом компьютере. Очередь хранится на диске и переживает перезапуск.",
+      "ru": "Большой документ режется на куски, куски идут на свободные компьютеры, ответы собираются в один и проверяются на другом компьютере. Очередь хранится на диске и переживает перезапуск.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Recipe",
+      "key": "Рецепт",
+      "ru": "Рецепт",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "summary of a long document",
+      "key": "выжимка длинного документа",
+      "ru": "выжимка длинного документа",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "files to JSON and merge",
+      "key": "файлы в JSON и слияние",
+      "ru": "файлы в JSON и слияние",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Text",
+      "key": "Текст",
+      "ru": "Текст",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Paste text or pick files below",
+      "key": "Вставьте текст или выберите файлы ниже",
+      "ru": "Вставьте текст или выберите файлы ниже",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Files (.txt, .md, .csv, .json, .log, .pdf)",
+      "key": "Файлы (.txt, .md, .csv, .json, .log, .pdf)",
+      "ru": "Файлы (.txt, .md, .csv, .json, .log, .pdf)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Address for programs:",
+      "key": "Адрес для программ:",
+      "ru": "Адрес для программ:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "model: by its name in the store; key: Console → \"Create a key for a program\". Pause on the computer itself: pf-agent pause (memory free in 10 seconds).",
+      "key": "модель — по имени из склада; ключ — Консоль → «Создать ключ для программы». Пауза на самом компьютере: pf-agent pause (память свободна за 10 секунд).",
+      "ru": "модель — по имени из склада; ключ — Консоль → «Создать ключ для программы». Пауза на самом компьютере: pf-agent pause (память свободна за 10 секунд).",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "No jobs",
+      "key": "Заданий нет",
+      "ru": "Заданий нет",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Job",
+      "key": "Задание",
+      "ru": "Задание",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Progress",
+      "key": "Ход",
+      "ru": "Ход",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Check",
+      "key": "Проверка",
+      "ru": "Проверка",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "failed",
+      "key": "не прошло",
+      "ru": "не прошло",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Stop",
+      "key": "Стоп",
+      "ru": "Стоп",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Job started:",
+      "key": "Задание запущено:",
+      "ru": "Задание запущено:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "pieces",
+      "key": "кусков",
+      "ru": "кусков",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "off",
+      "key": "выключен",
+      "ru": "выключен",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "checking",
+      "key": "проверяю",
+      "ru": "проверяю",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "answers",
+      "key": "отвечает",
+      "ru": "отвечает",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "does not answer",
+      "key": "не отвечает",
+      "ru": "не отвечает",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Server",
+      "key": "Сервер",
+      "ru": "Сервер",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "State and models",
+      "key": "Состояние и модели",
+      "ru": "Состояние и модели",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "On",
+      "key": "Вкл.",
+      "ru": "Вкл.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "What it is",
+      "key": "Что это",
+      "ru": "Что это",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "API address (…/v1)",
+      "key": "Адрес API (…/v1)",
+      "ru": "Адрес API (…/v1)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Key, if needed",
+      "key": "Ключ, если нужен",
+      "ru": "Ключ, если нужен",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "empty: no key or the previous one",
+      "key": "пусто — без ключа или прежний",
+      "ru": "пусто — без ключа или прежний",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Save and switch on",
+      "key": "Сохранить и включить",
+      "ru": "Сохранить и включить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "workers' port",
+      "key": "порт рабочих",
+      "ru": "порт рабочих",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Memory needed:",
+      "key": "Нужно памяти:",
+      "ru": "Нужно памяти:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "gathered:",
+      "key": "набрано:",
+      "ru": "набрано:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "not enough: add computers",
+      "key": "не хватает: добавьте компьютеры",
+      "ru": "не хватает: добавьте компьютеры",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "the model fits one computer, no group needed:",
+      "key": "модель влезает и в один компьютер, группа не нужна:",
+      "ru": "модель влезает и в один компьютер, группа не нужна:",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Group",
+      "key": "Группа",
+      "ru": "Группа",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Workers",
+      "key": "Рабочие",
+      "ru": "Рабочие",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Group name",
+      "key": "Имя группы",
+      "ru": "Имя группы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Group engine",
+      "key": "Движок группы",
+      "ru": "Движок группы",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "llama.cpp RPC: the workers lend memory, the main one computes",
+      "key": "llama.cpp RPC: рабочие отдают память, считает главный",
+      "ru": "llama.cpp RPC: рабочие отдают память, считает главный",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "pf-pipe (ours): each computes its own layers in turn",
+      "key": "pf-pipe (наш): каждый считает свои слои по очереди",
+      "ru": "pf-pipe (наш): каждый считает свои слои по очереди",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Workers' port",
+      "key": "Порт рабочих",
+      "ru": "Порт рабочих",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Pick computers",
+      "key": "Подобрать компьютеры",
+      "ru": "Подобрать компьютеры",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Save the group",
+      "key": "Сохранить группу",
+      "ru": "Сохранить группу",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Delete the model from the farm's store?",
+      "key": "Удалить модель со склада фермы?",
+      "ru": "Удалить модель со склада фермы?",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Download started",
+      "key": "Скачивание началось",
+      "ru": "Скачивание началось",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Uploading to the farm…",
+      "key": "Загружаю на ферму…",
+      "ru": "Загружаю на ферму…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Every action of people, the AI and the automation is written into a chain that cannot be changed quietly. It does not switch off, on purpose: it is what checks everything else.",
+      "key": "Каждое действие людей, ИИ и автоматики пишется в цепочку, которую нельзя тихо изменить. Он не выключается — так задумано: он нужен, чтобы проверить всё остальное.",
+      "ru": "Каждое действие людей, ИИ и автоматики пишется в цепочку, которую нельзя тихо изменить. Он не выключается — так задумано: он нужен, чтобы проверить всё остальное.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "{n}: scan it in the AmneziaVPN or AmneziaWG app",
+      "key": "{n} — отсканируйте в приложении AmneziaVPN или AmneziaWG",
+      "ru": "{n} — отсканируйте в приложении AmneziaVPN или AmneziaWG",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Downloading and setting up…",
+      "key": "Скачиваю и настраиваю…",
+      "ru": "Скачиваю и настраиваю…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "AmneziaWG is on, UDP {p}: forward the port and add a device",
+      "key": "AmneziaWG включён на UDP {p}: пробросьте порт и добавьте устройство",
+      "ru": "AmneziaWG включён на UDP {p}: пробросьте порт и добавьте устройство",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Modules",
       "key": "Модули",
       "ru": "Модули",

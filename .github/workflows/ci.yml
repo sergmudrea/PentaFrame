@@ -64,6 +64,7 @@ jobs:
       - run: cargo test --workspace
       # Language packs: the list of texts to translate is up to date.
       - run: python3 lab/lang/extract.py --check
+      - run: python3 lab/lang/panel-en-check.py
       - name: The panel's scripts parse
         run: sh lab/check-js.sh
       - name: Language template is up to date
