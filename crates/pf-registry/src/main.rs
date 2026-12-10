@@ -1367,7 +1367,9 @@ async fn names_loop(st: Shared) {
             .list()
             .unwrap_or_default()
             .into_iter()
+            .filter(|n| n.status == NodeStatus::Active && n.host.is_none())
             .map(|n| orchestrator::KnownNode {
+                labels: rules::labels_for(&n.passport, n.role.as_deref().unwrap_or(rules::DEFAULT_ROLE)),
                 machine_id: n.passport.machine_id.clone(),
                 ips: n.last_ip.iter().chain(n.address.iter()).cloned().collect(),
                 name: n.name,

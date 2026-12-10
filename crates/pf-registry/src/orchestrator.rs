@@ -941,6 +941,16 @@ pub struct KnownNode {
     /// DMI product UUID (what k3s reports as systemUUID), board serial or MAC.
     pub machine_id: String,
     pub ips: Vec<String>,
+    /// The pf/* labels its k3s node should carry (RAM, threads, role…).
+    pub labels: std::collections::BTreeMap<String, String>,
+}
+
+/// `kubectl label` arguments for the pf/* labels a node lacks or has with another value.
+pub fn missing_labels(want: &std::collections::BTreeMap<String, String>, node: &Value) -> Vec<String> {
+    want.iter()
+        .filter(|(k, v)| k.starts_with("pf/") && node["metadata"]["labels"][k.as_str()].as_str() != Some(v.as_str()))
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect()
 }
 
 /// The farm's name → the k3s node name, for computers whose names differ. A computer is
@@ -1002,10 +1012,29 @@ impl Kube {
         let Ok(out) = self.kubectl(&["get", "nodes", "-o", "json"], None).await else { return };
         let Ok(v) = serde_json::from_str::<Value>(&out) else { return };
         let m = match_names(known, &v);
-        let mut cur = self.names.write().unwrap();
-        if *cur != m {
-            tracing::info!(names = ?m, "computers whose k3s node name differs from the farm's");
-            *cur = m;
+        {
+            let mut cur = self.names.write().unwrap();
+            if *cur != m {
+                tracing::info!(names = ?m, "computers whose k3s node name differs from the farm's");
+                *cur = m.clone();
+            }
+        }
+        // A control node set up by hand (bootstrap-control.sh) joined k3s without the farm's
+        // labels: apps that need a minimum of RAM would never be placed on it.
+        for k in known {
+            let name = m.get(&k.name).cloned().unwrap_or_else(|| k.name.clone());
+            let Some(node) = v["items"].as_array().into_iter().flatten().find(|n| n["metadata"]["name"] == name.as_str()) else { continue };
+            let add = missing_labels(&k.labels, node);
+            if add.is_empty() {
+                continue;
+            }
+            let mut args = vec!["label".to_string(), "node".to_string(), name.clone(), "--overwrite".to_string()];
+            args.extend(add.iter().cloned());
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            match self.kubectl(&args, None).await {
+                Ok(_) => tracing::info!(node = %name, labels = ?add, "the farm's labels set on the node"),
+                Err(e) => tracing::warn!(node = %name, "could not label the node: {e:#}"),
+            }
         }
     }
 
@@ -1766,7 +1795,7 @@ mod tests {
             { "metadata": { "name": "pf-tiny-ab12" }, "status": { "nodeInfo": { "systemUUID": "x" }, "addresses": [{ "type": "InternalIP", "address": "192.168.1.30" }] } },
             { "metadata": { "name": "oldname" }, "status": { "nodeInfo": { "systemUUID": "" }, "addresses": [{ "type": "InternalIP", "address": "192.168.1.40" }] } }
         ]});
-        let k = |name: &str, id: &str, ip: &str| KnownNode { name: name.into(), machine_id: id.into(), ips: vec![ip.into()] };
+        let k = |name: &str, id: &str, ip: &str| KnownNode { name: name.into(), machine_id: id.into(), ips: vec![ip.into()], labels: Default::default() };
         let m = match_names(
             &[
                 k("pf-virtualbox-02b4ea", "4c4c4544-0001", "127.0.0.1"),
@@ -1783,6 +1812,11 @@ mod tests {
         *kube.names.write().unwrap() = m;
         assert_eq!((kube.k8s_name("pf-virtualbox-02b4ea"), kube.k8s_name("pf-tiny-ab12")), ("pentaframe".to_string(), "pf-tiny-ab12".to_string()));
         assert_eq!(kube.farm_name("pentaframe"), "pf-virtualbox-02b4ea");
+        // The control node set up by hand has only pf/control: it gets the rest.
+        let want: std::collections::BTreeMap<String, String> =
+            [("pf/ram-gb", "2"), ("pf/role", "worker"), ("pf/cpu-threads", "1")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        let node = json!({ "metadata": { "labels": { "pf/control": "true", "pf/role": "worker", "kubernetes.io/hostname": "pentaframe" } } });
+        assert_eq!(missing_labels(&want, &node), vec!["pf/cpu-threads=1", "pf/ram-gb=2"]);
     }
 
     #[test]
