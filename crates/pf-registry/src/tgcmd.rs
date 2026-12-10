@@ -2607,6 +2607,9 @@ pub async fn do_danger(st: &Shared, d: Danger, ru: bool) -> String {
                 Some(app) => st.kube.remove_app(&app).await.map_err(|e| format!("{e:#}")),
                 None => Err("no such app".into()),
             };
+            if r.is_ok() {
+                crate::shared::forget(st, &name).await;
+            }
             match (r, ru) {
                 (Ok(()), true) => format!("🗑 {name} удалено, данные на диске сохранены."),
                 (Ok(()), false) => format!("🗑 {name} removed; its data stays on disk."),
