@@ -1355,6 +1355,29 @@ async fn list_jobs(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Ve
     Ok(Json(st.kube.job_statuses().await.map_err(kube_error)?))
 }
 
+/// Keeps the farm's names of its computers matched to their k3s node names (they differ on a
+/// control node set up before the farm named it): pinned apps, programs on a named computer
+/// and pentest splits go to the right node.
+async fn names_loop(st: Shared) {
+    loop {
+        let known: Vec<orchestrator::KnownNode> = st
+            .db
+            .lock()
+            .unwrap()
+            .list()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|n| orchestrator::KnownNode {
+                machine_id: n.passport.machine_id.clone(),
+                ips: n.last_ip.iter().chain(n.address.iter()).cloned().collect(),
+                name: n.name,
+            })
+            .collect();
+        st.kube.refresh_names(&known).await;
+        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+    }
+}
+
 async fn create_job(State(st): State<Shared>, headers: HeaderMap, Json(j): Json<orchestrator::JobRequest>) -> ApiResult<serde_json::Value> {
     require_admin(&st, &headers)?;
     let j = start_split(&st, j).await?;
@@ -2095,6 +2118,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(discovery_loop(state.clone()));
     tokio::spawn(lang_topup_loop(state.clone()));
     tokio::spawn(vpn_loop(state.clone()));
+    tokio::spawn(names_loop(state.clone()));
 
     if state.election.ha {
         tokio::spawn(ha_loop(state.clone()));

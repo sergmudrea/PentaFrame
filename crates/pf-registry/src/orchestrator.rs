@@ -929,12 +929,84 @@ pub struct Kube {
     catalog: Vec<App>,
     /// pf-brain-exec DaemonSet applied once.
     exec_ready: std::sync::atomic::AtomicBool,
+    /// The farm's name of a computer → its node name in k3s, where they differ (the first
+    /// control node keeps the hostname it had when k3s was installed; the farm renames the
+    /// computer later). See [`Kube::refresh_names`].
+    names: std::sync::RwLock<std::collections::HashMap<String, String>>,
+}
+
+/// A computer as the farm knows it, to find it among k3s's nodes.
+pub struct KnownNode {
+    pub name: String,
+    /// DMI product UUID (what k3s reports as systemUUID), board serial or MAC.
+    pub machine_id: String,
+    pub ips: Vec<String>,
+}
+
+/// The farm's name → the k3s node name, for computers whose names differ. A computer is
+/// found by its system UUID, else by its address.
+pub fn match_names(known: &[KnownNode], nodes: &Value) -> std::collections::HashMap<String, String> {
+    let list: Vec<(String, String, Vec<String>)> = nodes["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|n| {
+            let name = n["metadata"]["name"].as_str().unwrap_or_default().to_string();
+            let uuid = n["status"]["nodeInfo"]["systemUUID"].as_str().unwrap_or_default().to_lowercase();
+            let ips = n["status"]["addresses"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|a| a["type"] == "InternalIP")
+                .filter_map(|a| a["address"].as_str().map(String::from))
+                .collect();
+            (name, uuid, ips)
+        })
+        .collect();
+    let mut m = std::collections::HashMap::new();
+    for k in known {
+        if k.name.is_empty() || list.iter().any(|(n, _, _)| *n == k.name) {
+            continue;
+        }
+        let id = k.machine_id.to_lowercase();
+        let by_uuid = list.iter().find(|(_, u, _)| !u.is_empty() && *u == id);
+        let by_ip = || list.iter().find(|(_, _, ips)| k.ips.iter().any(|ip| ips.contains(ip)));
+        if let Some((n, _, _)) = by_uuid.or_else(by_ip) {
+            m.insert(k.name.clone(), n.clone());
+        }
+    }
+    m
 }
 
 impl Kube {
     pub fn new(cfg: OrchestratorConfig) -> Result<Self> {
         let catalog = load_catalog(Some(&cfg.catalog_dir))?;
-        Ok(Self { cfg, catalog, exec_ready: Default::default() })
+        Ok(Self { cfg, catalog, exec_ready: Default::default(), names: Default::default() })
+    }
+
+    /// The k3s node name of a computer the farm calls `name`.
+    pub fn k8s_name(&self, name: &str) -> String {
+        self.names.read().unwrap().get(name).cloned().unwrap_or_else(|| name.to_string())
+    }
+
+    /// The farm's name of a k3s node.
+    pub fn farm_name(&self, node: &str) -> String {
+        self.names.read().unwrap().iter().find(|(_, v)| v.as_str() == node).map(|(k, _)| k.clone()).unwrap_or_else(|| node.to_string())
+    }
+
+    /// Learns which k3s node each computer is (see [`match_names`]).
+    pub async fn refresh_names(&self, known: &[KnownNode]) {
+        if self.dry_run() {
+            return;
+        }
+        let Ok(out) = self.kubectl(&["get", "nodes", "-o", "json"], None).await else { return };
+        let Ok(v) = serde_json::from_str::<Value>(&out) else { return };
+        let m = match_names(known, &v);
+        let mut cur = self.names.write().unwrap();
+        if *cur != m {
+            tracing::info!(names = ?m, "computers whose k3s node name differs from the farm's");
+            *cur = m;
+        }
     }
 
     fn list(items: &[Value]) -> String {
@@ -1034,6 +1106,7 @@ impl Kube {
 
     /// The running pf-brain-exec pod on `node` (waits for it after a fresh rollout).
     async fn exec_pod(&self, node: &str) -> Result<String> {
+        let node = &self.k8s_name(node);
         for _ in 0..30 {
             let out = self.kubectl(&["-n", EXEC_NS, "get", "pods", "-l", "app=pf-brain-exec", "-o", "json"], None).await?;
             let v: Value = serde_json::from_str(&out)?;
@@ -1104,7 +1177,7 @@ impl Kube {
             "volumes": [volume]
         });
         if let Some(n) = node {
-            spec["nodeName"] = json!(n);
+            spec["nodeName"] = json!(self.k8s_name(n));
         }
         let pod = json!({
             "apiVersion": "v1", "kind": "Pod",
@@ -1180,6 +1253,11 @@ impl Kube {
     }
 
     pub async fn install_app(&self, app: &App, storage: &Storage) -> Result<()> {
+        let mut app = app.clone();
+        if !app.pin_node.is_empty() {
+            app.pin_node = self.k8s_name(&app.pin_node);
+        }
+        let app = &app;
         match self.apply("app", &app.name, app_manifests(app, &self.cfg.data_root, storage)).await {
             // A second click while the first install still creates the service: the port is
             // "already allocated" to it. Once it exists, applying again just updates it.
@@ -1251,6 +1329,11 @@ impl Kube {
     }
 
     pub async fn run_job(&self, j: &JobRequest) -> Result<()> {
+        let mut j = j.clone();
+        if let Some(p) = j.pentest.as_mut() {
+            p.nodes = p.nodes.iter().map(|n| self.k8s_name(n)).collect();
+        }
+        let j = &j;
         self.apply("job", &j.name, job_manifests(j)).await
     }
 
@@ -1288,7 +1371,7 @@ impl Kube {
         let mut out = String::new();
         for (idx, p) in &best {
             let pod = p["metadata"]["name"].as_str().unwrap_or("");
-            let node = p["spec"]["nodeName"].as_str().unwrap_or("?");
+            let node = self.farm_name(p["spec"]["nodeName"].as_str().unwrap_or("?"));
             let phase = p["status"]["phase"].as_str().unwrap_or("?");
             let mut logs = self.kubectl(&["logs", "-n", JOBS_NS, pod, &format!("--tail={tail}")], None).await.unwrap_or_default();
             if logs.trim().is_empty() && phase == "Pending" {
@@ -1332,7 +1415,7 @@ impl Kube {
             let dep = deps["items"].as_array().into_iter().flatten().find(|d| d["metadata"]["name"] == app.name.as_str());
             let ready = dep.is_some_and(|d| d["status"]["readyReplicas"].as_u64().unwrap_or(0) > 0);
             let pod = pods["items"].as_array().into_iter().flatten().find(|p| p["metadata"]["labels"]["app.kubernetes.io/name"] == app.name.as_str());
-            let node = pod.and_then(|p| p["spec"]["nodeName"].as_str().map(str::to_string));
+            let node = pod.and_then(|p| p["spec"]["nodeName"].as_str().map(|n| self.farm_name(n)));
             let (reason, detail) = match (dep.is_some(), ready, pod) {
                 (true, false, Some(p)) => pod_reason(p),
                 (true, false, None) => ("starting".into(), String::new()),
@@ -1385,7 +1468,7 @@ impl Kube {
                     continue;
                 }
                 if let Some(n) = p["spec"]["nodeName"].as_str() {
-                    *m.entry(n.to_string()).or_insert(0) += 1;
+                    *m.entry(self.farm_name(n)).or_insert(0) += 1;
                 }
             }
         }
@@ -1674,6 +1757,32 @@ mod tests {
         let ds = m.iter().find(|x| x["kind"] == "DaemonSet").unwrap();
         assert_eq!(ds["spec"]["template"]["spec"]["hostNetwork"], true);
         assert!(m.iter().all(|x| x["kind"] != "DaemonSet" || x["metadata"]["namespace"] == APPS_NS));
+    }
+
+    #[test]
+    fn farm_names_find_their_k3s_nodes() {
+        let nodes = json!({ "items": [
+            { "metadata": { "name": "pentaframe" }, "status": { "nodeInfo": { "systemUUID": "4C4C4544-0001" }, "addresses": [{ "type": "InternalIP", "address": "192.168.1.121" }] } },
+            { "metadata": { "name": "pf-tiny-ab12" }, "status": { "nodeInfo": { "systemUUID": "x" }, "addresses": [{ "type": "InternalIP", "address": "192.168.1.30" }] } },
+            { "metadata": { "name": "oldname" }, "status": { "nodeInfo": { "systemUUID": "" }, "addresses": [{ "type": "InternalIP", "address": "192.168.1.40" }] } }
+        ]});
+        let k = |name: &str, id: &str, ip: &str| KnownNode { name: name.into(), machine_id: id.into(), ips: vec![ip.into()] };
+        let m = match_names(
+            &[
+                k("pf-virtualbox-02b4ea", "4c4c4544-0001", "127.0.0.1"),
+                k("pf-tiny-ab12", "x", "192.168.1.30"),
+                k("pf-m600-cd34", "mac-aa", "192.168.1.40"),
+                k("gone", "y", "10.0.0.9"),
+            ],
+            &nodes,
+        );
+        assert_eq!(m.get("pf-virtualbox-02b4ea").map(String::as_str), Some("pentaframe"), "by its system UUID");
+        assert_eq!(m.get("pf-m600-cd34").map(String::as_str), Some("oldname"), "by its address");
+        assert!(!m.contains_key("pf-tiny-ab12") && !m.contains_key("gone"));
+        let kube = Kube::new(OrchestratorConfig::default()).unwrap();
+        *kube.names.write().unwrap() = m;
+        assert_eq!((kube.k8s_name("pf-virtualbox-02b4ea"), kube.k8s_name("pf-tiny-ab12")), ("pentaframe".to_string(), "pf-tiny-ab12".to_string()));
+        assert_eq!(kube.farm_name("pentaframe"), "pf-virtualbox-02b4ea");
     }
 
     #[test]
