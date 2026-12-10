@@ -16,6 +16,9 @@ pub(crate) struct RemoteView {
     /// The AmneziaWG entrance (for networks that block WireGuard): set up, and its port.
     awg: bool,
     awg_port: Option<u16>,
+    /// The Hysteria2 entrance (for networks that block both): set up, and its port.
+    hy2: bool,
+    hy2_port: Option<u16>,
 }
 
 #[derive(serde::Serialize)]
@@ -56,6 +59,8 @@ pub(crate) async fn get_remote(State(st): State<Shared>, headers: HeaderMap) -> 
             .collect(),
         awg: s.awg.is_some() && rc.as_ref().is_some_and(remote::awg_ready),
         awg_port: rc.as_ref().map(|c| c.listen_port + 1),
+        hy2: s.hy2.is_some(),
+        hy2_port: rc.as_ref().map(|c| hy2::port_for(c.listen_port)),
         notify: s.notify.map(|n| NotifyView {
             password_set: !n.smtp_password.is_empty() || n.oauth.is_some(),
             oauth: n.oauth.as_ref().map(|o| o.provider.clone()).unwrap_or_default(),
@@ -91,7 +96,7 @@ pub(crate) async fn set_remote_endpoint(State(st): State<Shared>, headers: Heade
 #[derive(Deserialize)]
 pub(crate) struct PeerReq {
     name: String,
-    /// "" or "wg": WireGuard; "awg": AmneziaWG.
+    /// "" or "wg": WireGuard; "awg": AmneziaWG; "hy2": Hysteria2.
     #[serde(default)]
     proto: String,
 }
@@ -121,6 +126,56 @@ pub(crate) async fn enable_awg(State(st): State<Shared>, headers: HeaderMap) -> 
     st.save_settings(s)?;
     tracing::warn!(port = cfg.listen_port, "AmneziaWG entrance switched on");
     Ok(Json(serde_json::json!({ "log": brain::tail(&out, 3000), "port": cfg.listen_port })))
+}
+
+/// "Switch on Hysteria2": a third entrance (QUIC, looks like HTTP/3) for networks that
+/// block WireGuard and AmneziaWG too.
+pub(crate) async fn enable_hy2(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<serde_json::Value> {
+    require_admin(&st, &headers)?;
+    let base = st.remote_cfg().ok_or_else(|| err(StatusCode::CONFLICT, "switch the WireGuard entrance on first (Access → VPN)"))?;
+    let custom = std::env::var("PF_HY2_SETUP").unwrap_or_default();
+    let script =
+        [custom.as_str(), "/opt/pentaframe/deploy/setup-hy2.sh", "deploy/setup-hy2.sh"].into_iter().find(|p| !p.is_empty() && std::path::Path::new(p).exists());
+    let Some(script) = script else { return Err(err(StatusCode::CONFLICT, "setup-hy2.sh is not on this computer: update the farm")) };
+    let (port, dir) = (hy2::port_for(base.listen_port), hy2::dir_for(&base.dir));
+    let args = format!("PORT={port} DIR={dir} SBV={}", vpn::SINGBOX_VERSION);
+    let (code, out) =
+        brain::run(&st.cfg.brain, &format!("sh {script} {args} 2>&1"), None).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    let pin = hy2::pin_of(&out);
+    let Some(pin) = pin.filter(|_| code == 0) else {
+        return Err(AppError(StatusCode::BAD_GATEWAY, format!("Hysteria2 setup failed (exit {code}): {}", brain::tail(&out, 1500))));
+    };
+    let mut s = st.settings.read().unwrap().clone();
+    let obfs = s.hy2.as_ref().map(|h| h.obfs.clone()).unwrap_or_else(hy2::random_secret);
+    s.hy2 = Some(hy2::Hy2Settings { port, obfs, pin });
+    apply_hy2(&st, &base, &s).await?;
+    st.save_settings(s)?;
+    tracing::warn!(port, "Hysteria2 entrance switched on");
+    Ok(Json(serde_json::json!({ "log": brain::tail(&out, 3000), "port": port })))
+}
+
+/// Writes the Hysteria2 server's config (every Hysteria2 device) and restarts it.
+pub(crate) async fn apply_hy2(st: &AppState, cfg: &remote::RemoteConfig, s: &settings::Settings) -> Result<(), AppError> {
+    let Some(h) = &s.hy2 else { return Ok(()) };
+    let dir = hy2::dir_for(&cfg.dir);
+    let users: Vec<(String, String)> = s.vpn_peers.iter().filter(|p| p.proto == "hy2").map(|p| (p.name.clone(), p.secret.clone())).collect();
+    let conf = serde_json::to_string_pretty(&hy2::server_config(h, &dir, &users, &cfg.routes)).unwrap_or_default();
+    let path = format!("{dir}/config.json");
+    let write = || -> std::io::Result<()> {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        std::fs::create_dir_all(&dir)?;
+        let tmp = format!("{path}.new");
+        std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?.write_all(conf.as_bytes())?;
+        std::fs::rename(&tmp, &path)
+    };
+    write().map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("could not write {path}: {e}")))?;
+    let reload = std::env::var("PF_HY2_RELOAD").unwrap_or_else(|_| "systemctl enable pf-hy2 >/dev/null 2>&1; systemctl restart pf-hy2".into());
+    let (code, out) = brain::run(&st.cfg.brain, &format!("{reload} 2>&1"), None).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    if code != 0 {
+        return Err(AppError(StatusCode::BAD_GATEWAY, format!("the Hysteria2 entrance did not restart: {}", brain::tail(&out, 800))));
+    }
+    Ok(())
 }
 
 /// The port of an "address:port" moved to the AmneziaWG entrance's.
@@ -175,7 +230,7 @@ pub(crate) async fn disable_vpn(State(st): State<Shared>, headers: HeaderMap) ->
     require_admin(&st, &headers)?;
     let (code, out) = brain::run(
         &st.cfg.brain,
-        "systemctl disable --now wg-quick@pf-remote 2>&1 || ip link del pf-remote 2>&1; systemctl disable --now pf-awg 2>/dev/null; true",
+        "systemctl disable --now wg-quick@pf-remote 2>&1 || ip link del pf-remote 2>&1; systemctl disable --now pf-awg 2>/dev/null; systemctl disable --now pf-hy2 2>/dev/null; true",
         None,
     )
     .await
@@ -266,6 +321,24 @@ pub(crate) async fn add_vpn_peer(State(st): State<Shared>, headers: HeaderMap, J
     if s.vpn_peers.iter().any(|p| p.name == r.name) {
         return Err(err(StatusCode::CONFLICT, "a device with this name exists"));
     }
+    if matches!(r.proto.as_str(), "hy2" | "hysteria2") {
+        let h = s.hy2.clone().ok_or_else(|| err(StatusCode::CONFLICT, "switch Hysteria2 on first (Access → VPN)"))?;
+        let secret = hy2::random_secret();
+        s.vpn_peers.push(remote::VpnPeer {
+            name: r.name.clone(),
+            public_key: String::new(),
+            ip: String::new(),
+            created_at: now(),
+            proto: "hy2".into(),
+            secret: secret.clone(),
+        });
+        apply_hy2(&st, cfg, &s).await?;
+        st.save_settings(s)?;
+        let config = hy2::device_link(&h, &endpoint, &secret, &r.name);
+        let qr_svg = remote::qr_svg(&config).map_err(AppError::from)?;
+        tracing::info!(device = %r.name, "Hysteria2 device added");
+        return Ok(Json(NewPeer { name: r.name, ip: String::new(), config, qr_svg }));
+    }
     let awg = matches!(r.proto.as_str(), "awg" | "amneziawg");
     let params = if awg { Some(s.awg.clone().ok_or_else(|| err(StatusCode::CONFLICT, "switch AmneziaWG on first (Access → VPN)"))?) } else { None };
     let acfg = remote::awg_cfg(cfg);
@@ -280,7 +353,14 @@ pub(crate) async fn add_vpn_peer(State(st): State<Shared>, headers: HeaderMap, J
     let mine: Vec<remote::VpnPeer> = s.vpn_peers.iter().filter(|p| p.proto == proto).cloned().collect();
     let ip = remote::next_ip(cfg, &mine).ok_or_else(|| err(StatusCode::CONFLICT, "no free VPN addresses"))?;
     let (private, public) = remote::keypair();
-    s.vpn_peers.push(remote::VpnPeer { name: r.name.clone(), public_key: public, ip: ip.clone(), created_at: now(), proto: proto.into() });
+    s.vpn_peers.push(remote::VpnPeer {
+        name: r.name.clone(),
+        public_key: public,
+        ip: ip.clone(),
+        created_at: now(),
+        proto: proto.into(),
+        secret: String::new(),
+    });
     remote::apply_with(cfg, &s.vpn_peers, params.as_ref()).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
     st.save_settings(s)?;
     let config = remote::client_conf_with(cfg, &endpoint, &server_pub, &private, &ip, params.as_ref());
@@ -298,7 +378,9 @@ pub(crate) async fn remove_vpn_peer(State(st): State<Shared>, Path(name): Path<S
         return Err(err(StatusCode::NOT_FOUND, "no such device"));
     };
     s.vpn_peers.retain(|p| p.name != name);
-    if gone.proto == "awg" {
+    if gone.proto == "hy2" {
+        apply_hy2(&st, cfg, &s).await?;
+    } else if gone.proto == "awg" {
         remote::apply_with(&remote::awg_cfg(cfg), &s.vpn_peers, s.awg.as_ref()).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
     } else {
         remote::apply(cfg, &s.vpn_peers).await.map_err(|e| AppError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
