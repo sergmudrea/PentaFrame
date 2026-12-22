@@ -136,6 +136,9 @@ jobs:
       - name: VLESS entrance for real (phone → entry → farm bridge, latest Xray)
         if: matrix.group == 'network'
         run: B=target/debug bash lab/e2e/entry-e2e.sh
+      - name: Desk lane for real (uinput keyboard and pointer, sealed packets, forged ones dropped)
+        if: matrix.group == 'network'
+        run: sudo sh lab/e2e/desk-e2e.sh target/debug/pf-agent
       - name: Virtual machines for real (QEMU/KVM, CirrOS)
         if: matrix.group == 'network'
         run: B=target/debug bash lab/e2e/vm-e2e.sh

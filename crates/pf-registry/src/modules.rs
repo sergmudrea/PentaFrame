@@ -55,7 +55,17 @@ pub const MODULES: &[(&str, &str, &str, &str, &str)] = &[
         "llama.cpp на компьютерах фермы, один адрес /v1 в формате OpenAI",
         "llama.cpp on the farm's computers, one OpenAI-style /v1 address",
     ),
+    (
+        "desk",
+        "Рабочий стол",
+        "Desk",
+        "Одна мышь и клавиатура на компьютеры фермы, телефон как пульт, экран узла в браузере, файлы и терминал между узлами",
+        "One mouse and keyboard for the farm's computers, a phone as the remote, a computer's screen in the browser, files and a terminal between computers",
+    ),
 ];
+
+/// Modules that stay off until the owner switches them on, on old farms too.
+pub const OFF_BY_DEFAULT: &[&str] = &["desk"];
 
 /// The modules a fresh install starts with when it asks for the simple start.
 pub const SIMPLE: &[&str] = &["apps"];
@@ -64,9 +74,10 @@ pub fn known(m: &str) -> bool {
     MODULES.iter().any(|x| x.0 == m)
 }
 
-/// A module is on unless the owner switched it off (old farms: all on).
+/// A module is on unless the owner switched it off (old farms: all on), except the ones that
+/// start off.
 pub fn on(st: &AppState, m: &str) -> bool {
-    st.settings.read().unwrap().modules.get(m).copied().unwrap_or(true)
+    st.settings.read().unwrap().modules.get(m).copied().unwrap_or(!OFF_BY_DEFAULT.contains(&m))
 }
 
 /// A fresh farm: only the core and the simple modules.
@@ -92,6 +103,7 @@ pub fn of_path(p: &str) -> Option<&'static str> {
         "micro" | "links" | "ot" | "found" | "serial" => "devices",
         "telegram" => "telegram",
         "engines" => "engines",
+        "desk" => "desk",
         _ => return None,
     })
 }

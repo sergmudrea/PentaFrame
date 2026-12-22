@@ -343,6 +343,8 @@
 .island b { font-size: 18px; } .island .big { font-size: 26px; font-weight: 750; } .island small { opacity: .7; }
 body.in-peer #menu a[data-go="vault"], body.in-peer #menu a[data-go="farms"], body:not(.role-admin) #menu a[data-go="farms"], body:not(.role-admin) #menu a[data-go="invites"], body:not(.role-admin) #menu a[data-go="access"], body:not(.role-admin) #menu a[data-go="family"] { display: none; }
 body.role-viewer form button.primary, body.role-viewer .danger { display: none; }
+.desk-pad{height:240px;border:1px dashed var(--line,#888);border-radius:12px;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;margin:8px 0}
+.desk-keys button{margin:2px}
 </style>
 </head>
 <body>
@@ -386,6 +388,7 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
       <a href="#apps" data-go="apps" data-farm><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span class="lbl">Приложения</span></a>
       <a href="#jobs" data-go="jobs" data-farm><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/><path d="M17 15l3 3-3 3"/></svg><span class="lbl">Вычисления</span></a>
       <a href="#engines" data-go="engines" data-farm><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/><circle cx="12" cy="12" r="2"/></svg><span class="lbl">Движки ИИ</span></a>
+      <a href="#desk" data-go="desk" data-farm><svg viewBox="0 0 24 24"><rect x="2" y="4" width="9" height="7" rx="1"/><rect x="13" y="4" width="9" height="7" rx="1"/><path d="M6 15h12M9 19h6"/><path d="M12 11v4"/></svg><span class="lbl">Рабочий стол</span></a>
       <a href="#devices" data-go="devices" data-farm><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="10" rx="1"/><path d="M9 20h6M12 14v6"/></svg><span class="lbl">Устройства</span></a>
       <a href="#log" data-go="log"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 10h7M9 14h7M9 18h4"/></svg><span class="lbl">Журнал</span></a>
       <a href="#invites" data-go="invites"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/></svg><span class="lbl">Приглашения</span></a>
@@ -638,6 +641,54 @@ body.role-viewer form button.primary, body.role-viewer .danger { display: none; 
         <div class="block-head"><h2>Как это работает</h2>
           <p>Языковые модели на компьютерах фермы (llama.cpp) за одним адресом <span class="mono">/v1</span> в формате OpenAI: Open WebUI, скрипты и агенты работают с фермой как с одним сервером. Ничего не запускается само: движок включается на каждом компьютере отдельно, все переключатели по умолчанию выключены.</p></div>
         <div id="enginesBox"><p class="sub">…</p></div>
+      </div>
+    </section>
+
+    <!-- ================= Desk ================= -->
+    <section class="view" data-view="desk" data-farm hidden>
+      <div class="view-head"><div><h1>Рабочий стол</h1><p>Компьютеры фермы как один стол: телефон как пульт, одна мышь и клавиатура, экран и терминал узла, файлы между узлами.</p></div></div>
+      <div class="block">
+        <div class="block-head"><h2>Пульт</h2>
+          <p>Телефон или этот браузер — тачпад и клавиатура выбранного компьютера. Ведите пальцем по полю, касание — щелчок, двумя пальцами — прокрутка.</p></div>
+        <div class="job"><label class="wide">Компьютер<select id="deskRemoteNode" data-desk-nodes></select></label></div>
+        <div id="deskPad" class="desk-pad" tabindex="0"><span class="sub">тачпад</span></div>
+        <div class="actions desk-keys">
+          <button type="button" data-desk-btn="272">Левая</button><button type="button" data-desk-btn="273">Правая</button>
+          <button type="button" data-desk-combo="esc">Esc</button><button type="button" data-desk-combo="tab">Tab</button><button type="button" data-desk-combo="enter">Enter</button>
+          <button type="button" data-desk-combo="backspace">⌫</button><button type="button" data-desk-combo="up">↑</button><button type="button" data-desk-combo="down">↓</button><button type="button" data-desk-combo="left">←</button><button type="button" data-desk-combo="right">→</button>
+          <button type="button" data-desk-combo="ctrl+alt+t">Ctrl+Alt+T</button><button type="button" data-desk-combo="volumedown">🔉</button><button type="button" data-desk-combo="volumeup">🔊</button><button type="button" data-desk-combo="playpause">⏯</button>
+        </div>
+        <form id="deskType" class="term-in"><span class="mono">⌨</span><input name="text" autocomplete="off" spellcheck="false" placeholder="текст для компьютера (латиница), Enter — отправить"><button class="primary" type="submit">Напечатать</button></form>
+      </div>
+      <div class="block">
+        <div class="block-head"><h2>Одна мышь и клавиатура</h2>
+          <p>Мышь компьютера-источника уходит с края экрана на соседний компьютер ряда, клавиатура — за ней. Scroll Lock — сразу на следующий. Нужен Linux с экраном у источника; остальные компьютеры принимают ввод и без экрана (в текстовую консоль).</p></div>
+        <form class="job" id="deskShareForm">
+          <label>Источник (его мышь)<select name="source" data-desk-nodes></select></label>
+          <label class="wide">Ряд слева направо, через запятую<input name="row" placeholder="tiny1, tiny2, tiny3" required></label>
+          <label>Скорость<input name="speed" type="number" min="0.2" max="5" step="0.1" value="1"></label>
+          <div class="actions"><button class="primary" type="submit">Включить</button><button type="button" id="deskShareStop">Выключить</button></div>
+        </form>
+        <p class="sub" id="deskShareState"></p>
+      </div>
+      <div class="block">
+        <div class="block-head"><h2>Экран и терминал</h2>
+          <p>Рабочий стол компьютера (сеанс X11) в браузере с паролем, до 8 часов. Терминал открывается окном в консоли.</p></div>
+        <div class="job"><label class="wide">Компьютер<select id="deskScreenNode" data-desk-nodes></select></label>
+          <div class="actions"><button class="primary" type="button" id="deskScreenOpen">Открыть экран</button><button type="button" id="deskScreenClose">Закрыть экран</button><button type="button" id="deskTerm">Терминал</button></div></div>
+        <p class="sub" id="deskScreenOut"></p>
+      </div>
+      <div class="block">
+        <div class="block-head"><h2>Файлы между компьютерами</h2>
+          <p>Файл или папка напрямую с компьютера на компьютер, в несколько потоков, каждый кусок зашифрован и проверен ключом фермы.</p></div>
+        <form class="job" id="deskCopyForm">
+          <label>Откуда<select name="from" data-desk-nodes></select></label>
+          <label class="wide">Путь там<input name="path" placeholder="/home/user/project" required></label>
+          <label>Куда<select name="to" data-desk-nodes></select></label>
+          <label class="wide">Папка там<input name="dest" placeholder="/srv/incoming" required></label>
+          <div class="actions"><button class="primary" type="submit">Скопировать</button></div>
+        </form>
+        <p class="sub" id="deskCopyOut"></p>
       </div>
     </section>
 
@@ -1299,6 +1350,37 @@ const EN = {
   "брать и её мощность (равные помогают друг другу)": "use its power too (equals help each other)",
   "Готово: {n} согласна": "Done: {n} agrees",
   "Модуль «Движки ИИ» выключен: Опции → Модули.": "The \"AI engines\" module is off: Options → Modules.",
+  "Рабочий стол": "Desk",
+  "Компьютеры фермы как один стол: телефон как пульт, одна мышь и клавиатура, экран и терминал узла, файлы между узлами.": "The farm's computers as one desk: a phone as the remote, one mouse and keyboard, a computer's screen and terminal, files between computers.",
+  "Пульт": "Remote",
+  "Телефон или этот браузер — тачпад и клавиатура выбранного компьютера. Ведите пальцем по полю, касание — щелчок, двумя пальцами — прокрутка.": "A phone or this browser as the touchpad and keyboard of the chosen computer. Move a finger over the pad, tap to click, two fingers to scroll.",
+  "тачпад": "touchpad",
+  "Левая": "Left",
+  "Правая": "Right",
+  "Напечатать": "Type",
+  "Одна мышь и клавиатура": "One mouse and keyboard",
+  "Мышь компьютера-источника уходит с края экрана на соседний компьютер ряда, клавиатура — за ней. Scroll Lock — сразу на следующий. Нужен Linux с экраном у источника; остальные компьютеры принимают ввод и без экрана (в текстовую консоль).": "The source computer's mouse goes off the edge of its screen onto the next computer of the row, and the keyboard follows. Scroll Lock jumps to the next one. The source needs Linux with a screen; the others take input without a screen too (into the text console).",
+  "Источник (его мышь)": "Source (its mouse)",
+  "Ряд слева направо, через запятую": "The row left to right, comma-separated",
+  "Скорость": "Speed",
+  "Экран и терминал": "Screen and terminal",
+  "Рабочий стол компьютера (сеанс X11) в браузере с паролем, до 8 часов. Терминал открывается окном в консоли.": "A computer's desktop (an X11 session) in the browser with a password, for up to 8 hours. The terminal opens as a window in the console.",
+  "Открыть экран": "Open the screen",
+  "Закрыть экран": "Close the screen",
+  "Терминал": "Terminal",
+  "Файлы между компьютерами": "Files between computers",
+  "Файл или папка напрямую с компьютера на компьютер, в несколько потоков, каждый кусок зашифрован и проверен ключом фермы.": "A file or folder straight from one computer to another, over several connections, every piece encrypted and checked with the farm's key.",
+  "Путь там": "Path there",
+  "Папка там": "Folder there",
+  "текст для компьютера (латиница), Enter — отправить": "text for the computer (Latin letters), Enter to send",
+  "Работает: мышь {s} ведёт ряд {r}": "On: the mouse of {s} drives the row {r}",
+  "Выключено": "Off",
+  "Пропущено символов не с US-клавиатуры: {n}": "Characters not on a US keyboard left out: {n}",
+  "Одна мышь и клавиатура включены": "One mouse and keyboard is on",
+  "Открываю… (первый раз ставится x11vnc и noVNC)": "Opening… (the first time installs x11vnc and noVNC)",
+  "Экран закрыт": "The screen is closed",
+  "Копирую…": "Copying…",
+  "Готово: {to}:{dest} — файлов {f}, {mb} МБ за {s} с": "Done: {to}:{dest}, {f} files, {mb} MB in {s} s",
   "нет — скачайте из релиза фермы или принесите файлом llama.cpp-linux-x86_64.tar.gz": "none: download it from the farm's release or bring the file llama.cpp-linux-x86_64.tar.gz",
   "Моделей нет": "No models",
   "агент без движков: обновите ферму": "an agent without engines: update the farm",
@@ -4227,7 +4309,7 @@ document.addEventListener("submit", async (ev) => {
 });
 // ---------- Options: what the farm does by itself ----------
 // ---------- Modules: the core is always on, the rest the owner switches ----------
-const MODULE_MENU = { apps: ["apps"], ai: ["chats"], farms: ["farms"], vault: ["vault"], devices: ["devices"], family: ["family"], team: ["invites"], engines: ["engines"] };
+const MODULE_MENU = { apps: ["apps"], ai: ["chats"], farms: ["farms"], vault: ["vault"], devices: ["devices"], family: ["family"], team: ["invites"], engines: ["engines"], desk: ["desk"] };
 let modulesOn = {};
 async function loadModules() {
   try { const r = await api("/modules"); modulesOn = Object.fromEntries(r.modules.map(m => [m.key, m.on])); return r; } catch (e) { return null; }
@@ -4590,6 +4672,89 @@ $("progForm").addEventListener("submit", async (ev) => {
   btn.disabled = false; btn.textContent = label;
 });
 
+// ---------- Desk: remote, one mouse and keyboard, screen, terminal, files ----------
+let deskNodes = [];
+async function renderDesk() {
+  try {
+    const r = await api("/desk"); deskNodes = r.nodes || [];
+    for (const sel of document.querySelectorAll("[data-desk-nodes]")) {
+      const keep = sel.value;
+      sel.innerHTML = deskNodes.map(n => `<option value="${esc(n.name)}">${esc(n.name)}${n.size && n.size !== "none" ? " · " + esc(n.size) : ""}</option>`).join("");
+      if (keep && deskNodes.some(n => n.name === keep)) sel.value = keep;
+    }
+    $("deskShareState").textContent = r.share ? t("Работает: мышь {s} ведёт ряд {r}", { s: r.share.source, r: r.share.row.join(" → ") }) : t("Выключено");
+  } catch (e) { $("deskShareState").textContent = e.message; }
+}
+const deskNode = () => $("deskRemoteNode").value;
+let deskQueue = [], deskTimer = null;
+function deskSend(events) {
+  if (!deskNode()) return;
+  deskQueue.push(...events);
+  if (deskTimer) return;
+  deskTimer = setTimeout(async () => {
+    const ev = deskQueue.splice(0); deskTimer = null;
+    // Moves in one batch add up; buttons and keys keep their order.
+    const out = []; for (const e of ev) { const l = out[out.length - 1]; if (e.t === "rel" && l && l.t === "rel") { l.dx += e.dx; l.dy += e.dy; } else out.push({ ...e }); }
+    for (const e of out) if (e.t === "rel") { e.dx = Math.max(-32000, Math.min(32000, Math.round(e.dx))); e.dy = Math.max(-32000, Math.min(32000, Math.round(e.dy))); }
+    try { await api(`/desk/input/${encodeURIComponent(deskNode())}`, { method: "POST", body: JSON.stringify({ events: out }) }); } catch (e) { toast(e.message, true); }
+  }, 30);
+}
+(() => {
+  const pad = $("deskPad"); if (!pad) return;
+  let last = null, moved = 0, start = 0, fingers = 0, wheelAcc = 0;
+  pad.addEventListener("pointerdown", (e) => { if (!e.isPrimary) return; pad.setPointerCapture(e.pointerId); last = [e.clientX, e.clientY]; moved = 0; start = Date.now(); });
+  pad.addEventListener("pointermove", (e) => {
+    if (!last || !e.isPrimary) return;
+    const dx = (e.clientX - last[0]) * 1.6, dy = (e.clientY - last[1]) * 1.6; last = [e.clientX, e.clientY]; moved += Math.abs(dx) + Math.abs(dy);
+    if (fingers >= 2) { wheelAcc += dy; const steps = Math.trunc(wheelAcc / 25); if (steps) { wheelAcc -= steps * 25; deskSend([{ t: "wheel", v: -steps, h: 0 }]); } return; }
+    deskSend([{ t: "rel", dx, dy }]);
+  });
+  pad.addEventListener("pointerup", (e) => {
+    if (!e.isPrimary) return;
+    if (last && moved < 6 && Date.now() - start < 300 && fingers < 2) deskSend([{ t: "button", code: 272, down: true }, { t: "button", code: 272, down: false }]);
+    last = null;
+  });
+  pad.addEventListener("touchstart", (e) => { fingers = e.touches.length; }, { passive: true });
+  pad.addEventListener("touchend", (e) => { fingers = e.touches.length; }, { passive: true });
+  pad.addEventListener("wheel", (e) => { e.preventDefault(); deskSend([{ t: "wheel", v: e.deltaY > 0 ? -1 : 1, h: 0 }]); }, { passive: false });
+})();
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-desk-btn]"); if (b) { const code = +b.dataset.deskBtn; deskSend([{ t: "button", code, down: true }, { t: "button", code, down: false }]); return; }
+  const c = ev.target.closest("[data-desk-combo]"); if (c && deskNode()) api(`/desk/input/${encodeURIComponent(deskNode())}`, { method: "POST", body: JSON.stringify({ combo: c.dataset.deskCombo }) }).catch(e => toast(e.message, true));
+});
+$("deskType").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); const text = ev.target.elements.text.value; if (!text || !deskNode()) return;
+  try { const r = await api(`/desk/input/${encodeURIComponent(deskNode())}`, { method: "POST", body: JSON.stringify({ text, combo: "enter" }) }); ev.target.elements.text.value = ""; if (r.skipped_chars) toast(t("Пропущено символов не с US-клавиатуры: {n}", { n: r.skipped_chars }), true); }
+  catch (e) { toast(e.message, true); }
+});
+$("deskShareForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); const f = new FormData(ev.target);
+  const row = String(f.get("row")).split(",").map(x => x.trim()).filter(Boolean);
+  try { await api("/desk/share", { method: "POST", body: JSON.stringify({ source: f.get("source"), row, speed: +f.get("speed") || 1 }) }); toast(t("Одна мышь и клавиатура включены")); renderDesk(); }
+  catch (e) { toast(e.message, true); }
+});
+$("deskShareStop").onclick = async () => { try { await api("/desk/share", { method: "DELETE" }); toast(t("Выключено")); renderDesk(); } catch (e) { toast(e.message, true); } };
+$("deskScreenOpen").onclick = async () => {
+  const n = $("deskScreenNode").value; if (!n) return; $("deskScreenOut").textContent = t("Открываю… (первый раз ставится x11vnc и noVNC)");
+  try { const r = await api(`/desk/screen/${encodeURIComponent(n)}`, { method: "POST" }); $("deskScreenOut").innerHTML = `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a> · ${esc(t("пароль"))}: <span class="mono">${esc(r.password)}</span>`; }
+  catch (e) { $("deskScreenOut").textContent = e.message; }
+};
+$("deskScreenClose").onclick = async () => { const n = $("deskScreenNode").value; try { await api(`/desk/screen/${encodeURIComponent(n)}`, { method: "DELETE" }); $("deskScreenOut").textContent = t("Экран закрыт"); } catch (e) { toast(e.message, true); } };
+$("deskTerm").onclick = async () => {
+  const n = $("deskScreenNode").value; if (!n) return;
+  try { const s = await api(`/desk/terminal/${encodeURIComponent(n)}`, { method: "POST" }); go("assistant"); await renderPrograms(); openWin(s.id, s.node || n); }
+  catch (e) { toast(e.message, true); }
+};
+$("deskCopyForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); const f = new FormData(ev.target); const btn = ev.target.querySelector("button[type=submit]");
+  btn.disabled = true; $("deskCopyOut").textContent = t("Копирую…");
+  try {
+    const r = await api("/desk/copy", { method: "POST", body: JSON.stringify({ from: f.get("from"), path: f.get("path"), to: f.get("to"), dest: f.get("dest") }) });
+    const d = r.done || {}; $("deskCopyOut").textContent = t("Готово: {to}:{dest} — файлов {f}, {mb} МБ за {s} с", { to: r.to, dest: r.dest, f: d.files || 0, mb: ((d.bytes || 0) / 1048576).toFixed(1), s: (d.secs || 0).toFixed(1) });
+  } catch (e) { $("deskCopyOut").textContent = e.message; }
+  btn.disabled = false;
+});
+
 // ---------- AI services and MCP tools from ready lists ----------
 let PRESETS = { ai: [], mcp: [] };
 async function loadPresets() { if (!PRESETS.ai.length) { try { PRESETS = await api("/brain/presets"); } catch (e) {} } fillMcpPick(); }
@@ -4896,7 +5061,7 @@ $("notifyForm").elements.smtp_user.addEventListener("change", (e) => {
 });
 
 // ---------- sections: one view at a time, remembered, linkable (#farm, #settings…) ----------
-const FARM_VIEWS = ["farm", "apps", "jobs", "engines", "devices"];
+const FARM_VIEWS = ["farm", "apps", "jobs", "engines", "devices", "desk"];
 function go(v) {
   if (v === "programs" || v === "console") v = "assistant";
   if (!document.querySelector(`.view[data-view="${v}"]`) || (standalone && FARM_VIEWS.includes(v))) v = "assistant";
@@ -4918,6 +5083,7 @@ function go(v) {
   if (v === "devices" && token) { renderFound(); renderLinks(); renderMicro(); renderWeak(); renderSerial(); renderIpmi(); }
   if (v === "jobs" && token) renderPool();
   if (v === "engines" && token) renderEngines(); else clearInterval(engTimer);
+  if (v === "desk" && token) renderDesk();
   if (v === "farm" && token && lastNodes) api("/sessions").then(r => { lastSess = (r && r.sessions) || []; renderUnits(lastNodes, lastApps, lastSess); }).catch(() => renderUnits(lastNodes, lastApps, []));
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
   window.scrollTo(0, 0);

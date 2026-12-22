@@ -9,6 +9,7 @@
 //! **host**: it joins without k3s and runs the farm VM the panel asks for.
 
 mod apply;
+mod desk;
 mod engine;
 mod host;
 mod links;
@@ -89,13 +90,16 @@ struct Cli {
     cmd: Option<Cmd>,
 }
 
-#[derive(clap::Subcommand, Clone, Copy)]
+#[derive(clap::Subcommand, Clone)]
 enum Cmd {
     /// Take this computer's inference engine out of work now (its memory is freed within
     /// 10 seconds) and keep it out, whatever the farm asks.
     Pause,
     /// Let the farm run the engine here again.
     Resume,
+    /// The farm's desk (the panel starts these): one mouse and keyboard, files between computers.
+    #[command(subcommand)]
+    Desk(desk::Cmd),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -532,6 +536,7 @@ async fn main() -> Result<()> {
     match cli.cmd {
         Some(Cmd::Pause) => return engine::pause(&state_dir).await,
         Some(Cmd::Resume) => return engine::resume(&state_dir),
+        Some(Cmd::Desk(c)) => return desk::run(c),
         None => {}
     }
     let sys = apply::System::new(cli.dry_run, &state_dir.join("dry-run"));

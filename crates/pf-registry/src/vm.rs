@@ -135,7 +135,7 @@ pub fn parse(args: &str) -> Result<Want, String> {
     Ok(w)
 }
 
-fn password(n: usize) -> String {
+pub(crate) fn password(n: usize) -> String {
     const A: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
     let mut r = rand::thread_rng();
     (0..n).map(|_| A[rand::Rng::gen_range(&mut r, 0..A.len())] as char).collect()

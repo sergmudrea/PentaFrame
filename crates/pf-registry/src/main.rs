@@ -16,6 +16,7 @@ mod chats;
 mod config;
 mod console;
 mod db;
+mod desk;
 mod discovery;
 mod engines;
 mod entry;
@@ -1863,6 +1864,12 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/peer/{name}/{*rest}", axum::routing::any(farms::proxy))
         .route("/api/v1/acme", get(acme::get).post(acme::issue).delete(acme::remove))
         .route("/api/v1/chats", get(chats::list))
+        .route("/api/v1/desk", get(desk::status))
+        .route("/api/v1/desk/input/{node}", post(desk::input))
+        .route("/api/v1/desk/share", post(desk::share_start).delete(desk::share_stop))
+        .route("/api/v1/desk/screen/{node}", post(desk::screen_open).delete(desk::screen_close))
+        .route("/api/v1/desk/copy", post(desk::copy))
+        .route("/api/v1/desk/terminal/{node}", post(desk::terminal))
         .route("/api/v1/vms", get(vm::list).post(vm::new))
         .route("/api/v1/vms/{name}", post(vm::action))
         .route("/api/v1/chats/{id}", get(chats::get).put(chats::rename).delete(chats::delete))
