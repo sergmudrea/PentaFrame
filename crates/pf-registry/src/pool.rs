@@ -280,7 +280,8 @@ fn parse_out(text: &str) -> Option<Reply> {
         _ => Some(Reply::Whole(v)),
     };
     if let Some(line) = text.lines().rev().find(|l| l.starts_with("PFPOOL")) {
-        let body = line.strip_prefix("PFPOOL2").unwrap_or(&line["PFPOOL".len()..]);
+        // "PFPOOL2{...}" is the new format; "PFPOOL292…" an old answer that starts with a 2.
+        let body = line.strip_prefix("PFPOOL2").filter(|b| b.trim_start().starts_with('{')).unwrap_or(&line["PFPOOL".len()..]);
         return read(serde_json::from_str(body).ok()?);
     }
     read(serde_json::from_str(text.trim()).ok()?)
@@ -1610,6 +1611,8 @@ mod tests {
         assert!(js_wrapper("function (x) { return x; }", "sum", BROWSER).contains("out = [s];"));
         assert_eq!(parse_out("[1,2]"), Some(Reply::Whole(serde_json::json!([1, 2]))));
         assert_eq!(parse_out("x\nPFPOOL[3]"), Some(Reply::Whole(serde_json::json!([3]))));
+        // A relayed sum that starts with 2 is a number, not the new format.
+        assert_eq!(parse_out("PFPOOL292041750"), Some(Reply::Whole(serde_json::json!(292041750))));
         assert_eq!(parse_out("PFPOOL2{\"n\": 2, \"out\": [5], \"big\": 0}"), Some(Reply::Some { n: 2, out: serde_json::json!([5]), big: 0 }));
         assert_eq!(parse_out("{\"n\": 1, \"out\": [1, 4], \"big\": 0}"), Some(Reply::Some { n: 1, out: serde_json::json!([1, 4]), big: 0 }));
         let py = python_script("def f(x): return x", &serde_json::json!({"from": 1, "to": 3}), "sum", COMPUTER);
