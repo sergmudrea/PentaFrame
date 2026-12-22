@@ -777,7 +777,12 @@ pub(crate) async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
     let mcps = all_mcp(st);
     let mut all_farms = s.farms.clone();
     all_farms.extend(st.settings.read().unwrap().links.iter().filter(|l| l.role != "viewer").map(farms::as_brain_farm));
-    let tools = brain::tools(&mcps, &all_farms, !st.cfg.brain.browser.is_empty());
+    let mut tools = brain::tools(&mcps, &all_farms, !st.cfg.brain.browser.is_empty());
+    if modules::on(st, "planner") {
+        if let Some(a) = tools.as_array_mut() {
+            a.extend(brain::planner_tools());
+        }
+    }
     loop {
         let mut t = brain_load(st, id)?;
         if t.status != brain::Status::Running {
@@ -872,6 +877,66 @@ pub(crate) async fn brain_loop(st: &AppState, id: &str) -> anyhow::Result<()> {
                     };
                     brain_step(&mut t, "shell", &format!("🧩 {cmd}"), args["purpose"].as_str().unwrap_or(""), Some(if r.is_ok() { 0 } else { 1 }), &out, risky);
                     out
+                }
+                "pool_run" => {
+                    let code = args["code"].as_str().unwrap_or("");
+                    let r = pool::create(
+                        pool::NewJob {
+                            name: args["purpose"].as_str().unwrap_or("").chars().take(60).collect(),
+                            lang: args["lang"].as_str().unwrap_or("python").to_string(),
+                            code: code.to_string(),
+                            range: args["range"].as_str().unwrap_or("").to_string(),
+                            items: args["items"].as_array().cloned().unwrap_or_default(),
+                            reduce: args["reduce"].as_str().unwrap_or("").to_string(),
+                            ..Default::default()
+                        },
+                        "brain",
+                    );
+                    let out = match &r {
+                        Ok(id) => format!("started pool job {id}; follow it with pool_result"),
+                        Err(e) => format!("error: {e}"),
+                    };
+                    brain_step(
+                        &mut t,
+                        "shell",
+                        &format!("⚡ pool: {}", brain::tail(code, 200)),
+                        args["purpose"].as_str().unwrap_or(""),
+                        Some(if r.is_ok() { 0 } else { 1 }),
+                        &out,
+                        risky,
+                    );
+                    out
+                }
+                "pool_result" => match pool::status(args["id"].as_str().unwrap_or("")) {
+                    Some(s) => {
+                        let v = serde_json::json!({ "computed": s["computed"], "items": s["items"], "finished": s["finished"], "stopped": s["stopped"], "result": s["result"], "partial": s["partial"], "missing": s["missing"], "errors": s["errors"] });
+                        brain::tail(&v.to_string(), 8000)
+                    }
+                    None => "no such pool job".into(),
+                },
+                "engine_job" => {
+                    let model = args["model"].as_str().map(String::from).unwrap_or_else(|| reduce::default_model(st));
+                    let recipe = args["recipe"].as_str().filter(|r| !r.is_empty()).unwrap_or("split-summarize");
+                    let r = if modules::on(st, "engines") {
+                        reduce::start(st, recipe, &model, vec![("text".into(), args["text"].as_str().unwrap_or("").to_string())], "brain")
+                    } else {
+                        Err(modules::off_text("engines", false))
+                    };
+                    let out = match &r {
+                        Ok(j) => format!("started engines job {}; follow it with engine_job_result", j.job_id),
+                        Err(e) => format!("error: {e}"),
+                    };
+                    brain_step(&mut t, "shell", "🧠 engines job", args["purpose"].as_str().unwrap_or(""), Some(if r.is_ok() { 0 } else { 1 }), &out, risky);
+                    out
+                }
+                "engine_job_result" => match reduce::by_id(args["id"].as_str().unwrap_or("")) {
+                    Some(j) => brain::tail(&serde_json::json!({ "state": j.state, "result": j.result, "notes": j.notes }).to_string(), 8000),
+                    None => "no such engines job".into(),
+                },
+                "plan_task" => {
+                    let task: planner::Task = serde_json::from_value(args.clone()).unwrap_or_default();
+                    let p = planner::plan(st, task, "brain");
+                    planner::text(&p, false)
                 }
                 "found_devices" => {
                     let list = st.found.lock().unwrap().clone();

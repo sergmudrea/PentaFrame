@@ -82,6 +82,10 @@ pub struct FarmOptions {
     /// for the main one (or for the owner).
     #[serde(default = "yes")]
     pub auto_failover: bool,
+    /// The task planner (/do) starts a plan without waiting for the owner's yes; a risky plan
+    /// always waits.
+    #[serde(default)]
+    pub plan_autorun: bool,
 }
 
 /// Every automatic action with its switch: (key, Russian, English).
@@ -102,6 +106,7 @@ pub const AUTOMATIONS: &[(&str, &str, &str)] = &[
     ("auto_packages", "Ферма сама ставит нужные ей программы (python3, pdftotext)", "The farm installs the small programs it needs (python3, pdftotext)"),
     ("laptop_power", "Ноутбуки фермы не засыпают с закрытой крышкой", "The farm's laptops do not sleep with the lid closed"),
     ("auto_failover", "Другой главный компьютер сам берёт управление при отказе", "Another control computer takes over by itself on failure"),
+    ("plan_autorun", "Запускать план без подтверждения (рискованное — всегда с одобрением)", "Run a plan without confirmation (risky ones always ask)"),
 ];
 
 impl FarmOptions {
@@ -123,6 +128,7 @@ impl FarmOptions {
             "auto_packages" => self.auto_packages,
             "laptop_power" => self.laptop_power,
             "auto_failover" => self.auto_failover,
+            "plan_autorun" => self.plan_autorun,
             _ => return None,
         })
     }
@@ -145,6 +151,7 @@ impl FarmOptions {
             "auto_packages" => &mut self.auto_packages,
             "laptop_power" => &mut self.laptop_power,
             "auto_failover" => &mut self.auto_failover,
+            "plan_autorun" => &mut self.plan_autorun,
             _ => return false,
         };
         *f = v;
@@ -185,6 +192,7 @@ impl Default for FarmOptions {
             auto_packages: true,
             laptop_power: true,
             auto_failover: true,
+            plan_autorun: false,
         }
     }
 }

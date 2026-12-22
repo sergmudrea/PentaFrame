@@ -767,6 +767,7 @@ Progress: /jobs · everything together: /result name",
         "backup" | "backups" => plain(backup_text(st, &args, ru).await),
         "micro" => plain(crate::micro::command(st, &args, ru).await),
         "pool" => plain(crate::pool::command(st, &args, text, ru, &format!("telegram:{chat}"))),
+        "do" => plain(crate::planner::command(st, &args, text, ru, &format!("telegram:{chat}")).await),
         "ot" => plain(crate::weak::ot_command(st, &args, ru, &format!("telegram:{chat}"))),
         "links" | "link" => plain(crate::links::command(st, cmd.as_str(), &args, ru)),
         "gpu" | "gpus" => {

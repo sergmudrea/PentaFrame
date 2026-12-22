@@ -46,6 +46,12 @@ class H(BaseHTTPRequestHandler):
         if msgs[0]["role"] == "system" and "You translate the interface of PENTAFRAME" in msgs[0]["content"]:
             items = json.loads(last_user)
             return answer(json.dumps({str(x["i"]): "ES:" + x["en"] for x in items}))
+        # The task planner: words become a structure (the code chooses the way, not the AI).
+        if msgs[0]["role"] == "system" and "planner of PENTAFRAME" in msgs[0]["content"]:
+            assert "tools" not in body
+            if "cubes" in last_user:
+                return answer("```json\n" + json.dumps({"code": "def f(x): return x ** 3", "lang": "python", "range": "1-50", "reduce": "sum"}) + "\n```")
+            return answer(json.dumps({"command": "make", "divisible": False}))
         # The family chat: chat only, never tools; a child gets the child's rules.
         if msgs[0]["role"] == "system" and "home assistant of the" in msgs[0]["content"]:
             assert "tools" not in body, "the family chat must not get tools"
@@ -55,7 +61,7 @@ class H(BaseHTTPRequestHandler):
             return answer("Español")
         if last_user.startswith("### Task:"):
             return answer("Spider title")
-        spider = any(x in json.dumps(msgs) for x in ("CHAT:", "FOLLOW:", "RISKY:", "DELEGATE:", "REMEMBER:", "RECALL:", "BROWSE:", "SCHEDULED:", "MCPHTTP:", "FILES:", "TALK:"))
+        spider = any(x in json.dumps(msgs) for x in ("CHAT:", "FOLLOW:", "RISKY:", "DELEGATE:", "REMEMBER:", "RECALL:", "BROWSE:", "SCHEDULED:", "MCPHTTP:", "FILES:", "TALK:", "POOL:", "POOLRISKY:"))
         if spider and "tools" not in body:
             return answer(json.dumps({"pass": True, "reasons": "ok", "fix": ""}))
         if "tools" in body and "REMEMBER:" in last_user:
@@ -94,6 +100,21 @@ class H(BaseHTTPRequestHandler):
         if "tools" in body and last_user.startswith("TALK:"):
             n = sum(1 for m in msgs if m["role"] == "user" and str(m["content"]).startswith("TALK:"))
             return answer(f"TALK reply {n}: {last_user[5:].strip()}")
+        if "tools" in body and "POOLRISKY:" in last_user:
+            return act([call(61, "pool_run", {"code": "import os\ndef f(x): return os.getpid()", "range": "1-3", "purpose": "pids"})] if k == 0 else [call(62, "finish", {"summary": "risky pool done"})])
+        if "tools" in body and "POOL:" in last_user:
+            names = [t["function"]["name"] for t in body["tools"]]
+            assert "pool_run" in names and "plan_task" in names, names
+            if k == 0:
+                return act([call(51, "pool_run", {"code": "def f(x): return x * 2", "range": "1-10", "reduce": "sum", "purpose": "double and add"})])
+            tools_out = [m["content"] for m in msgs if m["role"] == "tool"]
+            first = next(t for t in tools_out if "pool job" in t)
+            pid = first.split("pool job ", 1)[1].split(";")[0].strip()
+            last = tools_out[-1]
+            if '"result":' in last and '"finished":null' not in last:
+                return act([call(53, "finish", {"summary": "pool result: " + last})])
+            import time; time.sleep(1)
+            return act([call(52 + k * 10, "pool_result", {"id": pid})])
         if "tools" in body and "CHAT:" in last_user:
             return answer("Answer: 4")
         if "tools" in body and "FOLLOW:" in last_user:

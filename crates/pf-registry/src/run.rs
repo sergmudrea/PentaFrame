@@ -121,6 +121,17 @@ cd /; rm -rf $D
 /// POST /api/v1/run: starts the program on a computer of the farm.
 pub async fn start(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<RunReq>) -> ApiResult<serde_json::Value> {
     let by = compute_caller(&st, &headers)?;
+    let (id, node) = start_run(&st, &by, r)?;
+    Ok(Json(serde_json::json!({ "id": id, "node": node })))
+}
+
+/// A program on the freest computer (or the one named); (run id, computer).
+pub fn command_run(st: &AppState, by: &str, command: &str) -> Result<(String, String), AppError> {
+    start_run(st, by, RunReq { command: command.into(), input: String::new(), node: String::new(), minutes: 0 })
+}
+
+fn start_run(st: &AppState, by: &str, r: RunReq) -> Result<(String, String), AppError> {
+    let by = by.to_string();
     if r.command.trim().is_empty() || r.command.len() > 8000 {
         return Err(err(StatusCode::BAD_REQUEST, "the command: up to 8000 characters"));
     }
@@ -129,16 +140,16 @@ pub async fn start(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<R
     } else {
         let who = if by == "admin" { "admin".to_string() } else { by.trim_start_matches("key:").to_string() };
         let rel = files::safe_rel(&r.input).ok_or_else(|| err(StatusCode::BAD_REQUEST, "input: a path from the files upload"))?;
-        let p = files::root(&st).join(files::clean_name(&who)).join(rel);
+        let p = files::root(st).join(files::clean_name(&who)).join(rel);
         if !p.is_file() {
             return Err(err(StatusCode::NOT_FOUND, "the uploaded folder is not there: upload it first"));
         }
         Some(p)
     };
     let node_id = if r.node.is_empty() {
-        pick(&st).ok_or_else(|| err(StatusCode::CONFLICT, "no computer of the farm takes commands right now"))?
+        pick(st).ok_or_else(|| err(StatusCode::CONFLICT, "no computer of the farm takes commands right now"))?
     } else {
-        let n = resolve_node(&st, &r.node);
+        let n = resolve_node(st, &r.node);
         st.db.lock().unwrap().list()?.into_iter().find(|x| x.name == n).map(|x| x.node_id).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such computer"))?
     };
     let node_name = st.db.lock().unwrap().by_id(&node_id)?.map(|n| n.name).unwrap_or_default();
@@ -153,7 +164,7 @@ pub async fn start(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<R
 {{ [ \"$(id -u)\" = 0 ] && systemd-run --quiet --unit pf-run-{id} --collect -E PF_REGISTRY=\"$PF_REGISTRY\" -E PF_CA=\"$PF_CA\" sh $B/{id}.sh 2>/dev/null || \
 {{ setsid sh $B/{id}.sh > /dev/null 2>&1 < /dev/null & }}; }}; echo started"
     );
-    let _ = std::fs::create_dir_all(dir(&st, &id));
+    let _ = std::fs::create_dir_all(dir(st, &id));
     runs().lock().unwrap().insert(
         id.clone(),
         Run {
@@ -172,7 +183,14 @@ pub async fn start(State(st): State<Shared>, headers: HeaderMap, Json(r): Json<R
     );
     st.exec_queue.lock().unwrap().entry(node_id).or_default().push(pf_proto::ExecRequest { id: format!("run-start-{id}"), command });
     tracing::info!(%id, %by, node = %node_name, "a program from the owner's computer runs on the farm");
-    Ok(Json(serde_json::json!({ "id": id, "node": node_name })))
+    Ok((id, node_name))
+}
+
+/// Where a run is: (state, exit code, computer), for the planner. Its output and files are at
+/// /api/v1/run/{id}/result.
+pub fn state_of(id: &str) -> Option<(String, Option<i32>, String)> {
+    let r = runs().lock().unwrap().get(id).cloned()?;
+    Some((r.state, r.code, r.node))
 }
 
 fn mine(st: &AppState, headers: &HeaderMap, id: &str) -> Result<Run, AppError> {

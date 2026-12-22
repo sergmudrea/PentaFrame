@@ -1905,6 +1905,11 @@
   "where": "modules.rs"
  },
  {
+  "en": "Task planner",
+  "ru": "Планировщик задач",
+  "where": "modules.rs"
+ },
+ {
   "en": "One-click catalog (files, media, local AI, monitoring…) and file sharing by link",
   "ru": "Каталог в один клик (файлы, медиа, локальный ИИ, мониторинг…) и передача файлов по ссылке",
   "where": "modules.rs"
@@ -1962,6 +1967,11 @@
  {
   "en": "One mouse and keyboard for the farm's computers, a phone as the remote, a computer's screen in the browser, files and a terminal between computers",
   "ru": "Одна мышь и клавиатура на компьютеры фермы, телефон как пульт, экран узла в браузере, файлы и терминал между узлами",
+  "where": "modules.rs"
+ },
+ {
+  "en": "/do: a task in words or as a structure; the farm picks the way (pool, /split, one computer, engines), shows the plan and starts it once confirmed",
+  "ru": "/do: задача словами или структурой — ферма сама выбирает способ (пул, /split, один компьютер, движки), показывает план и запускает после подтверждения",
   "where": "modules.rs"
  },
  {
@@ -2208,6 +2218,136 @@
   "en": "not the owner's computer",
   "ru": "",
   "where": "owner_device.rs"
+ },
+ {
+  "en": "🗺 Plan {1}: {2}",
+  "ru": "🗺 План {1}: {2}",
+  "where": "planner.rs"
+ },
+ {
+  "en": "Why: {3}",
+  "ru": "Почему: {3}",
+  "where": "planner.rs"
+ },
+ {
+  "en": "❌ It does not run.",
+  "ru": "❌ Не запускается.",
+  "where": "planner.rs"
+ },
+ {
+  "en": "⚠️ Risky ({1}): it always needs your yes.",
+  "ru": "⚠️ Рискованно ({1}): нужно ваше «да» всегда.",
+  "where": "planner.rs"
+ },
+ {
+  "en": "Run it: /do yes {1} · cancel: /do no {2}",
+  "ru": "Запустить: /do yes {1} · отменить: /do no {2}",
+  "where": "planner.rs"
+ },
+ {
+  "en": "Result: {1}",
+  "ru": "Результат: {1}",
+  "where": "planner.rs"
+ },
+ {
+  "en": "⚠ The result is incomplete.",
+  "ru": "⚠ Результат неполный.",
+  "where": "planner.rs"
+ },
+ {
+  "en": "started without confirmation (Options): {1}",
+  "ru": "запущено без подтверждения (Опции): {1}",
+  "where": "planner.rs"
+ },
+ {
+  "en": "🗺 Planner: /do a task in words or JSON ({\"code\": \"def f(x): return x*x\", \"range\": \"1-1000\", \"reduce\": \"sum\"})",
+  "ru": "🗺 Планировщик: /do задача словами или JSON ({\"code\": \"def f(x): return x*x\", \"range\": \"1-1000\", \"reduce\": \"sum\"})",
+  "where": "planner.rs"
+ },
+ {
+  "en": "▶ {1} started: {2} · progress: /do {3}",
+  "ru": "▶ {1} запущен: {2} · ход: /do {3}",
+  "where": "planner.rs"
+ },
+ {
+  "en": "✖ {1} cancelled",
+  "ru": "✖ {1} отменён",
+  "where": "planner.rs"
+ },
+ {
+  "en": "no model in the farm's store: add one in Engines",
+  "ru": "нет модели в хранилище фермы: добавьте её в «Движках»",
+  "where": "planner.rs"
+ },
+ {
+  "en": "no free computer that runs commands",
+  "ru": "нет свободного компьютера, который выполняет команды",
+  "where": "planner.rs"
+ },
+ {
+  "en": "nothing: the farm's own computers and devices compute",
+  "ru": "ничего: считают компьютеры и устройства фермы",
+  "where": "planner.rs"
+ },
+ {
+  "en": "nothing, except the container image that is downloaded",
+  "ru": "ничего, кроме образа контейнера, который скачается",
+  "where": "planner.rs"
+ },
+ {
+  "en": "one, the freest computer",
+  "ru": "один, самый свободный компьютер",
+  "where": "planner.rs"
+ },
+ {
+  "en": "not divided",
+  "ru": "не делится",
+  "where": "planner.rs"
+ },
+ {
+  "en": "nothing",
+  "ru": "ничего",
+  "where": "planner.rs"
+ },
+ {
+  "en": "the text is cut into pieces, the answers joined",
+  "ru": "текст режется на куски, ответы сводятся",
+  "where": "planner.rs"
+ },
+ {
+  "en": "nothing: the models run on the farm's computers",
+  "ru": "ничего: модели работают на компьютерах фермы",
+  "where": "planner.rs"
+ },
+ {
+  "en": "one program",
+  "ru": "одна программа",
+  "where": "planner.rs"
+ },
+ {
+  "en": "one",
+  "ru": "один",
+  "where": "planner.rs"
+ },
+ {
+  "en": "no AI is connected to turn words into a task: give the task as JSON ({\"code\": …, \"range\": \"1-100\"}) or connect an AI",
+  "ru": "",
+  "where": "planner.rs"
+ },
+ {
+  "en": "the plan is {1} already",
+  "ru": "",
+  "where": "planner.rs"
+ },
+ {
+  "en": "this plan was refused: nothing to start",
+  "ru": "",
+  "where": "planner.rs"
+ },
+ {
+  "en": "no such plan",
+  "ru": "",
+  "where": "planner.rs"
  },
  {
   "en": "⚡ Common pool: {1} computers ({2} threads) + {3} small devices (~{4} threads; Python {5}, browsers {6})",
