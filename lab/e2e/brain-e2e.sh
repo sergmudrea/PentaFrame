@@ -105,4 +105,48 @@ task $ID3 | grep -q "22/tcp open ssh" || fail "MCP output recorded"
 grep -q on-node "$W/work/node.txt" || fail "command for the node should have run (dry-run: locally)"
 task $ID3 | grep -q '\[pf-' || fail "step shows the node it ran on"
 pass "MCP tools listed and called after approval; command ran on a named node"
+echo "== 6. task planner (/do) and the brain's own pool jobs"
+con() { curl -s -o "$W/out" -w "%{http_code}" -H "$A" -H "$J" -X POST $R/api/v1/console --data-binary @-; }
+printf '%s' '{"text":"/do {\"code\":\"def f(x): return x\"}"}' | con >/dev/null
+grep -qi "planner\|Планировщик" "$W/out" || fail "with the planner off, /do says the module is off: $(cat $W/out)"
+printf '%s' '{"text":"/module planner on"}' | con >/dev/null
+# A small Linux device computes the pool's parts.
+[ "$(code -X POST $R/api/v1/micro/code)" = 200 ] || fail "a code for the pool device"
+MC=$(python3 -c "import json; print(json.load(open('$W/out'))['code'])")
+python3 agents/micro/micro_agent.py --farm $R --state $W/py1.json --code "$MC" --name py-1 --every 1 > "$W/py1.log" 2>&1 &
+for i in $(seq 1 30); do code $R/api/v1/pool >/dev/null; grep -q '"devices":1' "$W/out" && break; sleep 0.5; done
+# A structured task: planned without the AI, nothing starts before the yes.
+printf '%s' '{"text":"/do {\"code\":\"def f(x): return x * x\",\"range\":\"1-100\",\"reduce\":\"sum\"}"}' | con >/dev/null
+grep -q "общий пул\|common pool" "$W/out" || fail "a pure function over a range goes to the pool: $(cat $W/out)"
+PID=$(grep -o 'P[0-9a-f]\{6\}' "$W/out" | head -1)
+[ -n "$PID" ] || fail "the plan has a number: $(cat $W/out)"
+code $R/api/v1/pool >/dev/null; grep -q '"jobs":\[\]' "$W/out" || fail "nothing runs before the yes: $(cat $W/out)"
+printf '%s' "{\"text\":\"/do yes $PID\"}" | con >/dev/null
+for i in $(seq 1 120); do printf '%s' "{\"text\":\"/do $PID\"}" | con >/dev/null; grep -q "· done ·" "$W/out" && break; sleep 0.5; done
+grep -q "338350" "$W/out" || fail "the plan's result: $(cat $W/out)"
+pass "/do: a structured task planned without the AI, started only after yes, the pool's answer (338350)"
+# A task in words: the AI makes the structure, the code picks the way.
+printf '%s' '{"text":"/do sum the cubes of 1..50"}' | con >/dev/null
+PID2=$(grep -o 'P[0-9a-f]\{6\}' "$W/out" | head -1)
+grep -q "общий пул\|common pool" "$W/out" && [ -n "$PID2" ] || fail "words → a pool plan: $(cat $W/out)"
+printf '%s' "{\"text\":\"/do yes $PID2\"}" | con >/dev/null
+for i in $(seq 1 120); do printf '%s' "{\"text\":\"/do $PID2\"}" | con >/dev/null; grep -q "· done ·" "$W/out" && break; sleep 0.5; done
+grep -q "1625625" "$W/out" || fail "the words' result: $(cat $W/out)"
+printf '%s' '{"text":"/do build it"}' | con >/dev/null
+grep -q "целиком на свободном компьютере\|whole on a free computer\|нет свободного\|no free computer" "$W/out" || fail "one program: run whole, not divided: $(cat $W/out)"
+pass "/do in words: the AI structures, the rules choose (pool; one program runs whole), the result is right (1625625)"
+# The brain runs the pool itself and reads the result.
+[ "$(code -X POST -d '{"goal":"POOL: double 1..10 and add"}' $R/api/v1/brain/tasks)" = 200 ] || fail "pool task"
+ID6=$(python3 -c "import json;print(json.load(open('$W/out'))['id'])")
+wait_status $ID6 done
+task $ID6 | grep -q '\\"result\\":110' || task $ID6 | grep -q '"result":110' || fail "the brain's pool result: $(task $ID6 | head -c 1500)"
+pass "the brain started a pool job and got its result (110)"
+# Risky code through pool_run waits for the owner.
+[ "$(code -X POST -d '{"goal":"POOLRISKY: pids"}' $R/api/v1/brain/tasks)" = 200 ] || fail "risky pool task"
+ID7=$(python3 -c "import json;print(json.load(open('$W/out'))['id'])")
+wait_status $ID7 waiting_approval
+task $ID7 | grep -q "reaches the system" || fail "the reason is shown: $(task $ID7 | head -c 800)"
+[ "$(code -X POST -d '{"allow":false}' $R/api/v1/brain/tasks/$ID7/approve)" = 204 ] || fail "deny"
+code $R/api/v1/pool >/dev/null; grep -q "os.getpid" "$W/out" && fail "the risky code must not have run"
+pass "risky code through pool_run waits for approval; denied, it never ran"
 echo "ALL BRAIN CHECKS PASSED"

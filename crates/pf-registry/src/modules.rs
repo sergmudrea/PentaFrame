@@ -62,10 +62,17 @@ pub const MODULES: &[(&str, &str, &str, &str, &str)] = &[
         "Одна мышь и клавиатура на компьютеры фермы, телефон как пульт, экран узла в браузере, файлы и терминал между узлами",
         "One mouse and keyboard for the farm's computers, a phone as the remote, a computer's screen in the browser, files and a terminal between computers",
     ),
+    (
+        "planner",
+        "Планировщик задач",
+        "Task planner",
+        "/do: задача словами или структурой — ферма сама выбирает способ (пул, /split, один компьютер, движки), показывает план и запускает после подтверждения",
+        "/do: a task in words or as a structure; the farm picks the way (pool, /split, one computer, engines), shows the plan and starts it once confirmed",
+    ),
 ];
 
 /// Modules that stay off until the owner switches them on, on old farms too.
-pub const OFF_BY_DEFAULT: &[&str] = &["desk"];
+pub const OFF_BY_DEFAULT: &[&str] = &["desk", "planner"];
 
 /// The modules a fresh install starts with when it asks for the simple start.
 pub const SIMPLE: &[&str] = &["apps"];
@@ -104,6 +111,7 @@ pub fn of_path(p: &str) -> Option<&'static str> {
         "telegram" => "telegram",
         "engines" => "engines",
         "desk" => "desk",
+        "plan" => "planner",
         _ => return None,
     })
 }
@@ -117,6 +125,7 @@ pub fn of_command(cmd: &str) -> Option<&'static str> {
         "vpn" | "tunnel" | "entry" | "vless" | "remote" | "wg" => "remote",
         "family" => "family",
         "engines" | "engine" => "engines",
+        "do" => "planner",
         "invites" | "invite" => "team",
         "chat" => "ai",
         "devices" | "serial" => "devices",

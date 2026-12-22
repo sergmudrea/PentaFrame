@@ -42,6 +42,7 @@ mod orchestrator;
 mod outside;
 mod owner_device;
 mod persist;
+mod planner;
 mod pool;
 mod presets;
 mod pxe;
@@ -1389,7 +1390,7 @@ async fn create_job(State(st): State<Shared>, headers: HeaderMap, Json(j): Json<
 
 /// Divide and rule: a computation split into parts over the farm's computers. With `auto`
 /// (or the Options default and no count given) the farm picks the parts: two per computer.
-async fn start_split(st: &AppState, mut j: orchestrator::JobRequest) -> Result<orchestrator::JobRequest, AppError> {
+pub(crate) async fn start_split(st: &AppState, mut j: orchestrator::JobRequest) -> Result<orchestrator::JobRequest, AppError> {
     if j.name.trim().is_empty() {
         j.name = format!("split-{}", random_hex(3));
     }
@@ -1911,6 +1912,9 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/pool", get(pool::api_list).post(pool::api_create))
         .route("/api/v1/pool/{id}", get(pool::api_get).delete(pool::api_stop))
         .route("/api/v1/pool/{id}/result", get(pool::api_result))
+        .route("/api/v1/plan", get(planner::api_list).post(planner::api_plan))
+        .route("/api/v1/plan/{id}", get(planner::api_get))
+        .route("/api/v1/plan/{id}/run", post(planner::api_run))
         .route("/api/v1/ot", get(weak::api_ot_get).post(weak::api_ot_set))
         .route("/api/v1/micro/networks", get(weak::api_nets_get).put(weak::api_nets_set))
         .route("/api/v1/micro/hello", post(micro::api_hello))

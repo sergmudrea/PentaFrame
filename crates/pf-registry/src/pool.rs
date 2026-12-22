@@ -1270,6 +1270,11 @@ fn summary(job: &Job, with_result: bool) -> Summary {
     }
 }
 
+/// A job's summary with its result (for the planner and the brain).
+pub fn status(id: &str) -> Option<serde_json::Value> {
+    jobs().lock().unwrap().get(id).map(|j| serde_json::to_value(summary(j, true)).unwrap_or_default())
+}
+
 /// The whole list of a finished job (the summary shows the first 10 000).
 pub async fn api_result(State(st): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<serde_json::Value> {
     crate::run::compute_caller(&st, &headers)?;
