@@ -709,6 +709,223 @@
       "where": "panel"
     },
     {
+      "en": "Desk",
+      "key": "Рабочий стол",
+      "ru": "Рабочий стол",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The farm's computers as one desk: a phone as the remote, one mouse and keyboard, a computer's screen and terminal, files between computers.",
+      "key": "Компьютеры фермы как один стол: телефон как пульт, одна мышь и клавиатура, экран и терминал узла, файлы между узлами.",
+      "ru": "Компьютеры фермы как один стол: телефон как пульт, одна мышь и клавиатура, экран и терминал узла, файлы между узлами.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Remote",
+      "key": "Пульт",
+      "ru": "Пульт",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A phone or this browser as the touchpad and keyboard of the chosen computer. Move a finger over the pad, tap to click, two fingers to scroll.",
+      "key": "Телефон или этот браузер — тачпад и клавиатура выбранного компьютера. Ведите пальцем по полю, касание — щелчок, двумя пальцами — прокрутка.",
+      "ru": "Телефон или этот браузер — тачпад и клавиатура выбранного компьютера. Ведите пальцем по полю, касание — щелчок, двумя пальцами — прокрутка.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "touchpad",
+      "key": "тачпад",
+      "ru": "тачпад",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Left",
+      "key": "Левая",
+      "ru": "Левая",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Right",
+      "key": "Правая",
+      "ru": "Правая",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Type",
+      "key": "Напечатать",
+      "ru": "Напечатать",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "One mouse and keyboard",
+      "key": "Одна мышь и клавиатура",
+      "ru": "Одна мышь и клавиатура",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The source computer's mouse goes off the edge of its screen onto the next computer of the row, and the keyboard follows. Scroll Lock jumps to the next one. The source needs Linux with a screen; the others take input without a screen too (into the text console).",
+      "key": "Мышь компьютера-источника уходит с края экрана на соседний компьютер ряда, клавиатура — за ней. Scroll Lock — сразу на следующий. Нужен Linux с экраном у источника; остальные компьютеры принимают ввод и без экрана (в текстовую консоль).",
+      "ru": "Мышь компьютера-источника уходит с края экрана на соседний компьютер ряда, клавиатура — за ней. Scroll Lock — сразу на следующий. Нужен Linux с экраном у источника; остальные компьютеры принимают ввод и без экрана (в текстовую консоль).",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Source (its mouse)",
+      "key": "Источник (его мышь)",
+      "ru": "Источник (его мышь)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The row left to right, comma-separated",
+      "key": "Ряд слева направо, через запятую",
+      "ru": "Ряд слева направо, через запятую",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Speed",
+      "key": "Скорость",
+      "ru": "Скорость",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Screen and terminal",
+      "key": "Экран и терминал",
+      "ru": "Экран и терминал",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A computer's desktop (an X11 session) in the browser with a password, for up to 8 hours. The terminal opens as a window in the console.",
+      "key": "Рабочий стол компьютера (сеанс X11) в браузере с паролем, до 8 часов. Терминал открывается окном в консоли.",
+      "ru": "Рабочий стол компьютера (сеанс X11) в браузере с паролем, до 8 часов. Терминал открывается окном в консоли.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Open the screen",
+      "key": "Открыть экран",
+      "ru": "Открыть экран",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Close the screen",
+      "key": "Закрыть экран",
+      "ru": "Закрыть экран",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Terminal",
+      "key": "Терминал",
+      "ru": "Терминал",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Files between computers",
+      "key": "Файлы между компьютерами",
+      "ru": "Файлы между компьютерами",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "A file or folder straight from one computer to another, over several connections, every piece encrypted and checked with the farm's key.",
+      "key": "Файл или папка напрямую с компьютера на компьютер, в несколько потоков, каждый кусок зашифрован и проверен ключом фермы.",
+      "ru": "Файл или папка напрямую с компьютера на компьютер, в несколько потоков, каждый кусок зашифрован и проверен ключом фермы.",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Path there",
+      "key": "Путь там",
+      "ru": "Путь там",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Folder there",
+      "key": "Папка там",
+      "ru": "Папка там",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "text for the computer (Latin letters), Enter to send",
+      "key": "текст для компьютера (латиница), Enter — отправить",
+      "ru": "текст для компьютера (латиница), Enter — отправить",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "On: the mouse of {s} drives the row {r}",
+      "key": "Работает: мышь {s} ведёт ряд {r}",
+      "ru": "Работает: мышь {s} ведёт ряд {r}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Off",
+      "key": "Выключено",
+      "ru": "Выключено",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Characters not on a US keyboard left out: {n}",
+      "key": "Пропущено символов не с US-клавиатуры: {n}",
+      "ru": "Пропущено символов не с US-клавиатуры: {n}",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "One mouse and keyboard is on",
+      "key": "Одна мышь и клавиатура включены",
+      "ru": "Одна мышь и клавиатура включены",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Opening… (the first time installs x11vnc and noVNC)",
+      "key": "Открываю… (первый раз ставится x11vnc и noVNC)",
+      "ru": "Открываю… (первый раз ставится x11vnc и noVNC)",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "The screen is closed",
+      "key": "Экран закрыт",
+      "ru": "Экран закрыт",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Copying…",
+      "key": "Копирую…",
+      "ru": "Копирую…",
+      "text": "",
+      "where": "panel"
+    },
+    {
+      "en": "Done: {to}:{dest}, {f} files, {mb} MB in {s} s",
+      "key": "Готово: {to}:{dest} — файлов {f}, {mb} МБ за {s} с",
+      "ru": "Готово: {to}:{dest} — файлов {f}, {mb} МБ за {s} с",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "none: download it from the farm's release or bring the file llama.cpp-linux-x86_64.tar.gz",
       "key": "нет — скачайте из релиза фермы или принесите файлом llama.cpp-linux-x86_64.tar.gz",
       "ru": "нет — скачайте из релиза фермы или принесите файлом llama.cpp-linux-x86_64.tar.gz",
@@ -11692,6 +11909,55 @@
       "where": "console.rs"
     },
     {
+      "en": "name a farm computer",
+      "key": "name a farm computer",
+      "ru": "",
+      "text": "",
+      "where": "desk.rs"
+    },
+    {
+      "en": "too much at once",
+      "key": "too much at once",
+      "ru": "",
+      "text": "",
+      "where": "desk.rs"
+    },
+    {
+      "en": "unknown key in the combination",
+      "key": "unknown key in the combination",
+      "ru": "",
+      "text": "",
+      "where": "desk.rs"
+    },
+    {
+      "en": "a row of 2 to 8 computers with the source once",
+      "key": "a row of 2 to 8 computers with the source once",
+      "ru": "",
+      "text": "",
+      "where": "desk.rs"
+    },
+    {
+      "en": "speed: 0.2 to 5",
+      "key": "speed: 0.2 to 5",
+      "ru": "",
+      "text": "",
+      "where": "desk.rs"
+    },
+    {
+      "en": "give an absolute path without .. or quotes",
+      "key": "give an absolute path without .. or quotes",
+      "ru": "",
+      "text": "",
+      "where": "desk.rs"
+    },
+    {
+      "en": "copy a folder, not the whole disk",
+      "key": "copy a folder, not the whole disk",
+      "ru": "",
+      "text": "",
+      "where": "desk.rs"
+    },
+    {
       "en": "industrial controller ({1}): watched only, the farm never writes to it",
       "key": "industrial controller ({1}): watched only, the farm never writes to it",
       "ru": "промышленный контроллер ({1}): ферма только смотрит, ничего в него не пишет",
@@ -13512,13 +13778,6 @@
       "where": "micro.rs"
     },
     {
-      "en": "too much at once",
-      "key": "too much at once",
-      "ru": "",
-      "text": "",
-      "where": "micro.rs"
-    },
-    {
       "en": "no such device",
       "key": "no such device",
       "ru": "",
@@ -13631,6 +13890,13 @@
       "where": "modules.rs"
     },
     {
+      "en": "Desk",
+      "key": "Desk",
+      "ru": "Рабочий стол",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
       "en": "One-click catalog (files, media, local AI, monitoring…) and file sharing by link",
       "key": "One-click catalog (files, media, local AI, monitoring…) and file sharing by link",
       "ru": "Каталог в один клик (файлы, медиа, локальный ИИ, мониторинг…) и передача файлов по ссылке",
@@ -13704,6 +13970,13 @@
       "en": "llama.cpp on the farm's computers, one OpenAI-style /v1 address",
       "key": "llama.cpp on the farm's computers, one OpenAI-style /v1 address",
       "ru": "llama.cpp на компьютерах фермы, один адрес /v1 в формате OpenAI",
+      "text": "",
+      "where": "modules.rs"
+    },
+    {
+      "en": "One mouse and keyboard for the farm's computers, a phone as the remote, a computer's screen in the browser, files and a terminal between computers",
+      "key": "One mouse and keyboard for the farm's computers, a phone as the remote, a computer's screen in the browser, files and a terminal between computers",
+      "ru": "Одна мышь и клавиатура на компьютеры фермы, телефон как пульт, экран узла в браузере, файлы и терминал между узлами",
       "text": "",
       "where": "modules.rs"
     },

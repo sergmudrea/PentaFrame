@@ -292,6 +292,15 @@ pub struct Settings {
     /// Apps' folders shared over NFS with their workers (app -> where and to whom).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub shared_exports: std::collections::BTreeMap<String, crate::shared::SharedExport>,
+    /// The desk's key (64 hex digits): seals the mouse and keyboard lane and file copies.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub desk_key: String,
+    /// The running "one mouse and keyboard" row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desk_share: Option<crate::desk::DeskShare>,
+    /// Computers whose screen is open in the browser (node → address).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub desk_screens: std::collections::BTreeMap<String, String>,
     /// The Hysteria2 entrance (port, disguise, certificate pin), once it is switched on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hy2: Option<crate::hy2::Hy2Settings>,

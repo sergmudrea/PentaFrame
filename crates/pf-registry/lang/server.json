@@ -485,6 +485,41 @@
   "where": "console.rs"
  },
  {
+  "en": "name a farm computer",
+  "ru": "",
+  "where": "desk.rs"
+ },
+ {
+  "en": "too much at once",
+  "ru": "",
+  "where": "desk.rs"
+ },
+ {
+  "en": "unknown key in the combination",
+  "ru": "",
+  "where": "desk.rs"
+ },
+ {
+  "en": "a row of 2 to 8 computers with the source once",
+  "ru": "",
+  "where": "desk.rs"
+ },
+ {
+  "en": "speed: 0.2 to 5",
+  "ru": "",
+  "where": "desk.rs"
+ },
+ {
+  "en": "give an absolute path without .. or quotes",
+  "ru": "",
+  "where": "desk.rs"
+ },
+ {
+  "en": "copy a folder, not the whole disk",
+  "ru": "",
+  "where": "desk.rs"
+ },
+ {
   "en": "industrial controller ({1}): watched only, the farm never writes to it",
   "ru": "промышленный контроллер ({1}): ферма только смотрит, ничего в него не пишет",
   "where": "discovery.rs"
@@ -1785,11 +1820,6 @@
   "where": "micro.rs"
  },
  {
-  "en": "too much at once",
-  "ru": "",
-  "where": "micro.rs"
- },
- {
   "en": "no such device",
   "ru": "",
   "where": "micro.rs"
@@ -1870,6 +1900,11 @@
   "where": "modules.rs"
  },
  {
+  "en": "Desk",
+  "ru": "Рабочий стол",
+  "where": "modules.rs"
+ },
+ {
   "en": "One-click catalog (files, media, local AI, monitoring…) and file sharing by link",
   "ru": "Каталог в один клик (файлы, медиа, локальный ИИ, мониторинг…) и передача файлов по ссылке",
   "where": "modules.rs"
@@ -1922,6 +1957,11 @@
  {
   "en": "llama.cpp on the farm's computers, one OpenAI-style /v1 address",
   "ru": "llama.cpp на компьютерах фермы, один адрес /v1 в формате OpenAI",
+  "where": "modules.rs"
+ },
+ {
+  "en": "One mouse and keyboard for the farm's computers, a phone as the remote, a computer's screen in the browser, files and a terminal between computers",
+  "ru": "Одна мышь и клавиатура на компьютеры фермы, телефон как пульт, экран узла в браузере, файлы и терминал между узлами",
   "where": "modules.rs"
  },
  {

@@ -30,6 +30,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 rcgen = { version = "0.13", features = ["x509-parser", "pem"] }
 axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+pf-desk = { path = "../pf-desk" }
 sha2 = "0.10"
 # Signatures of ID tokens from sign-in providers (RS256, ES256): the same ring rustls uses.
 ring = "0.17"

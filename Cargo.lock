@@ -1925,6 +1925,7 @@ dependencies = [
  "clap",
  "ed25519-dalek",
  "hex",
+ "pf-desk",
  "pf-engine",
  "pf-engine-llamacpp",
  "pf-proto",
@@ -1938,6 +1939,17 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "pf-desk"
+version = "1.0.0-rc"
+dependencies = [
+ "anyhow",
+ "libc",
+ "ring",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2047,6 +2059,7 @@ dependencies = [
  "hex",
  "hmac",
  "lettre",
+ "pf-desk",
  "pf-engine",
  "pf-engine-llamacpp",
  "pf-engine-openai",

@@ -1,0 +1,16 @@
+[package]
+name = "pf-desk"
+description = "PENTAFRAME desk: one mouse and keyboard for the farm, node screens, files between nodes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ring = "0.17"
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
