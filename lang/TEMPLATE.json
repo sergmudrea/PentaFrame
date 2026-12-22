@@ -709,6 +709,13 @@
       "where": "panel"
     },
     {
+      "en": "the result is incomplete, missing: {m}",
+      "key": "результат неполный, нет: {m}",
+      "ru": "результат неполный, нет: {m}",
+      "text": "",
+      "where": "panel"
+    },
+    {
       "en": "Desk",
       "key": "Рабочий стол",
       "ru": "Рабочий стол",
@@ -14352,6 +14359,13 @@
       "where": "pool.rs"
     },
     {
+      "en": "⚠ the result is incomplete, missing: {1}",
+      "key": "⚠ the result is incomplete, missing: {1}",
+      "ru": "⚠ результат неполный, нет: {1}",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
       "en": "Run: /pool run py range=1-1000000 sum def f(x): return x * x",
       "key": "Run: /pool run py range=1-1000000 sum def f(x): return x * x",
       "ru": "Запуск: /pool run py range=1-1000000 sum def f(x): return x * x",
@@ -14450,8 +14464,8 @@
       "where": "pool.rs"
     },
     {
-      "en": "more than {1} chunks: make chunk bigger",
-      "key": "more than {1} chunks: make chunk bigger",
+      "en": "range: at most 10^12 numbers",
+      "key": "range: at most 10^12 numbers",
       "ru": "",
       "text": "",
       "where": "pool.rs"
@@ -14466,6 +14480,13 @@
     {
       "en": "what to compute over: range (1-1000000) or items",
       "key": "what to compute over: range (1-1000000) or items",
+      "ru": "",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "more than {1} chunks: make chunk bigger",
+      "key": "more than {1} chunks: make chunk bigger",
       "ru": "",
       "text": "",
       "where": "pool.rs"
@@ -14494,6 +14515,13 @@
     {
       "en": "no such pool job",
       "key": "no such pool job",
+      "ru": "",
+      "text": "",
+      "where": "pool.rs"
+    },
+    {
+      "en": "the job is not finished yet",
+      "key": "the job is not finished yet",
       "ru": "",
       "text": "",
       "where": "pool.rs"

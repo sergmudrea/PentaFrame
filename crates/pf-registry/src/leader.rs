@@ -258,6 +258,42 @@ pub async fn load_jobs(kube: &crate::orchestrator::Kube) -> Result<Vec<(String, 
     Ok(jobs)
 }
 
+/// A common-pool job, one Secret each (label pf/pool, name pf-pool-<id>): a new leader takes it over.
+pub async fn put_pool(kube: &crate::orchestrator::Kube, id: &str, files: &[(String, String)]) -> Result<()> {
+    let mut v = secret(&format!("pf-pool-{}", id.to_lowercase()), files);
+    v["metadata"]["labels"]["pf/pool"] = serde_json::json!("true");
+    kube.kubectl(&["apply", "--server-side", "--force-conflicts", "--field-manager=pf-registry", "-f", "-"], Some(v.to_string())).await?;
+    Ok(())
+}
+
+/// Every pool job copied into the cluster: (job id, files).
+pub async fn load_pools(kube: &crate::orchestrator::Kube) -> Result<Vec<(String, Vec<(String, String)>)>> {
+    use base64::Engine;
+    let out = kube.kubectl(&["get", "secret", "-n", SYSTEM_NS, "-l", "pf/pool=true", "-o", "json"], None).await?;
+    let v: Value = serde_json::from_str(&out)?;
+    let mut jobs = vec![];
+    for item in v["items"].as_array().cloned().unwrap_or_default() {
+        let name = item["metadata"]["name"].as_str().unwrap_or_default();
+        let Some(id) = name.strip_prefix("pf-pool-") else { continue };
+        let mut files = vec![];
+        if let Some(d) = item["data"].as_object() {
+            for (k, b64) in d {
+                if let Some(t) = b64.as_str().and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok()).and_then(|r| String::from_utf8(r).ok()) {
+                    files.push((k.clone(), t));
+                }
+            }
+        }
+        jobs.push((id.to_string(), files));
+    }
+    Ok(jobs)
+}
+
+/// A forgotten pool job's copy out of the cluster.
+pub async fn delete_pool(kube: &crate::orchestrator::Kube, id: &str) -> Result<()> {
+    kube.kubectl(&["delete", "secret", "-n", SYSTEM_NS, &format!("pf-pool-{}", id.to_lowercase()), "--ignore-not-found"], None).await?;
+    Ok(())
+}
+
 pub async fn save_state(kube: &crate::orchestrator::Kube, nodes_json: &str, settings_json: &str) -> Result<()> {
     put_secret(kube, STATE_SECRET, &[("nodes.json".into(), nodes_json.into()), ("settings.json".into(), settings_json.into())]).await
 }

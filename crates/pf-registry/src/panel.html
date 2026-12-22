@@ -1350,6 +1350,7 @@ const EN = {
   "брать и её мощность (равные помогают друг другу)": "use its power too (equals help each other)",
   "Готово: {n} согласна": "Done: {n} agrees",
   "Модуль «Движки ИИ» выключен: Опции → Модули.": "The \"AI engines\" module is off: Options → Modules.",
+  "результат неполный, нет: {m}": "the result is incomplete, missing: {m}",
   "Рабочий стол": "Desk",
   "Компьютеры фермы как один стол: телефон как пульт, одна мышь и клавиатура, экран и терминал узла, файлы между узлами.": "The farm's computers as one desk: a phone as the remote, one mouse and keyboard, a computer's screen and terminal, files between computers.",
   "Пульт": "Remote",
@@ -2746,10 +2747,10 @@ async function renderPool() {
   const c = r.capacity;
   $("poolCap").textContent = t("Сейчас в пуле: компьютеров {a} ({b} потоков) и малых устройств {d} (~{e} потоков; Python {p}, браузеров {j}).", { a: c.computers, b: c.computer_threads, d: c.devices, e: c.device_threads, p: c.devices_py, j: c.devices_js });
   $("poolJobs").innerHTML = (r.jobs || []).map(j => {
-    const pct = j.chunks ? Math.round(100 * j.done / j.chunks) : 0;
+    const pct = j.items ? Math.round(100 * (j.computed || 0) / j.items) : (j.chunks ? Math.round(100 * j.done / j.chunks) : 0);
     const who = Object.entries(j.workers || {}).map(([w, v]) => `${esc(w)}: ${v[0]}`).join(" · ");
     return `<div style="display:flex;align-items:baseline;justify-content:flex-start;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)">
-      <b>${esc(j.name)}</b><span class="sub">${esc(j.lang)} · ${esc(j.reduce)}</span><span>${j.done}/${j.chunks} (${pct}%)${j.failed ? ` · ❌ ${j.failed}` : ""}</span>
+      <b>${esc(j.name)}</b><span class="sub">${esc(j.lang)} · ${esc(j.reduce)}</span><span>${j.items ? `${j.computed || 0}/${j.items}` : `${j.done}/${j.chunks}`} (${pct}%)${j.failed ? ` · ❌ ${j.failed}` : ""}</span>${j.partial && (j.finished || j.stopped) ? `<span class="bad">⚠ ${esc(t("результат неполный, нет: {m}", { m: (j.missing || []).join(", ") }))}</span>` : ""}
       <span class="sub">${j.stopped ? esc(t("остановлено")) : j.finished ? esc(t("готово")) : esc(t("идёт"))}</span><span style="flex:1"></span>
       ${j.finished ? `<button class="ghost" data-pool-show="${esc(j.id)}">${esc(t("Результат"))}</button>` : j.stopped ? "" : `<button class="ghost" data-pool-stop="${esc(j.id)}">${esc(t("Остановить"))}</button>`}
       <div class="sub" style="flex-basis:100%">${who}</div><pre class="term short" id="pool-${esc(j.id)}" hidden></pre></div>`;
@@ -2773,7 +2774,7 @@ document.addEventListener("change", (ev) => {
 });
 document.addEventListener("click", async (ev) => {
   const s = ev.target.closest("[data-pool-show]"), k = ev.target.closest("[data-pool-stop]");
-  if (s) { try { const r = await api("/pool/" + s.dataset.poolShow); const box = $("pool-" + s.dataset.poolShow); box.hidden = false; box.textContent = JSON.stringify(r.result).slice(0, 20000) + (r.errors && r.errors.length ? "\n" + r.errors.join("\n") : ""); } catch (e) { toast(e.message, true); } }
+  if (s) { try { const r = await api("/pool/" + s.dataset.poolShow); const box = $("pool-" + s.dataset.poolShow); box.hidden = false; box.textContent = (r.partial ? "⚠ " + t("результат неполный, нет: {m}", { m: (r.missing || []).join(", ") }) + "\n" : "") + JSON.stringify(r.result).slice(0, 20000) + (r.errors && r.errors.length ? "\n" + r.errors.join("\n") : ""); } catch (e) { toast(e.message, true); } }
   if (k) { try { await api("/pool/" + k.dataset.poolStop, { method: "DELETE" }); renderPool(); } catch (e) { toast(e.message, true); } }
 });
 function renderJobs(jobs) {

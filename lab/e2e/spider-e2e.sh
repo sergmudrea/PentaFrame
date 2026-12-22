@@ -362,6 +362,23 @@ import json; s=json.load(open('$W/out'))
 assert s['result']==2668667000 and s['done']==20 and s['failed']==0, s
 assert '📟 py-1' in s['workers'], s['workers']" || fail "the pool job sums squares 1..2000 on the device: $(head -c 600 $W/out) $(tail -3 $W/py1.log)"
 [ "$(code -X POST -d '{"lang":"py","code":"print(1)","range":"1-5"}' $R/api/v1/pool)" = 400 ] || fail "Python without f is refused"
+# A part that does not fit its time limit comes back in pieces: the result is still right.
+[ "$(code -X POST -d '{"lang":"py","code":"import time\ndef f(x):\n    time.sleep(0.4)\n    return x","range":"1-15","chunk":15,"reduce":"sum","on":"devices","part_secs":2}' $R/api/v1/pool)" = 200 ] || fail "a slow pool job: $(cat $W/out)"
+PJ2=$(python3 -c "import json; print(json.load(open('$W/out'))['id'])")
+for i in $(seq 1 120); do code $R/api/v1/pool/$PJ2 >/dev/null; grep -q '"finished":[0-9]' "$W/out" && break; sleep 0.5; done
+python3 -c "
+import json; s=json.load(open('$W/out'))
+assert s['result']==120 and s['failed']==0 and not s['partial'] and s['done']>=3 and s['computed']==15, s" || fail "a slow function: parts return what they managed, the sum is right: $(head -c 800 $W/out)"
+# A list bigger than a part may send back: whole and in order, the full list apart.
+[ "$(code -X POST -d '{"lang":"py","code":"def f(x): return \"v%09d\" % x","range":"1-20000","on":"devices"}' $R/api/v1/pool)" = 200 ] || fail "a long list job: $(cat $W/out)"
+PJ3=$(python3 -c "import json; print(json.load(open('$W/out'))['id'])")
+for i in $(seq 1 240); do code $R/api/v1/pool/$PJ3 >/dev/null; grep -q '"finished":[0-9]' "$W/out" && break; sleep 0.5; done
+python3 -c "
+import json; s=json.load(open('$W/out'))
+assert s['failed']==0 and s['result']['total']==20000 and len(s['result']['first_10000'])==10000, {k: s[k] for k in ('done','failed','computed')}" || fail "a 240 KB list comes back whole: $(head -c 600 $W/out)"
+[ "$(code $R/api/v1/pool/$PJ3/result)" = 200 ] && python3 -c "
+import json; r=json.load(open('$W/out'))['result']
+assert len(r)==20000 and all(v=='v%09d' % (i+1) for i, v in enumerate(r))" || fail "the full list, in order: $(head -c 300 $W/out)"
 [ "$(code -X POST -d '{"text":"/pool"}' $R/api/v1/console)" = 200 ] && grep -q "py-1\|$PJ" "$W/out" || fail "/pool lists it: $(cat $W/out)"
 kill $PY1 2>/dev/null; code -X DELETE $R/api/v1/micro/device/py-1 >/dev/null
 # Readings over time, an alarm by threshold, and the farm's voice.
@@ -384,7 +401,7 @@ grep -q "t-1: temperature = 21, back to normal" "$W/reg.log" || fail "back to no
 [ "$(code -X POST -d '{"text":"/micro alarm rm 0"}' $R/api/v1/console)" = 200 ] && [ "$(code $R/api/v1/micro/alarms)" = 200 ] && grep -q '"alarms":\[\]' "$W/out" || fail "alarm removed: $(cat $W/out)"
 kill $T1 2>/dev/null; code -X DELETE $R/api/v1/micro/device/t-1 >/dev/null
 pass "readings over time: a chart, an alarm over 30 (Telegram, email and the device's voice), back to normal"
-pass "common pool: a small device takes chunks, the farm sums them (2668667000), who did what is shown"
+pass "common pool: a small device takes chunks, the farm sums them (2668667000), who did what is shown; slow parts return in pieces, a 240 KB list comes back whole and in order"
 # Any device with a browser: the browser agent page.
 curl -s $R/m > "$W/m.html"; grep -q "XMLHttpRequest" "$W/m.html" && grep -q "/api/v1/micro/hello" "$W/m.html" || fail "the browser agent page is served"
 if python3 -c "import playwright" 2>/dev/null; then
