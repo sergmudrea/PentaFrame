@@ -356,7 +356,7 @@ pub async fn api_poll(State(st): State<Shared>, headers: HeaderMap, body: axum::
     }
     // Nothing else to do: a share of a pool computation.
     if tasks.is_empty() {
-        if let Some(t) = crate::pool::task_for_device(&d.name, &d.passport.caps) {
+        if let Some(t) = crate::pool::task_for_device(&d.name, &d.passport.caps, &d.passport.board) {
             tasks.push(t);
         }
     }

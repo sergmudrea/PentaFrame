@@ -167,10 +167,20 @@ def _source(f):
     return src + ("" if f.__name__ == "f" else f"\nf = {f.__name__}\n")
 
 
-def map(f, items, reduce="list", chunk=0, on="all", timeout=3600):
+class IncompleteResult(RuntimeError):
+    """Some items could not be computed on the farm: .missing says which, .result has the rest."""
+
+    def __init__(self, message, missing, result):
+        super().__init__(message)
+        self.missing = missing
+        self.result = result
+
+
+def map(f, items, reduce="list", chunk=0, on="all", timeout=3600, allow_partial=False):
     """f over every item on the farm's computers and small devices, the answers in order
     (reduce: "list", "sum", "min", "max", "count"). Items are numbers or JSON values; a
-    range(a, b) travels as just its two ends."""
+    range(a, b) travels as just its two ends. If some items could not be computed, it raises
+    IncompleteResult (allow_partial=True returns what there is)."""
     c = _conf()
     job = {"lang": "python", "code": _source(f), "reduce": reduce, "chunk": chunk, "on": on, "name": f"{f.__name__} from {os.path.basename(sys.argv[0] or 'python')}"}
     if isinstance(items, range) and items.step == 1 and len(items) > 0:
@@ -183,9 +193,17 @@ def map(f, items, reduce="list", chunk=0, on="all", timeout=3600):
         time.sleep(1)
         s = _call(c, "GET", f"/api/v1/pool/{r['id']}")
         if s.get("finished"):
-            if s.get("failed"):
-                raise RuntimeError("some pieces failed on the farm: " + "; ".join(s.get("errors", [])))
-            return s.get("result")
+            result = s.get("result")
+            if isinstance(result, dict) and result.get("full"):
+                # A long list: the summary shows the first 10 000, the whole list is apart.
+                result = _call(c, "GET", f"/api/v1/pool/{r['id']}/result").get("result")
+            if s.get("partial") or (s.get("failed") and "partial" not in s):
+                missing = s.get("missing", [])
+                msg = "the result is incomplete, missing: " + ", ".join(missing) + ("; " + "; ".join(s.get("errors", [])) if s.get("errors") else "")
+                if not allow_partial:
+                    raise IncompleteResult(msg, missing, result)
+                print("pentaframe: " + msg, file=sys.stderr)
+            return result
     _call(c, "DELETE", f"/api/v1/pool/{r['id']}")
     raise TimeoutError("the farm did not finish in time")
 

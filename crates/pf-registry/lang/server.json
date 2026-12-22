@@ -2230,6 +2230,11 @@
   "where": "pool.rs"
  },
  {
+  "en": "⚠ the result is incomplete, missing: {1}",
+  "ru": "⚠ результат неполный, нет: {1}",
+  "where": "pool.rs"
+ },
+ {
   "en": "Run: /pool run py range=1-1000000 sum def f(x): return x * x",
   "ru": "Запуск: /pool run py range=1-1000000 sum def f(x): return x * x",
   "where": "pool.rs"
@@ -2300,7 +2305,7 @@
   "where": "pool.rs"
  },
  {
-  "en": "more than {1} chunks: make chunk bigger",
+  "en": "range: at most 10^12 numbers",
   "ru": "",
   "where": "pool.rs"
  },
@@ -2311,6 +2316,11 @@
  },
  {
   "en": "what to compute over: range (1-1000000) or items",
+  "ru": "",
+  "where": "pool.rs"
+ },
+ {
+  "en": "more than {1} chunks: make chunk bigger",
   "ru": "",
   "where": "pool.rs"
  },
@@ -2331,6 +2341,11 @@
  },
  {
   "en": "no such pool job",
+  "ru": "",
+  "where": "pool.rs"
+ },
+ {
+  "en": "the job is not finished yet",
   "ru": "",
   "where": "pool.rs"
  },

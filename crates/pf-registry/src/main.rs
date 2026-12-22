@@ -1910,6 +1910,7 @@ fn app(state: Shared) -> Router {
         .route("/api/v1/links", get(links::api_list).post(links::api_set))
         .route("/api/v1/pool", get(pool::api_list).post(pool::api_create))
         .route("/api/v1/pool/{id}", get(pool::api_get).delete(pool::api_stop))
+        .route("/api/v1/pool/{id}/result", get(pool::api_result))
         .route("/api/v1/ot", get(weak::api_ot_get).post(weak::api_ot_set))
         .route("/api/v1/micro/networks", get(weak::api_nets_get).put(weak::api_nets_set))
         .route("/api/v1/micro/hello", post(micro::api_hello))
@@ -2112,6 +2113,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(backup::nightly(state.clone()));
     tokio::spawn(watch::watch_loop(state.clone()));
     tokio::spawn(shares::sweeper(state.clone()));
+    pool::restore(&state);
     tokio::spawn(pool::sweeper(state.clone()));
     tokio::spawn(reduce::worker(state.clone()));
     tokio::spawn(engines::ext_watch(state.clone()));
@@ -2271,6 +2273,15 @@ async fn ha_loop(st: Shared) {
                 Ok(_) => {}
                 Err(e) => tracing::warn!("job queue from the cluster: {e:#}"),
             }
+            // The common pool's jobs, likewise.
+            match leader::load_pools(&st.kube).await {
+                Ok(copies) if !copies.is_empty() => {
+                    let n = pool::take_over(&st, copies);
+                    tracing::info!(jobs = n, "pool jobs taken over from the cluster");
+                }
+                Ok(_) => {}
+                Err(e) => tracing::warn!("pool jobs from the cluster: {e:#}"),
+            }
             let mut files = vec![("registry.toml".to_string(), st.cfg_text.clone())];
             if st.cfg.tls.enabled {
                 // New control nodes need the CA to issue their own certificates.
@@ -2299,6 +2310,12 @@ async fn ha_loop(st: Shared) {
                     match leader::put_job(&st.kube, &id, &files).await {
                         Ok(()) => reduce::mark_replicated(&st, &id),
                         Err(e) => tracing::warn!(job = %id, "job copy into the cluster: {e:#}"),
+                    }
+                }
+                for (id, files) in pool::to_replicate(&st) {
+                    match leader::put_pool(&st.kube, &id, &files).await {
+                        Ok(()) => pool::mark_replicated(&st, &id, &files),
+                        Err(e) => tracing::warn!(job = %id, "pool job copy into the cluster: {e:#}"),
                     }
                 }
                 let rows = st.db.lock().unwrap().list();
